@@ -11,7 +11,7 @@
 
 ## 2. 进行中
 
-- [ ] **智能体 #209 收尾**（[#209](https://github.com/Hyperlands/WTFML/issues/209)）：结构改造已定稿并全部合入——C1 去掉模式胶囊（[#280](https://github.com/Hyperlands/WTFML/issues/280)）、C2 新审批规则（[#279](https://github.com/Hyperlands/WTFML/issues/279)）、D2 安装与撤销，行为见 [AGENT](features/AGENT.md) §9.2 与工具表。剩两件：`loader.cleanup`（按引用检查清理无人使用的加载器目录，逐次审批；回滚只恢复 json，不做垃圾回收）与 `mods.installFix` 接受 `fileName`（多文件版本里按文件名挑，现在只按 `expectedSha1`）。
+- [ ] **智能体结构改造（[#209](https://github.com/Hyperlands/WTFML/issues/209)，已关闭）留下的两件**：C1 去掉模式胶囊（[#280](https://github.com/Hyperlands/WTFML/issues/280)）、C2 新审批规则（[#279](https://github.com/Hyperlands/WTFML/issues/279)）、D2 安装与撤销都已合入，行为见 [AGENT](features/AGENT.md) §9.2 与工具表。剩下 `loader.cleanup`（按引用检查清理无人使用的加载器目录，逐次审批；回滚只恢复 json，不做垃圾回收）与 `mods.installFix` 接受 `fileName`（多文件版本里按文件名挑，现在只按 `expectedSha1`）。
 - [ ] **智能体人工验收**：A1–A13、G1B 与网络错误矩阵 N1 按 [AGENT](features/AGENT.md) §13.3 逐条走，记录写进 [ACCEPTANCE_LOG](archive/ACCEPTANCE_LOG.md)。
 
 ## 3. 下一步
