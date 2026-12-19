@@ -195,6 +195,10 @@ int UiDownloadCategoriesChecks(MainWindowUI &ui, QStackedWidget * &gameStack, QW
             if (isModpackPage) {
                 expected << MainWindowUI::downloadFilterImportModpackButtonName();
             }
+            // 「下一页」那一颗每页都有（`MainWindowDownloadPage.cpp` 里按分类键拼名字），
+            // 它在列表下面、不在筛子那一行；这条断言数的是"这一页里带名字的交互控件"，
+            // 所以照样要算进预期，不然 4c8f351a 加的分页会让每一页都对不上。
+            expected << key + QStringLiteral("NextPage");
             QStringList actual;
             for (QWidget *child : page->findChildren<QWidget *>()) {
                 // 只数"看得见的那几种控件"里的**带名字的**：下拉框内部那些零件、代理建出来的
