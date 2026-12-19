@@ -201,7 +201,8 @@ public:
     };
     /// 列出实例目录和各存档中的数据包，存档条目的说明为存档目录名。
     static QList<ListedFile> listDataPacks(const QString &instancePacksDir, const QString &savesDir);
-    void setFileLister(std::function<QList<ListedFile>()> lister);
+    void setFileLister(std::function<QList<ListedFile>()> lister,
+                       std::function<QStringList()> additionalWatchPaths = {});
     /// 来源筛选片（日志页的「游戏日志 / 崩溃报告」）：每颗带条数，和搜索框同排。
     /// @p emptyTexts 和 @p labels 一一对应，选中的那一类一条都没有时居中说这一句；
     /// @p summaryFormats 同样一一对应，是常用行右边的计数（含 `%1`），空着就用 setSummaryText 那一句。
@@ -1260,6 +1261,9 @@ private:
     QSize m_iconSlot;
     QString m_summaryFormat;
     std::function<QList<ListedFile>()> m_lister;
+    std::function<QStringList()> m_additionalWatchPaths;
+    class DirectoryChangeWatch *m_directoryWatch = nullptr;
+    void updateDirectoryWatch();
     QStringList m_sourceEmptyTexts;
     QStringList m_sourceSummaryFormats;
     QList<QPushButton *> m_sourceButtons;

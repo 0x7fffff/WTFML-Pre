@@ -2916,6 +2916,8 @@ private:
     };
     QList<VersionDisplayParts> m_instancePageParts;
     QHash<QString, InstancePageRow> m_instancePageRows;
+    class DirectoryChangeWatch *m_versionsWatch = nullptr;
+    class DirectoryChangeWatch *m_serversWatch = nullptr;
     /// 「从资源详情页返回时，那一页停在哪儿」—— 一趟性的来路（见 `NavigationReturn`）。
     ///
     /// 要保留从资源详情页退出时的滚动位置。为什么得由这一层带着走：回来时那一页是

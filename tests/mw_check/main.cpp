@@ -379,6 +379,10 @@ int main(int argc, char *argv[]) {
         runDependencyAndBatchTests();
         return g_fail == 0 ? 0 : 1;
     }
+    if (app.arguments().contains(QStringLiteral("live-instance-check"))) {
+        runLiveInstanceRefreshTests();
+        return g_fail == 0 ? 0 : 1;
+    }
     if (app.arguments().contains(QStringLiteral("resource-source-check"))) {
         runResourceSourceTests();
         return g_fail == 0 ? 0 : 1;

@@ -167,3 +167,52 @@ void runInstanceTreeScrollTests() {
     }
 
 }
+
+void runLiveInstanceRefreshTests() {
+    FakeNetwork network;
+    const bool ready = network.start();
+    check(ready, "Live instance check uses an isolated network fixture");
+    if (!ready) return;
+    installFakeNetworkSettings(network);
+    const QDir versions(AppPaths::versionsDir());
+    const auto addVersion = [&](const QString &id, const QByteArray &date) {
+        makeInstalledVersion(versions, id);
+        writeFileAt(versions.filePath(id + QLatin1Char('/') + id + QStringLiteral(".json")),
+                    R"({"type":"release","id":")" + id.toUtf8() + R"(","releaseTime":")" + date + "\"}");
+    };
+    addVersion(QStringLiteral("1.77.1"), "2024-04-01T00:00:00Z");
+    addVersion(QStringLiteral("1.77.2"), "2025-03-01T00:00:00Z");
+    addVersion(QStringLiteral("1.77.3"), "2025-04-01T00:00:00Z");
+    addVersion(QStringLiteral("1.77.4"), "2025-04-02T00:00:00Z");
+    makeVersionMeta(versions, QStringLiteral("1.77.3"), R"({"name":"Zeta","realVersion":"1.77.3"})");
+    makeVersionMeta(versions, QStringLiteral("1.77.4"), R"({"name":"Alpha","realVersion":"1.77.4"})");
+    MainWindow window;
+    const auto idsInTree = [&] {
+        QStringList ids;
+        for (QTreeWidgetItemIterator row(window.ui()->getInstanceList()); *row; ++row) {
+            const QString id = MainWindowViewData::instanceIdOf(*row);
+            if (id.startsWith(QStringLiteral("1.77."))) ids.append(id);
+        }
+        return ids;
+    };
+    check(idsInTree() == QStringList({"1.77.4", "1.77.3", "1.77.2", "1.77.1"}),
+          "Named instances come first alphabetically, then unnamed instances by release date");
+    addVersion(QStringLiteral("1.77.5"), "2026-04-01T00:00:00Z");
+    check(pumpUntil([&] { return idsInTree() == QStringList({"1.77.4", "1.77.3", "1.77.5", "1.77.2", "1.77.1"}); }, 7000),
+          "An externally added version appears and sorts in the open instance list");
+    InstanceFilesPage page;
+    const QString mods = QDir(AppPaths::minecraftDir()).filePath(QStringLiteral("watched-fixture/mods"));
+    page.setDirectory(mods);
+    page.show();
+    auto *list = page.findChild<QListWidget *>(InstanceFilesPage::listName());
+    writeFileAt(QDir(mods).filePath(QStringLiteral("first.jar")), "first");
+    check(list && pumpUntil([&] { return list->count() == 1; }, 5000),
+          "A content directory and its first externally added file appear without reopening the page");
+    if (list && list->count() == 1) {
+        list->setCurrentRow(0);
+        writeFileAt(QDir(mods).filePath(QStringLiteral("second.jar")), "second");
+        check(pumpUntil([&] { return list->count() == 2; }, 5000) &&
+                  page.currentPath() == QDir(mods).filePath(QStringLiteral("first.jar")),
+              "Appending a second file refreshes the page and keeps the previous selection");
+    }
+}
