@@ -25,6 +25,9 @@
 #include <QScopeGuard>
 
 int main(int argc, char *argv[]) {
+    if (const auto result = ServerRun::runServerSessionCommand(argc, argv)) return *result;
+    if (argc >= 3 && std::strcmp(argv[1], "--fake-server-session-owner") == 0)
+        return runServerSessionOwnerFixture(argc, argv);
     // 验证工程跑在哪台机器上都该给出同样的结果：低内存提醒按"充足内存"这一档算，
     // 免得宿主机刚好紧张时多弹一个确认框，把别的断言带偏。
     if (qEnvironmentVariableIsEmpty("WTFML_AVAILABLE_MB")) {
@@ -377,6 +380,14 @@ int main(int argc, char *argv[]) {
         runResourceDetailPageTests();
         runInstanceFileResourceTests();
         runDependencyAndBatchTests();
+        return g_fail == 0 ? 0 : 1;
+    }
+    if (app.arguments().contains(QStringLiteral("server-process-check"))) {
+        FakeNetwork network;
+        if (!network.start()) return 2;
+        installFakeNetworkSettings(network);
+        runServerProcessTests();
+        runServerSettingsPageTests();
         return g_fail == 0 ? 0 : 1;
     }
     if (app.arguments().contains(QStringLiteral("live-instance-check"))) {

@@ -88,6 +88,7 @@ void ServerRunController::start(const QString &serverId, bool automatic) {
                                entry.launchJarProblem.isEmpty() ? ServerRun::notInstalledMessage() : entry.launchJarProblem);
         return;
     }
+    m_owner.m_serverWorkspace->restoreManaged({serverId});
     ServerRun::ServerProcess *process = m_owner.m_serverWorkspace->ensureProcess(serverId);
     if (process == nullptr) {
         return;
@@ -193,7 +194,8 @@ void ServerRunController::start(const QString &serverId, bool automatic) {
     m_startedAt.insert(serverId, startedAt);
     QSettings().setValue(lastLaunchKey(serverId), startedAt.toMSecsSinceEpoch());
     tasks->setDetail(task, MainWindow::tr("正在等待服务端就绪…"));
-    process->start(serverId, entry.dirPath, java, arguments, gracefulMs, nativeConsole);
+    if (nativeConsole) process->start(serverId, entry.dirPath, java, arguments, gracefulMs, true);
+    else process->startManaged(serverId, entry.dirPath, java, arguments, gracefulMs);
 }
 
 void ServerRunController::stop(const QString &serverId) {

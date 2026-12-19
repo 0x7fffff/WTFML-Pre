@@ -819,6 +819,7 @@ set(SOURCE_FILES
     # 服务端的"跑"：一个服务端一条 QProcess
     # （判据那一半在 `ServerRun.hpp`，是纯头）。
     src/server/ServerProcess.cpp
+    src/server/ServerSession.cpp
     # 服务端设置那两张表 + 那一次真监听（判据那一半在各自的头里）。
     src/server/ServerPropertiesForm.cpp
     src/server/ServerPortCheck.cpp

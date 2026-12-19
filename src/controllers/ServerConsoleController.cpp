@@ -125,6 +125,12 @@ void ServerConsoleController::clearLog(const QString &serverId) {
     if (auto page = m_windows.value(serverId)) page->setLog({});
 }
 
+void ServerConsoleController::reloadLog(const QString &serverId) {
+    if (auto page = m_windows.value(serverId)) {
+        if (const auto *process = m_workspace->process(serverId)) page->setLog(process->logLines());
+    }
+}
+
 void ServerConsoleController::appendLine(const QString &serverId, const QString &line) {
     if (auto page = m_windows.value(serverId)) page->appendLine(line);
 }

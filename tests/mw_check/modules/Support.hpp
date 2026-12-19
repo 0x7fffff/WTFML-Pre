@@ -1020,6 +1020,7 @@ void runDependencyAndBatchTests();
 // 在 verify 的 ZZ 一节里钉死，这一节不重复量 —— 这里量的是**它们真的被用上了**。
 // =========================================================================
 void runServerProcessTests();
+int runServerSessionOwnerFixture(int argc, char *argv[]);
 
 // =========================================================================
 // T42. 「服务端设置」那一整页（M4-4）
