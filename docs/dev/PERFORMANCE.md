@@ -283,7 +283,7 @@ STARTUP-PROBE home skin 10       ← 兜底皮肤
 STARTUP-PROBE home minheight 279 ← profileCard->heightForWidth(...) 这一段 269 ms
 ```
 
-`heightForWidth()` 逐个问子控件的 `sizeHint()`（做法见 `HomeProfileCard`），逐个计时：
+`heightForWidth()` 逐个问子控件的 `sizeHint()`（写法见 `MainWindowUI::setupHomePage()` 里那颗 `profileCard`，对象名 `homeProfileCard`），逐个计时：
 
 ```
 STARTUP-PROBE carditem QPushButton 264   ← 就是这一下

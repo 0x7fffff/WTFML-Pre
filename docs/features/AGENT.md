@@ -80,8 +80,8 @@
 | `maxTokensField` | max_tokens / max_completion_tokens | max_tokens |
 | `systemRole` | system / developer | system |
 | `reasoningEcho` | display-only / send-back | display-only |
-| `temperature` | send / omit | send |
-| `toolChoice` | auto / omit | auto |
+| `sendTemperature` | on / off | on |
+| `sendToolChoice` | on / off | on |
 
 工具线上名必须匹配 `^[A-Za-z0-9_-]+$`；内部 `fs.read` 映射为 `fs_read`。错误分类：`NoConfiguration / Unauthorized / RateLimited / Quota / Network / Protocol / ContextOverflow / ToolError / EgressApprovalRequired / EgressBlocked / ApprovalDenied / Cancelled / Internal`；401/403/配额不重试，首字节前网络/429/5xx 最多 2 次（1 s / 4 s，尊重 Retry-After），流开始后失败保留部分文本不自动重发。
 
@@ -932,4 +932,4 @@ Stage 5 的八个阶段与 P2 修复病例库（默认关闭，见 §9.4.3 与 �
 | Brave/Tavily、HTTP/SSE MCP、`command.run` | 已移出计划 |
 | 高 DPI/读屏/长路径/换用户解密/视觉套件 | 人工项，见 §13.3 |
 
-人工验收项见 §13.3。剩余计划只在 [ROADMAP](../ROADMAP.md) 维护：智能体按 4.1 智能化、4.2 缓存与 Token、4.3 提示词与回归集推进，结构改造等 4.1 交付后定稿。可靠性与智能化主体已完成，写在本文 §8.0 / §9.2 / §9.4.1 / §9.4.2 / §9.4.8。
+人工验收项见 §13.3。剩余计划只在 [ROADMAP](../ROADMAP.md) 维护；结构改造（D1–D13）与可靠性、智能化两批已交付，写在本文 §8.0 / §9.2 / §9.4.1 / §9.4.2 / §9.4.8，原来按 4.1 智能化 / 4.2 缓存与 Token / 4.3 提示词与回归集排的条目留在 [ROADMAP_ARCHIVE_20261201](../archive/ROADMAP_ARCHIVE_20261201.md)。
