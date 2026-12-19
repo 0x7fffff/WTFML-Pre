@@ -263,6 +263,11 @@ struct SearchRank {
 SearchRank searchRank(const Hit &hit, QStringView query);
 SearchRank searchRankForTerms(const Hit &hit, const QStringList &terms);
 
+struct SearchCursor {
+    QString term;
+    int offset = 0;
+};
+
 struct SearchResult {
     bool ok = false;
     QString problem; ///< 给用户看的中文话术（空 = 没问题）
@@ -271,6 +276,7 @@ struct SearchResult {
     int limit = 0;
     QList<Hit> hits;
     QStringList searchTerms; ///< 关键词排序使用的实际查询词（已处理版本前缀和别名）
+    QList<SearchCursor> nextPages; ///< 各实际查询词独立的续页位置
 };
 
 /// 搜索请求的地址。`limit` 由调用方定（界面上是一页 20 条，`offset` 用于"加载更多"）。

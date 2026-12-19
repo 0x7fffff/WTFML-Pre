@@ -11,6 +11,7 @@
 #include <QFileInfo>
 
 #include "server/ServerRegistry.hpp"
+#include "util/AppPaths.hpp"
 
 ServerWorkspaceController::ServerWorkspaceController(QObject *parent) : QObject(parent) {}
 
@@ -29,6 +30,8 @@ ServerRun::ServerProcess *ServerWorkspaceController::ensureProcess(const QString
             &ServerWorkspaceController::statusChanged);
     connect(created, &ServerRun::ServerProcess::lineAppended, this,
             &ServerWorkspaceController::lineAppended);
+    connect(created, &ServerRun::ServerProcess::logReset, this,
+            &ServerWorkspaceController::logReset);
     connect(created, &ServerRun::ServerProcess::forceKillAvailable, this,
             &ServerWorkspaceController::forceKillAvailable);
     connect(created, &ServerRun::ServerProcess::exited, this,
@@ -64,6 +67,20 @@ bool ServerWorkspaceController::detach(const QString &serverId) {
     }
     running->detach();
     return true;
+}
+
+void ServerWorkspaceController::restoreManaged(const QStringList &serverIds) {
+    for (const QString &id : serverIds) {
+        const QString directory = AppPaths::serverDir(id);
+        if (ServerRun::ServerProcess::managedSessionExists(directory)) {
+            auto *current = process(id);
+            if (current && current->isManaged()
+                && QDir(current->workingDirectory()) != QDir(directory)) {
+                current->detach();
+            }
+            ensureProcess(id)->attachManaged(id, directory);
+        }
+    }
 }
 
 ServerInstall::Plan ServerWorkspaceController::launchPlan(const QString &serverId,

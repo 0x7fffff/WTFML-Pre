@@ -104,7 +104,8 @@ public:
     void search(const QString &requestKey, ResourceCatalog::Kind kind,
                 ResourceCatalog::Source source, const QString &query,
                 const QString &gameVersion = QString(), const QString &loader = QString(),
-                const QString &category = QString(), bool matchPartialNames = false);
+                const QString &category = QString(), bool matchPartialNames = false,
+                const QList<ResourceCatalog::SearchCursor> &pages = {});
     void cancelSearch(ResourceCatalog::Kind kind, ResourceCatalog::Source source);
 
     /**
@@ -369,8 +370,7 @@ public:
     /// 掐掉所有还在飞的请求（窗口关了、或者要重来一遍时用）。
     void abortAll();
 
-    /// 一页取多少条。**没有"加载更多"**：这一轮就是搜一页出来给用户挑，翻页还没做
-    /// （要做得连 offset 和"结果到底有没有下一页"一起做，不是只把数字改大）。
+    /// 每个实际查询词单页请求的项目数。
     ///
     /// NOTE: 放在 signals 段**外面**（这里、而不是下面）—— 那一整段是给 moc 看的，
     /// 里面放一个数据成员 moc 会直接报 `Not a signal or slot declaration`。
@@ -421,8 +421,12 @@ private:
     void startResourceGet(const QString &requestKey, const QNetworkRequest &request,
                           RequestBudget::ControlGet::Completion finished,
                           bool fallbackAttempt = false);
+    struct SearchRequest {
+        QNetworkRequest request;
+        ResourceCatalog::SearchCursor cursor;
+    };
     void searchNext(const QString &requestKey, ResourceCatalog::Source source,
-                    QList<QNetworkRequest> requests, ResourceCatalog::SearchResult result);
+                    QList<SearchRequest> requests, ResourceCatalog::SearchResult result);
     /// CurseForge 版本列表的下一页（见 `fetchVersions(..., allPages=true)`）。状态在
     /// `m_versionsPages` 里，取消时整格摘掉即可，不靠 lambda 自持。
     void requestVersionsPage(const QString &requestKey, const QString &projectId,

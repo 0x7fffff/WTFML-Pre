@@ -43,6 +43,7 @@ constexpr int kLatestChunk = 100;
 
 /// 元数据请求遇到瞬时断连/5xx 时最多发几次（共用一个 15 秒整项截止）。
 constexpr int kMetadataAttempts = 3;
+constexpr int kCurseForgeSearchLimit = 10000;
 
 /// CurseForge 那条路要额外带的头：`x-api-key`（**只有用户自己填了 key 才有**）。
 ///
@@ -397,7 +398,8 @@ void ResourceStore::startResourceGet(const QString &requestKey, const QNetworkRe
 void ResourceStore::search(const QString &requestKey, ResourceCatalog::Kind kind,
                            ResourceCatalog::Source source, const QString &query,
                            const QString &gameVersion, const QString &loader,
-                           const QString &category, bool matchPartialNames) {
+                           const QString &category, bool matchPartialNames,
+                           const QList<ResourceCatalog::SearchCursor> &pages) {
     // 换掉上一发 = 删作业：还排在 Control 队列里的一个字节都不会发，已经发出去的那一发作废、
     // **不回调**。所以下面那些回调里不再需要"这一发还是不是手上这个"的比较。
     delete m_replies.take(requestKey);
@@ -405,8 +407,10 @@ void ResourceStore::search(const QString &requestKey, ResourceCatalog::Kind kind
     // 用户又动了一下（换分类 / 又敲了一次回车）= 那一批图标重新开始算。这道闸只管
     // "这一屏别一张张干等"，不该管一整个会话：他刚才多半就是去把代理打开了
     // （见 m_iconGaveUp 那段）。
-    m_iconHostFailures = 0;
-    m_iconGaveUp = false;
+    if (pages.isEmpty()) {
+        m_iconHostFailures = 0;
+        m_iconGaveUp = false;
+    }
 
     const bool isCurseForge = source == ResourceCatalog::Source::CurseForge;
     // 接口根地址**两条路都递**：CurseForge 那一侧 key 空不空、走镜像还是
@@ -425,24 +429,31 @@ void ResourceStore::search(const QString &requestKey, ResourceCatalog::Kind kind
     result.searchTerms = matchPartialNames
         ? ResourceCatalog::interactiveSearchTerms(kind, searchText)
         : QStringList{ResourceCatalog::canonicalSearchText(kind, searchText)};
-    QList<QNetworkRequest> requests;
+    QList<ResourceCatalog::SearchCursor> cursors = pages;
+    if (cursors.isEmpty()) {
+        for (const auto &term : result.searchTerms) cursors.append({term, 0});
+    }
+    QList<SearchRequest> requests;
     const QString base = isCurseForge ? curseForgeApiBase() : m_modrinthApiBaseOverride;
     const auto headers = isCurseForge ? apiKeyHeaders(m_curseForgeApiKey)
                                      : QList<QPair<QByteArray, QByteArray>>();
-    for (const auto &term : result.searchTerms) {
+    for (const auto &cursor : cursors) {
+        const int limit = isCurseForge ? qMin(kSearchPageSize, kCurseForgeSearchLimit - cursor.offset)
+                                      : kSearchPageSize;
         const QString url = ResourceCatalog::searchUrl(
-            kind, term, 0, kSearchPageSize, searchVersion, loader, source, category, base);
-        requests.append(resourceRequest(url, headers));
+            kind, cursor.term, cursor.offset, limit, searchVersion, loader, source, category, base);
+        requests.append({resourceRequest(url, headers), cursor});
     }
     searchNext(requestKey, source, std::move(requests), std::move(result));
 }
 
 void ResourceStore::searchNext(const QString &requestKey, ResourceCatalog::Source source,
-                               QList<QNetworkRequest> requests, ResourceCatalog::SearchResult result) {
+                               QList<SearchRequest> requests, ResourceCatalog::SearchResult result) {
     // Keep one active request per site under the original key, including cancellation and mirror fallback.
-    const QNetworkRequest request = requests.takeFirst();
-    startResourceGet(requestKey, request,
-        [this, requestKey, source, requests = std::move(requests), result = std::move(result)]
+    const SearchRequest current = requests.takeFirst();
+    startResourceGet(requestKey, current.request,
+        [this, requestKey, source, cursor = current.cursor,
+         requests = std::move(requests), result = std::move(result)]
         (QNetworkReply *reply, const QString &jobError) mutable {
             const QString action = QCoreApplication::translate("ResourceStore", "搜索");
             if (reply == nullptr) {
@@ -457,6 +468,12 @@ void ResourceStore::searchNext(const QString &requestKey, ResourceCatalog::Sourc
                         ? ResourceCatalog::parseCurseForgeSearch(body) : ResourceCatalog::parseSearch(body);
                     result.problem = page.problem;
                     result.ok = result.ok || page.ok;
+                    const int total = source == ResourceCatalog::Source::CurseForge
+                        ? qMin(page.totalHits, kCurseForgeSearchLimit) : page.totalHits;
+                    const auto nextOffset = qint64(page.offset) + page.hits.size();
+                    if (page.ok && !page.hits.isEmpty() && page.offset == cursor.offset && nextOffset < total) {
+                        result.nextPages.append({cursor.term, int(nextOffset)});
+                    }
                     result.hits.append(std::move(page.hits));
                     result.totalHits = page.totalHits;
                     result.offset = page.offset;
@@ -469,6 +486,10 @@ void ResourceStore::searchNext(const QString &requestKey, ResourceCatalog::Sourc
             if (result.problem.isEmpty() && !requests.isEmpty()) {
                 searchNext(requestKey, source, std::move(requests), std::move(result));
                 return;
+            }
+            if (!result.problem.isEmpty()) {
+                result.nextPages.append(cursor);
+                for (const auto &request : requests) result.nextPages.append(request.cursor);
             }
             if (result.searchTerms.size() > 1) {
                 QSet<QString> projectIds;

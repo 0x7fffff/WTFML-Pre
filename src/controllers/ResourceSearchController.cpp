@@ -16,7 +16,9 @@
 #include "download/ResourceStore.hpp"
 #include "manage/VersionManager.hpp"
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QLineEdit>
+#include <QPushButton>
 #include <QSet>
 #include <QTreeWidget>
 #include <utility>
@@ -25,6 +27,7 @@ namespace {
 constexpr int kVersionsRequestKeyRole = Qt::UserRole + 41;
 constexpr int kSearchSourceRankRole = Qt::UserRole + 42;
 constexpr int kSearchRankRole = Qt::UserRole + 43;
+constexpr int kSearchErrorRole = Qt::UserRole + 44;
 
 /// 新版本号（26.1 / 26.2 …）在下载树里归成 `26.x` 一行；1.21 这类旧写法保持原样。
 QString downloadVersionRowKey(const QString &version)
@@ -58,6 +61,7 @@ void ResourceSearchController::startResourceSearch(ResourceCatalog::Kind kind) {
     }
     const QLineEdit *edit = m_owner.m_ui->getDownloadSearchEdit(key);
     const QString query = edit == nullptr ? QString() : edit->text().trimmed();
+    if (auto *button = m_owner.m_ui->getDownloadResourceNextPage(key)) button->hide();
 
     // 上一批结果连同展开状态一起清掉，盖上整块加载态（150ms 还没回来才露面）。不盖的话，
     // 用户按回车之后界面**完全没有反应**（请求一秒上下才回来），而"点了没反应"是用户唯一
@@ -72,10 +76,11 @@ void ResourceSearchController::startResourceSearch(ResourceCatalog::Kind kind) {
     batch.query = query;
     batch.combined = combined;
     batch.pending = QSet<ResourceCatalog::Source>(sources.cbegin(), sources.cend());
-    m_searchBatches.insert(key, std::move(batch));
     const QString gameVersion = m_owner.downloadFilterGameVersion(kind);
     const QString loader = m_owner.downloadFilterLoader(kind);
     const QString category = m_owner.downloadFilterCategory(kind);
+    batch.gameVersion = gameVersion;
+    batch.category = category;
 
     m_owner.appendLog(query.isEmpty() ? MainWindow::tr("正在获取最热门的%1…").arg(ResourceCatalog::kindLabel(kind))
                               : MainWindow::tr("正在搜索%1「%2」…")
@@ -104,25 +109,76 @@ void ResourceSearchController::startResourceSearch(ResourceCatalog::Kind kind) {
 
     const QString loaderName = loader.isEmpty() ? QString()
         : shownText(m_owner.m_ui->getDownloadFilterLoaderCombo(key));
+    for (const auto source : sources) {
+        batch.loaders.insert(source, combined ? ResourceCatalog::loaderRequestValue(loaderName, source)
+                                              : loader);
+    }
+    const auto active = m_searchBatches.insert(key, std::move(batch));
     for (const auto source : ResourceCatalog::allSources()) {
         if (!sources.contains(source)) {
             m_owner.m_resourceStore->cancelSearch(kind, source);
             continue;
         }
-        const QString sourceLoader = combined ? ResourceCatalog::loaderRequestValue(loaderName, source) : loader;
-        m_owner.m_resourceStore->search(ResourceCatalog::searchRequestKey(kind, source), kind, source,
-                                       query, gameVersion, sourceLoader, category, /*matchPartialNames=*/true);
+        requestPage(kind, source, active.value());
+    }
+}
+
+void ResourceSearchController::clearResourceSearch(ResourceCatalog::Kind kind) {
+    const QString key = ResourceCatalog::kindKey(kind);
+    m_searchBatches.remove(key);
+    for (const auto source : ResourceCatalog::allSources()) {
+        m_owner.m_resourceStore->cancelSearch(kind, source);
+    }
+    if (auto *button = m_owner.m_ui->getDownloadResourceNextPage(key)) button->hide();
+    if (auto *tree = m_owner.m_ui->getDownloadResourceTree(key)) {
+        LoadingState::finish(tree);
+        tree->clear();
+    }
+}
+
+void ResourceSearchController::requestPage(ResourceCatalog::Kind kind, ResourceCatalog::Source source,
+                                           const SearchBatch &batch,
+                                           const QList<ResourceCatalog::SearchCursor> &pages) {
+    m_owner.m_resourceStore->search(ResourceCatalog::searchRequestKey(kind, source), kind, source,
+                                   batch.query, batch.gameVersion, batch.loaders.value(source),
+                                   batch.category, /*matchPartialNames=*/true, pages);
+}
+
+void ResourceSearchController::loadNextPage(ResourceCatalog::Kind kind) {
+    const QString key = ResourceCatalog::kindKey(kind);
+    auto batch = m_searchBatches.find(key);
+    auto *tree = m_owner.m_ui->getDownloadResourceTree(key);
+    auto *button = m_owner.m_ui->getDownloadResourceNextPage(key);
+    if (batch == m_searchBatches.end() || !tree || !button || !batch->pending.isEmpty() ||
+        batch->nextPages.isEmpty()) return;
+
+    const int last = tree->topLevelItemCount() - 1;
+    if (last >= 0 && tree->topLevelItem(last)->data(0, kSearchErrorRole).toBool()) {
+        delete tree->takeTopLevelItem(last);
+    }
+    batch->pageStart = tree->topLevelItemCount();
+    batch->loadingNext = true;
+    batch->problems.clear();
+    button->setEnabled(false);
+    button->setToolTip({});
+    button->setText(QCoreApplication::translate("ResourceSearchController", "正在加载下一页…"));
+    for (const auto source : ResourceCatalog::allSources()) {
+        const auto pages = batch->nextPages.value(source);
+        if (pages.isEmpty()) continue;
+        batch->pending.insert(source);
+        requestPage(kind, source, batch.value(), pages);
     }
 }
 
 void ResourceSearchController::fillResourceHitRows(QTreeWidget *tree, ResourceCatalog::Kind kind,
-                                      const ResourceCatalog::SearchResult &result, bool combined) {
+                                      const ResourceCatalog::SearchResult &result, bool combined,
+                                      int pageStart) {
     if (tree == nullptr) {
         return;
     }
     const int column = MainWindowUI::versionTreeKeyColumn();
     int rank = 0;
-    int position = 0;
+    int position = pageStart;
     const QString naming = kind == ResourceCatalog::Kind::Mod ? ModNameIndex::displayMode() : QString();
     for (const ResourceCatalog::Hit &hit : result.hits) {
         auto *item = new QTreeWidgetItem;
@@ -254,6 +310,8 @@ void ResourceSearchController::onResourceSearchFinished(const QString &requestKe
         m_searchBatches.erase(batch);
         return;
     }
+    batch->nextPages.remove(fromSource);
+    if (!result.nextPages.isEmpty()) batch->nextPages.insert(fromSource, result.nextPages);
     if (!result.ok || !result.problem.isEmpty()) {
         const QString problem = batch->combined
             ? QStringLiteral("%1: %2").arg(ResourceCatalog::sourceLabel(fromSource), result.problem)
@@ -263,19 +321,41 @@ void ResourceSearchController::onResourceSearchFinished(const QString &requestKe
     }
     if (result.ok && !result.hits.isEmpty()) {
         LoadingState::finish(tree);
-        batch->hasHits = true;
-        fillResourceHitRows(tree, kind, result, batch->combined);
+        auto additions = result;
+        additions.hits.removeIf([&batch](const auto &hit) {
+            const QString id = hit.iconCacheId();
+            if (batch->displayedProjects.contains(id)) return true;
+            batch->displayedProjects.insert(id);
+            return false;
+        });
+        fillResourceHitRows(tree, kind, additions, batch->combined, batch->pageStart);
     }
     if (!batch->pending.isEmpty()) return;
 
-    const SearchBatch completed = batch.value();
-    m_searchBatches.erase(batch);
-    if (!completed.problems.isEmpty()) {
-        const QString problem = completed.problems.join(QLatin1Char('\n'));
+    const bool hasHits = !batch->displayedProjects.isEmpty();
+    const QString problem = batch->problems.join(QLatin1Char('\n'));
+    if (auto *button = m_owner.m_ui->getDownloadResourceNextPage(key)) {
+        button->setEnabled(true);
+        button->setToolTip(problem);
+        button->setAccessibleDescription(problem);
+        button->setText(batch->loadingNext && !problem.isEmpty()
+            ? QCoreApplication::translate("ResourceSearchController", "重试下一页")
+            : QCoreApplication::translate("ResourceSearchController", "下一页"));
+        button->setVisible(hasHits && !batch->nextPages.isEmpty());
+    }
+    if (batch->loadingNext && batch->pageStart < tree->topLevelItemCount()) {
+        tree->scrollToItem(tree->topLevelItem(batch->pageStart), QAbstractItemView::PositionAtTop);
+    }
+    if (!problem.isEmpty()) {
         const auto retry = [this, kind] { startResourceSearch(kind); };
-        if (completed.hasHits) {
+        if (hasHits) {
             auto *row = m_owner.addResourcePlaceholderRow(tree, problem);
-            LoadingState::failRow(row, problem, retry);
+            row->setData(0, kSearchErrorRole, true);
+            if (batch->loadingNext) {
+                LoadingState::failRow(row, problem, [this, kind] { loadNextPage(kind); });
+            } else {
+                LoadingState::failRow(row, problem, retry);
+            }
         } else {
             LoadingState::fail(tree, problem, retry);
         }
@@ -283,10 +363,10 @@ void ResourceSearchController::onResourceSearchFinished(const QString &requestKe
     }
 
     LoadingState::finish(tree);
-    if (!completed.hasHits) {
+    if (!hasHits) {
         // **问到了、就是没有** —— 不算错，也**不弹窗**（一个"什么都没发生"的弹窗比没有
         // 更烦人）。用记下来的那个搜索词，别读编辑框里现在的字（理由见 startResourceSearch）。
-        const QString &query = completed.query;
+        const QString &query = batch->query;
         m_owner.appendLog(MainWindow::tr("%1 无搜索结果（%2）。")
                       .arg(ResourceCatalog::kindLabel(kind), query.isEmpty() ? MainWindow::tr("空搜索词") : query));
         m_owner.addResourcePlaceholderRow(tree, query.isEmpty()

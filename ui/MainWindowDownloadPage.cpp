@@ -1178,8 +1178,15 @@ void MainWindowUI::setupDownloadResourcePages() {
         Anim::animateExpansion(tree);
         pageLayout->addWidget(tree, 1);
 
+        auto *nextPage = new QPushButton(page);
+        nextPage->setObjectName(categoryKey + QStringLiteral("NextPage"));
+        Theme::markButton(nextPage, Theme::ButtonKind::Neutral);
+        nextPage->hide();
+        pageLayout->addWidget(nextPage, 0, Qt::AlignHCenter);
+
         downloadResourceSearches.insert(categoryKey, search);
         downloadResourceTrees.insert(categoryKey, tree);
+        downloadResourceNextPages.insert(categoryKey, nextPage);
         downloadFilterVersionCombos.insert(categoryKey, versionCombo);
         downloadFilterSourceCombos.insert(categoryKey, sourceCombo);
         downloadFilterTypeCombos.insert(categoryKey, typeCombo);

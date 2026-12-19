@@ -992,6 +992,8 @@ MainWindow::MainWindow(QWidget *parent)
             &MainWindow::onServerStatusChanged);
     connect(m_serverWorkspace, &ServerWorkspaceController::lineAppended, this,
             &MainWindow::onServerLineAppended);
+    connect(m_serverWorkspace, &ServerWorkspaceController::logReset, m_serverConsole,
+            &ServerConsoleController::reloadLog);
     connect(m_serverWorkspace, &ServerWorkspaceController::forceKillAvailable, this,
             &MainWindow::onServerForceKillAvailable);
     connect(m_serverWorkspace, &ServerWorkspaceController::exited, m_serverRun,

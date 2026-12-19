@@ -503,6 +503,7 @@ set(SOURCE_FILES
     # exe 当"服务端"跑一整趟（`--fake-server`）。少了这一个文件会在链接那一步报一串
     # `ServerProcess::…` 的 undefined reference（判据那一半 `ServerRun.hpp` 是纯头，不用列）。
     ${REPO_ROOT}/src/server/ServerProcess.cpp
+    ${REPO_ROOT}/src/server/ServerSession.cpp
     # 服务端设置那两张表 + 那一次真监听：MainWindow.cpp 里那
     # 几条路（摆表单 / 保存 / 体检）直接调它们。少了这两个文件会在链接那一步报一串
     # `ServerPropertiesForm::…` / `ServerPortCheck::…` 的 undefined reference

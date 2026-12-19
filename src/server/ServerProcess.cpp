@@ -51,6 +51,7 @@ ServerProcess::~ServerProcess() {
 }
 
 bool ServerProcess::isRunning() const {
+    if (m_hostSocket) return true;
     return m_process != nullptr && m_process->state() != QProcess::NotRunning;
 }
 
@@ -156,6 +157,12 @@ void ServerProcess::start(const QString &serverId, const QString &dir, const QSt
 }
 
 bool ServerProcess::requestStop() {
+    if (m_hostSocket) {
+        if (m_pendingHostStop || m_status == ServerModel::Status::Stopping) return true;
+        m_pendingHostStop = true;
+        if (m_hostConfirmed && writeHost(QStringLiteral("stop"))) m_pendingHostStop = false;
+        return true;
+    }
     if (m_nativeConsole || !isRunning() || m_process == nullptr) {
         return false;
     }
@@ -175,6 +182,10 @@ bool ServerProcess::requestStop() {
 }
 
 void ServerProcess::forceKill() {
+    if (m_hostSocket) {
+        writeHost(QStringLiteral("kill"));
+        return;
+    }
     if (m_process == nullptr || m_process->state() == QProcess::NotRunning) {
         return;
     }
@@ -184,6 +195,7 @@ void ServerProcess::forceKill() {
 }
 
 bool ServerProcess::stopAndWait() {
+    if (m_hostSocket) return stopHostedAndWait();
     if (!isRunning() || m_process == nullptr) {
         return true;  // 已经不在跑了 —— "停干净了"是事实
     }
@@ -206,6 +218,12 @@ bool ServerProcess::stopAndWait() {
 }
 
 void ServerProcess::detach() {
+    if (m_hostSocket) {
+        disconnectHost();
+        m_status = ServerModel::Status::Stopped;
+        m_startedAtMs = 0;
+        return;
+    }
     if (m_gracefulTimer != nullptr) {
         m_gracefulTimer->stop();  // 交出去之后不该再发 `forceKillAvailable` 了
     }
@@ -229,6 +247,7 @@ void ServerProcess::detach() {
 }
 
 bool ServerProcess::sendCommand(const QString &command) {
+    if (m_hostSocket) return sendHostedCommand(command);
     if (m_nativeConsole || !isRunning() || m_process == nullptr) {
         return false;
     }

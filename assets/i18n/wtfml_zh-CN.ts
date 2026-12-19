@@ -33086,6 +33086,18 @@ Minecraft %2 / %3
     <context>
         <name>ResourceSearchController</name>
         <message>
+            <source>下一页</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在加载下一页…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>重试下一页</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>搜索%1失败：%2</source>
             <translation type="unfinished"></translation>
         </message>
@@ -34716,6 +34728,18 @@ CurseForge API Key 无效或已过期，请重新配置。</source>
     </context>
     <context>
         <name>ServerRun::ServerProcess</name>
+        <message>
+            <source>无法启动服务端后台进程。</source>
+            <translation>无法启动服务端后台进程。</translation>
+        </message>
+        <message>
+            <source>无法连接服务端后台控制台。</source>
+            <translation>无法连接服务端后台控制台。</translation>
+        </message>
+        <message>
+            <source>无法向服务端发送停止命令。</source>
+            <translation>无法向服务端发送停止命令。</translation>
+        </message>
         <message>
             <source>服务端进程未启动（%1）。请检查 Java 设置。</source>
             <translation type="unfinished"></translation>

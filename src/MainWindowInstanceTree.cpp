@@ -33,8 +33,11 @@
 #include "manage/LaunchHistory.hpp"
 #include "manage/VersionManager.hpp"
 #include "settings/LauncherSettings.hpp"
+#include "server/ServerRegistry.hpp"
 #include "util/AppPaths.hpp"
+#include "util/DirectoryChangeWatch.hpp"
 
+#include <QCollator>
 #include <QComboBox>
 #include <QDir>
 #include <QFile>
@@ -45,6 +48,7 @@
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QTreeWidgetItemIterator>
+#include <algorithm>
 
 using namespace MainWindowViewData;
 
@@ -146,6 +150,20 @@ void MainWindow::applyInstalledVersions(const QStringList &installed,
                                         const QStringList &warnings, bool background) {
     QElapsedTimer refreshTimer;
     refreshTimer.start();
+    if (!m_versionsWatch) {
+        m_versionsWatch = new DirectoryChangeWatch(this, [this] { refreshInstalledVersionsAsync(); });
+        m_serversWatch = new DirectoryChangeWatch(this, [this] { refreshServerList(); });
+    }
+    const QDir versionsDir(AppPaths::versionsDir());
+    QStringList watchedPaths{versionsDir.absolutePath()};
+    for (const QFileInfo &dir : versionsDir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks)) {
+        if (!dir.isJunction()) {
+            watchedPaths.append(dir.absoluteFilePath());
+            watchedPaths.append(QDir(dir.absoluteFilePath()).filePath(AppPaths::versionMetaFileName()));
+        }
+    }
+    m_versionsWatch->setPaths(watchedPaths);
+    m_serversWatch->setPaths({ServerRegistry::rootDir()});
     if (!warnings.isEmpty()) {
         m_reportedUnrecognizedVersions = true;
         for (const QString &warning : warnings) {
@@ -252,6 +270,43 @@ void MainWindow::applyInstalledVersions(const QStringList &installed,
         }
         managementRows.insert(part.id, std::move(row));
     }
+    QHash<QString, QDateTime> releaseDates;
+    QHash<QString, QDateTime> gameDates;
+    for (const auto &channel : m_versionManager->availableVersionChannels()) {
+        for (const auto &version : channel.versions) {
+            gameDates.insert(version.id, QDateTime::fromString(version.releaseTime, Qt::ISODate));
+        }
+    }
+    for (const auto &part : managementParts) {
+        if (!part.customName.trimmed().isEmpty()) continue;
+        const QString gameVersion = m_versionManager->instanceDisplayGameVersion(part.id);
+        if (!gameDates.contains(gameVersion) && !gameVersion.isEmpty()) {
+            const auto json = m_versionManager->getVersionJson(gameVersion);
+            gameDates.insert(gameVersion, QDateTime::fromString(json.value(QStringLiteral("releaseTime")).toString(), Qt::ISODate));
+        }
+        auto date = gameDates.value(gameVersion);
+        if (!date.isValid()) {
+            const auto json = m_versionManager->getVersionJson(part.id);
+            date = QDateTime::fromString(json.value(QStringLiteral("releaseTime")).toString(), Qt::ISODate);
+        }
+        releaseDates.insert(part.id, date);
+    }
+    QCollator names;
+    names.setCaseSensitivity(Qt::CaseInsensitive);
+    std::sort(managementParts.begin(), managementParts.end(), [&](const auto &left, const auto &right) {
+        const QString leftName = left.customName.trimmed();
+        const QString rightName = right.customName.trimmed();
+        if (leftName.isEmpty() != rightName.isEmpty()) return !leftName.isEmpty();
+        if (!leftName.isEmpty()) {
+            const int order = names.compare(leftName, rightName);
+            if (order != 0) return order < 0;
+        } else {
+            const auto leftDate = releaseDates.value(left.id);
+            const auto rightDate = releaseDates.value(right.id);
+            if (leftDate != rightDate) return leftDate > rightDate;
+        }
+        return left.id < right.id;
+    });
     // 在线清单返回后会补扫一次本地实例。显示数据相同时保留已经上屏的条目和视口。
     if (!background || managementParts != m_instancePageParts || managementRows != m_instancePageRows) {
         m_instancePageParts = std::move(managementParts);

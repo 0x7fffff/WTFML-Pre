@@ -33689,6 +33689,18 @@ Wait a minute or two and retry.</translation>
     <context>
         <name>ResourceSearchController</name>
         <message>
+            <source>下一页</source>
+            <translation>Next page</translation>
+        </message>
+        <message>
+            <source>正在加载下一页…</source>
+            <translation>Loading next page…</translation>
+        </message>
+        <message>
+            <source>重试下一页</source>
+            <translation>Retry next page</translation>
+        </message>
+        <message>
             <source>搜索%1失败：%2</source>
             <translation>Couldn't search %1: %2</translation>
         </message>
@@ -35331,6 +35343,18 @@ Close the app using the port, or change the port in General.</translation>
     </context>
     <context>
         <name>ServerRun::ServerProcess</name>
+        <message>
+            <source>无法启动服务端后台进程。</source>
+            <translation>Could not start the server's background process.</translation>
+        </message>
+        <message>
+            <source>无法连接服务端后台控制台。</source>
+            <translation>Could not connect to the server's background console.</translation>
+        </message>
+        <message>
+            <source>无法向服务端发送停止命令。</source>
+            <translation>Could not send the stop command to the server.</translation>
+        </message>
         <message>
             <source>服务端进程未启动（%1）。请检查 Java 设置。</source>
             <translation>Server process didn't start (%1). Check Java settings.</translation>

@@ -74,14 +74,19 @@ void runResourceDetailPageTests() {
 
     // 接口根地址是 MainWindow **构造那一刻**读进去的，所以先写 ini 再造窗口（和 ZI 同一个做法）。
     const QString kBaseKey = QStringLiteral("Launcher/CurseForgeApiBase");
-    const auto restoreBase = [kBaseKey] {
+    const QString kMrBaseKey = QStringLiteral("Launcher/ModrinthApiBase");
+    const QVariant savedMrBase = QSettings().value(kMrBaseKey);
+    const auto restoreBase = [kBaseKey, kMrBaseKey, savedMrBase] {
         QSettings sandbox;
         sandbox.remove(kBaseKey);
+        if (savedMrBase.isValid()) sandbox.setValue(kMrBaseKey, savedMrBase);
+        else sandbox.remove(kMrBaseKey);
         sandbox.sync();
     };
     {
         QSettings sandbox;
         sandbox.setValue(kBaseKey, api.baseUrl());
+        sandbox.setValue(kMrBaseKey, api.baseUrl().chopped(2) + QStringLiteral("v2"));
         sandbox.sync();
     }
     // 身份：一个**新加的离线账号**（外观走本地，不发外网请求）。
@@ -129,11 +134,14 @@ void runResourceDetailPageTests() {
         const QString key = ResourceCatalog::kindKey(ResourceCatalog::Kind::Mod);
         QComboBox *sourceCombo = ui == nullptr ? nullptr : ui->getDownloadFilterSourceCombo(key);
         QPushButton *searchButton = ui == nullptr ? nullptr : ui->getDownloadFilterSearchButton(key);
+        QPushButton *nextPage = ui == nullptr ? nullptr : ui->getDownloadResourceNextPage(key);
+        QLineEdit *searchEdit = ui == nullptr ? nullptr : ui->getDownloadSearchEdit(key);
         QTreeWidget *tree = ui == nullptr ? nullptr : ui->getDownloadResourceTree(key);
         QTabWidget *tabs = ui == nullptr ? nullptr : ui->getTabWidget();
         OverlayHost *overlay = ui == nullptr ? nullptr : ui->overlay();
         QComboBox *installed = ui == nullptr ? nullptr : ui->getInstalledVersionCombo();
-        const bool haveAll = sourceCombo != nullptr && searchButton != nullptr && tree != nullptr
+        const bool haveAll = sourceCombo != nullptr && searchButton != nullptr && nextPage != nullptr &&
+                             searchEdit != nullptr && tree != nullptr
                              && tabs != nullptr && overlay != nullptr && installed != nullptr;
         check(haveAll, "ZJ1 模组那一页的控件都在（来源框 / 搜索键 / 结果树 / 选项卡 / 覆盖层 /"
                        "「已安装版本」下拉框）");
@@ -161,8 +169,7 @@ void runResourceDetailPageTests() {
         QApplication::processEvents();
 
         // 来源**先**切成 CurseForge：下面翻左栏那一列分类时，万一那一页顺手发一发
-        // 「最热门的」，那一发也得落在假接口上（Modrinth 那条根地址是写死的，喂不过去，
-        // 会真打到 api.modrinth.com）。
+        // 「最热门的」，也会按本节夹具用的 CurseForge 响应解析。
         const int cfIndex =
             sourceCombo->findData(ResourceCatalog::sourceKey(ResourceCatalog::Source::CurseForge));
         check(cfIndex >= 0, "ZJ1 来源框里找得到 CurseForge");
@@ -212,6 +219,76 @@ void runResourceDetailPageTests() {
                   tree->topLevelItem(1)->data(0, VersionTreeDelegate::titleSuffixRole()).toString().isEmpty(),
               "Mod search shows localized and original names together, and preserves names without a translation");
         if (namedResults) saveDetailShot(QStringLiteral("mod-search-names"));
+
+        api.searchBody = QByteArrayLiteral(R"({"data":[
+          {"id":2990000000,"name":"Page one","slug":"page-one",
+            "latestFilesIndexes":[{"gameVersion":"1.21.1","modLoader":4}]}
+        ],"pagination":{"index":0,"pageSize":20,"resultCount":1,"totalCount":3}})");
+        searchEdit->setText(QStringLiteral("1.21.1 page-one"));
+        searchButton->click();
+        const bool readyForNext = pumpUntil([&] {
+            return tree->topLevelItemCount() == 1 && nextPage->isVisible();
+        }, 5000);
+        check(readyForNext, "Resource search offers the next page when results remain");
+        if (readyForNext) {
+            QTreeWidgetItem *oldRow = tree->topLevelItem(0);
+            oldRow->setExpanded(true);
+            searchEdit->setText(QStringLiteral("unsent-query"));
+            api.searchStatus = 404;
+            nextPage->click();
+            const bool retryOffered = pumpUntil([&] {
+                return nextPage->isEnabled() && nextPage->toolTip().contains(QStringLiteral("404"));
+            }, 5000);
+            check(retryOffered && tree->topLevelItem(0) == oldRow && oldRow->isExpanded(),
+                  "Resource next-page failure preserves old results and offers a retry");
+            api.searchStatus = 200;
+            api.searchBody = QByteArrayLiteral(R"({"data":[
+              {"id":2990000000,"name":"Page one","slug":"page-one"},
+              {"id":2990000001,"name":"Page two","slug":"page-two"}
+            ],"pagination":{"index":1,"pageSize":20,"resultCount":2,"totalCount":3}})");
+            nextPage->click();
+            const bool appended = pumpUntil([&] {
+                return tree->topLevelItemCount() == 2 && nextPage->isHidden();
+            }, 5000);
+            const auto pageRequests = api.requests.filter(QStringLiteral("searchFilter=page-one"))
+                                                   .filter(QStringLiteral("index=1"));
+            check(appended && tree->topLevelItem(0) == oldRow && oldRow->isExpanded() &&
+                      tree->topLevelItem(1)->text(0) == QStringLiteral("Page two") &&
+                      pageRequests.size() == 2 &&
+                      pageRequests.filter(QStringLiteral("gameVersion=1.21.1")).size() == 2,
+                  "Resource next page retries the saved request, deduplicates and hides the button at the end",
+                  pageRequests.join(QLatin1Char('\n')));
+        }
+        const int allIndex = sourceCombo->findData(QStringLiteral("all"));
+        check(allIndex >= 0, "Resource search offers both platforms together");
+        if (allIndex >= 0) {
+            sourceCombo->setCurrentIndex(allIndex);
+            searchEdit->setText(QStringLiteral("combined-pagination-fixture"));
+            api.searchBody = QByteArrayLiteral(R"({"data":[{"id":2990000010,"name":"Combined CF"}],
+              "pagination":{"index":0,"pageSize":20,"resultCount":1,"totalCount":1},
+              "hits":[{"project_id":"mr-first","title":"Combined MR"}],"offset":0,"limit":20,"total_hits":2})");
+            searchButton->click();
+            const bool combinedReady = pumpUntil([&] {
+                return tree->topLevelItemCount() == 2 && nextPage->isVisible();
+            }, 5000);
+            check(combinedReady, "Combined results keep the next page when only one platform has more");
+            if (combinedReady) {
+                api.requests.clear();
+                api.searchBody = QByteArrayLiteral(R"({"hits":[{"project_id":"mr-next","title":"Combined MR next"}],
+                  "offset":1,"limit":20,"total_hits":2})");
+                nextPage->click();
+                const bool combinedAppended = pumpUntil([&] {
+                    return tree->topLevelItemCount() == 3 && nextPage->isHidden();
+                }, 5000);
+                check(combinedAppended && tree->topLevelItem(2)->text(0) == QStringLiteral("Combined MR next") &&
+                          api.requests.filter(QStringLiteral("/v2/search?")).filter(QStringLiteral("offset=1")).size() == 1 &&
+                          api.requests.filter(QStringLiteral("/v1/mods/search?")).isEmpty(),
+                      "Combined next page requests only the platform with remaining results",
+                      api.requests.join(QLatin1Char('\n')));
+            }
+            sourceCombo->setCurrentIndex(cfIndex);
+        }
+        searchEdit->clear();
         api.searchBody = originalSearchBody;
         api.requests.clear();
         searchButton->click();

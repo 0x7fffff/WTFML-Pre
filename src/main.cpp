@@ -40,6 +40,7 @@
 #include "util/DirectorySessionLock.hpp"
 #include "manage/FolderManager.hpp"
 #include "settings/LauncherSettings.hpp"
+#include "server/ServerProcess.hpp"
 
 namespace {
 
@@ -191,6 +192,7 @@ void openFileLog() {
 } // namespace
 
 int main(int argc, char *argv[]) {
+    if (const auto result = ServerRun::runServerSessionCommand(argc, argv)) return *result;
     // 管理员副本：只给一个文件夹加一条写权限，做完立刻退出（见 src/util/Elevation.hpp）。
     //
     // 必须排在最前面：这个进程是用 `ShellExecuteEx(runas)` 拉起来的，如果走到下面的
