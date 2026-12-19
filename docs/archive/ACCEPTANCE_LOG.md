@@ -497,3 +497,5 @@ python tools/acceptance_directory_boundary.py --exe <WTFMinecraftLauncher.exe> -
 2026-12-19｜修复 HTTP 200 响应正文中途断开后被当成成功｜core-agent、core-resources、core-accounts、core-downloads 和凭据保护故障验证 5/5 通过，静态 EXE 从 ZIP 解压后隔离启动通过｜本机接口由单次半截响应误报无版本，变为两次请求并成功读取版本。
 2026-12-19｜资源下载搜索添加「下一页」｜core-resources、主窗口资源详情专项、应用增量构建与文档、布局、翻译检查通过｜验证两站各自翻页、搜索词分别续页、失败重试、保留展开状态、追加去重和末页隐藏按钮。
 2026-12-19｜实例自动排序与目录刷新、内置服务端控制台跨进程恢复｜应用构建、core-servers、实例刷新、服务端进程与设置、退出专项及仓库检查通过｜独立启动器进程退出后重接控制台，补读日志、收发命令、正常停服；实际应用后台入口以隔离服务端夹具完成收发和停服。
+
+2026-12-20｜修 CI 的 main-window 超时：目录变更探测从 QFileSystemWatcher 改成 800 ms 轮询（Windows 上通知句柄会挡住实例目录的改名与删除，删实例那一格就卡死），启动前补全结束后刷新已安装版本列表，主窗口回归把 Program Files 指到空夹具、时限提到 600 s｜本地 `wtfml.main-window` 3799 条断言全通过（290 s）｜CI 50493461950 的 `52 - wtfml.main-window (Timeout)` 是删实例卡住，不是单纯慢；顺带发现补全期间隐藏的实例在补全结束后不会自己回到下拉框。

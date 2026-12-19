@@ -2319,6 +2319,12 @@ int main(int argc, char *argv[]) {
     }
     installFakeNetworkSettings(fakeNet);
 
+    // 完整主窗口回归用自己的 Java 夹具，防止扫描测试机的安装目录耗尽用例时限。
+    const QString programFilesFixture = root.filePath(QStringLiteral("java-discovery"));
+    if (!QDir().mkpath(programFilesFixture)) return 2;
+    for (const char *variable : {"ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"})
+        qputenv(variable, programFilesFixture.toLocal8Bit());
+
     MainWindow window;
     window.show();
     // 7a：窗宽不到 1024 时左导航轨自动折成图标轨（任务卡、实例状态那两格的字都收起）。
@@ -2544,7 +2550,7 @@ int main(int argc, char *argv[]) {
         // 直接验另一半：把目录整个挪走，看占位文案会不会跟着变。
         const QString stash = root.filePath(QStringLiteral("stash-versions"));
         QDir(stash).removeRecursively();
-        QDir().rename(versionsDir.absolutePath(), stash);
+        check(QDir().rename(versionsDir.absolutePath(), stash), "自动刷新期间可以移走版本目录");
         QMetaObject::invokeMethod(&window, "onVersionsFetched", Qt::DirectConnection,
                                   Q_ARG(QStringList, QStringList()));
         check(waitInstalledScan(), "后台扫盘回来了");
@@ -2555,7 +2561,7 @@ int main(int argc, char *argv[]) {
         check(buttonVersionLine(startBtn) == QStringLiteral("未选择版本"),
               "按钮第二行仍是「未选择版本」", buttonVersionLine(startBtn));
 
-        QDir().rename(stash, versionsDir.absolutePath());
+        check(QDir().rename(stash, versionsDir.absolutePath()), "自动刷新期间可以移回版本目录");
         QMetaObject::invokeMethod(&window, "onVersionsFetched", Qt::DirectConnection,
                                   Q_ARG(QStringList, QStringList({QStringLiteral("1.20.1")})));
         check(waitInstalledScan(), "后台扫盘回来了");

@@ -200,6 +200,15 @@ void runLiveInstanceRefreshTests() {
     addVersion(QStringLiteral("1.77.5"), "2026-04-01T00:00:00Z");
     check(pumpUntil([&] { return idsInTree() == QStringList({"1.77.4", "1.77.3", "1.77.5", "1.77.2", "1.77.1"}); }, 7000),
           "An externally added version appears and sorts in the open instance list");
+    const QString stash = QDir(AppPaths::minecraftDir()).filePath(QStringLiteral("moved-versions"));
+    const bool moved = QDir().rename(versions.absolutePath(), stash);
+    check(moved && pumpUntil([&] { return idsInTree().isEmpty(); }, 5000),
+          "The active instance list releases the versions directory for external moves");
+    if (moved) {
+        check(QDir().rename(stash, versions.absolutePath()) &&
+                  pumpUntil([&] { return idsInTree().size() == 5; }, 5000),
+              "Restoring the versions directory repopulates the live instance list");
+    }
     InstanceFilesPage page;
     const QString mods = QDir(AppPaths::minecraftDir()).filePath(QStringLiteral("watched-fixture/mods"));
     page.setDirectory(mods);

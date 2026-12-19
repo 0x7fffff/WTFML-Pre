@@ -746,10 +746,11 @@ set_tests_properties(wtfml.workspace PROPERTIES
     TIMEOUT 30
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;${WTFML_TEST_RUNTIME_ENVIRONMENT}"
 )
-# TIMEOUT 480：单独跑约 200 秒，和其他套件并行或机器忙时会超过 240 秒。
+# TIMEOUT 600：本机单独跑约 290 秒（3799 条断言），CI 那台更慢；原来 480 只够
+# 一次"机器空着"的量法，两个新用例组进来之后没有余量了。
 set_tests_properties(wtfml.main-window PROPERTIES
     LABELS "ui;integration"
-    TIMEOUT 480
+    TIMEOUT 600
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;${WTFML_TEST_RUNTIME_ENVIRONMENT}"
 )
 
