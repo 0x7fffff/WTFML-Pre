@@ -33689,6 +33689,18 @@ Wait a minute or two and retry.</translation>
     <context>
         <name>ResourceSearchController</name>
         <message>
+            <source>下一页</source>
+            <translation>Next page</translation>
+        </message>
+        <message>
+            <source>正在加载下一页…</source>
+            <translation>Loading next page…</translation>
+        </message>
+        <message>
+            <source>重试下一页</source>
+            <translation>Retry next page</translation>
+        </message>
+        <message>
             <source>搜索%1失败：%2</source>
             <translation>Couldn't search %1: %2</translation>
         </message>

@@ -3706,6 +3706,9 @@ public:
     QTreeWidget *getDownloadResourceTree(const QString &categoryKey) const {
         return downloadResourceTrees.value(categoryKey, nullptr);
     }
+    QPushButton *getDownloadResourceNextPage(const QString &categoryKey) const {
+        return downloadResourceNextPages.value(categoryKey, nullptr);
+    }
     /// 那一页上面那个搜索框（回车就搜，见 downloadSearchHint() 那段）。
     /// 它同时是筛子行里的**「名称」那一格**（行的排法见 .cpp 里那一段）。
     QLineEdit *getDownloadSearchEdit(const QString &categoryKey) const {
@@ -4124,6 +4127,7 @@ private:
     /// 后面四页那四张资源表 + 各自的搜索框，按分类键索引（见头文件上面那段）。
     /// 五页里「游戏」不在里头（它不用搜），所以这里是四对。
     QHash<QString, QTreeWidget *> downloadResourceTrees;
+    QHash<QString, QPushButton *> downloadResourceNextPages;
     QHash<QString, QLineEdit *> downloadResourceSearches;
     /// 那几页筛子行里的控件（按分类键索引，键就是 downloadCategoryKeys() 里那几个之一）。
     /// 「模组加载器」那一份**只有模组页有一个条目**（别的页没有这个键）—— 取的时候回 nullptr，

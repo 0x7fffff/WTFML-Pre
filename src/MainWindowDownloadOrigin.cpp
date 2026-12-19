@@ -28,6 +28,7 @@
 #include "..\ui\OverlayHost.hpp"
 #include "controllers/MainWindowViewData.hpp"
 #include "controllers/NavigationReturn.hpp"
+#include "controllers/ResourceSearchController.hpp"
 #include "download/ResourceCatalog.hpp"
 #include "manage/VersionManager.hpp"
 
@@ -305,9 +306,7 @@ void MainWindow::onNavigationApplied(int sourceIndex, int index, bool reselected
     // 筛子搜一次（既不替用户白等一下，也不白烧一次限流额度）。
     if (known) {
         resetDownloadFilters(kind);
-        if (QTreeWidget *tree = m_ui->getDownloadResourceTree(ResourceCatalog::kindKey(kind))) {
-            tree->clear();
-        }
+        m_resourceSearch->clearResourceSearch(kind);
     }
 
     // ③ 左栏回到第一栏 —— 那**就是**下载页的首页（「游戏」：在线版本清单，见

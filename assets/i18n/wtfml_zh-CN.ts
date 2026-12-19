@@ -33086,6 +33086,18 @@ Minecraft %2 / %3
     <context>
         <name>ResourceSearchController</name>
         <message>
+            <source>下一页</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在加载下一页…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>重试下一页</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>搜索%1失败：%2</source>
             <translation type="unfinished"></translation>
         </message>
