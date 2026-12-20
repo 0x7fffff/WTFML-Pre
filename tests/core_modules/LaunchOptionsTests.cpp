@@ -861,8 +861,12 @@ void runLaunchOptionsTests(const QString &sandbox) {
         for (const ClasspathEntry &entry : entries) {
             if (entry.label != QStringLiteral("org.example:local-only:1.0")) continue;
             sawLocalOnly = true;
+            // 路径是 native 分隔符（Windows 上是 `\`），比对前先归一。
+            QString normalized = entry.path;
+            normalized.replace(QLatin1Char('\\'), QLatin1Char('/'));
             check(entry.kind == QStringLiteral("library") &&
-                      entry.path.endsWith(QStringLiteral("org/example/local-only/1.0/local-only-1.0.jar")),
+                      normalized.endsWith(
+                          QStringLiteral("org/example/local-only/1.0/local-only-1.0.jar")),
                   "ZD9 只有 name 的库也在 classpath 清单里（体检清单里没有它）", entry.path);
         }
         check(sawLocalOnly, "ZD9 classpath 清单里找得到那条只有 name 的库");
