@@ -1,11 +1,12 @@
 id: repair-plan
 when: Before any repair that writes files, mods, or settings: transaction steps, plan format, $from references, amendPlan, error codes.
-version: 2
+version: 3
 
 ## Transactions
 
+- **Pre-flight (hard rule)**: before any `repair.begin`, run `loader.verify`, `instance.integrity`, and `instance.classpath`. All three must pass; if one fails, repair that layer first (`instance.repairCore`, then `loader.inspect` -> `loader.install` -> `loader.attach` with a different version). `profile.unknown` means the profile was not checked, not clean.
 - `repair.begin` copies the instance into an isolated workspace and records a baseline of `mods/`, `config/`, `defaultconfigs/`, and `options`. It returns `workspaceId` and `transactionId`.
-- Its disk budget comes from the measured scope size, not from a fixed limit. `diskBudgetMb` is optional and only raises it; a value below the measured scope is raised to it. A budget above the automatic ceiling (8 GB) needs the user's confirmation card, and a scope above 32 GB is refused. A transaction that never got a workspace does not block the next `repair.begin`.
+- Its disk budget comes from the measured scope size. `diskBudgetMb` is optional and only raises it; a value below the measured scope is raised to it. A budget above the automatic ceiling (8 GB) needs user confirmation, and a scope above 32 GB is refused. A transaction that never got a workspace does not block the next `repair.begin`.
 - Every write in the transaction carries that `workspaceId`: `fs.write`, `mods.setEnabled`, `mods.installFix`, `mods.remove`, and `settings.set`. If you omit `workspaceId` (or `transactionId` on `repair.verify` / `repair.finish`) while the active transaction exists, the launcher fills it from that transaction; an explicit value is never overwritten and a wrong one is still rejected.
 - `repair.diff` lists the changes. `repair.verify` runs an isolated test launch. `repair.status` shows the open transaction.
 - `repair.finish` with `commit` re-checks source hashes and applies the diff in one step. Before it applies, the launcher backs up every overwritten or deleted file, so the player can restore it in one click. Do not call `backup.create` only for a commit.
@@ -20,30 +21,30 @@ For a repair with more than one write, or one that needs a test launch, submit o
 - `goal`: at most 500 characters.
 - `steps`: a JSON array of step objects, not a string. Each step has `tool`, `arguments`, and `reason`. Add `verify: true` on the verification step. Add `rollback` to say how the step is undone.
 - Use internal tool names (`mods.setEnabled`, not `mods_set_enabled`) and the key `arguments`, not `args`.
-- Order: `repair.begin` first, the writes, one verification step (`repair.verify`), `repair.finish` with `commit` last. Put the `commit` step in the plan.
+- Order: `repair.begin` first, the writes, one verification step (`repair.verify`), `repair.finish` with `commit` last. Put the `commit` step in the plan. List out-of-scope changes (loader upgrade, version profile replacement) as separate steps with rollback cost.
 - After a `repair.begin` step, later steps may omit `workspaceId` and `transactionId`; they are filled from the active transaction at run time. You can still refer to an earlier step's output (0-based) with `{"$from": "step:<N>.result.data.<field>"}`:
   - writes: `{"$from": "step:0.result.data.workspaceId"}`
   - `repair.verify` and `repair.finish`: `{"$from": "step:0.result.data.transactionId"}`
 - `symptomKey` uses only ASCII letters, digits, and `_.:+|-` (no spaces). Or leave it out.
 - Never open an empty transaction. Never run `repair.verify` without a concrete change to verify.
 
-If the plan is rejected as invalid, fix the named field and resubmit once.
+If the plan is rejected as invalid, fix the named field and resubmit once. Missing a verification step in `workflow.amendPlan` is auto-filled with `repair.verify` when a transaction is active; otherwise the error gives a copyable template with the `transactionId` `$from` reference. Out-of-range `$from` errors give the start index, valid range, and a rewritten example. Unknown tools list the 3 closest valid names and remind you to use dotted internal names.
 
 ## Running the plan
 
-1. Call each planned step with exactly the planned tool name and arguments. Do not add or drop fields. Fields with `$from` are filled in by the launcher.
+1. Call each planned step with exactly the planned tool name and arguments. Do not add or drop fields. Fields with `$from` are filled in by the launcher; a direct call with a `$from` placeholder is rejected, and a direct call does not count as a plan step. A `workflow.finish` remaining-steps error lists completed and missing steps.
 2. After the writes, check `repair.diff`.
 3. Verify with `repair.verify`. For multi-mod or modpack repairs that may uncover secondary errors, pass `keepWorkspaceOnFailure: true` so the workspace is preserved on failure; inspect `failureSummary`, `failureSignals`, and search `logArtifactId` with `artifact.search` before paginating with `artifact.read`.
-4. Commit (`repair.finish` `commit`) only after verification passes. An `instance.repairCore` result with empty `changedFiles` and profile issues is not a completed core repair; use `loader.inspect` / `loader.install` / `loader.attach` next.
+4. Commit (`repair.finish` `commit`) only after verification passes. An `instance.repairCore` result with empty `changedFiles` and profile issues is not a completed core repair; use `loader.inspect` / `loader.install` / `loader.attach` next. Same-version `loader.attach` is a no-op: install a different loader version first, then attach.
 5. If verification fails with `keepWorkspaceOnFailure: true` and you find a concrete follow-up fix, call `workflow.amendPlan` to apply the extra change in the same `workspaceId` and re-run `repair.verify` on the same `transactionId` instead of rebuilding the workspace from scratch. If no viable fix remains, roll back once (`repair.finish` `rollback`) and call `workflow.reportBlocked`. Never retry `repair.verify` without a change and never commit a failed verification.
 
 **A failed step stops all writes. Do not resubmit the whole plan.** Call `workflow.amendPlan` with `planSteps` set to only the steps that have not run yet. Executed steps, their results, and the open transaction are kept. The result reports `startIndex` (0-based); an out-of-range `$from` error lists the completed step count and the valid index range.
 
 ## Reading declared mismatches
 
+- When tools disagree, state the conflict and which side the launch result confirms; name the tool and field for a suspected false positive. Do not put unverified causality in `rootCause`.
 - `mods.analyzeCompatibility` / `mods.listIssues` / `mods.dependencyGraph` report what the JARs declare. A launch that already reached the milestone with that combination proves the loader did not block it: do not change versions for it and do not list it as unresolved.
 - A version range in a Forge mods.toml without brackets (`versionRange="1.0.0"`) is a Maven "recommended version": it restricts nothing. Only bracketed sets such as `[1.2,)` do.
-- When tools disagree (analyzer vs dependency graph vs solver), the launch result wins. Name the tools that disagreed instead of picking one and guessing.
 
 ## Error codes
 

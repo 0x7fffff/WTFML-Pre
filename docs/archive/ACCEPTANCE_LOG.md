@@ -507,3 +507,4 @@ python tools/acceptance_directory_boundary.py --exe <WTFMinecraftLauncher.exe> -
 
 2026-12-20｜下载页资源搜索改成翻页：底部固定「上一页 / 第 N 页 / 下一页」，一页一次请求，看过的页直接用内存里的结果重画，翻页失败留在原页并可重试｜wtfml.main-window 全过（含翻页、回退复用、失败重试与合并来源先到即显示），wtfml.ui 通过，check-i18n PASS｜「下一页」到头是置灰而不是消失；后到的来源仍往里插、保留已上屏的行与展开状态。
 2026-12-20｜兼容 MUA 与 SJMC 的第三方认证登录｜core-accounts、ui-refresh-check、应用构建、文档链接、仓库布局、翻译和差异检查通过｜支持标准 meta 与早期根级 Yggdrasil 元数据，兼容两种签名公钥字段；未声明 Mojang anti-features 时在确认页提示风险。
+2026-12-20｜智能体计划协议纠错与崩溃急救技能 pre-flight：amendPlan 缺验证步自动补/带模板、$from 越界给改写示例、未知工具给 3 个最近合法名、直接调用拒绝 $from 占位、workflow.finish 列出已完成与还差步骤，技能与提示词写入 pre-flight/阶梯/预算/冲突口径｜仓库静态检查通过，远程 CI 由 PR 验证（本地未跑测试）｜技能正文贴近 8 KB 预算，崩溃手册压到 8181 字节；提示词版本升到 13。
