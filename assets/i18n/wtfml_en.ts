@@ -8224,6 +8224,10 @@ Sign in with an account that owns the game and has a profile.</translation>
     <context>
         <name>AuthlibLoginPrompt</name>
         <message>
+            <source>该服务器未声明 Mojang 反特性检查。继续登录会让 authlib-injector 接管部分 Mojang 权限查询，请只在你信任该服务器时继续。</source>
+            <translation>This server doesn't declare Mojang anti-features. Continuing lets authlib-injector handle some Mojang permission checks locally. Continue only if you trust this server.</translation>
+        </message>
+        <message>
             <source>服务器：%1
 %2
 确认无误后再点一次「%3」。</source>
@@ -8264,8 +8268,8 @@ Verify the address, then click "%3" again.</translation>
             <translation>Password</translation>
         </message>
         <message>
-            <source>只支持声明开启 Mojang 反特性检查（feature.enable_mojang_anti_features）的服务器。第三方账号不能用于正版验证服务器或 Realms。</source>
-            <translation>Only servers that declare Mojang anti-features (feature.enable_mojang_anti_features) are supported. Third-party accounts can't join online-mode servers or Realms.</translation>
+            <source>支持 Yggdrasil / authlib-injector 认证服务器。未声明 Mojang 反特性检查的服务器会在确认时提示风险；第三方账号不能用于正版验证服务器或 Realms。</source>
+            <translation>Yggdrasil / authlib-injector auth servers are supported. Servers without the Mojang anti-features declaration show a warning before sign-in. Third-party accounts can't join online-mode servers or Realms.</translation>
         </message>
         <message>
             <source>登录</source>

@@ -8174,6 +8174,10 @@
     <context>
         <name>AuthlibLoginPrompt</name>
         <message>
+            <source>该服务器未声明 Mojang 反特性检查。继续登录会让 authlib-injector 接管部分 Mojang 权限查询，请只在你信任该服务器时继续。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>服务器：%1
 %2
 确认无误后再点一次「%3」。</source>
@@ -8212,7 +8216,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>只支持声明开启 Mojang 反特性检查（feature.enable_mojang_anti_features）的服务器。第三方账号不能用于正版验证服务器或 Realms。</source>
+            <source>支持 Yggdrasil / authlib-injector 认证服务器。未声明 Mojang 反特性检查的服务器会在确认时提示风险；第三方账号不能用于正版验证服务器或 Realms。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

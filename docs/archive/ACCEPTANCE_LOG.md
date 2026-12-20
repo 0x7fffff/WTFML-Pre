@@ -506,3 +506,4 @@ python tools/acceptance_directory_boundary.py --exe <WTFMinecraftLauncher.exe> -
 2026-12-20｜补齐主题全局图片缓存释放｜应用独立构建、core-resources、文档链接、仓库布局、翻译和差异检查通过｜收起主界面时同时清空 `Theme::cachedImage()` 的全局图片缓存，解释了前一版只释放控件引用但内存曲线无明显变化的问题。
 
 2026-12-20｜下载页资源搜索改成翻页：底部固定「上一页 / 第 N 页 / 下一页」，一页一次请求，看过的页直接用内存里的结果重画，翻页失败留在原页并可重试｜wtfml.main-window 全过（含翻页、回退复用、失败重试与合并来源先到即显示），wtfml.ui 通过，check-i18n PASS｜「下一页」到头是置灰而不是消失；后到的来源仍往里插、保留已上屏的行与展开状态。
+2026-12-20｜兼容 MUA 与 SJMC 的第三方认证登录｜core-accounts、ui-refresh-check、应用构建、文档链接、仓库布局、翻译和差异检查通过｜支持标准 meta 与早期根级 Yggdrasil 元数据，兼容两种签名公钥字段；未声明 Mojang anti-features 时在确认页提示风险。
