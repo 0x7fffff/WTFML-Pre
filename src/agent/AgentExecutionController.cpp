@@ -800,7 +800,6 @@ AgentToolResult AgentExecutionController::invoke(const Agent::ToolCall &call) {
                                                    .toJson(QJsonDocument::Compact))
                                  .left(400)));
             }
-        }
     }
 
     // 计划匹配与 `$from` 解析之后统一补上省略的事务上下文；已解析/显式填写的值不被覆盖。
