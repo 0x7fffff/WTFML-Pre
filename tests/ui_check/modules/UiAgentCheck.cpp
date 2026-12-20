@@ -382,6 +382,15 @@ int UiAgentCheck() {
               "#389 输入框：HTML 里只有远程图时给一条提示，文本照旧收成文本附件");
 
         resetHtml();
+        QMimeData mixedHtml;
+        mixedHtml.setHtml(
+            QStringLiteral("<img src=\"%1\"><img src=\"https://example.com/b.png\">").arg(dataUri));
+        probe.insertFromMimeData(&mixedHtml);
+        check(htmlAttachments == 1 && htmlImageCount == 1 && htmlNotices.size() == 1 &&
+                  probe.toPlainText().isEmpty(),
+              "#389 输入框：HTML 里一半读得到一半读不到时，读得到的收下并给提示");
+
+        resetHtml();
         QMimeData blankText;
         blankText.setText(QStringLiteral("\r\n\r\n"));
         probe.insertFromMimeData(&blankText);

@@ -134,6 +134,11 @@ void AgentComposer::insertFromMimeData(const QMimeData *source) {
     // 多张图片的剪贴板（浏览器 / Office）给的是 HTML：一张都拿不到 `hasImage()`，图在 <img src> 里。
     if (source->hasHtml()) {
         const HtmlImages html = collectHtmlImages(source->html());
+        // 读不到的图（网页上的远程地址）说一声；读得到就只留附件，文本不插进输入框。
+        if (html.unreadable > 0) {
+            emit noticeRequested(
+                tr("剪贴板里有图片来自网页，读不到。请把图片存成文件后拖进来，或用截图工具复制。"));
+        }
         if (!html.images.isEmpty() || !html.paths.isEmpty()) {
             if (!html.images.isEmpty()) {
                 QList<AgentView::PendingAttachment> attachments;
@@ -150,11 +155,7 @@ void AgentComposer::insertFromMimeData(const QMimeData *source) {
             if (!html.paths.isEmpty()) emit filesProvided(html.paths);
             return;
         }
-        // 一张都读不到（网页上的远程图）：只提示，文本照旧处理，别把人家一并复制的文字吞掉。
-        if (html.unreadable > 0) {
-            emit noticeRequested(
-                tr("剪贴板里的图片来自网页，读不到。请把图片存成文件后拖进来，或用截图工具复制。"));
-        }
+        // 一张都读不到：文本照旧处理，别把人家一并复制的文字吞掉。
     }
     const QStringList paths = localFilePaths(source);
     if (!paths.isEmpty()) {

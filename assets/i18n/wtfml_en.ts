@@ -901,8 +901,8 @@ The current account's sign-in credentials were kept.</translation>
             <translation>Pasted image</translation>
         </message>
         <message>
-            <source>剪贴板里的图片来自网页，读不到。请把图片存成文件后拖进来，或用截图工具复制。</source>
-            <translation>The images on the clipboard come from a web page and can't be read. Save them as files and drag them in, or copy them with a screenshot tool.</translation>
+            <source>剪贴板里有图片来自网页，读不到。请把图片存成文件后拖进来，或用截图工具复制。</source>
+            <translation>Some images on the clipboard come from a web page and can't be read. Save them as files and drag them in, or copy them with a screenshot tool.</translation>
         </message>
     </context>
     <context>
