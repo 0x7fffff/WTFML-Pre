@@ -177,18 +177,33 @@ bool AgentArtifactStore::searchModel(const QString &sessionId, const QString &ar
     if (totalChars != nullptr) *totalChars = int(plain.size());
 
     QJsonArray out;
+    // 命中行可能是一整行 JSON（几百 KB）：只回命中处前后一小段，并给出命中的绝对偏移，
+    // 模型要接着读就拿 matchOffset 去 artifact.read，不再靠行首那 500 个字符猜。
+    constexpr int kSnippetRadius = 200;
+    const auto window = [&needle, kSnippetRadius](const QString &text, int at) {
+        const int start = qMax(0, at - kSnippetRadius);
+        const int length = qMin(int(text.size()) - start, int(needle.size()) + 2 * kSnippetRadius);
+        QString out = text.mid(start, length);
+        if (start > 0) out.prepend(QChar(0x2026));
+        if (start + length < text.size()) out.append(QChar(0x2026));
+        return out;
+    };
     for (int i = 0; i < lines.size() && out.size() < cappedMatches; ++i) {
-        if (!lines.at(i).contains(needle, sensitivity)) continue;
+        const int at = lines.at(i).indexOf(needle, 0, sensitivity);
+        if (at < 0) continue;
         const int first = qMax(0, i - cappedContext);
         const int last = qMin(int(lines.size()) - 1, i + cappedContext);
         QStringList snippet;
         for (int j = first; j <= last; ++j) {
-            snippet.append(QStringLiteral("%1: %2").arg(j + 1).arg(lines.at(j).left(500)));
+            snippet.append(QStringLiteral("%1: %2")
+                               .arg(j + 1)
+                               .arg(window(lines.at(j), j == i ? at : qMin(at, int(lines.at(j).size())))));
         }
-        const QString redactedLine = AgentRedaction::redact(lines.at(i).left(500)).text;
+        const QString redactedLine = AgentRedaction::redact(window(lines.at(i), at)).text;
         const QString redactedContext = AgentRedaction::redact(snippet.join(QLatin1Char('\n'))).text;
         out.append(QJsonObject{{QStringLiteral("line"), i + 1},
                                {QStringLiteral("offset"), lineOffsets.at(i)},
+                               {QStringLiteral("matchOffset"), lineOffsets.at(i) + at},
                                {QStringLiteral("text"), redactedLine},
                                {QStringLiteral("context"), redactedContext}});
     }

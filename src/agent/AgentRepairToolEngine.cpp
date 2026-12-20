@@ -7,8 +7,10 @@
 
 #include "AgentApprovalPolicy.hpp"
 #include "AgentAutoSafe.hpp"
+#include "AgentCrashSnapshot.hpp"
 #include "AgentDiagnosticProjection.hpp"
 #include "AgentEgressPolicy.hpp"
+#include "AgentMixinOwnership.hpp"
 #include "AgentRedaction.hpp"
 #include "AgentRepairCases.hpp"
 #include "AgentTestLaunchToolEngine.hpp"
@@ -26,6 +28,9 @@
 #include <QUuid>
 
 namespace {
+
+/// 验证失败时扫工作区 JAR 认 mixin 归属的条数上限（与 `diagnostics.crashSnapshot` 同一个量级）。
+constexpr int kMixinScanMaxJars = 300;
 
 QJsonObject stringField(const QString &type, int maxLength,
                         const QString &description = QString()) {
@@ -219,7 +224,8 @@ QList<AgentToolSpec> AgentRepairToolEngine::specs() {
              QStringLiteral("列出工作区相对基线的改动文件、哈希和配置预览。"),  // i18n-ignore
              AgentRisk::ReadOnly, txSchema),
         spec(QStringLiteral("repair.verify"), QCoreApplication::translate("AgentRepairToolEngine", "验证修复事务"),
-             QStringLiteral("在事务工作区跑测试启动，记录里程碑/崩溃/超时到事务日志。"),  // i18n-ignore
+             QStringLiteral("在事务工作区跑测试启动，记录里程碑/崩溃/超时到事务日志；"  // i18n-ignore
+                            "失败文本点名 mixin 配置时，按工作区 JAR 的声明把配置归属到模组（mixinOwners）。"),  // i18n-ignore
              AgentRisk::Command, verifySchema),
         spec(QStringLiteral("repair.finish"), QCoreApplication::translate("AgentRepairToolEngine", "提交或回滚事务"),
              QStringLiteral("commit 先备份再重放差异；rollback 丢弃工作区。"),  // i18n-ignore
@@ -598,6 +604,17 @@ AgentToolResult AgentRepairToolEngine::handleVerify(const Agent::ToolCall &call,
     m_activeCall = call;
     const Agent::ToolCall activeCall = call;
     const QString transactionId = record.id;
+    // 验证跑的是工作区里的那份实例：失败文本点名 mixin 配置时，要按**工作区** mods/ 的声明认归属。
+    QString workspaceModsDir;
+    {
+        AgentWorkspaceStore workspaceStore;
+        AgentWorkspaceRecord workspace;
+        QString workspaceProblem;
+        if (workspaceStore.load(record.workspaceId, &workspace, &workspaceProblem)) {
+            workspaceModsDir = workspace.rootPath + QStringLiteral("/versions/") +
+                               workspace.versionId + QStringLiteral("/mods");
+        }
+    }
     // 会话 id 跟着走：验证日志要落成这条会话能读的 artifact。
     if (m_provider != nullptr) {
         QString contextProblem;
@@ -605,7 +622,7 @@ AgentToolResult AgentRepairToolEngine::handleVerify(const Agent::ToolCall &call,
     }
     const bool started = m_launchHost->startTestLaunch(
         record.instanceId, record.workspaceId, options,
-        [this, activeCall, transactionId, keepWorkspaceOnFailure](
+        [this, activeCall, transactionId, keepWorkspaceOnFailure, workspaceModsDir](
             const AgentTestLaunchSummary &summary) {
             if (!m_active) return;
             const QJsonObject verification = AgentTestLaunchToolEngine::summaryJson(summary);
@@ -676,6 +693,48 @@ AgentToolResult AgentRepairToolEngine::handleVerify(const Agent::ToolCall &call,
                 {QStringLiteral("modResolution"), findings.toJson()},
                 {QStringLiteral("evidence"), verification.value(QStringLiteral("evidence"))},
             };
+            if (!summary.ok && !workspaceModsDir.isEmpty()) {
+                // 失败文本点名了 mixin 配置：按工作区 JAR 的声明认归属（不按文件名猜），
+                // 省得模型为了「哪个模组的 mixin 挂了」去列一遍 mods/ 里的全部文件名。
+                QString failureText = verification.value(QStringLiteral("logTail")).toString();
+                for (const QJsonValue &signal : failureSignals) {
+                    failureText += QLatin1Char('\n') +
+                                   signal.toObject().value(QStringLiteral("excerpt")).toString();
+                }
+                const AgentCrashSnapshot::Parsed parsed = AgentCrashSnapshot::parse(failureText);
+                if (!parsed.mixinConfigs.isEmpty()) {
+                    int skipped = 0;
+                    QString mixinProblem;
+                    const QList<AgentMixinOwnership::Entry> owners =
+                        AgentMixinOwnership::scan(workspaceModsDir, kMixinScanMaxJars, &skipped,
+                                                  &mixinProblem);
+                    QJsonObject ownerJson;
+                    QJsonArray unresolved;
+                    for (const QString &config : parsed.mixinConfigs) {
+                        const QString normalized = AgentMixinOwnership::normalizeConfig(config);
+                        QString ownerModId;
+                        QString ownerFile;
+                        for (const AgentMixinOwnership::Entry &entry : owners) {
+                            if (entry.config != normalized) continue;
+                            ownerModId = entry.modId;
+                            ownerFile = entry.fileName;
+                            break;
+                        }
+                        if (ownerModId.isEmpty() && ownerFile.isEmpty()) {
+                            unresolved.append(config);
+                            continue;
+                        }
+                        ownerJson.insert(config,
+                                         QJsonObject{{QStringLiteral("modId"), ownerModId},
+                                                     {QStringLiteral("fileName"), ownerFile}});
+                    }
+                    result.data.insert(QStringLiteral("mixinOwners"), ownerJson);
+                    result.data.insert(QStringLiteral("mixinConfigsUnresolved"), unresolved);
+                    result.data.insert(QStringLiteral("mixinScan"),
+                                       QJsonObject{{QStringLiteral("jarsSkipped"), skipped},
+                                                   {QStringLiteral("problem"), mixinProblem}});
+                }
+            }
             if (!summary.ok) {
                 result.error.kind = Agent::ErrorKind::ToolError;
                 result.error.message = result.summary;

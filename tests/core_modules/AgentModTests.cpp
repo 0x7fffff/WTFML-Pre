@@ -3344,6 +3344,129 @@ version="1.0.0"
               QString::fromUtf8(QJsonDocument(fluidResult.data).toJson(QJsonDocument::Compact)));
     }
 
+    // ---------------------------------------------------------------- 自动前置不覆盖本事务改过的文件
+    {
+        AgentWorkspaceStore keepWorkspaces;
+        AgentWorkspaceRecord keepWorkspace;
+        keepWorkspace.id = AgentWorkspaceStore::newId();
+        keepWorkspace.sourceInstanceId = testContext().instanceId;
+        keepWorkspace.versionId = AgentWorkspaceStore::newVersionId(keepWorkspace.id);
+        keepWorkspace.rootPath = keepWorkspaces.workspaceRoot(keepWorkspace.id);
+        keepWorkspace.status = QStringLiteral("ready");
+        const QString keepMods = keepWorkspace.rootPath + QStringLiteral("/versions/") +
+                                 keepWorkspace.versionId + QStringLiteral("/mods");
+        QDir().mkpath(keepMods);
+        QString keepProblem;
+        check(keepWorkspaces.create(keepWorkspace, &keepProblem),
+              "保留前置夹具：建工作区", keepProblem);
+
+        // 工作区里已经有一份 ETF 7.2.0（上一张计划显式装的），基线里记的是另一个哈希：
+        // 也就是「本事务改过这个文件」。
+        QTemporaryDir keepJarTemp;
+        check(keepJarTemp.isValid(), "保留前置夹具：临时 JAR 目录");
+        const QString chosenEtfPath = keepJarTemp.filePath(QStringLiteral("etf-7.2.0.jar"));
+        check(makeFakeJar(chosenEtfPath,
+                          {{QStringLiteral("fabric.mod.json"),
+                            QByteArrayLiteral(R"({"id":"entity_texture_features","version":"7.2.0"})")}}),
+              "保留前置夹具：造计划选定的 ETF JAR");
+        const QByteArray chosenEtfBytes = [&] {
+            QFile f(chosenEtfPath);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        }();
+        writeFile(keepMods + QStringLiteral("/etf-7.2.0.jar"), chosenEtfBytes);
+
+        AgentRepairTransactionStore keepTransactions;
+        AgentRepairTransactionRecord keepRecord;
+        keepRecord.id = AgentRepairTransactionStore::newId();
+        keepRecord.instanceId = testContext().instanceId;
+        keepRecord.workspaceId = keepWorkspace.id;
+        keepRecord.state = QStringLiteral("ready");
+        keepRecord.scopes = QStringList{QStringLiteral("mods")};
+        keepRecord.baseline = QJsonObject{
+            {QStringLiteral("mods/etf-7.2.0.jar"),
+             QString::fromLatin1(QCryptographicHash::hash(QByteArrayLiteral("baseline-bytes"),
+                                                          QCryptographicHash::Sha256)
+                                     .toHex())}};
+        check(keepTransactions.create(keepRecord, &keepProblem),
+              "保留前置夹具：建事务", keepProblem);
+
+        const QString mainJarPath = keepJarTemp.filePath(QStringLiteral("emf-3.3.5.jar"));
+        const QString depJarPath = keepJarTemp.filePath(QStringLiteral("etf-7.2.10.jar"));
+        check(makeFakeJar(mainJarPath,
+                          {{QStringLiteral("fabric.mod.json"),
+                            QByteArrayLiteral(R"({"id":"entity_model_features","version":"3.3.5"})")}}),
+              "保留前置夹具：造主模组 JAR");
+        check(makeFakeJar(depJarPath,
+                          {{QStringLiteral("fabric.mod.json"),
+                            QByteArrayLiteral(R"({"id":"entity_texture_features","version":"7.2.10"})")}}),
+              "保留前置夹具：造平台最新版 ETF JAR");
+        const QByteArray mainBytes = [&] {
+            QFile f(mainJarPath);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        }();
+        const QByteArray depBytes = [&] {
+            QFile f(depJarPath);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        }();
+
+        FakeModHost keepHost;
+        AgentHostModTarget keepMain;
+        keepMain.projectId = QStringLiteral("proj-keep-emf");
+        keepMain.versionId = QStringLiteral("ver-keep-emf");
+        keepMain.versionNumber = QStringLiteral("3.3.5");
+        keepMain.modId = QStringLiteral("entity_model_features");
+        keepMain.fileName = QStringLiteral("emf-3.3.5.jar");
+        keepMain.sha1 = sha1Of(mainBytes);
+        keepMain.size = mainBytes.size();
+        keepMain.source = QStringLiteral("modrinth");
+        keepMain.requiredProjectIds = QStringList{QStringLiteral("proj-keep-etf")};
+        AgentHostModTarget keepDep;
+        keepDep.projectId = QStringLiteral("proj-keep-etf");
+        keepDep.versionId = QStringLiteral("ver-keep-etf");
+        keepDep.versionNumber = QStringLiteral("7.2.10");
+        keepDep.modId = QStringLiteral("entity_texture_features");
+        keepDep.fileName = QStringLiteral("etf-7.2.10.jar");
+        keepDep.sha1 = sha1Of(depBytes);
+        keepDep.size = depBytes.size();
+        keepDep.source = QStringLiteral("modrinth");
+        keepHost.targetsByProject.insert(QStringLiteral("proj-keep-emf"), keepMain);
+        keepHost.targetsByProject.insert(QStringLiteral("proj-keep-etf"), keepDep);
+        keepHost.downloadBodiesByFileName.insert(QStringLiteral("emf-3.3.5.jar"), mainBytes);
+        keepHost.downloadBodiesByFileName.insert(QStringLiteral("etf-7.2.10.jar"), depBytes);
+
+        FakeLauncherHost keepLauncher;
+        AgentModToolEngine keepEngine(&keepLauncher, &keepHost,
+                                      [](QString *) { return testContext(); },
+                                      QCoreApplication::instance());
+        Collector keepCollector;
+        keepCollector.attach(&keepEngine);
+        const AgentToolResult keepAsk = keepEngine.invoke(callFor(
+            QStringLiteral("mods.installFix"),
+            QJsonObject{{QStringLiteral("projectId"), QStringLiteral("proj-keep-emf")},
+                        {QStringLiteral("workspaceId"), keepWorkspace.id}}));
+        check(keepAsk.status == AgentToolResult::Status::ApprovalRequired,
+              "保留前置：安装先审批", keepAsk.summary);
+        keepEngine.resolveApproval(approvalIdOf(keepAsk), true);
+        check(waitFor(keepCollector), "保留前置：安装在时限内交付");
+        const QJsonArray skippedDeps =
+            keepCollector.result.data.value(QStringLiteral("skippedDependencies")).toArray();
+        const QByteArray keptBytes = [&] {
+            QFile f(keepMods + QStringLiteral("/etf-7.2.0.jar"));
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        }();
+        check(keepCollector.result.status == AgentToolResult::Status::Ok &&
+                  skippedDeps.size() == 1 &&
+                  skippedDeps.first().toObject().value(QStringLiteral("keptFileName")).toString() ==
+                      QStringLiteral("etf-7.2.0.jar") &&
+                  !QFileInfo::exists(keepMods + QStringLiteral("/etf-7.2.10.jar")) &&
+                  keptBytes == chosenEtfBytes,
+              "保留前置：自动前置不覆盖本事务已改过的同 mod id 文件",
+              keepCollector.result.summary);
+        keepTransactions.updateState(keepRecord.id, QStringLiteral("rolled_back"), QString(),
+                                     &keepProblem);
+        keepWorkspaces.remove(keepWorkspace.id, true, &keepProblem);
+    }
+
     // ---------------------------------------------------------------- 嵌套 JAR：整批一次读完
     {
         QTemporaryDir nestedTemp;
