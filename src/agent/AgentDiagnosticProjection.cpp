@@ -7,6 +7,7 @@
 
 #include "AgentRedaction.hpp"
 
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QSet>
@@ -437,6 +438,36 @@ QStringList extractMissingPaths(const QString &text, QString *lineOut, QString *
     return found;
 }
 
+/// 游戏自己报的「classpath 上有文件不存在」：`Class path entries reference missing files: a, b`。
+/// 这一句是**根因**（后面那句 `NoClassDefFoundError` 只是症状），所以单独立一条信号。
+/// 路径一律过 `normalizeMissingPath()`：只留 `libraries/...` 相对路径或纯文件名。
+QStringList extractClasspathMissingPaths(const QString &text, QString *lineOut) {
+    static const QString phrase = QStringLiteral("Class path entries reference missing files");
+    const int phraseAt = text.indexOf(phrase, 0, Qt::CaseInsensitive);
+    if (phraseAt < 0) return {};
+    int lineStart = text.lastIndexOf(QLatin1Char('\n'), phraseAt);
+    if (lineStart < 0) lineStart = 0;
+    else ++lineStart;
+    int lineEnd = text.indexOf(QLatin1Char('\n'), phraseAt);
+    if (lineEnd < 0) lineEnd = text.size();
+    const QString line = text.mid(lineStart, lineEnd - lineStart).trimmed();
+    if (lineOut != nullptr) *lineOut = line;
+    const int colon = line.indexOf(QLatin1Char(':'), phraseAt - lineStart + phrase.size());
+    if (colon < 0) return {};
+    const QString listText = line.mid(colon + 1).trimmed();
+    if (listText.isEmpty()) return {};
+    QStringList found;
+    const QStringList parts =
+        listText.split(QRegularExpression(QStringLiteral("[,;]")), Qt::SkipEmptyParts);
+    for (const QString &part : parts) {
+        const QString normalized = normalizeMissingPath(part);
+        if (normalized.isEmpty() || found.contains(normalized)) continue;
+        found.append(normalized);
+        if (found.size() >= 20) break;
+    }
+    return found;
+}
+
 QJsonObject launchSignal(const QString &kind, const QString &headline,
                          const QString &exceptionType, const QStringList &missingPaths,
                          const QString &excerpt) {
@@ -474,6 +505,17 @@ LaunchFailureFindings launchFailureFindings(const QString &text) {
         result.failureSignals.append(launchSignal(QStringLiteral("missing_loader_libraries"),
                                            QStringLiteral("Invalid paths argument, contained no existing paths"),
                                            missingException, missingPaths, missingLine));
+    }
+
+    QString classpathLine;
+    const QStringList classpathMissing = extractClasspathMissingPaths(text, &classpathLine);
+    if (!classpathMissing.isEmpty()) {
+        result.failureSignals.append(launchSignal(QStringLiteral("classpath_missing"),
+                                           QStringLiteral("Class path entries reference missing files"),
+                                           QString(), classpathMissing, classpathLine));
+        if (result.summary.isEmpty()) {
+            result.summary = QStringLiteral("类路径条目缺失：%1").arg(classpathMissing.join(QStringLiteral(", ")));  // i18n-ignore
+        }
     }
 
     const ModResolutionFindings resolution = modResolutionFindings(text);
@@ -679,6 +721,16 @@ QJsonObject integrity(const VersionIntegrity::Report &report, const InstanceFact
                        {QStringLiteral("groups"), groups}};
     if (!report.error.isEmpty()) {
         object.insert(QStringLiteral("error"), sanitizeEvidence(report.error));
+    }
+    if (report.profile.ok && report.profile.unknown) {
+        // `ok=true` 在这里只读成「没发现问题」，不是「核对过」：Fabric / Quilt 这一档
+        // `checkLoaderProfile()` 推不出坐标就记 unknown，整趟下来一个字节都没比。
+        // 模型侧不写这一句就会把「没核对」读成「档案没问题」。
+        object.insert(QStringLiteral("profileNote"),
+                      QCoreApplication::translate(
+                          "AgentDiagnosticProjection",
+                          "加载器 profile 这一趟没有核对（推不出可核对的坐标）；"
+                          "profile.ok=true 只表示没发现问题，不表示档案已核对。"));
     }
     if (evidence != nullptr) {
         Evidence item;

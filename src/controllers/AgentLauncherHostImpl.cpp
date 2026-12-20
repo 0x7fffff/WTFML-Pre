@@ -901,6 +901,40 @@ bool AgentLauncherHostImpl::integrity(const QString &instanceId, VersionIntegrit
     return true;
 }
 
+bool AgentLauncherHostImpl::classpathEntries(const QString &instanceId,
+                                            QList<AgentHostClasspathEntry> *items,
+                                            QString *problem) {
+    if (items == nullptr) return false;
+    items->clear();
+    if (m_owner == nullptr || m_owner->m_versionManager == nullptr ||
+        m_owner->m_launcherManager == nullptr) {
+        if (problem != nullptr) {
+            *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");
+        }
+        return false;
+    }
+    const QJsonObject json = m_owner->m_versionManager->runtimeVersionJson(instanceId);
+    if (json.isEmpty()) {
+        if (problem != nullptr) {
+            *problem = QCoreApplication::translate("AgentLauncherHostImpl",
+                                                  "读不到实例的版本 json，无法列出类路径。");
+        }
+        return false;
+    }
+    // 判据与真正发出去的那条命令行**同源**（LauncherManager::classpathEntries），这里只搬结果。
+    const QList<ClasspathEntry> entries =
+        m_owner->m_launcherManager->classpathEntries(instanceId, json);
+    for (const ClasspathEntry &entry : entries) {
+        AgentHostClasspathEntry item;
+        item.relativePath = relativeToMinecraft(entry.path);
+        item.kind = entry.kind;
+        item.label = entry.label;
+        item.exists = QFileInfo::exists(entry.path);
+        items->append(item);
+    }
+    return true;
+}
+
 bool AgentLauncherHostImpl::mods(const QString &instanceId, QList<AgentHostModEntry> *items,
                                  QString *problem) {
     Q_UNUSED(problem);

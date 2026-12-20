@@ -287,6 +287,62 @@ void runAgentLauncherToolsTests() {
           "启动器工具：崩溃报告文件名清单要确认");
     tools.cancelPending();
 
+    // ---------- 类路径：只读，逐条给在不在 ----------
+    {
+        AgentHostClasspathEntry present;
+        present.relativePath = QStringLiteral("libraries/org/lwjgl/lwjgl/3.4.1/lwjgl-3.4.1.jar");
+        present.kind = QStringLiteral("library");
+        present.label = QStringLiteral("org.lwjgl:lwjgl:3.4.1");
+        present.exists = true;
+        AgentHostClasspathEntry missing;
+        missing.relativePath =
+            QStringLiteral("libraries/org/lwjgl/lwjgl-freetype/3.4.1/lwjgl-freetype-3.4.1.jar");
+        missing.kind = QStringLiteral("library");
+        missing.label = QStringLiteral("org.lwjgl:lwjgl-freetype:3.4.1");
+        missing.exists = false;
+        AgentHostClasspathEntry clientJar;
+        clientJar.relativePath = QStringLiteral("versions/1.20.1-Fabric/1.20.1-Fabric.jar");
+        clientJar.kind = QStringLiteral("clientJar");
+        clientJar.label = QStringLiteral("1.20.1-Fabric.jar");
+        clientJar.exists = true;
+        host.classpathItems = {present, missing, clientJar};
+
+        result = tools.invoke(callFor(QStringLiteral("instance.classpath")));
+        check(result.status == AgentToolResult::Status::Ok,
+              "启动器工具：instance.classpath 只读自动执行");
+        check(result.data.value(QStringLiteral("checked")).toInt() == 3 &&
+                  result.data.value(QStringLiteral("missingCount")).toInt() == 1,
+              "启动器工具：instance.classpath 给条目数与缺失数",
+              QString::number(result.data.value(QStringLiteral("checked")).toInt()));
+        const QJsonArray missingPaths = result.data.value(QStringLiteral("missing")).toArray();
+        check(missingPaths.size() == 1 &&
+                  missingPaths.first().toString().contains(QStringLiteral("lwjgl-freetype")),
+              "启动器工具：instance.classpath 点名缺失的那一条（相对路径）",
+              missingPaths.first().toString());
+        const QJsonArray entries = result.data.value(QStringLiteral("entries")).toArray();
+        check(entries.size() == 3 &&
+                  entries.first().toObject().value(QStringLiteral("kind")).toString() ==
+                      QStringLiteral("library") &&
+                  entries.first().toObject().value(QStringLiteral("exists")).toBool(),
+              "启动器工具：instance.classpath 逐条给 kind / exists");
+        const QString text = QString::fromUtf8(
+            QJsonDocument(result.data).toJson(QJsonDocument::Compact));
+        check(!text.contains(QStringLiteral("C:")) && !text.contains(QStringLiteral("Users")),
+              "启动器工具：instance.classpath 不外发盘符与本机目录", text.left(200));
+
+        host.classpathSupported = false;
+        host.classpathProblem = QStringLiteral("当前宿主不支持读取类路径。");
+        result = tools.invoke(callFor(QStringLiteral("instance.classpath")));
+        check(result.status == AgentToolResult::Status::Error &&
+                  result.data.value(QStringLiteral("errorCode")).toString() ==
+                      QStringLiteral("unsupported_operation"),
+              "启动器工具：宿主不支持时 instance.classpath 报 unsupported_operation",
+              result.summary);
+        host.classpathSupported = true;
+        host.classpathProblem.clear();
+        host.classpathItems.clear();
+    }
+
     // ---------- 模组：概况自动、清单确认 ----------
     result = tools.invoke(callFor(QStringLiteral("mods.list")));
     check(result.status == AgentToolResult::Status::Ok, "启动器工具：模组概况自动执行");

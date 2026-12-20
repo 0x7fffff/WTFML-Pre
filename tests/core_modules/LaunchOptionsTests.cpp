@@ -822,6 +822,58 @@ void runLaunchOptionsTests(const QString &sandbox) {
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDir);
     }
 
+    // ---------- ZD9. classpathEntries() 与真正发出去的 -cp 是同一份 ----------
+    //
+    // 诊断侧（智能体 `instance.classpath`）和启动侧一旦各写一份判据，就会出现
+    // 「体检说齐了、启动说缺了」；这里钉住两者同源、且顺序与去重一致。
+    section("ZD9. classpathEntries() 与 -cp 同源（含只有 name、没有下载地址的库）");
+    {
+        LauncherManager launcher;
+        GlobalJavaSettings jvm;
+        const QJsonObject modern = loadJson(metaDir + "/1.19.json");
+        check(!modern.isEmpty(), "ZD9 前提：读到了 1.19 那份夹具");
+        const QString versionId = QStringLiteral("1.19");
+
+        // 「只有 name、连 url 都没有」的库（OptiFine 那两个就是这种）：classpath 上必须有它，
+        // 而下载清单里没有 —— 体检扫不到，只有 classpath 这一层看得见。
+        QJsonObject json = modern;
+        QJsonArray libs = json.value(QStringLiteral("libraries")).toArray();
+        libs.append(QJsonObject{{QStringLiteral("name"),
+                                 QStringLiteral("org.example:local-only:1.0")}});
+        json.insert(QStringLiteral("libraries"), libs);
+
+        const QStringList args = launcher.generateJvmArguments(
+            {}, versionId, QStringLiteral("1"), json, jvm, true, 17);
+        const int cpAt = args.lastIndexOf(QStringLiteral("-cp"));
+        const QStringList onCommandLine =
+            cpAt >= 0 && cpAt + 1 < args.size() ? args.at(cpAt + 1).split(QLatin1Char(';'))
+                                                : QStringList();
+        const QList<ClasspathEntry> entries =
+            launcher.classpathEntries(versionId, json);
+        QStringList fromTool;
+        for (const ClasspathEntry &entry : entries) fromTool << entry.path;
+
+        check(!onCommandLine.isEmpty() && fromTool == onCommandLine,
+              "ZD9 classpathEntries() 与 -cp 逐条一致（顺序、去重都一样）",
+              QStringLiteral("%1 vs %2").arg(fromTool.size()).arg(onCommandLine.size()));
+
+        bool sawLocalOnly = false;
+        for (const ClasspathEntry &entry : entries) {
+            if (entry.label != QStringLiteral("org.example:local-only:1.0")) continue;
+            sawLocalOnly = true;
+            // 路径是 native 分隔符（Windows 上是 `\`），比对前先归一。
+            QString normalized = entry.path;
+            normalized.replace(QLatin1Char('\\'), QLatin1Char('/'));
+            check(entry.kind == QStringLiteral("library") &&
+                      normalized.endsWith(
+                          QStringLiteral("org/example/local-only/1.0/local-only-1.0.jar")),
+                  "ZD9 只有 name 的库也在 classpath 清单里（体检清单里没有它）", entry.path);
+        }
+        check(sawLocalOnly, "ZD9 classpath 清单里找得到那条只有 name 的库");
+        check(!entries.isEmpty() && entries.first().kind == QStringLiteral("clientJar"),
+              "ZD9 第一条是客户端 jar", entries.isEmpty() ? QString() : entries.first().path);
+    }
+
     // 收摊：把沙盒删掉，默认格式和路径由 settingsScope 还原成入口那一套 ——
     // 后面那些节仍在本进程的沙盒里，不再切回真实注册表。
     QDir(settingsDir).removeRecursively();

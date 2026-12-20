@@ -151,6 +151,12 @@ QList<AgentToolSpec> AgentLauncherTools::specs() {
                      QCoreApplication::translate("AgentLauncherTools", "完整性检查"),
                      QStringLiteral("按现有完整性判据扫一遍；只给分组计数，不给路径；可能耗时数秒。"),
                      AgentRisk::ReadOnly, objectSchema({}, {})));
+    list.append(spec(QStringLiteral("instance.classpath"),
+                     QCoreApplication::translate("AgentLauncherTools", "类路径检查"),
+                     QStringLiteral("只读：列出这个实例启动时真正会放进 classpath 的每一条"
+                                    "（客户端 jar / 库 / 兄弟 jar，用的是与启动同一条判据），"
+                                    "以及每一条在不在盘上；missing 列出不在盘上的相对路径。"),
+                     AgentRisk::ReadOnly, objectSchema({}, {})));
     list.append(spec(QStringLiteral("mods.list"),
                      QCoreApplication::translate("AgentLauncherTools", "列模组"),
                      QStringLiteral("默认只返回数量与启停统计；detail=full 返回完整文件名，逐次确认。"),
@@ -561,6 +567,7 @@ AgentToolResult AgentLauncherTools::invoke(const Agent::ToolCall &call) {
     }
     if (internal == QStringLiteral("crash.readFull")) return handleCrashReadFull(routed, context);
     if (internal == QStringLiteral("instance.integrity")) return handleIntegrity(routed, context);
+    if (internal == QStringLiteral("instance.classpath")) return handleClasspath(routed, context);
     if (internal == QStringLiteral("mods.list")) return handleModsList(routed, context);
     if (internal == QStringLiteral("mods.setEnabled")) return handleModsSetEnabled(routed, context);
     if (internal == QStringLiteral("mods.remove")) return handleModsRemove(routed, context);
