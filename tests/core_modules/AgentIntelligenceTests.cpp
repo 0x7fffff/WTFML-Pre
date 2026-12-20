@@ -18,6 +18,7 @@
 #include "agent/AgentTool.hpp"
 #include "agent/AgentToolError.hpp"
 #include "agent/AgentWorkflow.hpp"
+#include "operations/ModVersionDeclaration.hpp"
 #include "util/AppPaths.hpp"
 
 #include <QDir>
@@ -674,6 +675,78 @@ void runAgentIntelligenceTests() {
         check(AgentModSolve::supportsGame(candidate(QStringLiteral("a"), QStringLiteral("1")),
                                           QStringLiteral("26.2")),
               "R9：声明为空时不当作不支持");
+    }
+
+    // ---------------------------------------------------------------- R9 求解：Maven 声明、只靠 provides 的文件、放过旧约束
+    {
+        const ModVersionDeclaration::Syntax maven = ModVersionDeclaration::Syntax::Maven;
+
+        // mods.toml 的裸版本号是 Maven「推荐版本」，不限制版本：citadel 2.6.1 满足 citadel_fix 的 "1.0.0"。
+        AgentModSolve::Request recommended;
+        recommended.gameVersion = QStringLiteral("1.20.1");
+        recommended.loader = QStringLiteral("forge");
+        AgentModSolve::Installed fixer = installed(QStringLiteral("citadel_fix"),
+                                                   QStringLiteral("1.2"));
+        fixer.depends.append({QStringLiteral("citadel"), QStringLiteral("1.0.0"), maven});
+        recommended.installed = {fixer, installed(QStringLiteral("citadel"),
+                                                  QStringLiteral("2.6.1"))};
+        const AgentModSolve::Solution recommendedSolution = AgentModSolve::solve(recommended);
+        check(recommendedSolution.solved && recommendedSolution.unsatisfiedConstraints.isEmpty(),
+              "R9 求解：mods.toml 裸版本号不判成不满足", recommendedSolution.explanation);
+
+        // 带限定符的版本（2.4-Fix）与区间边界比不出大小：保守判未知，不冒充不满足。
+        AgentModSolve::Request qualified;
+        qualified.gameVersion = QStringLiteral("1.20.1");
+        qualified.loader = QStringLiteral("forge");
+        AgentModSolve::Installed cataclysm = installed(QStringLiteral("cataclysm"),
+                                                       QStringLiteral("3.07"));
+        cataclysm.depends.append({QStringLiteral("lionfishapi"), QStringLiteral("[2.4,)"), maven});
+        qualified.installed = {cataclysm, installed(QStringLiteral("lionfishapi"),
+                                                    QStringLiteral("2.4-Fix"))};
+        const AgentModSolve::Solution qualifiedSolution = AgentModSolve::solve(qualified);
+        check(qualifiedSolution.solved && qualifiedSolution.unsatisfiedConstraints.isEmpty(),
+              "R9 求解：带限定符的版本不因比不出大小而报不满足", qualifiedSolution.explanation);
+
+        // 只靠 provides / 嵌套 JAR 提供 id 的文件（读不出顶层 mod id 的库 JAR）也算提供方。
+        AgentModSolve::Request provided;
+        provided.gameVersion = QStringLiteral("1.20.1");
+        provided.loader = QStringLiteral("forge");
+        AgentModSolve::Installed fzzy = installed(QStringLiteral("fzzy_config"),
+                                                  QStringLiteral("1.0.0"));
+        fzzy.depends.append({QStringLiteral("kotlinforforge"),
+                             QStringLiteral("[4.11.0,4.99.0]"), maven});
+        AgentModSolve::Installed kff;
+        kff.fileName = QStringLiteral("kotlinforforge-4.11.0-all.jar");
+        kff.enabled = true;
+        kff.provides = {QStringLiteral("kotlinforforge")};
+        kff.providedVersions.insert(QStringLiteral("kotlinforforge"), QStringLiteral("4.11.0"));
+        provided.installed = {fzzy, kff};
+        const AgentModSolve::Solution providedSolution = AgentModSolve::solve(provided);
+        check(providedSolution.solved && providedSolution.unsatisfiedConstraints.isEmpty(),
+              "R9 求解：只靠 provides 提供 id 的文件不再被当成缺口", providedSolution.explanation);
+
+        // 与本次目标无关的旧声明：默认如实报无解；显式放过时进 ignoredConstraints。
+        AgentModSolve::Request dead;
+        dead.gameVersion = QStringLiteral("1.20.1");
+        dead.loader = QStringLiteral("forge");
+        AgentModSolve::Installed needy = installed(QStringLiteral("needy"), QStringLiteral("1.0"));
+        needy.depends.append({QStringLiteral("absent-lib"), QStringLiteral("[1.0,)"), maven});
+        dead.installed = {needy};
+        const AgentModSolve::Solution deadSolution = AgentModSolve::solve(dead);
+        check(!deadSolution.solved && !deadSolution.unsatisfiedConstraints.isEmpty(),
+              "R9 求解：补不上的已装约束默认如实报无解");
+        AgentModSolve::Request ignored = dead;
+        ignored.ignoreInstalledViolations = true;
+        const AgentModSolve::Solution ignoredSolution = AgentModSolve::solve(ignored);
+        check(ignoredSolution.solved && ignoredSolution.unsatisfiedConstraints.isEmpty() &&
+                  ignoredSolution.ignoredConstraints.size() == 1 &&
+                  ignoredSolution.ignoredConstraints.constFirst().to ==
+                      QStringLiteral("absent-lib"),
+              "R9 求解：ignoreInstalledViolations 放过旧约束但如实列出",
+              ignoredSolution.explanation);
+        const QJsonObject ignoredJson = ignoredSolution.toJson();
+        check(ignoredJson.value(QStringLiteral("ignoredConstraints")).toArray().size() == 1,
+              "R9 求解：被放过的约束写进结果 JSON");
     }
 
     // ---------------------------------------------------------------- R10 版本列表分页

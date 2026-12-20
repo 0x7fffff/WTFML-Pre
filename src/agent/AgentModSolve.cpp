@@ -5,8 +5,11 @@
 
 #include "AgentModSolve.hpp"
 
+#include "../operations/ModVersionDeclaration.hpp"
+
 #include <QCoreApplication>
 #include <QHash>
+#include <QJsonValue>
 #include <QSet>
 #include <QStringList>
 
@@ -219,6 +222,8 @@ QJsonObject Solution::toJson() const {
     for (const Change &change : changes) changeArray.append(change.toJson());
     QJsonArray violationArray;
     for (const Violation &violation : unsatisfiedConstraints) violationArray.append(violation.toJson());
+    QJsonArray ignoredArray;
+    for (const Violation &violation : ignoredConstraints) ignoredArray.append(violation.toJson());
     QJsonArray disabled;
     for (const QString &modId : disabledMods) disabled.append(modId);
     return QJsonObject{{QStringLiteral("solved"), solved},
@@ -227,6 +232,7 @@ QJsonObject Solution::toJson() const {
                        {QStringLiteral("changes"), changeArray},
                        {QStringLiteral("disabledMods"), disabled},
                        {QStringLiteral("unsatisfiedConstraints"), violationArray},
+                       {QStringLiteral("ignoredConstraints"), ignoredArray},
                        {QStringLiteral("explanation"), explanation},
                        {QStringLiteral("verificationRequired"), verificationRequired},
                        {QStringLiteral("selectedVersions"), selectedVersions}};
@@ -297,9 +303,25 @@ bool idPresent(const World &world, const QString &id) {
     return world.presentIds.contains(id) || world.present.contains(id);
 }
 
+/// Maven 区间的判定：与兼容性分析、依赖图共用 `ModVersionDeclaration`，不另写一份比较器。
+QString mavenRangeMatches(const QString &range, const QString &version) {
+    switch (ModVersionDeclaration::matches(QJsonValue(range), version,
+                                           ModVersionDeclaration::Syntax::Maven)) {
+    case ModVersionDeclaration::Match::Yes: return QStringLiteral("yes");
+    case ModVersionDeclaration::Match::No: return QStringLiteral("no");
+    case ModVersionDeclaration::Match::Unknown: break;
+    }
+    return QStringLiteral("unknown");
+}
+
+/// 一条已装约束的键（发起方 + 被依赖的 id），用来在最终核对里跳过被放过的那些。
+QString constraintKey(const QString &from, const QString &to) {
+    return from + QLatin1Char('\n') + to;
+}
+
 /// 一条依赖/冲突是否被满足。返回 no 的说明。
 bool dependsSatisfied(const World &world, const QString &id, const QString &range,
-                      QString *why) {
+                      ModVersionDeclaration::Syntax syntax, QString *why) {
     if (!idPresent(world, id)) {
         if (why != nullptr) *why = QCoreApplication::translate("AgentModSolve", "缺少 %1").arg(id);
         return false;
@@ -307,7 +329,9 @@ bool dependsSatisfied(const World &world, const QString &id, const QString &rang
     if (range.trimmed().isEmpty()) return true;
     const QString version = world.present.value(id);
     if (version.isEmpty()) return true;  // 版本不知道：不当成不满足
-    const QString verdict = rangeMatches(range, version);
+    const QString verdict = syntax == ModVersionDeclaration::Syntax::Maven
+                                ? mavenRangeMatches(range, version)
+                                : rangeMatches(range, version);
     if (verdict == QLatin1String("no")) {
         if (why != nullptr) {
             *why = QCoreApplication::translate("AgentModSolve", "%1 %2 不满足 %3")
@@ -459,20 +483,36 @@ Solution solve(const Request &request) {
     QHash<QString, AgentModSolve::Change> changes;
     QStringList installedIds;
     for (const Installed &mod : request.installed) {
-        if (mod.modId.isEmpty()) continue;
-        installedIds.append(mod.modId);
         if (!mod.enabled) {
-            fixed.disabled.append(mod.modId);
+            if (!mod.modId.isEmpty()) fixed.disabled.append(mod.modId);
             continue;
         }
-        addProvider(&fixed, mod.modId, mod.version);
-        for (const QString &alias : mod.provides) addProvider(&fixed, alias, QString());
+        if (!mod.modId.isEmpty()) {
+            installedIds.append(mod.modId);
+            addProvider(&fixed, mod.modId, mod.version);
+        }
+        // 只靠 provides / 嵌套 JAR 提供 id 的文件（读不出顶层 mod id 的库 JAR）也要登记，
+        // 否则已装模组声明的那个 id 会被当成缺口；别名带版本号时同样参与区间判定。
+        for (const QString &alias : mod.provides) {
+            addProvider(&fixed, alias, mod.providedVersions.value(alias.toLower()));
+        }
     }
 
     // 已装模组声明的必需依赖：如果盘上已经提供就按版本区间判；没有提供但候选里有
     // 对应组件就拉进变量（会生成 Install）；候选也没有则记一条未满足约束。
     QSet<QString> installedRequiredKeys;
     QList<AgentModSolve::Violation> installedViolations;
+    QSet<QString> ignoredConstraintKeys;
+    const auto recordInstalledViolation = [&](const Installed &mod, const Constraint &constraint,
+                                              const AgentModSolve::Violation &violation) {
+        if (!request.ignoreInstalledViolations) {
+            installedViolations.append(violation);
+            return;
+        }
+        // 放过它，但如实列出：方案里没有修好这条约束，报告里要写明。
+        result.ignoredConstraints.append(violation);
+        ignoredConstraintKeys.insert(constraintKey(mod.modId, constraint.id));
+    };
     for (const Installed &mod : request.installed) {
         if (!mod.enabled || mod.modId.isEmpty()) continue;
         for (const Constraint &constraint : mod.depends) {
@@ -480,7 +520,8 @@ Solution solve(const Request &request) {
             const bool present = idPresent(fixed, constraint.id);
             if (present) {
                 QString why;
-                if (!dependsSatisfied(fixed, constraint.id, constraint.range, &why)) {
+                if (!dependsSatisfied(fixed, constraint.id, constraint.range, constraint.syntax,
+                                      &why)) {
                     // 如果这个 id 有候选，求解阶段仍可能通过换版本把它满足；否则就是死约束。
                     if (!byComponent.contains(constraint.id)) {
                         AgentModSolve::Violation violation;
@@ -490,7 +531,7 @@ Solution solve(const Request &request) {
                         violation.detail = QCoreApplication::translate(
                             "AgentModSolve", "已装模组 %1 声明的前置 %2 不满足：%3")
                             .arg(mod.modId, constraint.id, why);
-                        installedViolations.append(violation);
+                        recordInstalledViolation(mod, constraint, violation);
                     } else {
                         installedRequiredKeys.insert(constraint.id);
                     }
@@ -509,7 +550,7 @@ Solution solve(const Request &request) {
                 "AgentModSolve", "已装模组 %1 声明的前置 %2 缺失（%3）")
                 .arg(mod.modId, constraint.id,
                      constraint.range.isEmpty() ? QStringLiteral("*") : constraint.range);
-            installedViolations.append(violation);
+            recordInstalledViolation(mod, constraint, violation);
         }
     }
     if (!installedViolations.isEmpty()) {
@@ -584,15 +625,23 @@ Solution solve(const Request &request) {
                     if (breaksViolated(frame.world, target, QString(), &why)) return;
                 }
                 for (const QString &dep : candidate.depends) {
-                    if (!dependsSatisfied(frame.world, dep, QString(), &why)) return;
+                    if (!dependsSatisfied(frame.world, dep, QString(),
+                                          ModVersionDeclaration::Syntax::Semver, &why)) {
+                        return;
+                    }
                 }
             }
             QString constraintWhy;
             for (const Installed &mod : request.installed) {
                 if (!mod.enabled || mod.modId.isEmpty()) continue;
                 for (const Constraint &constraint : mod.depends) {
+                    // 原本就不满足、且被 `ignoreInstalledViolations` 放过的约束不参与最终核对：
+                    // 方案不负责修它，但也不能因为它把整份方案顶掉。
+                    if (ignoredConstraintKeys.contains(constraintKey(mod.modId, constraint.id))) {
+                        continue;
+                    }
                     if (!dependsSatisfied(frame.world, constraint.id, constraint.range,
-                                          &constraintWhy)) {
+                                          constraint.syntax, &constraintWhy)) {
                         return;
                     }
                 }
@@ -617,7 +666,8 @@ Solution solve(const Request &request) {
             for (const QString &dep : candidate.depends) {
                 // 依赖也是变量时先不判（它还没定）；已经在世界里的才判。
                 if (variables.contains(dep) && !idPresent(next, dep)) continue;
-                if (!dependsSatisfied(next, dep, QString(), nullptr)) {
+                if (!dependsSatisfied(next, dep, QString(),
+                                      ModVersionDeclaration::Syntax::Semver, nullptr)) {
                     ok = false;
                     break;
                 }
