@@ -29,12 +29,12 @@ Start with `diagnostics.crashSnapshot` (`diagnostics.crash` also satisfies the g
 
 If a needed tool is missing, or there is no defect (for example an F3+C debug crash reported as `no_action_needed`), call `workflow.reportBlocked` right away. Do not open a transaction.
 
-Before reporting blocked for core or loader files, try the ladder: `instance.repairCore` -> `loader.inspect` -> `loader.install` -> `loader.attach` (different version). Include `requiredCapability` (for example `loader.install`) in `workflow.reportBlocked`.
+Before reporting blocked for core or loader files, finish that ladder and pass `requiredCapability` (for example `loader.install`).
 
 ## 4. Repair or blocker
 
-- **Pre-flight (hard rule)**: before `repair.begin` in a crash repair, run `loader.verify`, `instance.integrity`, and instance.classpath. All three must pass before opening a transaction; if one fails, repair that layer first (`instance.repairCore`, then `loader.inspect` / `loader.install` / `loader.attach` with another version).
-- Same-version `loader.attach` is a no-op. To rebuild a loader profile, install a different loader version first, then attach it.
+- **Pre-flight (hard rule)**: before `repair.begin` in a crash repair, run `loader.verify`, `instance.integrity`, and `instance.classpath`; open the transaction only when classpath `missingCount` is 0, integrity has no missing or corrupt core file, and the loader profile is available or the instance is vanilla (never install a loader for vanilla). Otherwise repair that layer first (`instance.repairCore`, then `loader.inspect` / `loader.install` / `loader.attach` with another version).
+- Same-version `loader.attach` is a no-op; install another version to rebuild a profile.
 - **Java runtime**: major mismatch with a compatible major in `java.list` and `java.autoSelect` `false`: set `java.autoSelect` to `"true"` with `settings.set` in the transaction. Do not guess `java.path`. If none exists, call `workflow.reportBlocked`.
 - **Heap memory** (`HEAP_OOM`): set `memory.auto` to `"false"` if needed and raise `memory.xmx` well above the exhausted heap: at least +2048 MB, or 1.5x-2x current Xmx within available RAM (e.g. 4096 -> 6144-8192 MB). Do not rely only on `memory.suggest` when `modCount` is lower than the real count.
 - **Non-heap memory** (direct buffer, metaspace, native thread): raising the heap makes these worse and `args.extraJvm` is restricted. Never change `memory.*` or create `options.txt`; call `workflow.reportBlocked`.
