@@ -42,7 +42,7 @@ If the plan is rejected as invalid, fix the named field and resubmit once.
 ## Reading declared mismatches
 
 - `mods.analyzeCompatibility` / `mods.listIssues` / `mods.dependencyGraph` report what the JARs declare. A launch that already reached the milestone with that combination proves the loader did not block it: do not change versions for it and do not list it as unresolved.
-- A `mods.toml` range without brackets (`versionRange="1.0.0"`) is a Maven "recommended version": it restricts nothing. Only bracketed sets such as `[1.2,)` do.
+- A version range in a Forge mods.toml without brackets (`versionRange="1.0.0"`) is a Maven "recommended version": it restricts nothing. Only bracketed sets such as `[1.2,)` do.
 - When tools disagree (analyzer vs dependency graph vs solver), the launch result wins. Name the tools that disagreed instead of picking one and guessing.
 
 ## Error codes
