@@ -28,6 +28,10 @@ public:
     QString modsPath;
     bool useIntegrityReport = false;
     VersionIntegrity::Report integrityReport;
+    /// `instance.classpath` 的夹具：默认支持、默认空清单；置 false 就是「宿主不支持」。
+    bool classpathSupported = true;
+    QString classpathProblem;
+    QList<AgentHostClasspathEntry> classpathItems;
     bool loaderVersionsStarts = true;
     QString loaderVersionsProblem;
     QString loaderVersionsErrorCode;
@@ -162,6 +166,16 @@ public:
         }
         *report = VersionIntegrity::Report{};
         report->checked = 100;
+        return true;
+    }
+    bool classpathEntries(const QString &instanceId, QList<AgentHostClasspathEntry> *items,
+                          QString *problem) override {
+        Q_UNUSED(instanceId);
+        if (!classpathSupported) {
+            if (problem != nullptr) *problem = classpathProblem;
+            return false;
+        }
+        *items = classpathItems;
         return true;
     }
     bool mods(const QString &instanceId, QList<AgentHostModEntry> *items,
