@@ -205,9 +205,10 @@ Graph build(const QList<AgentModCompat::InstalledFile> &files,
         }
         if (chosen == nullptr) continue;
         const QString source = chosen->basis;
-        const ModVersionDeclaration::Syntax syntax =
-            chosen->mavenRanges ? ModVersionDeclaration::Syntax::Maven
-                                : ModVersionDeclaration::Syntax::Semver;
+        const ModVersionDeclaration::Syntax syntax = ModVersionDeclaration::declarationSyntax(
+            chosen->mavenRanges,
+            chosen->loader == ModDeclarations::Loader::Fabric ||
+                chosen->loader == ModDeclarations::Loader::Quilt);
         // 模组间依赖：边带声明原文的区间与本地判定（存在 + 启用 + 版本区间）。
         const QList<ModDeclarations::RequiredDependency> dependencies =
             AgentModCompat::requiredDependenciesOf(file, chosen);

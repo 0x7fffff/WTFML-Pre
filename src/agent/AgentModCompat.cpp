@@ -5,7 +5,6 @@
 
 #include "AgentModCompat.hpp"
 
-#include "../operations/FabricVersionDeclaration.hpp"
 #include "../operations/ModVersionDeclaration.hpp"
 
 #include <QCoreApplication>
@@ -121,20 +120,12 @@ QList<ModDeclarations::RequiredDependency> requiredDependenciesOf(
 QString matchText(const ModDeclarations::Declaration &declaration, const QJsonValue &rule,
                   const QString &target) {
     if (target.isEmpty()) return QStringLiteral("unknown");
-    ModVersionDeclaration::Match match;
-    if (declaration.loader == ModDeclarations::Loader::Fabric) {
-        const FabricVersionDeclaration::Match fabric = FabricVersionDeclaration::matches(rule, target);
-        match = fabric == FabricVersionDeclaration::Match::Yes
-                    ? ModVersionDeclaration::Match::Yes
-                    : fabric == FabricVersionDeclaration::Match::No
-                          ? ModVersionDeclaration::Match::No
-                          : ModVersionDeclaration::Match::Unknown;
-    } else {
-        match = ModVersionDeclaration::matches(
-            rule, target,
-            declaration.mavenRanges ? ModVersionDeclaration::Syntax::Maven
-                                    : ModVersionDeclaration::Syntax::Semver);
-    }
+    const ModVersionDeclaration::Syntax syntax = ModVersionDeclaration::declarationSyntax(
+        declaration.mavenRanges,
+        declaration.loader == ModDeclarations::Loader::Fabric ||
+            declaration.loader == ModDeclarations::Loader::Quilt);
+    const ModVersionDeclaration::Match match =
+        ModVersionDeclaration::matches(rule, target, syntax);
     if (match == ModVersionDeclaration::Match::Yes) return QStringLiteral("yes");
     if (match == ModVersionDeclaration::Match::No) return QStringLiteral("no");
     return QStringLiteral("unknown");

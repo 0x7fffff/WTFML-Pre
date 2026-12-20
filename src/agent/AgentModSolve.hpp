@@ -52,7 +52,7 @@ namespace AgentModSolve {
 struct Constraint {
     QString id;
     QString range;
-    /// 区间语法：`mods.toml` 的声明走 Maven（裸版本号不限制版本），其余走 semver。
+    /// 区间语法：`mods.toml` 走 Maven（裸版本号不限制版本），Fabric/Quilt 走 Fabric，其余走 Semver。
     ModVersionDeclaration::Syntax syntax = ModVersionDeclaration::Syntax::Semver;
 };
 
@@ -154,10 +154,11 @@ struct Solution {
     QJsonObject toJson() const;
 };
 
-/// 版本区间是否匹配（semver 习惯：裸版本号是精确值）。支持 `*`、精确、`>=`/`>`/`<=`/`<`、
-/// `[a,b]`/`(a,b]`、`a || b`、逗号与空格分隔、`~x.y` / `^x.y`。读不懂时返回 `Unknown`（不当作不兼容）。
-/// `mods.toml` 的 Maven 区间不走这里：`Constraint::syntax` 为 `Maven` 时由
-/// `ModVersionDeclaration::matches(..., Syntax::Maven)` 判，与兼容性分析、依赖图是同一份。
+/// 版本区间是否匹配（Fabric 扩展 semver：裸版本号是精确值，构建元数据不参与优先级，尾部 `-`
+/// 是空预发布下界）。支持 `*`、精确、`>=`/`>`/`<=`/`<`、`[a,b]`/`(a,b]`、`a || b`、逗号与空格分隔、
+/// `~x.y` / `^x.y`。读不懂时返回 `Unknown`（不当作不兼容）。
+/// 与兼容性分析、依赖图共用 `ModVersionDeclaration::matches`：Maven 与 Semver 区间由
+/// `Constraint::syntax` 指定，不再另写一份比较器。
 QString rangeMatches(const QString &range, const QString &version);
 
 /// 候选是否支持这个游戏版本与加载器（声明为空 = 不判）。
