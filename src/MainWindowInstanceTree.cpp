@@ -197,12 +197,17 @@ void MainWindow::applyInstalledVersions(const QStringList &installed,
     parts.reserve(launchable.size());
     managementParts.reserve(installed.size());
     for (const QString &id : installed) {
-        // 每个版本读一次 <id>/wtfml.meta（几百字节的可选文件，绝大多数版本没有）。
+        // 每个版本读一次 <id>/wtfml.meta（几百字节的可选文件，绝大多数版本没有），
+        // 再把只有版本 json 才说得出口的那两格补上（realVersion / loaderName）。
         // 这个文件会被外面改写（用户手写、别的启动器），所以读侧缓存靠"在不在 + 修改
         // 时刻 + 字节数"失效，重命名这类走写侧的路写完当场丢掉那一格 —— 见
         // VersionManager::readVersionMeta()。本函数之后 instanceKey() / homeGroupIdOf()
         // 还要再问同一个文件两三次，那些问都落在同一格上。
-        const VersionDisplayParts part = m_versionManager->displayParts(id);
+        //
+        // NOTE: 补齐后的这一份是**下拉框、主页、实例列表共用的**（`instanceTitle()` 的判据
+        // 要拿游戏版本和加载器名去比"目录名是不是默认名"）。只拿纯 meta 的那一份去算，
+        // 主页与列表就会给同一个实例报出两个名字。
+        const VersionDisplayParts part = m_versionManager->resolvedDisplayParts(id);
         if (!installing.contains(id)) {
             parts.append(part);
         }
@@ -244,17 +249,15 @@ void MainWindow::applyInstalledVersions(const QStringList &installed,
     QHash<QString, InstancePageRow> managementRows;
     managementRows.reserve(managementParts.size());
     for (const VersionDisplayParts &part : managementParts) {
-        VersionDisplayParts rowParts = part;
-        if (rowParts.realVersion.trimmed().isEmpty()) {
-            rowParts.realVersion = m_versionManager->instanceDisplayGameVersion(part.id);
-        }
-        rowParts.loaderName = instanceLoaderName(part, m_versionManager, &rowParts.loaderVersion);
+        // `part` 已经是 `resolvedDisplayParts()` 补齐过的那一份（上面那个循环），这里不再
+        // 重算一遍 —— 列表行与下拉框、主页共用同一份，名字才只会有一份。
+        const VersionDisplayParts &rowParts = part;
         InstancePageRow row;
         row.text = formatInstanceListRow(rowParts);
         row.loaderLabel = rowParts.loaderName.isEmpty()
             ? MainWindowViewData::instanceChannelLabel(m_versionManager, part.id)
             : (rowParts.loaderName + QLatin1Char(' ') + rowParts.loaderVersion).trimmed();
-        // 搜索材料在这里算一次（`rowParts.realVersion` 上面刚从 meta / 版本 json 补齐）——
+        // 搜索材料在这里算一次（`rowParts.realVersion` 上面已经从 meta / 版本 json 补齐）——
         // 搜索框每敲一个字都会重建整棵树，不能在那条路径上回读版本 json。
         row.searchTexts = InstanceFilter::textsFor(rowParts, rowParts.loaderName,
                                                    rowParts.loaderVersion, rowParts.realVersion);
@@ -403,10 +406,10 @@ InstanceFilter::Query MainWindow::instanceFilterQuery() const {
 
 InstanceFilter::Facts MainWindow::instanceFilterFacts(const VersionDisplayParts &part) const {
     InstanceFilter::Facts facts;
-    // 加载器名 / 版本走 `instanceLoaderName()`（= `InstancePagesController::loaderName()`），
-    // **不直接读 `part.loaderName`**：那一格只有我们自己的安装器会写，PCL / HMCL 合并出来的
-    // 实例（加载器只写在版本 json 的 `libraries` 里）在那儿是空的。读它的话，「模组」那一档
-    // 筛不出这种实例（它明明带着 Fabric），搜「fabric」也搜不到。
+    // 加载器名 / 版本照旧走 `instanceLoaderName()`（= `InstancePagesController::loaderName()`）：
+    // 它对 meta 那一格为空的情况会回扣版本 json —— 就算调用方递进来的 `part` 只读到了 meta
+    // （PCL / HMCL 合并出来的实例加载器只写在版本 json 的 `libraries` 里），「模组」那一档
+    // 也筛得出这种实例，搜「fabric」也搜得到。
     QString loaderVersion;
     const QString loaderName = instanceLoaderName(part, m_versionManager, &loaderVersion);
     const auto row = m_instancePageRows.constFind(part.id);

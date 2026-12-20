@@ -184,7 +184,11 @@ QList<MainWindowUI::HomePickerInstance> MainWindow::currentFolderInstancePickerR
         MainWindowUI::HomePickerInstance row;
         row.folderPath = folderPath;
         row.id = part.id;
-        row.title = formatVersionName(part);
+        // 标题与实例列表那一行**同一个出处**（列表已经按同一份 parts 算好了）；万一那一格
+        // 不在（实例刚被删），现算一份同口径的。
+        const auto listRow = m_instancePageRows.constFind(part.id);
+        row.title = listRow != m_instancePageRows.constEnd() ? listRow->text.title
+                                                             : instanceTitle(part);
         QString loaderVersion;
         const QString loader = instanceLoaderName(part, m_versionManager, &loaderVersion);
         row.loaderKey = loaderGroupKey(loader);
