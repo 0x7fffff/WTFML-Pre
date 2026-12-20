@@ -185,6 +185,12 @@ inline QString launcherCacheDir() {
     return launcherCacheDirFor(minecraftDir());
 }
 
+/// Mojang 版本总清单的本地副本：`<当前游戏目录>/versions/.wtfml/cache/version-manifest.json`。
+/// 只缓存整份清单，不把它混进实例目录。启动时先读上一份可用清单，联网扫描成功后原子替换。
+inline QString versionManifestCachePath() {
+    return launcherCacheDir() + QStringLiteral("/version-manifest.json");
+}
+
 /// 启动器日志目录：`<exe>/WTFML/logs`（旧夹具 `<当前游戏目录>/logs`）。游戏自己的日志在
 /// 实例目录的 `logs/` 下（游戏以 `--gameDir versions/<id>` 启动），不写到这里。
 inline QString launcherLogDir() {

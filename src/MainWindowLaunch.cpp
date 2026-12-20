@@ -47,10 +47,12 @@ void MainWindow::applyLauncherBehaviourAfterLaunch() {
         // hide() 而不是 close()：close() 是"关窗口"，启动器是最后一个窗口时那等于
         // 退出进程，而游戏是它的子进程 —— 用户以为只是把启动器收起来，游戏跟着没了。
         surface->hide();
+        releaseHiddenCaches();
         break;
     case LauncherBehaviour::CloseAndRestore:
         m_gameSessionController->noteHiddenForGame();
         surface->hide();
+        releaseHiddenCaches();
         break;
     case LauncherBehaviour::Unchanged:
         break;

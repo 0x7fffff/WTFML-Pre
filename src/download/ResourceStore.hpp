@@ -43,6 +43,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QCache>
 #include <QHash>
 #include <QList>
 #include <QNetworkRequest>
@@ -67,6 +68,9 @@ public:
     explicit ResourceStore(QObject *parent = nullptr);
     ResourceStore(QObject *parent, const std::function<QNetworkAccessManager *(QObject *)> &networkFactory);
     ~ResourceStore() override;
+
+    /// 主窗口收进 HUD / 托盘时释放运行期图标副本。盘上缓存不动，重新打开时可直接恢复。
+    void releaseMemoryCache();
 
     /// CurseForge 那两发请求要用的设置（**和 VersionManager 那一对是同一件事、同一个来源**：
     /// 都是 MainWindow 从 LauncherSettings 推过来，判断和取舍都在
@@ -541,8 +545,9 @@ private:
     /// 发批次的代号（只增不减，见 LatestRun::generation）。
     quint64 m_latestGeneration = 0;
     /// 图标：`Hit::iconCacheId()` -> 图。前面还有一层盘上的（见上面的静态函数），这里是
-    /// 这一趟运行的副本，命中它连盘都不用读。
-    QHash<QString, QPixmap> m_icons;
+    /// 这一趟运行的副本，命中它连盘都不用读。按估算的像素字节数限制，避免翻页或反复搜索
+    /// 后把所有图标一直留在私有内存里。盘上缓存仍然保留，淘汰后再次显示只需读盘。
+    QCache<QString, QPixmap> m_icons{16 * 1024 * 1024};
     /// 正在问的图标（同一格别问两遍）。
     QSet<QString> m_iconPending;
     /// 明确没有图标的（HTTP 404）。注意这和"这次没取到"**不是一回事**：网络失败不进这里，

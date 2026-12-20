@@ -209,6 +209,7 @@ public:
     bool startsInHud() const;
     /// 把当前界面收进托盘（HUD 的「–」、完整界面的最小化、启动后「最小化」）。
     void minimizeToTray();
+    void releaseHiddenCaches();
     /// 托盘左键：恢复收起前那个界面。
     void restoreFromTray();
     /// 账号就绪了（登录成功 / 选中离线账号）：收掉 HUD 那一行「登录后自动启动」，
