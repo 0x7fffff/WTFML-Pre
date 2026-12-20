@@ -12,7 +12,7 @@ version: 3
 - `repair.finish` with `commit` re-checks source hashes and applies the diff in one step. Before it applies, the launcher backs up every overwritten or deleted file, so the player can restore it in one click. Do not call `backup.create` only for a commit.
 - `repair.finish` with `rollback` discards the workspace.
 - While a transaction is open, `backup.restore` and `instance.repairCore` are refused. Commit or roll back first.
-- One instance has at most one open transaction; never open a second for the same attempt.
+- One instance has at most one open transaction; never open a second one.
 
 ## The plan
 
@@ -35,7 +35,7 @@ If the plan is rejected as invalid, fix the named field and resubmit once. Missi
 1. Call each planned step with exactly the planned tool name and arguments. Do not add or drop fields. Fields with `$from` are filled in by the launcher; a direct call with a `$from` placeholder is rejected, and a direct call does not count as a plan step. A `workflow.finish` remaining-steps error lists completed and missing steps.
 2. After the writes, check `repair.diff`.
 3. Verify with `repair.verify`. For multi-mod or modpack repairs that may uncover secondary errors, pass `keepWorkspaceOnFailure: true` so the workspace is preserved on failure; inspect `failureSummary`, `failureSignals`, and search `logArtifactId` with `artifact.search` before paginating with `artifact.read`.
-4. Commit (`repair.finish` `commit`) only after verification passes. An `instance.repairCore` result with empty `changedFiles` and profile issues is not a completed core repair; use `loader.inspect` / `loader.install` / `loader.attach` next. Same-version attach is a no-op.
+4. Commit (`repair.finish` `commit`) only after verification passes. An `instance.repairCore` result with empty `changedFiles` and profile issues is not a completed core repair; use `loader.inspect` / `loader.install` / `loader.attach` next. Same-version `loader.attach` is a no-op.
 5. If verification fails with `keepWorkspaceOnFailure: true` and you find a concrete follow-up fix, call `workflow.amendPlan` to apply the extra change in the same `workspaceId` and re-run `repair.verify` on the same `transactionId` instead of rebuilding the workspace from scratch. If no viable fix remains, roll back once (`repair.finish` `rollback`) and call `workflow.reportBlocked`. Never retry `repair.verify` without a change and never commit a failed verification.
 
 **A failed step stops all writes. Do not resubmit the whole plan.** Call `workflow.amendPlan` with `planSteps` set to only the steps that have not run yet. Executed steps, their results, and the open transaction are kept. The result reports `startIndex` (0-based); an out-of-range `$from` error lists the completed step count and the valid index range.
