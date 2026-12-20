@@ -848,6 +848,7 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
     QStringList staleReasons;
     QJsonObject latestLaunch;
     QString analysisText = text;
+    QString currentLaunchText;
     if (context.serverPath.isEmpty()) {
         LaunchHistory::Record latestRecord;
         const QList<LaunchHistory::Record> records =
@@ -886,6 +887,7 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
                     if (readTailCapped(launcher->path, kSnapshotLogTailBytes, &launcherText,
                                        &launcherBytes, &launcherTruncated)) {
                         latestLaunch.insert(QStringLiteral("logSource"), launcher->key);
+                        currentLaunchText = launcherText;
                         const LaunchFailureFinding finding = launchFailureFinding(launcherText);
                         if (!finding.summary.isEmpty()) {
                             latestLaunch.insert(QStringLiteral("summary"), finding.summary);
@@ -922,6 +924,8 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
     input.reportId = reportId;
     input.sourceModifiedAt = sourceModifiedAt;
     input.bytes = bytes;
+    input.reportStale = !staleReasons.isEmpty();
+    input.currentLaunchText = currentLaunchText;
     for (const AgentCrashSnapshot::ModEntry &entry : input.parsed.modList) {
         input.modVersions.insert(entry.modId.toLower(), entry.version);
     }

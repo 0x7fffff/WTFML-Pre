@@ -3943,4 +3943,151 @@ version="1.0.0"
                   graph.missing.contains(QStringLiteral("duplicationless")),
               "依赖图：声明了但盘上没有的前置判 no 并进 missing");
     }
+
+    // ---------------------------------------------------------------- Part C：版本比较统一与多提供方一致
+    {
+        const auto semver = ModVersionDeclaration::Syntax::Semver;
+        const auto fabric = ModVersionDeclaration::Syntax::Fabric;
+        check(ModVersionDeclaration::matches(QJsonValue(QStringLiteral(">=6.3.3")),
+                                             QStringLiteral("6.3.3+72073ef09e"), semver) ==
+                  ModVersionDeclaration::Match::Yes &&
+                  ModVersionDeclaration::matches(QJsonValue(QStringLiteral(">=6.3.3")),
+                                                 QStringLiteral("6.3.3+72073ef09e"), fabric) ==
+                      ModVersionDeclaration::Match::Yes &&
+                  AgentModSolve::rangeMatches(QStringLiteral(">=6.3.3"),
+                                              QStringLiteral("6.3.3+72073ef09e")) ==
+                      QStringLiteral("yes"),
+              "版本比较：构建元数据不参与优先级，6.3.3+72073ef09e 满足 >=6.3.3");
+        check(ModVersionDeclaration::matches(QJsonValue(QStringLiteral(">=0.9.4")),
+                                             QStringLiteral("0.9.4-beta.1"), fabric) ==
+                  ModVersionDeclaration::Match::No &&
+                  AgentModSolve::rangeMatches(QStringLiteral(">=0.9.4"),
+                                              QStringLiteral("0.9.4-beta.1")) ==
+                      QStringLiteral("no"),
+              "版本比较：0.9.4-beta.1 仍低于 0.9.4，不满足 >=0.9.4");
+        // 预发布下界：0.9.4- 是空预发布下界，连预发布一起算。
+        check(ModVersionDeclaration::matches(QJsonValue(QStringLiteral(">=0.9.4-")),
+                                             QStringLiteral("0.9.4-beta.1"), fabric) ==
+                  ModVersionDeclaration::Match::Yes,
+              "版本比较：>=0.9.4- 接受 0.9.4 的预发布");
+
+        // 同一组已装声明：fabric-api 提供 networking 6.3.5，malilib 自带旧版 6.3.3；
+        // malilib 声明 >=6.3.3。求解器、依赖图、兼容性分析不能再一边说不满足一边说正常。
+        ModDeclarations::Mod malilib;
+        ModDeclarations::parse(
+            QStringLiteral("malilib-fabric-26.2-0.29.6.jar"),
+            {{QStringLiteral("fabric.mod.json"),
+              QByteArrayLiteral(R"({"id":"malilib","version":"0.29.6","depends":{"minecraft":"26.2","fabric-networking-api-v1":">=6.3.3"}})")}},
+            {}, &malilib);
+        if (!malilib.providedIds.contains(QStringLiteral("fabric-networking-api-v1"))) {
+            malilib.providedIds.append(QStringLiteral("fabric-networking-api-v1"));
+            malilib.providedVersions.insert(QStringLiteral("fabric-networking-api-v1"),
+                                            QStringLiteral("6.3.3+72073ef09e"));
+        } else {
+            malilib.providedVersions.insert(QStringLiteral("fabric-networking-api-v1"),
+                                            QStringLiteral("6.3.3+72073ef09e"));
+        }
+        ModDeclarations::Mod fabricApi;
+        ModDeclarations::parse(
+            QStringLiteral("fabric-api-0.161.0+26.2.jar"),
+            {{QStringLiteral("fabric.mod.json"),
+              QByteArrayLiteral(R"({"id":"fabric-api","version":"0.161.1+26.2","depends":{"minecraft":"26.2"}})")}},
+            {}, &fabricApi);
+        fabricApi.providedIds.append(QStringLiteral("fabric-networking-api-v1"));
+        fabricApi.providedVersions.insert(QStringLiteral("fabric-networking-api-v1"),
+                                          QStringLiteral("6.3.5+2989c6a09e"));
+
+        AgentModCompat::InstalledFile malilibFile;
+        malilibFile.fileName = QStringLiteral("malilib-fabric-26.2-0.29.6.jar");
+        malilibFile.enabled = true;
+        malilibFile.bytes = 1024;
+        malilibFile.declaration = malilib;
+        AgentModCompat::InstalledFile fabricApiFile;
+        fabricApiFile.fileName = QStringLiteral("fabric-api-0.161.0+26.2.jar");
+        fabricApiFile.enabled = true;
+        fabricApiFile.bytes = 2048;
+        fabricApiFile.declaration = fabricApi;
+
+        AgentModCompat::Target target;
+        target.gameVersion = QStringLiteral("26.2");
+        target.loader = QStringLiteral("fabric");
+        target.loaderVersion = QStringLiteral("0.19.5");
+        target.javaMajor = 25;
+
+        const AgentModCompat::Analysis analysis =
+            AgentModCompat::analyzeLocal({malilibFile, fabricApiFile}, target);
+        bool hasDependencyProblem = false;
+        for (const AgentModCompat::Issue &issue : analysis.issues) {
+            if (issue.modId == QStringLiteral("malilib") &&
+                (issue.type == QStringLiteral("missing_dependency") ||
+                 issue.type == QStringLiteral("incompatible_version"))) {
+                hasDependencyProblem = true;
+            }
+        }
+        check(!hasDependencyProblem,
+              "兼容性分析：多提供方里任一版本满足 >=6.3.3 即不报不满足");
+
+        const AgentModGraph::Graph graph =
+            AgentModGraph::build({malilibFile, fabricApiFile}, target);
+        bool graphSatisfied = false;
+        for (const AgentModGraph::Edge &edge : graph.edges) {
+            if (edge.from == QStringLiteral("malilib") &&
+                edge.to == QStringLiteral("fabric-networking-api-v1") &&
+                edge.relation == QStringLiteral("depends")) {
+                graphSatisfied = edge.satisfied == QStringLiteral("yes");
+            }
+        }
+        check(graphSatisfied, "依赖图：多提供方里命中 6.3.5 即判 satisfied=yes");
+
+        AgentModSolve::Request request;
+        request.gameVersion = target.gameVersion;
+        request.loader = target.loader;
+        request.loaderVersion = target.loaderVersion;
+        for (int order = 0; order < 2; ++order) {
+            AgentModSolve::Installed installedMalilib;
+            installedMalilib.modId = QStringLiteral("malilib");
+            installedMalilib.version = QStringLiteral("0.29.6");
+            installedMalilib.enabled = true;
+            installedMalilib.provides = {QStringLiteral("fabric-networking-api-v1")};
+            installedMalilib.providedVersions.insert(QStringLiteral("fabric-networking-api-v1"),
+                                                     QStringLiteral("6.3.3+72073ef09e"));
+            installedMalilib.depends.append({QStringLiteral("fabric-networking-api-v1"),
+                                             QStringLiteral(">=6.3.3"), fabric});
+            AgentModSolve::Installed installedFabricApi;
+            installedFabricApi.modId = QStringLiteral("fabric-api");
+            installedFabricApi.version = QStringLiteral("0.161.1+26.2");
+            installedFabricApi.enabled = true;
+            installedFabricApi.provides = {QStringLiteral("fabric-networking-api-v1")};
+            installedFabricApi.providedVersions.insert(QStringLiteral("fabric-networking-api-v1"),
+                                                       QStringLiteral("6.3.5+2989c6a09e"));
+            request.installed = order == 0
+                                    ? QList<AgentModSolve::Installed>{installedMalilib, installedFabricApi}
+                                    : QList<AgentModSolve::Installed>{installedFabricApi, installedMalilib};
+            request.mayDisable = {QStringLiteral("malilib"), QStringLiteral("fabric-api")};
+            const AgentModSolve::Solution solution = AgentModSolve::solve(request);
+            check(solution.solved && solution.unsatisfiedConstraints.isEmpty(),
+                  order == 0 ? QStringLiteral("求解器：两个提供方按顺序 A 时 >=6.3.3 仍满足")
+                             : QStringLiteral("求解器：两个提供方按顺序 B 时 >=6.3.3 仍满足"),
+                  solution.explanation);
+        }
+
+        // 只有旧版 6.3.3 时仍要如实报不满足（比较器本身没有放宽）。
+        AgentModSolve::Request oldOnly;
+        oldOnly.gameVersion = target.gameVersion;
+        oldOnly.loader = target.loader;
+        AgentModSolve::Installed oldMalilib;
+        oldMalilib.modId = QStringLiteral("malilib");
+        oldMalilib.version = QStringLiteral("0.29.6");
+        oldMalilib.enabled = true;
+        oldMalilib.provides = {QStringLiteral("fabric-networking-api-v1")};
+        oldMalilib.providedVersions.insert(QStringLiteral("fabric-networking-api-v1"),
+                                           QStringLiteral("6.3.3+72073ef09e"));
+        oldMalilib.depends.append({QStringLiteral("fabric-networking-api-v1"),
+                                   QStringLiteral(">=6.3.4"), fabric});
+        oldOnly.installed = {oldMalilib};
+        const AgentModSolve::Solution oldSolution = AgentModSolve::solve(oldOnly);
+        check(!oldSolution.solved && !oldSolution.unsatisfiedConstraints.isEmpty(),
+              "求解器：6.3.3+72073ef09e 不满足 >=6.3.4（构建元数据不当作更高）",
+              oldSolution.explanation);
+    }
 }

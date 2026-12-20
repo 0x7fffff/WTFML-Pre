@@ -697,9 +697,10 @@ void AgentModToolEngine::solveSet(const Run &run) {
         if (chosen == nullptr && !file.declaration.declarations.isEmpty()) {
             chosen = &file.declaration.declarations.constFirst();
         }
-        const ModVersionDeclaration::Syntax syntax =
-            (chosen != nullptr && chosen->mavenRanges) ? ModVersionDeclaration::Syntax::Maven
-                                                       : ModVersionDeclaration::Syntax::Semver;
+        const ModVersionDeclaration::Syntax syntax = ModVersionDeclaration::declarationSyntax(
+            chosen != nullptr && chosen->mavenRanges,
+            chosen != nullptr && (chosen->loader == ModDeclarations::Loader::Fabric ||
+                                  chosen->loader == ModDeclarations::Loader::Quilt));
         for (const ModDeclarations::RequiredDependency &dependency :
              file.declaration.requiredDependencies) {
             installed.depends.append({dependency.id, dependency.range, syntax});

@@ -16,173 +16,6 @@
 #include <algorithm>
 #include <functional>
 
-namespace {
-
-// ---------------------------------------------------------------- 版本区间
-
-/// 版本号拆成"数字段 + 是不是预发布"。预发布（`0.9.4-beta.1`）在同数字段下**低于**正式版，
-/// 这是 semver 的约定；Fabric 的声明里 `>=0.9.2-` 那个尾巴正是"连预发布一起算"的写法。
-struct Version {
-    QList<int> parts;
-    bool prerelease = false;
-};
-
-Version parseVersion(const QString &version) {
-    Version parsed;
-    QString current;
-    for (int i = 0; i < version.size(); ++i) {
-        const QChar ch = version.at(i);
-        if (ch.isDigit()) {
-            current.append(ch);
-            continue;
-        }
-        if (!current.isEmpty()) {
-            parsed.parts.append(current.toInt());
-            current.clear();
-        }
-        if (ch == QLatin1Char('-') || ch == QLatin1Char('+')) {
-            // 后面还有东西才算预发布/构建尾巴。
-            parsed.prerelease = i + 1 < version.size();
-            break;
-        }
-        if (ch != QLatin1Char('.') && ch != QLatin1Char('v') && ch != QLatin1Char(' ')) break;
-    }
-    if (!current.isEmpty()) parsed.parts.append(current.toInt());
-    return parsed;
-}
-
-int compareVersions(const Version &left, const Version &right) {
-    const int size = qMax(left.parts.size(), right.parts.size());
-    for (int i = 0; i < size; ++i) {
-        const int a = i < left.parts.size() ? left.parts.at(i) : 0;
-        const int b = i < right.parts.size() ? right.parts.at(i) : 0;
-        if (a != b) return a < b ? -1 : 1;
-    }
-    if (left.prerelease != right.prerelease) return left.prerelease ? -1 : 1;
-    return 0;
-}
-
-QString stripPrefix(QString text) {
-    text = text.trimmed();
-    while (text.startsWith(QLatin1Char('=')) || text.startsWith(QLatin1Char('v'))) {
-        text.remove(0, 1);
-        text = text.trimmed();
-    }
-    return text;
-}
-
-/// 把一条"都要满足"的区间串切成原子。**只在括号层外面**按逗号与空白切：
-/// `[0.9.4,0.9.4]` 是一个原子，不是两个。
-QStringList splitAtoms(const QString &clause) {
-    QStringList atoms;
-    QString current;
-    int depth = 0;
-    for (const QChar ch : clause) {
-        if (ch == QLatin1Char('[') || ch == QLatin1Char('(')) ++depth;
-        if (ch == QLatin1Char(']') || ch == QLatin1Char(')')) depth = qMax(0, depth - 1);
-        if (depth == 0 && (ch == QLatin1Char(',') || ch.isSpace())) {
-            if (!current.trimmed().isEmpty()) atoms.append(current.trimmed());
-            current.clear();
-            continue;
-        }
-        current.append(ch);
-    }
-    if (!current.trimmed().isEmpty()) atoms.append(current.trimmed());
-    return atoms;
-}
-
-/// 单条原子规则：`>=1.2`、`[1.2,1.4)`、`1.2`、`~1.2`、`^1.2`、`<2`、`1.2.x`。
-QString matchAtom(const QString &rawAtom, const QString &version) {
-    QString atom = rawAtom.trimmed();
-    if (atom.isEmpty() || atom == QLatin1String("*")) return QStringLiteral("yes");
-    if (version.trimmed().isEmpty()) return QStringLiteral("unknown");
-    const Version target = parseVersion(version);
-    if (target.parts.isEmpty()) return QStringLiteral("unknown");
-
-    const bool range = (atom.startsWith(QLatin1Char('[')) || atom.startsWith(QLatin1Char('('))) &&
-                       (atom.endsWith(QLatin1Char(']')) || atom.endsWith(QLatin1Char(')')));
-    if (range) {
-        const bool lowInclusive = atom.startsWith(QLatin1Char('['));
-        const bool highInclusive = atom.endsWith(QLatin1Char(']'));
-        const QString inner = atom.mid(1, atom.size() - 2);
-        const QStringList bounds = inner.split(QLatin1Char(','));
-        if (bounds.size() != 2) return QStringLiteral("unknown");
-        const QString low = bounds.at(0).trimmed();
-        const QString high = bounds.at(1).trimmed();
-        if (!low.isEmpty()) {
-            // 尾部带 `-` 的边界表示"连预发布一起算"。
-            const bool allowPrerelease = low.endsWith(QLatin1Char('-'));
-            Version boundVersion = parseVersion(stripPrefix(low));
-            if (allowPrerelease) boundVersion.prerelease = target.prerelease;
-            const int cmp = compareVersions(target, boundVersion);
-            if (cmp < 0 || (cmp == 0 && !lowInclusive)) return QStringLiteral("no");
-        }
-        if (!high.isEmpty()) {
-            const bool allowPrerelease = high.endsWith(QLatin1Char('-'));
-            Version boundVersion = parseVersion(stripPrefix(high));
-            if (allowPrerelease) boundVersion.prerelease = target.prerelease;
-            const int cmp = compareVersions(target, boundVersion);
-            if (cmp > 0 || (cmp == 0 && !highInclusive)) return QStringLiteral("no");
-        }
-        return QStringLiteral("yes");
-    }
-
-    // 前缀运算符。`>=0.9.2-` 那个尾巴 = "连预发布一起算"。
-    const QPair<QString, QString> operators[] = {
-        {QStringLiteral(">="), QStringLiteral(">=")}, {QStringLiteral("<="), QStringLiteral("<=")},
-        {QStringLiteral(">"), QStringLiteral(">")},   {QStringLiteral("<"), QStringLiteral("<")},
-        {QStringLiteral("~"), QStringLiteral("~")},   {QStringLiteral("^"), QStringLiteral("^")},
-    };
-    for (const auto &entry : operators) {
-        if (!atom.startsWith(entry.first)) continue;
-        QString text = stripPrefix(atom.mid(entry.first.size()));
-        const bool allowPrerelease = text.endsWith(QLatin1Char('-'));
-        Version bound = parseVersion(text);
-        if (bound.parts.isEmpty()) return QStringLiteral("unknown");
-        if (allowPrerelease) bound.prerelease = target.prerelease;
-        const int cmp = compareVersions(target, bound);
-        if (entry.second == QLatin1String(">=")) return cmp >= 0 ? QStringLiteral("yes") : QStringLiteral("no");
-        if (entry.second == QLatin1String("<=")) return cmp <= 0 ? QStringLiteral("yes") : QStringLiteral("no");
-        if (entry.second == QLatin1String(">")) return cmp > 0 ? QStringLiteral("yes") : QStringLiteral("no");
-        if (entry.second == QLatin1String("<")) return cmp < 0 ? QStringLiteral("yes") : QStringLiteral("no");
-        if (entry.second == QLatin1String("~")) {
-            // ~1.2.3 = >=1.2.3 <1.3；只给两段时 = >=1.2 <2
-            if (cmp < 0) return QStringLiteral("no");
-            QList<int> upper = bound.parts;
-            if (upper.size() >= 2) {
-                upper = {upper.at(0), upper.at(1) + 1};
-            } else if (upper.size() == 1) {
-                upper = {upper.at(0) + 1};
-            }
-            Version limit;
-            limit.parts = upper;
-            return compareVersions(target, limit) < 0 ? QStringLiteral("yes") : QStringLiteral("no");
-        }
-        // ^1.2.3 = >=1.2.3 <2.0（主版本不变）
-        if (cmp < 0) return QStringLiteral("no");
-        Version limit;
-        limit.parts = {bound.parts.isEmpty() ? 1 : bound.parts.at(0) + 1};
-        return compareVersions(target, limit) < 0 ? QStringLiteral("yes") : QStringLiteral("no");
-    }
-
-    // 精确值（允许 `1.2.x` 里的 x 当通配）
-    const QString exact = stripPrefix(atom);
-    const bool wildcard = exact.contains(QLatin1Char('x')) || exact.contains(QLatin1Char('X')) ||
-                          exact.contains(QLatin1Char('*'));
-    const Version bound = parseVersion(exact);
-    if (bound.parts.isEmpty()) return QStringLiteral("unknown");
-    if (wildcard) {
-        for (int i = 0; i < bound.parts.size(); ++i) {
-            const int value = i < target.parts.size() ? target.parts.at(i) : 0;
-            if (value != bound.parts.at(i)) return QStringLiteral("no");
-        }
-        return QStringLiteral("yes");
-    }
-    return compareVersions(target, bound) == 0 ? QStringLiteral("yes") : QStringLiteral("no");
-}
-
-}  // namespace
-
 namespace AgentModSolve {
 
 QString changeKindKey(ChangeKind kind) {
@@ -239,32 +72,16 @@ QJsonObject Solution::toJson() const {
 }
 
 QString rangeMatches(const QString &range, const QString &version) {
-    QString text = range.trimmed();
+    const QString text = range.trimmed();
     if (text.isEmpty() || text == QLatin1String("*")) return QStringLiteral("yes");
     if (version.trimmed().isEmpty()) return QStringLiteral("unknown");
-
-    // `||` 是"任一满足"；逗号与空格是"都要满足"。
-    const QStringList alternatives = text.split(QStringLiteral("||"));
-    QString overall = QStringLiteral("no");
-    for (const QString &alternative : alternatives) {
-        const QStringList atoms = splitAtoms(alternative);
-        QString result = QStringLiteral("yes");
-        for (const QString &atom : atoms) {
-            const QString one = matchAtom(atom, version);
-            if (one == QLatin1String("unknown")) {
-                // 单个原子读不懂：整条按 unknown 记，但别的分支仍可能给出 yes。
-                if (result != QLatin1String("no")) result = QStringLiteral("unknown");
-                continue;
-            }
-            if (one == QLatin1String("no")) {
-                result = QStringLiteral("no");
-                break;
-            }
-        }
-        if (result == QLatin1String("yes")) return QStringLiteral("yes");
-        if (result == QLatin1String("unknown")) overall = QStringLiteral("unknown");
+    switch (ModVersionDeclaration::matches(QJsonValue(text), version,
+                                           ModVersionDeclaration::Syntax::Fabric)) {
+    case ModVersionDeclaration::Match::Yes: return QStringLiteral("yes");
+    case ModVersionDeclaration::Match::No: return QStringLiteral("no");
+    case ModVersionDeclaration::Match::Unknown: break;
     }
-    return overall;
+    return QStringLiteral("unknown");
 }
 
 bool supportsGame(const Candidate &candidate, const QString &gameVersion) {
@@ -287,8 +104,8 @@ namespace {
 
 /// 搜索过程中的一个"已决定"。
 struct World {
-    /// id → 最终版本号（空 = 不知道）。含 provides 与嵌套 id。
-    QHash<QString, QString> present;
+    /// id → 各提供方给出的版本号（含 provides 与嵌套 id）；同一 id 可能由多个已装文件提供。
+    QHash<QString, QStringList> present;
     QSet<QString> presentIds;   ///< 只要存在就算满足（不比较版本）
     QStringList disabled;
 };
@@ -296,22 +113,25 @@ struct World {
 void addProvider(World *world, const QString &id, const QString &version) {
     if (id.isEmpty()) return;
     world->presentIds.insert(id);
-    if (!version.isEmpty()) world->present.insert(id, version);
+    if (version.isEmpty()) return;
+    QStringList &versions = world->present[id];
+    if (!versions.contains(version)) versions.append(version);
 }
 
 bool idPresent(const World &world, const QString &id) {
     return world.presentIds.contains(id) || world.present.contains(id);
 }
 
-/// Maven 区间的判定：与兼容性分析、依赖图共用 `ModVersionDeclaration`，不另写一份比较器。
-QString mavenRangeMatches(const QString &range, const QString &version) {
-    switch (ModVersionDeclaration::matches(QJsonValue(range), version,
-                                           ModVersionDeclaration::Syntax::Maven)) {
-    case ModVersionDeclaration::Match::Yes: return QStringLiteral("yes");
-    case ModVersionDeclaration::Match::No: return QStringLiteral("no");
-    case ModVersionDeclaration::Match::Unknown: break;
+int compareVersionStrings(const QString &left, const QString &right) {
+    const auto leftVersion = ModVersionDeclaration::parseVersion(left);
+    const auto rightVersion = ModVersionDeclaration::parseVersion(right);
+    if (leftVersion && rightVersion) {
+        return ModVersionDeclaration::compareVersions(*leftVersion, *rightVersion);
     }
-    return QStringLiteral("unknown");
+    if (leftVersion.has_value() != rightVersion.has_value()) {
+        return leftVersion.has_value() ? 1 : -1;
+    }
+    return QString::compare(left, right, Qt::CaseInsensitive);
 }
 
 /// 一条已装约束的键（发起方 + 被依赖的 id），用来在最终核对里跳过被放过的那些。
@@ -327,19 +147,22 @@ bool dependsSatisfied(const World &world, const QString &id, const QString &rang
         return false;
     }
     if (range.trimmed().isEmpty()) return true;
-    const QString version = world.present.value(id);
-    if (version.isEmpty()) return true;  // 版本不知道：不当成不满足
-    const QString verdict = syntax == ModVersionDeclaration::Syntax::Maven
-                                ? mavenRangeMatches(range, version)
-                                : rangeMatches(range, version);
-    if (verdict == QLatin1String("no")) {
-        if (why != nullptr) {
-            *why = QCoreApplication::translate("AgentModSolve", "%1 %2 不满足 %3")
-                       .arg(id, version, range);
+    const QStringList versions = world.present.value(id);
+    if (versions.isEmpty()) return true;  // 版本不知道：不当成不满足
+    bool unknown = false;
+    for (const QString &version : versions) {
+        switch (ModVersionDeclaration::matches(QJsonValue(range), version, syntax)) {
+        case ModVersionDeclaration::Match::Yes: return true;
+        case ModVersionDeclaration::Match::Unknown: unknown = true; break;
+        case ModVersionDeclaration::Match::No: break;
         }
-        return false;
     }
-    return true;
+    if (unknown) return true;
+    if (why != nullptr) {
+        *why = QCoreApplication::translate("AgentModSolve", "%1 %2 不满足 %3")
+                   .arg(id, versions.join(QStringLiteral(", ")), range);
+    }
+    return false;
 }
 
 bool breaksViolated(const World &world, const QString &id, const QString &range, QString *why) {
@@ -350,15 +173,21 @@ bool breaksViolated(const World &world, const QString &id, const QString &range,
         }
         return true;
     }
-    const QString version = world.present.value(id);
-    if (version.isEmpty()) return false;
-    const QString verdict = rangeMatches(range, version);
-    if (verdict == QLatin1String("yes")) {
-        if (why != nullptr) {
-            *why = QCoreApplication::translate("AgentModSolve", "与 %1 %2 冲突（%3）")
-                       .arg(id, version, range);
+    const QStringList versions = world.present.value(id);
+    if (versions.isEmpty()) return false;
+    for (const QString &version : versions) {
+        switch (ModVersionDeclaration::matches(QJsonValue(range), version,
+                                               ModVersionDeclaration::Syntax::Fabric)) {
+        case ModVersionDeclaration::Match::Yes:
+            if (why != nullptr) {
+                *why = QCoreApplication::translate("AgentModSolve", "与 %1 %2 冲突（%3）")
+                           .arg(id, version, range);
+            }
+            return true;
+        case ModVersionDeclaration::Match::No:
+        case ModVersionDeclaration::Match::Unknown:
+            break;
         }
-        return true;
     }
     return false;
 }
@@ -414,10 +243,9 @@ void capture(Probe *probe, const AgentModSolve::Request &request, const QStringL
                 change.kind = AgentModSolve::ChangeKind::Keep;
                 change.reason = QCoreApplication::translate("AgentModSolve", "当前版本已满足全部约束");
             } else {
-                const Version from = parseVersion(mod->version);
-                const Version to = parseVersion(candidate.versionNumber);
-                change.kind = compareVersions(to, from) >= 0 ? AgentModSolve::ChangeKind::Upgrade
-                                                             : AgentModSolve::ChangeKind::Downgrade;
+                change.kind = compareVersionStrings(candidate.versionNumber, mod->version) >= 0
+                                  ? AgentModSolve::ChangeKind::Upgrade
+                                  : AgentModSolve::ChangeKind::Downgrade;
                 change.reason = QCoreApplication::translate(
                     "AgentModSolve", "为满足依赖/冲突约束而换版本");
             }
@@ -473,8 +301,7 @@ Solution solve(const Request &request) {
             const Candidate &left = request.candidates.at(a);
             const Candidate &right = request.candidates.at(b);
             if (left.stable != right.stable) return left.stable;
-            return compareVersions(parseVersion(left.versionNumber),
-                                   parseVersion(right.versionNumber)) > 0;
+            return compareVersionStrings(left.versionNumber, right.versionNumber) > 0;
         });
     }
 
