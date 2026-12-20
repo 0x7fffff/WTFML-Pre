@@ -273,6 +273,12 @@ void MainWindow::applyInstalledVersions(const QStringList &installed,
         }
         managementRows.insert(part.id, std::move(row));
     }
+    // 排序键取自**列表上那一行写的标题**，不是只看 wtfml.meta 的 name：从别的启动器
+    // 搬来的实例没有 meta，标题是目录名（`海波篮子`、`fabric-loader-0.20.1-26.3`），
+    // 对用户来说那就是它的名字；只拿 meta 判会把它们全归进"没取名"，按时间排到后面。
+    // 判据是"标题 != 这个实例的版本"，与 `formatInstanceListRow()` 同一个出处：
+    // 目录名正好是版本 / 版本-加载器时那一行本来就只写版本，也就算没取名。
+    QHash<QString, QString> sortNames;
     QHash<QString, QDateTime> releaseDates;
     QHash<QString, QDateTime> gameDates;
     for (const auto &channel : m_versionManager->availableVersionChannels()) {
@@ -281,13 +287,20 @@ void MainWindow::applyInstalledVersions(const QStringList &installed,
         }
     }
     for (const auto &part : managementParts) {
-        if (!part.customName.trimmed().isEmpty()) continue;
-        const QString gameVersion = m_versionManager->instanceDisplayGameVersion(part.id);
-        if (!gameDates.contains(gameVersion) && !gameVersion.isEmpty()) {
-            const auto json = m_versionManager->getVersionJson(gameVersion);
-            gameDates.insert(gameVersion, QDateTime::fromString(json.value(QStringLiteral("releaseTime")).toString(), Qt::ISODate));
+        const QString title = formatInstanceListRow(part).title;
+        QString displayVersion = m_versionManager->instanceDisplayGameVersion(part.id);
+        if (displayVersion.isEmpty()) displayVersion = part.realVersion;
+        if (displayVersion.isEmpty()) displayVersion = part.id;
+        if (!title.isEmpty() && title.compare(displayVersion, Qt::CaseInsensitive) != 0) {
+            sortNames.insert(part.id, title);
+            continue;
         }
-        auto date = gameDates.value(gameVersion);
+        if (!gameDates.contains(displayVersion) && !displayVersion.isEmpty()) {
+            const auto json = m_versionManager->getVersionJson(displayVersion);
+            gameDates.insert(displayVersion,
+                             QDateTime::fromString(json.value(QStringLiteral("releaseTime")).toString(), Qt::ISODate));
+        }
+        auto date = gameDates.value(displayVersion);
         if (!date.isValid()) {
             const auto json = m_versionManager->getVersionJson(part.id);
             date = QDateTime::fromString(json.value(QStringLiteral("releaseTime")).toString(), Qt::ISODate);
@@ -297,8 +310,8 @@ void MainWindow::applyInstalledVersions(const QStringList &installed,
     QCollator names;
     names.setCaseSensitivity(Qt::CaseInsensitive);
     std::sort(managementParts.begin(), managementParts.end(), [&](const auto &left, const auto &right) {
-        const QString leftName = left.customName.trimmed();
-        const QString rightName = right.customName.trimmed();
+        const QString leftName = sortNames.value(left.id);
+        const QString rightName = sortNames.value(right.id);
         if (leftName.isEmpty() != rightName.isEmpty()) return !leftName.isEmpty();
         if (!leftName.isEmpty()) {
             const int order = names.compare(leftName, rightName);
