@@ -128,7 +128,9 @@ int compareVersionStrings(const QString &left, const QString &right) {
     if (leftVersion && rightVersion) {
         return ModVersionDeclaration::compareVersions(*leftVersion, *rightVersion);
     }
-    if (leftVersion != rightVersion) return leftVersion ? 1 : -1;
+    if (leftVersion.has_value() != rightVersion.has_value()) {
+        return leftVersion.has_value() ? 1 : -1;
+    }
     return QString::compare(left, right, Qt::CaseInsensitive);
 }
 
