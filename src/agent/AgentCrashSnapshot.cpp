@@ -641,6 +641,7 @@ Snapshot build(const SnapshotInput &input) {
             !containsRuleId(ruleIds, QStringLiteral("FABRIC_MOD_RESOLUTION"))) {
             ruleIds.prepend(QStringLiteral("FABRIC_MOD_RESOLUTION"));
         }
+        if (primaryRule.isEmpty()) primaryRule = QStringLiteral("FABRIC_MOD_RESOLUTION");
         if (phase == QLatin1String("unknown")) phase = QStringLiteral("mod_initialization");
         if (suggestedAction.isEmpty()) suggestedAction = QStringLiteral("install_compatible_version");
         if (recommendedTests.size() < kMaxRecommendations &&
