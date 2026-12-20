@@ -184,8 +184,11 @@ void runLiveInstanceRefreshTests() {
     addVersion(QStringLiteral("1.77.2"), "2025-03-01T00:00:00Z");
     addVersion(QStringLiteral("1.77.3"), "2025-04-01T00:00:00Z");
     addVersion(QStringLiteral("1.77.4"), "2025-04-02T00:00:00Z");
+    // 取过名的（含中文名）一律排在「只有版本号」的前面；取没取名看 wtfml.meta 的 name。
+    addVersion(QStringLiteral("1.77.6"), "2023-04-01T00:00:00Z");
     makeVersionMeta(versions, QStringLiteral("1.77.3"), R"({"name":"Zeta","realVersion":"1.77.3"})");
     makeVersionMeta(versions, QStringLiteral("1.77.4"), R"({"name":"Alpha","realVersion":"1.77.4"})");
+    makeVersionMeta(versions, QStringLiteral("1.77.6"), R"({"name":"海波篮子","realVersion":"1.77.6"})");
     MainWindow window;
     const auto idsInTree = [&] {
         QStringList ids;
@@ -195,10 +198,32 @@ void runLiveInstanceRefreshTests() {
         }
         return ids;
     };
-    check(idsInTree() == QStringList({"1.77.4", "1.77.3", "1.77.2", "1.77.1"}),
-          "Named instances come first alphabetically, then unnamed instances by release date");
+    // 逐条钉判据而不是钉整串：中文名和拉丁名之间怎么排由 QCollator 的 locale 定，
+    // CI 与开发机的排序规则可能不同；这里要的是"取过名的都在没取名之前"与
+    // "没取名的按发布时间从新到旧"这两条。
+    const auto assertSortShape = [&](const QString &what) {
+        const QStringList order = idsInTree();
+        const int alpha = order.indexOf(QStringLiteral("1.77.4"));
+        const int zeta = order.indexOf(QStringLiteral("1.77.3"));
+        const int chinese = order.indexOf(QStringLiteral("1.77.6"));
+        const int newestUnnamed = order.indexOf(QStringLiteral("1.77.2"));
+        const int oldestUnnamed = order.indexOf(QStringLiteral("1.77.1"));
+        const int namedLast = qMax(alpha, qMax(zeta, chinese));
+        check(alpha >= 0 && zeta >= 0 && alpha < zeta && namedLast < newestUnnamed,
+              QStringLiteral("%1：取过名的按字典序排在前面，且都在没取名的之前（Alpha / Zeta）").arg(what),
+              order.join(QLatin1Char(',')));
+        check(chinese >= 0 && newestUnnamed < oldestUnnamed,
+              QStringLiteral("%1：中文名也算取过名；没取名的按发布时间从新到旧").arg(what),
+              order.join(QLatin1Char(',')));
+    };
+    assertSortShape(QStringLiteral("初始列表"));
     addVersion(QStringLiteral("1.77.5"), "2026-04-01T00:00:00Z");
-    check(pumpUntil([&] { return idsInTree() == QStringList({"1.77.4", "1.77.3", "1.77.5", "1.77.2", "1.77.1"}); }, 7000),
+    check(pumpUntil([&] {
+              const QStringList order = idsInTree();
+              const int added = order.indexOf(QStringLiteral("1.77.5"));
+              return order.size() == 6 && added > order.indexOf(QStringLiteral("1.77.6")) &&
+                     added < order.indexOf(QStringLiteral("1.77.2"));
+          }, 7000),
           "An externally added version appears and sorts in the open instance list");
     const QString stash = QDir(AppPaths::minecraftDir()).filePath(QStringLiteral("moved-versions"));
     const bool moved = QDir().rename(versions.absolutePath(), stash);
@@ -206,7 +231,7 @@ void runLiveInstanceRefreshTests() {
           "The active instance list releases the versions directory for external moves");
     if (moved) {
         check(QDir().rename(stash, versions.absolutePath()) &&
-                  pumpUntil([&] { return idsInTree().size() == 5; }, 5000),
+                  pumpUntil([&] { return idsInTree().size() == 6; }, 5000),
               "Restoring the versions directory repopulates the live instance list");
     }
     InstanceFilesPage page;
