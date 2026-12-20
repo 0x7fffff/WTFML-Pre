@@ -10,6 +10,7 @@
 #include "agent/AgentArtifactStore.hpp"
 #include "agent/AgentLauncherHost.hpp"
 #include "agent/AgentModCompat.hpp"
+#include "agent/AgentModGraph.hpp"
 #include "agent/AgentModHost.hpp"
 #include "agent/AgentModToolEngine.hpp"
 #include "agent/AgentRepairTransaction.hpp"
@@ -3687,5 +3688,136 @@ version="1.0.0"
                   "CF 指纹回退：Modrinth 未命中时自动按 CurseForge 指纹精确认领项目号",
                   cfCollector.result.summary);
         }
+    }
+
+    // ---------------------------------------------------------------- Maven 推荐版本、依赖图区间与判据来源
+    {
+        // citadel_fix 声明 citadel "1.0.0"（裸版本号）：Maven 把它当推荐版本，运行时任何版本都满足；
+        // 实际盘上是 citadel 2.6.1，启动也正常。判成「只接受 1.0.0」会报出并不存在的版本不符。
+        ModDeclarations::Mod fixer;
+        ModDeclarations::parse(
+            QStringLiteral("citadel_fix-1.2.jar"),
+            {{QStringLiteral("META-INF/mods.toml"),
+              QByteArrayLiteral("[[mods]]\nmodId=\"citadel_fix\"\nversion=\"1.2\"\n"
+                                "[[dependencies.citadel_fix]]\nmodId=\"citadel\"\nmandatory=true\n"
+                                "versionRange=\"1.0.0\"\n")}},
+            {}, &fixer);
+        ModDeclarations::Mod citadel;
+        ModDeclarations::parse(
+            QStringLiteral("citadel-2.6.1-1.20.1.jar"),
+            {{QStringLiteral("META-INF/mods.toml"),
+              QByteArrayLiteral("[[mods]]\nmodId=\"citadel\"\nversion=\"2.6.1\"\n")}},
+            {}, &citadel);
+        // 带方括号的集合照判：esf 要 etf [7.2,)，盘上是 7.1。
+        ModDeclarations::Mod esf;
+        ModDeclarations::parse(
+            QStringLiteral("esf-0.8.2.jar"),
+            {{QStringLiteral("META-INF/mods.toml"),
+              QByteArrayLiteral("[[mods]]\nmodId=\"entity_sound_features\"\nversion=\"0.8.2\"\n"
+                                "[[dependencies.entity_sound_features]]\n"
+                                "modId=\"entity_texture_features\"\nmandatory=true\n"
+                                "versionRange=\"[7.2,)\"\n")}},
+            {}, &esf);
+        ModDeclarations::Mod etf;
+        ModDeclarations::parse(
+            QStringLiteral("etf-7.1.jar"),
+            {{QStringLiteral("META-INF/mods.toml"),
+              QByteArrayLiteral("[[mods]]\nmodId=\"entity_texture_features\"\nversion=\"7.1\"\n")}},
+            {}, &etf);
+        // 声明了但盘上没有的前置。
+        ModDeclarations::Mod fluidium;
+        ModDeclarations::parse(
+            QStringLiteral("fluidium-1.4.0.jar"),
+            {{QStringLiteral("META-INF/mods.toml"),
+              QByteArrayLiteral("[[mods]]\nmodId=\"fluidium\"\nversion=\"1.20.1-1.4.0\"\n"
+                                "[[dependencies.fluidium]]\nmodId=\"duplicationless\"\n"
+                                "mandatory=true\nversionRange=\"[1.1.5,)\"\n")}},
+            {}, &fluidium);
+        // Fabric 声明不走 Maven：裸版本号仍然是精确值。
+        ModDeclarations::Mod fabricDependent;
+        ModDeclarations::parse(
+            QStringLiteral("fabric-dependent-1.0.jar"),
+            {{QStringLiteral("fabric.mod.json"),
+              QByteArrayLiteral(R"({"id":"fabric_dependent","version":"1.0","depends":{"minecraft":">=1.20","libx":"1.0"}})")}},
+            {}, &fabricDependent);
+        ModDeclarations::Mod libx;
+        ModDeclarations::parse(
+            QStringLiteral("libx-2.0.jar"),
+            {{QStringLiteral("fabric.mod.json"),
+              QByteArrayLiteral(R"({"id":"libx","version":"2.0","depends":{"minecraft":">=1.20"}})")}},
+            {}, &libx);
+
+        check(fixer.declarations.size() == 1 && fixer.declarations.constFirst().mavenRanges &&
+                  !fabricDependent.declarations.constFirst().mavenRanges,
+              "模组声明：只有 mods.toml 的声明按 Maven 区间语法判");
+
+        const auto wrap = [](const QString &name, const ModDeclarations::Mod &decl) {
+            AgentModCompat::InstalledFile f;
+            f.fileName = name;
+            f.enabled = true;
+            f.bytes = 1024;
+            f.declaration = decl;
+            return f;
+        };
+        AgentModCompat::Target forgeTarget;
+        forgeTarget.gameVersion = QStringLiteral("1.20.1");
+        forgeTarget.loader = QStringLiteral("forge");
+        forgeTarget.loaderVersion = QStringLiteral("47.3.22");
+        forgeTarget.javaMajor = 17;
+
+        const QList<AgentModCompat::InstalledFile> files{
+            wrap(QStringLiteral("citadel_fix-1.2.jar"), fixer),
+            wrap(QStringLiteral("citadel-2.6.1-1.20.1.jar"), citadel),
+            wrap(QStringLiteral("esf-0.8.2.jar"), esf),
+            wrap(QStringLiteral("etf-7.1.jar"), etf),
+            wrap(QStringLiteral("fluidium-1.4.0.jar"), fluidium)};
+        const AgentModCompat::Analysis analysis =
+            AgentModCompat::analyzeLocal(files, forgeTarget);
+        check(!hasIssue(analysis, QStringLiteral("incompatible_version"),
+                        QStringLiteral("citadel_fix-1.2.jar")),
+              "兼容判定：mods.toml 裸版本号是推荐版本，不报版本不符");
+        check(hasIssue(analysis, QStringLiteral("incompatible_version"),
+                       QStringLiteral("esf-0.8.2.jar")),
+              "兼容判定：带方括号的集合仍然照判版本不符");
+
+        AgentModCompat::Target fabricTarget = forgeTarget;
+        fabricTarget.loader = QStringLiteral("fabric");
+        const AgentModCompat::Analysis fabricAnalysis = AgentModCompat::analyzeLocal(
+            {wrap(QStringLiteral("fabric-dependent-1.0.jar"), fabricDependent),
+             wrap(QStringLiteral("libx-2.0.jar"), libx)},
+            fabricTarget);
+        check(hasIssue(fabricAnalysis, QStringLiteral("incompatible_version"),
+                       QStringLiteral("fabric-dependent-1.0.jar")),
+              "兼容判定：Fabric 声明的裸版本号仍是精确值");
+
+        // 依赖图：模组间 depends 边带声明区间、三态判定与判据来源。
+        const AgentModGraph::Graph graph = AgentModGraph::build(files, forgeTarget);
+        const auto edgeOf = [&graph](const QString &from, const QString &to) {
+            for (const AgentModGraph::Edge &edge : graph.edges) {
+                if (edge.relation == QStringLiteral("depends") && edge.from == from &&
+                    edge.to == to) {
+                    return edge;
+                }
+            }
+            return AgentModGraph::Edge{};
+        };
+        const AgentModGraph::Edge recommended = edgeOf(QStringLiteral("citadel_fix"),
+                                                        QStringLiteral("citadel"));
+        check(recommended.versionRange == QStringLiteral("1.0.0") &&
+                  recommended.satisfied == QStringLiteral("yes") &&
+                  recommended.source.contains(QStringLiteral("META-INF/mods.toml")) &&
+                  recommended.source.contains(QStringLiteral("citadel")),
+              "依赖图：推荐版本边带区间原文、判定与声明条目",
+              recommended.source);
+        const AgentModGraph::Edge mismatch = edgeOf(QStringLiteral("entity_sound_features"),
+                                                    QStringLiteral("entity_texture_features"));
+        check(mismatch.versionRange == QStringLiteral("[7.2,)") &&
+                  mismatch.satisfied == QStringLiteral("no"),
+              "依赖图：版本确实不满足的边判 no", mismatch.satisfied);
+        const AgentModGraph::Edge missingEdge = edgeOf(QStringLiteral("fluidium"),
+                                                       QStringLiteral("duplicationless"));
+        check(missingEdge.satisfied == QStringLiteral("no") &&
+                  graph.missing.contains(QStringLiteral("duplicationless")),
+              "依赖图：声明了但盘上没有的前置判 no 并进 missing");
     }
 }
