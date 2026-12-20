@@ -1361,10 +1361,12 @@ bool AgentLauncherHostImpl::loaderStatus(const QString &instanceId, QJsonObject 
         return false;
     }
     // 实例 json 的 `inheritsFrom` 就是它挂在哪一个加载器目录上（自立的原版实例为空）。
-    const QString relative =
-        QStringLiteral("versions/%1/%1.json").arg(instanceId);
+    // 路径走 `InstanceFiles::jsonPath()`，与 `VersionManager::rawVersionJson()` 同一处解析：
+    // 目录被外部改名之后里面的 json 还叫老名字，不能按 `<instanceId>.json` 硬拼。
+    const QString jsonPath = InstanceFiles::jsonPath(instanceId);
+    const QString relative = relativeToMinecraft(jsonPath);
     QString loaderId;
-    QFile json(AppPaths::minecraftDir() + QLatin1Char('/') + relative);
+    QFile json(jsonPath);
     const bool jsonExists = json.open(QIODevice::ReadOnly);
     if (jsonExists) {
         const QJsonObject object = QJsonDocument::fromJson(json.readAll()).object();
@@ -1384,11 +1386,18 @@ bool AgentLauncherHostImpl::loaderStatus(const QString &instanceId, QJsonObject 
             ? facts.minecraftVersion
             : m_owner->m_versionManager->instanceMinecraftVersion(instanceId);
     // 三种形状：挂在外部加载器目录上（inherited）、自己就是扁平自包含目录（flat）、原版。
-    const QString layout = !loaderId.isEmpty()  ? QStringLiteral("inherited")
-                          : !loaderType.isEmpty() ? QStringLiteral("flat")
-                                                  : QStringLiteral("vanilla");
+    // json 不在时不能凭 `wtfml.meta` 里的加载器字段把它报成 flat/inherited：
+    // 档案本身缺失，型号与版本都无从核对。
+    const QString layout = !jsonExists              ? QStringLiteral("vanilla")
+                          : !loaderId.isEmpty()     ? QStringLiteral("inherited")
+                          : !loaderType.isEmpty()   ? QStringLiteral("flat")
+                                                    : QStringLiteral("vanilla");
     const bool loaderDirExists =
         !loaderId.isEmpty() && QFileInfo::exists(AppPaths::versionDir(loaderId));
+    const bool loaderAvailable =
+        jsonExists && (layout == QStringLiteral("flat")       ? !loaderType.isEmpty()
+                       : layout == QStringLiteral("inherited") ? loaderDirExists
+                                                              : false);
     *data = QJsonObject{{QStringLiteral("instanceId"), instanceId},
                         {QStringLiteral("loaderId"), loaderId},
                         {QStringLiteral("loaderType"), loaderType},
@@ -1399,9 +1408,7 @@ bool AgentLauncherHostImpl::loaderStatus(const QString &instanceId, QJsonObject 
                         {QStringLiteral("loaderDirExists"), loaderDirExists},
                         {QStringLiteral("layout"), layout},
                         // 扁平实例没有外部目录可查：json 在、加载器认得出来就是可用。
-                        {QStringLiteral("loaderAvailable"),
-                         layout == QStringLiteral("flat") ? (jsonExists && !loaderType.isEmpty())
-                                                          : loaderDirExists}};
+                        {QStringLiteral("loaderAvailable"), loaderAvailable}};
     return true;
 }
 
