@@ -298,7 +298,7 @@ void AgentModToolEngine::copyStagedIntoWorkspace(Run run) {
     QList<QPair<AgentHostModTarget, QString>> activeStaged;
     QJsonArray skippedDependencies;
     // 本事务已经改过的文件（不在基线里，或与基线哈希不同）：计划里显式选定的版本，
-    // 自动补的前置不能拿平台最新版把它盖掉。基线读不到时按老行为处理，不猜。
+    // 自动补的前置不能拿平台最新版把它盖掉。基线读不到、或事务没把 mods 纳入范围时按老行为处理，不猜。
     QJsonObject baseline;
     if (!run.pending.transactionId.isEmpty()) {
         AgentRepairTransactionStore store;
@@ -308,10 +308,17 @@ void AgentModToolEngine::copyStagedIntoWorkspace(Run run) {
             baseline = record.baseline;
         }
     }
+    bool baselineCoversMods = false;
+    for (auto it = baseline.constBegin(); it != baseline.constEnd(); ++it) {
+        if (it.key().startsWith(QStringLiteral("mods/"))) {
+            baselineCoversMods = true;
+            break;
+        }
+    }
     const auto changedByTransaction = [&](const QString &name) {
-        if (baseline.isEmpty()) return false;
+        if (!baselineCoversMods) return false;
         const QString before = baseline.value(QStringLiteral("mods/") + name).toString();
-        if (before.isEmpty()) return true;
+        if (before.isEmpty()) return true;   // 基线里没有：本次事务新增的
         const QString current = sha256Of(modsDir + QLatin1Char('/') + name);
         return current.isEmpty() || current != before;
     };
@@ -328,12 +335,14 @@ void AgentModToolEngine::copyStagedIntoWorkspace(Run run) {
             QString kept;
             for (const QString &name : existingNames) {
                 if (run.pending.replaceFiles.contains(name, Qt::CaseInsensitive)) continue;
-                if (!changedByTransaction(name)) continue;
-                if (declarationHasModId(existingDeclarations.value(modsDir + QLatin1Char('/') + name),
-                                        modId)) {
-                    kept = name;
-                    break;
+                // 先按内存里的声明筛同 mod id，再算哈希：只有真撞上的那几个文件才读盘。
+                if (!declarationHasModId(existingDeclarations.value(modsDir + QLatin1Char('/') + name),
+                                         modId)) {
+                    continue;
                 }
+                if (!changedByTransaction(name)) continue;
+                kept = name;
+                break;
             }
             if (!kept.isEmpty()) {
                 skippedDependencies.append(
