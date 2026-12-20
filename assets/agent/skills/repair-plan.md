@@ -4,7 +4,7 @@ version: 3
 
 ## Transactions
 
-- **Pre-flight (hard rule)**: before any `repair.begin`, run `loader.verify`, `instance.integrity`, and `instance.classpath`. All three must pass; if one fails, repair that layer first (`instance.repairCore`, then `loader.inspect` -> `loader.install` -> `loader.attach` with a different version). `profile.unknown` means the profile was not checked, not clean.
+- **Pre-flight (hard rule)**: before any `repair.begin`, run `loader.verify`, `instance.integrity`, and instance.classpath. All three must pass; if one fails, repair that layer first (`instance.repairCore`, then `loader.inspect` -> `loader.install` -> `loader.attach` with a different version). `profile.unknown` means the profile was not checked, not clean.
 - `repair.begin` copies the instance into an isolated workspace and records a baseline of `mods/`, `config/`, `defaultconfigs/`, and `options`. It returns `workspaceId` and `transactionId`.
 - Its disk budget comes from the measured scope size. `diskBudgetMb` is optional and only raises it; a value below the measured scope is raised to it. A budget above the automatic ceiling (8 GB) needs user confirmation, and a scope above 32 GB is refused. A transaction that never got a workspace does not block the next `repair.begin`.
 - Every write in the transaction carries that `workspaceId`: `fs.write`, `mods.setEnabled`, `mods.installFix`, `mods.remove`, and `settings.set`. If you omit `workspaceId` (or `transactionId` on `repair.verify` / `repair.finish`) while the active transaction exists, the launcher fills it from that transaction; an explicit value is never overwritten and a wrong one is still rejected.
