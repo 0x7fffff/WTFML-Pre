@@ -1,6 +1,6 @@
 id: repair-plan
 when: Before any repair that writes files, mods, or settings: transaction steps, plan format, $from references, amendPlan, error codes.
-version: 1
+version: 2
 
 ## Transactions
 
@@ -38,6 +38,12 @@ If the plan is rejected as invalid, fix the named field and resubmit once.
 5. If verification fails with `keepWorkspaceOnFailure: true` and you find a concrete follow-up fix, call `workflow.amendPlan` to apply the extra change in the same `workspaceId` and re-run `repair.verify` on the same `transactionId` instead of rebuilding the workspace from scratch. If no viable fix remains, roll back once (`repair.finish` `rollback`) and call `workflow.reportBlocked`. Never retry `repair.verify` without a change and never commit a failed verification.
 
 **A failed step stops all writes. Do not resubmit the whole plan.** Call `workflow.amendPlan` with `planSteps` set to only the steps that have not run yet. Executed steps, their results, and the open transaction are kept. The result reports `startIndex` (0-based); an out-of-range `$from` error lists the completed step count and the valid index range.
+
+## Reading declared mismatches
+
+- `mods.analyzeCompatibility` / `mods.listIssues` / `mods.dependencyGraph` report what the JARs declare. A launch that already reached the milestone with that combination proves the loader did not block it: do not change versions for it and do not list it as unresolved.
+- A version range in a Forge mods.toml without brackets (`versionRange="1.0.0"`) is a Maven "recommended version": it restricts nothing. Only bracketed sets such as `[1.2,)` do.
+- When tools disagree (analyzer vs dependency graph vs solver), the launch result wins. Name the tools that disagreed instead of picking one and guessing.
 
 ## Error codes
 

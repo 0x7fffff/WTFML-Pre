@@ -9,6 +9,17 @@
 // Conservative evaluation of package declarations, not a runtime compatibility guarantee.
 namespace ModVersionDeclaration {
 enum class Match { Yes, No, Unknown };
+
+/// 声明用的区间语法。两套语法对「不带方括号的写法」判法不同：
+/// - `Semver`（Fabric / Quilt / mcmod.info）：裸版本号是精确值，`>=` `~` `^` 与 `x` 通配按 semver 习惯；
+/// - `Maven`（`mods.toml` / `neoforge.mods.toml`）：只有 `[a,b]` 这种集合才限制版本，其余写法是
+///   Maven 的「推荐版本」——`VersionRange.createFromVersionSpec()` 给它挂 `Restriction.EVERYTHING`，
+///   运行时对任何版本都算满足（见 MNG-7185）。按精确值判会把 `versionRange="1.0.0"` 读成
+///   「只接受 1.0.0」，报出运行时并不存在的版本不符。
+///
+/// 限制：Maven 集合的边界与目标版本都按纯数字段（或同前缀的 `1.20-2.16.19`）比较，带限定符的
+/// 版本（`2.4-Fix`）比不出大小，保守判 `Unknown`（不当作不兼容）。
+enum class Syntax { Semver, Maven };
 inline int compare(const QVersionNumber &left, const QVersionNumber &right) {
     return QVersionNumber::compare(left.normalized(), right.normalized());
 }
@@ -37,7 +48,7 @@ inline bool compareNumericOrPrefixed(const QString &left, const QString &right, 
     }
     return false;
 }
-inline Match predicate(QString rule, const QString &target) {
+inline Match predicate(QString rule, const QString &target, Syntax syntax = Syntax::Semver) {
     rule = rule.trimmed();
     if (rule == QStringLiteral("*")) return Match::Yes;
     if (!rule.isEmpty() && rule == target) return Match::Yes;
@@ -64,6 +75,12 @@ inline Match predicate(QString rule, const QString &target) {
             }
             return Match::Yes;
         } else return Match::Unknown;
+    }
+    if (syntax == Syntax::Maven) {
+        // 集合之外的写法不限制版本；未展开的占位符（`${...}`）读不出含义，保守判未知。
+        if (target.isEmpty()) return Match::Unknown;
+        if (rule.contains(QStringLiteral("${"))) return Match::Unknown;
+        return Match::Yes;
     }
     QVersionNumber version;
     if (!numeric(target, &version)) return Match::Unknown;
@@ -98,14 +115,15 @@ inline Match predicate(QString rule, const QString &target) {
     }
     return Match::Yes;
 }
-inline Match matches(const QJsonValue &rule, const QString &target) {
+inline Match matches(const QJsonValue &rule, const QString &target,
+                      Syntax syntax = Syntax::Semver) {
     if (target.isEmpty()) return Match::Unknown;
-    if (rule.isString()) return predicate(rule.toString(), target);
+    if (rule.isString()) return predicate(rule.toString(), target, syntax);
     if (!rule.isArray() || rule.toArray().isEmpty()) return Match::Unknown;
     for (const auto &entry : rule.toArray()) if (!entry.isString()) return Match::Unknown;
     bool unknown = false;
     for (const auto &entry : rule.toArray()) {
-        const auto result = matches(entry, target);
+        const auto result = matches(entry, target, syntax);
         if (result == Match::Yes) return result;
         if (result == Match::Unknown) unknown = true;
     }

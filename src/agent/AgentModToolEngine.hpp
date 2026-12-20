@@ -176,6 +176,8 @@ private:
         QList<SetTarget> targets;
         QStringList keep;         ///< 必须保留启用的 mod id
         bool allowDisable = true;
+        /// 放过已装模组之间原本就不满足、且候选里补不上的约束（仍如实列进 `ignoredConstraints`）。
+        bool ignoreInstalledViolations = false;
         // mods.bisect
         QStringList prioritizedCandidates;
         int maxLaunches = 8;

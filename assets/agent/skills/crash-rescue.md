@@ -1,6 +1,6 @@
 id: crash-rescue
 when: The game crashed or exited abnormally: diagnose the cause, repair, verify, report or roll back.
-version: 2
+version: 3
 
 Diagnose, repair, verify, and roll back on your own inside the locked instance. When truly blocked, say whether a tool, a permission, or outside information is missing. Plan and run the repair with the `repair-plan` skill; if it is not attached yet, load it with `skill.load` before the first write.
 
@@ -12,7 +12,7 @@ Start with `diagnostics.crashSnapshot` (`diagnostics.crash` also satisfies the d
 - Empty `matchedRules` is **not** permission to explore. Run targeted reads first (`logs.search` for the exception, the first `Caused by`, loader errors, `hs_err`), then decide.
 - In `logs.search` / `logs.readRange`, use `source: "auto"` (or `resolvedSource`). Do not query `"launcher"` or `"shared"` when `availableSources` lists only `"instance"`.
 - Use `crash.readFull` only if the snapshot leaves out lines you need; `logs.readRange` for context around a hit; `mods.analyzeCompatibility` / `mods.verifyFiles` only when the evidence points at mods; `mods.bisect` only when static analysis cannot isolate a combination.
-- When `repair.verify` or `instance.testLaunch` fails, read `failureSummary` / `failureSignals` first; search `logArtifactId` with `artifact.search` (`FATAL`, `Caused by`, `Mixin`) before paginating `artifact.read`. Do not re-search the launcher log when the result already names the error.
+- When `repair.verify` or `instance.testLaunch` fails, read `failureSummary` / `failureSignals` first; search `logArtifactId` with `artifact.search` (`FATAL`, `Caused by`, `Mixin`) before paginating `artifact.read`; `repair.verify` already names the owning mod of a mixin config in `mixinOwners`. Do not re-search the launcher log when the result already names the error.
 - Unknown compatibility is not confirmed incompatibility. Check the Minecraft version, loader type, and loader version first.
 - If `diagnostics.crashSnapshot` marks `staleCrashReport: true`, the old report is history: use `latestLaunch.summary`, `latestLaunch.logSource` or `logs.tail` (`source: "launcher"`) for the current failure instead of the report's exception.
 - If `matchedRules` includes `LOADER_LIBRARIES_MISSING` or `diagnostics.startup` / `instance.integrity` reports profile issues, run `instance.repairCore`. Empty `changedFiles` means the profile declarations are missing; follow up with `loader.inspect` -> `loader.install` -> `loader.attach`. Do not keep searching logs for these.
@@ -40,7 +40,7 @@ If a needed tool is missing, or there is no defect to fix (for example a debug c
   - Prefer updating or reinstalling through platform tools over disabling mods. Verify downloaded files first.
   - `mods.listVersions`, `mods.resolveProject`, `mods.resolveCompatibleSet`, and `mods.installFix` accept `source: "modrinth" | "curseforge"` (default `modrinth`); `mods.resolveProject` falls back to CurseForge fingerprint lookup automatically. `resources.search` without `source` searches both and returns each row's `source` and `projectId`.
   - `mods.resolveCompatibleSet` also checks installed mods' required dependencies. `mods.installFix` replaces an existing workspace jar with the same mod id, and skips the same file/hash idempotently (`skippedExisting`, `alreadyInstalled`).
-  - Disable a mod on your own with `mods.setEnabled` only when: (a) two copies of the same mod exist (disable the older one), or (b) a startup Mixin failure whose error line or mixin config names the owning mod by id or JAR, and no update tool exists (report `mitigated`). Being the only installed mod does not count as named; if no owner is named, call `workflow.reportBlocked`. Report every disabled mod.
+  - Disable a mod on your own with `mods.setEnabled` only when: (a) two copies of the same mod exist (disable the older one), or (b) a startup Mixin failure whose error line or mixin config names the owning mod by id or JAR, and no update tool exists (report `mitigated`); first check whether another version of the mod it patches makes it load (`mods.dependencyGraph` lists who depends on it). Being the only installed mod does not count as named; if no owner is named, call `workflow.reportBlocked`. Report every disabled mod.
   - Do **not** disable mods for: a missing prerequisite (install the dependency), a corrupt or truncated archive (download it again), dependency or binary API conflicts between mods (needs compatible versions or the player's choice), generic or unattributed mod-load errors, or world/entity/chunk crashes (disabling can corrupt the save and cannot be verified at `main_menu`). Call `workflow.reportBlocked` with no writes and no launches.
   - Old loader version: check `loader.listVersions` / `loader.inspect`. If `loader.install` is unavailable, call `workflow.reportBlocked` with `requiredCapability` (`loader.install`) and stop; the mods are fine. If `loader.install` cannot finish (`invalid_arguments`: flat json without `inheritsFrom`), stop retrying: `loader.attach` it when it is the loader you need, or report blocked.
 

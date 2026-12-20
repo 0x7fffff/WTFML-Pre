@@ -12,6 +12,7 @@
 #include "AgentModToolEngineInternals.hpp"
 
 #include "../operations/ModDeclarations.hpp"
+#include "../operations/ModVersionDeclaration.hpp"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -653,8 +654,7 @@ void AgentModToolEngine::solveSet(const Run &run) {
         for (const QString &alias : candidate.provides) ids.knownModIds.insert(alias);
     }
     for (const AgentModCompat::InstalledFile &file : scan.files) {
-        if (file.declaration.modId.isEmpty()) continue;
-        ids.knownModIds.insert(file.declaration.modId);
+        if (!file.declaration.modId.isEmpty()) ids.knownModIds.insert(file.declaration.modId);
         for (const auto &declaration : file.declaration.declarations) {
             for (const QString &id : declaration.providedIds) {
                 if (!id.isEmpty()) ids.knownModIds.insert(id);
@@ -678,27 +678,44 @@ void AgentModToolEngine::solveSet(const Run &run) {
         request.candidates.append(normalized);
     }
     for (const AgentModCompat::InstalledFile &file : scan.files) {
-        if (file.declaration.modId.isEmpty()) continue;
+        // 读不出顶层 mod id 的文件（只靠嵌套 JAR / provides 提供的库 JAR）也要进清单：
+        // 它提供的 id 决定了已装模组声明的前置算不算缺。
         AgentModSolve::Installed installed;
         installed.modId = file.declaration.modId;
         installed.projectId = modIdToProject.value(installed.modId);
         installed.fileName = file.fileName;
         installed.version = file.declaration.version;
         installed.enabled = file.enabled;
+        const ModDeclarations::Declaration *chosen = nullptr;
+        for (const ModDeclarations::Declaration &declaration : file.declaration.declarations) {
+            if (!run.pending.target.loader.isEmpty() &&
+                ModDeclarations::loaderKey(declaration.loader) == run.pending.target.loader) {
+                chosen = &declaration;
+                break;
+            }
+        }
+        if (chosen == nullptr && !file.declaration.declarations.isEmpty()) {
+            chosen = &file.declaration.declarations.constFirst();
+        }
+        const ModVersionDeclaration::Syntax syntax =
+            (chosen != nullptr && chosen->mavenRanges) ? ModVersionDeclaration::Syntax::Maven
+                                                       : ModVersionDeclaration::Syntax::Semver;
         for (const ModDeclarations::RequiredDependency &dependency :
              file.declaration.requiredDependencies) {
-            installed.depends.append({dependency.id, dependency.range});
+            installed.depends.append({dependency.id, dependency.range, syntax});
         }
-        for (const auto &declaration : file.declaration.declarations) {
-            for (const QString &id : declaration.providedIds) {
-                if (!id.isEmpty() && id != installed.modId) installed.provides.append(id);
+        for (const QString &id : file.declaration.providedIds) {
+            if (!id.isEmpty() && id.compare(installed.modId, Qt::CaseInsensitive) != 0) {
+                installed.provides.append(id);
             }
         }
         installed.provides.append(file.declaration.embeddedIds);
         installed.provides.removeDuplicates();
+        installed.providedVersions = file.declaration.providedVersions;
         request.installed.append(installed);
-        if (file.enabled) request.mayDisable.append(installed.modId);
+        if (file.enabled && !installed.modId.isEmpty()) request.mayDisable.append(installed.modId);
     }
+    request.ignoreInstalledViolations = run.pending.ignoreInstalledViolations;
     if (!run.pending.allowDisable) request.mayDisable.clear();
     for (const auto &target : run.pending.targets) {
         if (!target.modId.isEmpty()) request.mustEnable.append(target.modId);

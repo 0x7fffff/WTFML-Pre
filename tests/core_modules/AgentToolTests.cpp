@@ -890,6 +890,28 @@ void runAgentToolTests() {
                   strictSearchOk.data.value(QStringLiteral("matchCount")).toInt() == 1,
               "工具：严格外发模式下 artifact.search 批准后返回命中结果");
         engine.setStrictEgress(false);
+
+        // 超长单行（整份结果落成一行 JSON 那种）：只回命中处前后一小段，并给出命中的绝对偏移，
+        // 不再拿行首 500 个字符充数。
+        QString bigArtId;
+        QString bigBody = QStringLiteral("{\"pad\":\"") + QString(4000, QLatin1Char('x')) +
+                          QStringLiteral("\",\"mixin\":\"quickrefine.mixins.json:"
+                                         "Mixin_RefineHandler failed\",\"tail\":\"ok\"}");
+        artifacts.putModelReadable(QStringLiteral("s1"), bigBody, &bigArtId, nullptr);
+        const AgentToolResult bigSearch = engine.invoke(callFor(
+            QStringLiteral("artifact.search"),
+            QJsonObject{{QStringLiteral("artifactId"), bigArtId},
+                        {QStringLiteral("query"), QStringLiteral("quickrefine.mixins.json")}}));
+        const QJsonArray bigMatches = bigSearch.data.value(QStringLiteral("matches")).toArray();
+        const QJsonObject bigMatch = bigMatches.isEmpty() ? QJsonObject{}
+                                                          : bigMatches.first().toObject();
+        check(bigSearch.ok() && bigMatches.size() == 1 &&
+                  bigMatch.value(QStringLiteral("text")).toString().contains(
+                      QStringLiteral("quickrefine.mixins.json")) &&
+                  bigMatch.value(QStringLiteral("text")).toString().size() < 600 &&
+                  bigMatch.value(QStringLiteral("matchOffset")).toInt() > 4000,
+              "工具：artifact.search 对超长单行只回命中处片段并给出绝对偏移",
+              bigSearch.summary);
     }
 
     // ---------- 事务工作区里改已有文件：fs.read 带 workspaceId 拿副本的 token ----------
