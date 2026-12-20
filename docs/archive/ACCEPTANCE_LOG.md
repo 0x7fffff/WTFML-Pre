@@ -507,3 +507,4 @@ python tools/acceptance_directory_boundary.py --exe <WTFMinecraftLauncher.exe> -
 
 2026-12-20｜下载页资源搜索改成翻页：底部固定「上一页 / 第 N 页 / 下一页」，一页一次请求，看过的页直接用内存里的结果重画，翻页失败留在原页并可重试｜wtfml.main-window 全过（含翻页、回退复用、失败重试与合并来源先到即显示），wtfml.ui 通过，check-i18n PASS｜「下一页」到头是置灰而不是消失；后到的来源仍往里插、保留已上屏的行与展开状态。
 2026-12-20｜兼容 MUA 与 SJMC 的第三方认证登录｜core-accounts、ui-refresh-check、应用构建、文档链接、仓库布局、翻译和差异检查通过｜支持标准 meta 与早期根级 Yggdrasil 元数据，兼容两种签名公钥字段；未声明 Mojang anti-features 时在确认页提示风险。
+2026-12-20｜完成 Part B 加载器工具链修复并提交 PR #452（解析改名实例版本 json、verify 信号与 attach 幂等判据、安装结果字段与提示、文档）｜远程 CI（plan、repo-rules、ci-app、ci-core、ci-integration）全绿；本地未跑测试｜loader.attach 换版本时旧名目录里会另起 <实例名>.json 的路径已由 InstanceFiles::jsonPath 取代，改名遗留的另一份 json 保留并列入 preservedJsonPaths。

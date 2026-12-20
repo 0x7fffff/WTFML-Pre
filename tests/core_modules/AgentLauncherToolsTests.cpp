@@ -18,6 +18,8 @@
 #include "agent/AgentWorkspaceStore.hpp"
 #include "agent/AgentTool.hpp"
 #include "agent/AgentToolError.hpp"
+#include "manage/InstanceFiles.hpp"
+#include "manage/InstanceMetaFile.hpp"
 #include "manage/LaunchHistory.hpp"
 #include "settings/GlobalJavaSettings.hpp"
 #include "util/AppPaths.hpp"
@@ -72,13 +74,15 @@ class DiskLoaderHost : public AgentLauncherTestHost {
 public:
     bool loaderStatus(const QString &instanceId, QJsonObject *data, QString *problem) override {
         Q_UNUSED(problem);
-        QFile file(AppPaths::versionJsonPath(instanceId));
+        const QString jsonPath = InstanceFiles::jsonPath(instanceId);
+        QFile file(jsonPath);
         const bool jsonExists = file.open(QIODevice::ReadOnly);
         const QJsonObject object =
             jsonExists ? QJsonDocument::fromJson(file.readAll()).object() : QJsonObject{};
         const QString loaderId = object.value(QStringLiteral("inheritsFrom")).toString();
         QString kind;
         QString version;
+        QString minecraftVersion = object.value(QStringLiteral("clientVersion")).toString();
         for (const QJsonValue &value : object.value(QStringLiteral("libraries")).toArray()) {
             const QStringList parts =
                 value.toObject().value(QStringLiteral("name")).toString().split(QLatin1Char(':'));
@@ -87,19 +91,44 @@ public:
                 version = parts.at(2);
             }
         }
+        // 真实宿主的 `factsFor()` 在 json 缺失时还会读 `wtfml.meta`；夹具照做，
+        // 否则测不到「档案没了但 meta 里还记着同版本」那条被旧幂等判据吞掉的路径。
+        if (!jsonExists) {
+            const QJsonObject meta = InstanceMetaFile::read(AppPaths::versionMetaPath(instanceId));
+            const QString metaName = meta.value(QStringLiteral("loaderName")).toString().trimmed();
+            if (kind.isEmpty() && !metaName.isEmpty()) {
+                kind = metaName.toLower();
+            }
+            if (version.isEmpty()) {
+                version = meta.value(QStringLiteral("loaderVersion")).toString().trimmed();
+            }
+            if (minecraftVersion.isEmpty()) {
+                minecraftVersion = meta.value(QStringLiteral("realVersion")).toString().trimmed();
+            }
+        }
+        const QString layout = !jsonExists              ? QStringLiteral("vanilla")
+                               : !loaderId.isEmpty()     ? QStringLiteral("inherited")
+                               : !kind.isEmpty()         ? QStringLiteral("flat")
+                                                         : QStringLiteral("vanilla");
+        const bool loaderDirExists =
+            !loaderId.isEmpty() && QFileInfo::exists(AppPaths::versionDir(loaderId));
+        const bool loaderAvailable =
+            jsonExists && (layout == QStringLiteral("flat")       ? !kind.isEmpty()
+                           : layout == QStringLiteral("inherited") ? loaderDirExists
+                                                                  : false);
+        QString relativeJson = QDir(AppPaths::minecraftDir()).relativeFilePath(jsonPath);
+        relativeJson.replace(QLatin1Char('\\'), QLatin1Char('/'));
         *data = QJsonObject{
             {QStringLiteral("instanceId"), instanceId},
             {QStringLiteral("loaderId"), loaderId},
             {QStringLiteral("loaderType"), kind},
             {QStringLiteral("loaderVersion"), version},
-            {QStringLiteral("minecraftVersion"),
-             object.value(QStringLiteral("clientVersion")).toString()},
+            {QStringLiteral("minecraftVersion"), minecraftVersion},
+            {QStringLiteral("relativeJsonPath"), relativeJson},
             {QStringLiteral("jsonExists"), jsonExists},
-            {QStringLiteral("loaderDirExists"),
-             !loaderId.isEmpty() && QFileInfo::exists(AppPaths::versionDir(loaderId))},
-            {QStringLiteral("layout"), !loaderId.isEmpty() ? QStringLiteral("inherited")
-                                    : !kind.isEmpty()     ? QStringLiteral("flat")
-                                                          : QStringLiteral("vanilla")}};
+            {QStringLiteral("loaderDirExists"), loaderDirExists},
+            {QStringLiteral("layout"), layout},
+            {QStringLiteral("loaderAvailable"), loaderAvailable}};
         return true;
     }
 };
@@ -882,9 +911,13 @@ void runAgentLauncherToolsTests() {
                   flatResult.data.value(QStringLiteral("layout")).toString() ==
                       QStringLiteral("flat") &&
                   flatResult.data.value(QStringLiteral("verified")).toBool() &&
-                  flatResult.data.value(QStringLiteral("nextStep")).toString() ==
-                      QStringLiteral("loader.attach"),
-              "★★★★ loader.install：完整的扁平自包含目录算装好，并报 layout=flat",
+                  flatResult.data.value(QStringLiteral("loaderId")).toString() == target &&
+                  flatResult.data.value(QStringLiteral("installedLoaderId")).toString() == target &&
+                  flatResult.data.value(QStringLiteral("nextStep")).toString().contains(
+                      QStringLiteral("loader.attach")) &&
+                  flatResult.data.value(QStringLiteral("nextStep")).toString().contains(
+                      QStringLiteral("同版本 attach 是空操作")),
+              "★★★★ loader.install：完整的扁平自包含目录算装好，并报 layout=flat 与两个 id 字段",
               flatResult.summary);
         QDir(AppPaths::versionDir(target)).removeRecursively();
 
@@ -1118,6 +1151,201 @@ void runAgentLauncherToolsTests() {
                   readFile(AppPaths::versionJsonPath(instanceId)) == oldJson &&
                   readFile(AppPaths::versionMetaPath(instanceId)) == oldMeta,
               "★★★★ loader.rollback：薄壳化之后逐字节还原", rolled.summary);
+        AppPaths::setMinecraftDir(previousDir);
+    }
+
+    // ---------- 改名实例（目录 hyperlands、json 海波篮子.json）：按解析到的 json 核对与切换 ----------
+    {
+        const QString previousDir = AppPaths::minecraftDir();
+        QTemporaryDir renamedFixture;
+        AppPaths::setMinecraftDir(renamedFixture.path());
+        const QString instanceId = QStringLiteral("hyperlands");
+        const QString jsonName = QStringLiteral("海波篮子.json");
+        const QString loaderId = QStringLiteral("fabric-loader-0.19.5-26.2");
+        QDir().mkpath(AppPaths::versionDir(instanceId));
+        QDir().mkpath(AppPaths::versionDir(loaderId));
+        const QString instanceJson = AppPaths::versionDir(instanceId) + QLatin1Char('/') + jsonName;
+        const QByteArray renamedJson = QByteArrayLiteral(
+            R"({"id":"海波篮子","mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient",)"
+            R"("clientVersion":"26.2","customField":"keep-me",)"
+            R"("libraries":[{"name":"net.fabricmc:fabric-loader:0.19.5"}]})");
+        writeFile(instanceJson, renamedJson);
+        writeFile(AppPaths::versionMetaPath(instanceId),
+                  QByteArrayLiteral(R"({"instanceId":"uuid-renamed","loaderName":"Fabric",)"
+                                    R"("loaderVersion":"0.19.5","realVersion":"26.2",)"
+                                    R"("schemaVersion":1})"));
+        writeFile(InstanceFiles::jsonPath(loaderId),
+                  QByteArrayLiteral(
+                      R"({"id":"fabric-loader-0.19.5-26.2",)"
+                      R"("mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient",)"
+                      R"("clientVersion":"26.2",)"
+                      R"("libraries":[{"name":"net.fabricmc:fabric-loader:0.19.5"}]})"));
+
+        DiskLoaderHost renamedHost;
+        AgentToolContext renamedContext = contextFor();
+        renamedContext.instanceId = instanceId;
+        renamedContext.rootPath = AppPaths::versionDir(instanceId);
+        AgentLauncherTools renamedTools(&renamedHost,
+                                        [renamedContext](QString *) { return renamedContext; });
+
+        const AgentToolResult before = renamedTools.invoke(callFor(
+            QStringLiteral("loader.verify"),
+            QJsonObject{{QStringLiteral("expectLoaderVersion"), QStringLiteral("0.19.5")}}));
+        check(before.status == AgentToolResult::Status::Ok &&
+                  before.data.value(QStringLiteral("jsonExists")).toBool() &&
+                  before.data.value(QStringLiteral("loaderAvailable")).toBool() &&
+                  before.data.value(QStringLiteral("matches")).toBool() &&
+                  before.data.value(QStringLiteral("layout")).toString() == QStringLiteral("flat") &&
+                  before.data.value(QStringLiteral("relativeJsonPath")).toString() ==
+                      QStringLiteral("versions/hyperlands/海波篮子.json"),
+              "★★★★ 改名实例 loader.verify：按解析到的 json 核对，jsonExists/loaderAvailable/matches 全真",
+              before.summary);
+
+        const AgentToolResult mismatch = renamedTools.invoke(callFor(
+            QStringLiteral("loader.verify"),
+            QJsonObject{{QStringLiteral("expectLoaderVersion"), QStringLiteral("0.20.1")}}));
+        check(mismatch.status == AgentToolResult::Status::Ok &&
+                  mismatch.data.value(QStringLiteral("loaderAvailable")).toBool() &&
+                  !mismatch.data.value(QStringLiteral("matches")).toBool() &&
+                  mismatch.summary.contains(QStringLiteral("版本不符")),
+              "★★★★ 改名实例 loader.verify：档案在但版本不符时 matches=false 且摘要点名版本不符",
+              mismatch.summary);
+
+        // 档案可用且版本相同时 attach 仍是空操作，不重写 json。
+        const AgentToolResult same = renamedTools.invoke(
+            callFor(QStringLiteral("loader.attach"), QJsonObject{{QStringLiteral("loaderId"), loaderId}}));
+        check(same.status == AgentToolResult::Status::Ok &&
+                  !same.data.value(QStringLiteral("changed")).toBool() &&
+                  readFile(instanceJson) == renamedJson,
+              "★★★★ 改名实例 loader.attach：档案可用且版本相同时 changed=false",
+              same.summary);
+        check(QDir(AppPaths::versionDir(instanceId))
+                      .entryList({QStringLiteral("*.json")}, QDir::Files)
+                      .size() == 1,
+              "★★★★ 改名实例 loader.attach：没有另起一份 <实例名>.json，目录里仍只有一份 json");
+
+        // 真正切换版本：替换的是 海波篮子.json，而不是新写一份 hyperlands.json。
+        const QString newerLoaderId = QStringLiteral("fabric-loader-0.20.1-26.2");
+        QDir().mkpath(AppPaths::versionDir(newerLoaderId));
+        writeFile(InstanceFiles::jsonPath(newerLoaderId),
+                  QByteArrayLiteral(
+                      R"({"id":"fabric-loader-0.20.1-26.2",)"
+                      R"("mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient",)"
+                      R"("clientVersion":"26.2",)"
+                      R"("libraries":[{"name":"net.fabricmc:fabric-loader:0.20.1"}]})"));
+        const AgentToolResult switchCard = renamedTools.invoke(
+            callFor(QStringLiteral("loader.attach"),
+                    QJsonObject{{QStringLiteral("loaderId"), newerLoaderId}}));
+        check(switchCard.status == AgentToolResult::Status::ApprovalRequired,
+              "改名实例 loader.attach 换版本：照常出卡", switchCard.summary);
+        const AgentToolResult switched =
+            renamedTools.resolveApproval(approvalIdOf(switchCard), true);
+        check(switched.status == AgentToolResult::Status::Ok &&
+                  switched.data.value(QStringLiteral("changed")).toBool() &&
+                  switched.data.value(QStringLiteral("jsonPath")).toString() ==
+                      QStringLiteral("versions/hyperlands/海波篮子.json"),
+              "★★★★ 改名实例 loader.attach：替换解析到的 海波篮子.json", switched.summary);
+        check(readFile(instanceJson).contains("fabric-loader:0.20.1") &&
+                  !QFileInfo::exists(AppPaths::versionDir(instanceId) +
+                                     QStringLiteral("/hyperlands.json")) &&
+                  QDir(AppPaths::versionDir(instanceId))
+                          .entryList({QStringLiteral("*.json")}, QDir::Files)
+                          .size() == 1,
+              "★★★★ 改名实例 loader.attach：目录里仍只有 海波篮子.json，没有另起 <实例名>.json");
+        const AgentToolResult afterSwitch = renamedTools.invoke(callFor(
+            QStringLiteral("loader.verify"),
+            QJsonObject{{QStringLiteral("expectLoaderVersion"), QStringLiteral("0.20.1")}}));
+        check(afterSwitch.data.value(QStringLiteral("matches")).toBool(),
+              "★★★★ 改名实例 loader.attach 换版本后 loader.verify matches=true",
+              afterSwitch.summary);
+        AppPaths::setMinecraftDir(previousDir);
+    }
+
+    // ---------- 档案缺失但 meta 记着同版本：attach 不能当空操作吞掉，要真把 json 写回来 ----------
+    {
+        const QString previousDir = AppPaths::minecraftDir();
+        QTemporaryDir missingFixture;
+        AppPaths::setMinecraftDir(missingFixture.path());
+        const QString instanceId = QStringLiteral("hyperlands");
+        const QString loaderId = QStringLiteral("fabric-loader-0.19.5-26.2");
+        QDir().mkpath(AppPaths::versionDir(instanceId));
+        QDir().mkpath(AppPaths::versionDir(loaderId));
+        writeFile(AppPaths::versionMetaPath(instanceId),
+                  QByteArrayLiteral(R"({"instanceId":"uuid-missing","loaderName":"Fabric",)"
+                                    R"("loaderVersion":"0.19.5","realVersion":"26.2",)"
+                                    R"("schemaVersion":1})"));
+        writeFile(InstanceFiles::jsonPath(loaderId),
+                  QByteArrayLiteral(
+                      R"({"id":"fabric-loader-0.19.5-26.2",)"
+                      R"("mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient",)"
+                      R"("clientVersion":"26.2",)"
+                      R"("libraries":[{"name":"net.fabricmc:fabric-loader:0.19.5"}]})"));
+
+        DiskLoaderHost missingHost;
+        AgentToolContext missingContext = contextFor();
+        missingContext.instanceId = instanceId;
+        missingContext.rootPath = AppPaths::versionDir(instanceId);
+        AgentLauncherTools missingTools(&missingHost,
+                                        [missingContext](QString *) { return missingContext; });
+
+        const AgentToolResult before = missingTools.invoke(callFor(
+            QStringLiteral("loader.verify"),
+            QJsonObject{{QStringLiteral("expectLoaderVersion"), QStringLiteral("0.19.5")}}));
+        check(before.status == AgentToolResult::Status::Ok &&
+                  !before.data.value(QStringLiteral("jsonExists")).toBool() &&
+                  !before.data.value(QStringLiteral("loaderAvailable")).toBool() &&
+                  !before.data.value(QStringLiteral("matches")).toBool() &&
+                  before.summary.contains(QStringLiteral("缺失")),
+              "★★★★ 档案缺失 loader.verify：matches 不因 meta 里的同版本号而误报为真",
+              before.summary);
+
+        const AgentToolResult card = missingTools.invoke(
+            callFor(QStringLiteral("loader.attach"), QJsonObject{{QStringLiteral("loaderId"), loaderId}}));
+        check(card.status == AgentToolResult::Status::ApprovalRequired,
+              "★★★★ 档案缺失 loader.attach：不再因 meta 同版本回到 changed=false，照常出卡",
+              card.summary);
+        const AgentToolResult attached = missingTools.resolveApproval(approvalIdOf(card), true);
+        check(attached.status == AgentToolResult::Status::Ok &&
+                  attached.data.value(QStringLiteral("changed")).toBool() &&
+                  attached.data.value(QStringLiteral("jsonPath")).toString() ==
+                      QStringLiteral("versions/hyperlands/hyperlands.json"),
+              "★★★★ 档案缺失 loader.attach：真写回版本 json，changed=true", attached.summary);
+        const AgentToolResult after = missingTools.invoke(callFor(
+            QStringLiteral("loader.verify"),
+            QJsonObject{{QStringLiteral("expectLoaderVersion"), QStringLiteral("0.19.5")}}));
+        check(after.status == AgentToolResult::Status::Ok &&
+                  after.data.value(QStringLiteral("jsonExists")).toBool() &&
+                  after.data.value(QStringLiteral("loaderAvailable")).toBool() &&
+                  after.data.value(QStringLiteral("matches")).toBool(),
+              "★★★★ 档案缺失 loader.attach 之后 loader.verify 通过", after.summary);
+        AppPaths::setMinecraftDir(previousDir);
+    }
+
+    // ---------- 原版实例：verify 摘要写原版，不写“没有可用的加载器目录” ----------
+    {
+        const QString previousDir = AppPaths::minecraftDir();
+        QTemporaryDir vanillaFixture;
+        AppPaths::setMinecraftDir(vanillaFixture.path());
+        const QString instanceId = QStringLiteral("vanilla-instance");
+        QDir().mkpath(AppPaths::versionDir(instanceId));
+        writeFile(InstanceFiles::jsonPath(instanceId),
+                  QByteArrayLiteral(R"({"id":"vanilla-instance","clientVersion":"26.2"})"));
+        DiskLoaderHost vanillaHost;
+        AgentToolContext vanillaContext = contextFor();
+        vanillaContext.instanceId = instanceId;
+        vanillaContext.rootPath = AppPaths::versionDir(instanceId);
+        AgentLauncherTools vanillaTools(&vanillaHost,
+                                        [vanillaContext](QString *) { return vanillaContext; });
+        const AgentToolResult verified = vanillaTools.invoke(callFor(
+            QStringLiteral("loader.verify"),
+            QJsonObject{{QStringLiteral("expectLoaderVersion"), QStringLiteral("0.19.5")}}));
+        check(verified.status == AgentToolResult::Status::Ok &&
+                  verified.data.value(QStringLiteral("layout")).toString() ==
+                      QStringLiteral("vanilla") &&
+                  !verified.data.value(QStringLiteral("loaderAvailable")).toBool() &&
+                  !verified.data.value(QStringLiteral("matches")).toBool() &&
+                  verified.summary.contains(QStringLiteral("原版")),
+              "★★★★ 原版实例 loader.verify：摘要写原版，matches=false", verified.summary);
         AppPaths::setMinecraftDir(previousDir);
     }
 
