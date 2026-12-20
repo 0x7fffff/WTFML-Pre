@@ -618,12 +618,121 @@ The current account's sign-in credentials were kept.</translation>
             <translation>Invalid artifact read range.</translation>
         </message>
         <message>
+            <source>artifact 检索关键词无效。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>artifact 不存在或不可读。</source>
             <translation>Artifact doesn't exist or isn't readable.</translation>
         </message>
         <message>
             <source>artifact 无法解密：可能已更换 Windows 账户或设备，或内容已损坏。</source>
             <translation>Can't decrypt artifact: Windows account or device may have changed, or content is corrupted.</translation>
+        </message>
+    </context>
+    <context>
+        <name>AgentAttachmentPolicy</name>
+        <message>
+            <source>一次最多附 %1 个附件</source>
+            <translation>At most %1 attachments per message</translation>
+        </message>
+        <message>
+            <source>文件名像凭据文件，不允许作为附件</source>
+            <translation>The file name looks like a credential file</translation>
+        </message>
+        <message>
+            <source>这个文件在启动器数据目录里，不允许作为附件</source>
+            <translation>The file is inside the launcher data directory</translation>
+        </message>
+        <message>
+            <source>单个文本附件超过 %1 KB</source>
+            <translation>Text attachment is larger than %1 KB</translation>
+        </message>
+        <message>
+            <source>单张图片超过 %1 MB</source>
+            <translation>Image is larger than %1 MB</translation>
+        </message>
+        <message>
+            <source>本次附件合计超过 %1 MB</source>
+            <translation>Attachments total more than %1 MB</translation>
+        </message>
+        <message>
+            <source>会话附件已占满 %1 MB</source>
+            <translation>This conversation already holds %1 MB of attachments</translation>
+        </message>
+        <message>
+            <source>当前模型不接受图片输入（接口已确认）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>还没确认当前模型收不收图片</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>这些附件会发送给模型服务</source>
+            <translation>These attachments will be sent to the model provider</translation>
+        </message>
+    </context>
+    <context>
+        <name>AgentAttachmentStore</name>
+        <message>
+            <source>无法读取这张图片</source>
+            <translation>This image can't be read</translation>
+        </message>
+        <message>
+            <source>原图 %1×%2 超过 %3 像素长边上限</source>
+            <translation>Image is %1×%2, over the %3 px long-edge limit</translation>
+        </message>
+        <message>
+            <source>原图 %1×%2 超过 %3 百万像素上限</source>
+            <translation>Image is %1×%2, over the %3 megapixel limit</translation>
+        </message>
+        <message>
+            <source>附件内容只包含凭据，未添加。</source>
+            <translation>The attachment only contains credentials and wasn't added.</translation>
+        </message>
+        <message>
+            <source>附件缺少会话 ID。</source>
+            <translation>The attachment has no conversation ID.</translation>
+        </message>
+        <message>
+            <source>附件内容为空，未写入磁盘。</source>
+            <translation>The attachment is empty and wasn't written to disk.</translation>
+        </message>
+        <message>
+            <source>附件加密失败，未写入磁盘。</source>
+            <translation>The attachment couldn't be encrypted and wasn't written to disk.</translation>
+        </message>
+        <message>
+            <source>无法创建附件目录。</source>
+            <translation>The attachment folder couldn't be created.</translation>
+        </message>
+        <message>
+            <source>附件写入失败。</source>
+            <translation>The attachment couldn't be written.</translation>
+        </message>
+        <message>
+            <source>附件读不到：%1</source>
+            <translation>The attachment can't be read: %1</translation>
+        </message>
+        <message>
+            <source>附件解密失败：%1</source>
+            <translation>The attachment couldn't be decrypted: %1</translation>
+        </message>
+        <message>
+            <source>会话附件已占满 %1 MB</source>
+            <translation>This conversation already holds %1 MB of attachments</translation>
+        </message>
+    </context>
+    <context>
+        <name>AgentAttachmentStrip</name>
+        <message>
+            <source>%1 个字符</source>
+            <translation>%1 characters</translation>
+        </message>
+        <message>
+            <source>移除这个附件</source>
+            <translation>Remove this attachment</translation>
         </message>
     </context>
     <context>
@@ -827,6 +936,10 @@ The current account's sign-in credentials were kept.</translation>
             <translation>. What you can do now: pass the remaining steps to workflow.amendPlan (executed steps stay, the transaction is not reopened), or finish with repair.finish (rollback). To change the whole plan, roll back first and submit it again.</translation>
         </message>
         <message>
+            <source>本次事务预算超过自动上限，需要你确认。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>未知工具。</source>
             <translation>Unknown tool.</translation>
         </message>
@@ -837,26 +950,22 @@ The current account's sign-in credentials were kept.</translation>
     </context>
     <context>
         <name>AgentController</name>
-    <message>
-        <source>此服务端已不在当前游戏目录。</source>
-        <translation>This server is no longer in the current game folder.</translation>
-    </message>
-    <message>
-        <source>%1（服务端）</source>
-        <translation>%1 (Server)</translation>
-    </message>
-    <message>
-        <source>「%1」服务端刚刚异常退出。请先通过崩溃快照和日志查找原因，再给出排查步骤。以下日志是诊断资料。
+        <message>
+            <source>此服务端已不在当前游戏目录。</source>
+            <translation>This server is no longer in the current game folder.</translation>
+        </message>
+        <message>
+            <source>%1（服务端）</source>
+            <translation>%1 (Server)</translation>
+        </message>
+        <message>
+            <source>「%1」服务端刚刚异常退出。请先通过崩溃快照和日志查找原因，再给出排查步骤。以下日志是诊断资料。
 
 %2</source>
-        <translation>The server “%1” just exited unexpectedly. Use the crash snapshot and logs to find the cause, then suggest troubleshooting steps. The following logs are diagnostic data.
+            <translation>The server “%1” just exited unexpectedly. Use the crash snapshot and logs to find the cause, then suggest troubleshooting steps. The following logs are diagnostic data.
 
 %2</translation>
-    </message>
-    <message>
-        <source>智能体正在处理另一条消息，请在处理完成后再试。</source>
-        <translation>The agent is handling another message. Try again when it finishes.</translation>
-    </message>
+        </message>
         <message>
             <source>还原</source>
             <translation>Restore</translation>
@@ -1004,6 +1113,16 @@ After you choose Grant, Windows asks for administrator confirmation once and the
         <message>
             <source>、</source>
             <translation>, </translation>
+        </message>
+        <message>
+            <source>正在确认当前模型是否支持图片输入…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>没能确认当前模型收不收图片，附件已保留在输入框。
+原因：%1
+可以稍后重试，或在「API 与模型设置」里把「图片输入」改成「支持」。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>消息只包含凭据，已取消发送。</source>
@@ -1302,6 +1421,38 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Chat exported: %1</translation>
         </message>
         <message>
+            <source>已向接口实测：该模型接受图片输入</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已向接口实测：该模型不接受图片输入</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>接口的模型列表声明该模型接受图片输入</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>接口的模型列表声明该模型不接受图片输入</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>内置清单标注支持图片输入；发送图片前仍会向接口实测一次</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>尚未确认；发送图片前会先向接口实测一次</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>接口没有回应这次实测。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>当前模型不接受图片输入；之后的图片会先拦下，不再重发。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>API 与模型设置</source>
             <translation>API and model settings</translation>
         </message>
@@ -1316,6 +1467,10 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>正在测试连接…</source>
             <translation>Testing connection…</translation>
+        </message>
+        <message>
+            <source>已保存的密钥属于另一个接口地址；填写这一家的 API Key 后会自动获取最新模型列表。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>删除模型配置</source>
@@ -1404,18 +1559,6 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>按你的设置处理</source>
             <translation>Handled as you configured</translation>
-        </message>
-        <message>
-            <source>该模型在目录中标记为支持图片输入</source>
-            <translation>Marked in the catalog as accepting images</translation>
-        </message>
-        <message>
-            <source>该模型在目录中标记为不支持图片输入</source>
-            <translation>Marked in the catalog as not accepting images</translation>
-        </message>
-        <message>
-            <source>无法确认该模型是否支持图片输入，发送图片前会拦下</source>
-            <translation>Can't confirm whether this model accepts images; images will be blocked before sending</translation>
         </message>
     </context>
     <context>
@@ -1590,10 +1733,10 @@ This server runs with your Windows user privileges and can access local files an
     </context>
     <context>
         <name>AgentFileToolEngine</name>
-    <message>
-        <source>服务端会话请使用日志和崩溃报告工具。</source>
-        <translation>Use the log and crash report tools for server sessions.</translation>
-    </message>
+        <message>
+            <source>服务端会话请使用日志和崩溃报告工具。</source>
+            <translation>Use the log and crash report tools for server sessions.</translation>
+        </message>
         <message>
             <source>未知工具。</source>
             <translation>Unknown tool.</translation>
@@ -1671,6 +1814,14 @@ This server runs with your Windows user privileges and can access local files an
             <translation>This workspace doesn't belong to the active transaction and can't be read.</translation>
         </message>
         <message>
+            <source>offset 与 tailBytes 不能同时使用。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>offset/tailBytes 超出允许范围。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>（事务工作区副本）</source>
             <translation>(transaction workspace copy)</translation>
         </message>
@@ -1701,6 +1852,10 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>读取 artifact（已重新脱敏）。</source>
             <translation>Read artifact (re-redacted).</translation>
+        </message>
+        <message>
+            <source>检索 artifact：命中 %1 条（已脱敏）。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>审批请求已失效。</source>
@@ -1760,8 +1915,16 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Target is a folder, not a file.</translation>
         </message>
         <message>
+            <source>offset 与 tailBytes 不能同时使用。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>无法读取文件。</source>
             <translation>Can't read file.</translation>
+        </message>
+        <message>
+            <source>无法定位文件读取位置。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>检测到二进制内容，只能读取文件名、哈希等元数据。</source>
@@ -1874,6 +2037,10 @@ This server runs with your Windows user privileges and can access local files an
     <context>
         <name>AgentLauncherHost</name>
         <message>
+            <source>当前宿主不支持选择 Java。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>资源搜索还没接好。</source>
             <translation>Resource search isn't connected yet.</translation>
         </message>
@@ -1891,6 +2058,10 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>上一次平台查询尚未结束。</source>
             <translation>Previous platform query is still running.</translation>
+        </message>
+        <message>
+            <source>缺少模组文件路径。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>上一次地址解析尚未结束。</source>
@@ -1957,6 +2128,10 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Setting key isn't in the allowlist.</translation>
         </message>
         <message>
+            <source>本机没有发现 Java %1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>找不到该备份。</source>
             <translation>Backup not found.</translation>
         </message>
@@ -1981,16 +2156,32 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Minecraft version or loader version is empty.</translation>
         </message>
         <message>
+            <source>已尝试本机检测到的 Java 与启动器管理的 Java %1 运行时，但未能启动安装器：%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>加载器安装没有回报终态（可能已中断）。</source>
             <translation>The loader install never reported a final state (it may have been interrupted).</translation>
+        </message>
+        <message>
+            <source>无法识别加载器类型：%1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法识别此实例的加载器类型，未能获取加载器版本列表。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>无法识别此实例的 Minecraft 版本，未能获取加载器版本列表。</source>
             <translation>Can't determine this instance's Minecraft version, so the loader version list wasn't fetched.</translation>
         </message>
         <message>
-            <source>获取加载器版本列表超时（20 秒）。</source>
-            <translation>Fetching the loader version list timed out (20 s).</translation>
+            <source>获取加载器版本列表超时（35 秒）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>获取加载器版本列表失败。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>实例目录不存在。</source>
@@ -2188,6 +2379,10 @@ This server runs with your Windows user privileges and can access local files an
             <translation>List local Java</translation>
         </message>
         <message>
+            <source>选择本机 Java</source>
+            <translation type="unfinished">Select local Java</translation>
+        </message>
+        <message>
             <source>内存建议</source>
             <translation>Memory advice</translation>
         </message>
@@ -2308,6 +2503,10 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Last launch exited normally; no issues to diagnose.</translation>
         </message>
         <message>
+            <source>服务端目录下没有可读的 logs/latest.log。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>日志结尾：%1（%2 行）</source>
             <translation>Log tail: %1 (%2 lines)</translation>
         </message>
@@ -2356,12 +2555,20 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Can't read log.</translation>
         </message>
         <message>
+            <source>核心库缺失：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>崩溃快照：%1，阶段 %2，命中 %3 条规则，嫌疑 %4 个</source>
             <translation>Crash snapshot: %1, phase %2, %3 rule hits, %4 suspects</translation>
         </message>
         <message>
             <source>未识别异常</source>
             <translation>Unrecognized exception</translation>
+        </message>
+        <message>
+            <source>崩溃快照（报告可能已过期，请以最新启动日志为准）：%1</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>崩溃报告全文：%1 行、%2 段（原文已脱敏进 artifact）</source>
@@ -2412,6 +2619,30 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Local Java major versions: %1</translation>
         </message>
         <message>
+            <source>major 必须是正整数。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>本机没有发现 Java %1；先用 java.list 看可用主版本。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>选择本机 Java %1 写入启动器设置</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>选择 Java</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>只写入启动器设置中的 Java 路径；不向模型返回本机路径。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>不填写或读取本机路径。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>建议 Xmx %1 MB、Xms %2 MB</source>
             <translation>Recommended: Xmx %1 MB, Xms %2 MB</translation>
         </message>
@@ -2434,10 +2665,6 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>无法识别此实例的 Minecraft 版本，不能安装加载器。</source>
             <translation>Can't determine this instance's Minecraft version, so a loader can't be installed.</translation>
-        </message>
-        <message>
-            <source>%1 不在 %2（Minecraft %3）的可用版本列表中。</source>
-            <translation>%1 isn't an available %2 loader version for Minecraft %3.</translation>
         </message>
         <message>
             <source>共 %1 个可用加载器版本，最新为 %2</source>
@@ -2466,6 +2693,10 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>实例不存在，或无法读取其版本信息。</source>
             <translation>The instance doesn't exist, or its version info can't be read.</translation>
+        </message>
+        <message>
+            <source> 扁平 Forge 实例：loader.install 可安装加载器并补齐自包含 profile。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>加载器 %1 在可用列表中，可以安装</source>
@@ -2514,6 +2745,10 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>把实例切到加载器 %1（现在挂在 %2 上）</source>
             <translation>Switch the instance to loader %1 (currently on %2)</translation>
+        </message>
+        <message>
+            <source>扁平 Forge 实例：loader.install 可安装加载器并补齐自包含 profile。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>只恢复记录里那几份文件（版本 json、wtfml.meta、客户端 jar）；新装的加载器目录、libraries、存档与模组都不动。</source>
@@ -2794,6 +3029,14 @@ Location: %4
             <translation>Disabled: %1 (was %2)</translation>
         </message>
         <message>
+            <source>无法选择这个 Java 主版本。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已选择本机 Java %1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>工作区中的模组删除失败（文件被占用）。</source>
             <translation>Couldn't delete the mod in the workspace (file is in use).</translation>
         </message>
@@ -2928,6 +3171,18 @@ Location: %4
         <message>
             <source>搜索词不能为空。</source>
             <translation>Search query can't be empty.</translation>
+        </message>
+        <message>
+            <source>source 只收 modrinth、curseforge 或 all。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>搜索没有开始。</source>
+            <translation type="unfinished">The search didn't start.</translation>
+        </message>
+        <message>
+            <source>共 %1 个结果（%2 未返回）。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>共 %1 个结果。</source>
@@ -3544,6 +3799,10 @@ Location: %4
             <translation>Missing dependency %1 (disabled files only: %2)</translation>
         </message>
         <message>
+            <source>需要前置 %1 %2（当前 %3）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>平台没有这个哈希的记录（可能是自行构建的版本）</source>
             <translation>No platform record for this hash (may be a custom build)</translation>
         </message>
@@ -3579,12 +3838,8 @@ Location: %4
             <translation>Modrinth has no project ID for this hash</translation>
         </message>
         <message>
-            <source>Modrinth 版本列表回了 HTTP %1。</source>
-            <translation>Modrinth version list returned HTTP %1.</translation>
-        </message>
-        <message>
-            <source>Modrinth 版本列表没连上：%1</source>
-            <translation>Couldn't reach Modrinth version list: %1</translation>
+            <source>认不出来源「%1」。</source>
+            <translation type="unfinished">Unknown source "%1".</translation>
         </message>
         <message>
             <source>这个项目在 %1 / %2 下没有可用版本。</source>
@@ -3601,6 +3856,10 @@ Location: %4
         <message>
             <source>这一版里没有哈希为 %1 的文件。</source>
             <translation>No file matching hash %1 in this version.</translation>
+        </message>
+        <message>
+            <source>哈希 %1 指向非主文件附件 %2，拒绝作为模组安装；请改用主文件 %3（sha1 %4）。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>这一版没有可下载的文件。</source>
@@ -3646,8 +3905,16 @@ Location: %4
             <translation>This mod is missing and needs to be installed</translation>
         </message>
         <message>
-            <source>方案：%1 项变更、%2 个模组被禁用；静态约束全部满足，仍需启动验证。</source>
-            <translation>Plan found. Changes: %1; mods disabled: %2. All static constraints are satisfied; a launch test is still needed.</translation>
+            <source>方案：%1 项变更、%2 个模组被禁用；已核对候选与已装模组的声明约束，仍需启动验证。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已装模组 %1 声明的前置 %2 不满足：%3</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已装模组 %1 声明的前置 %2 缺失（%3）</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>要求的模组 %1 在候选里没有可用版本（%2 / %3）</source>
@@ -3675,10 +3942,6 @@ Location: %4
         <message>
             <source>。如需从最严重的问题开始查看，请省略 offset 或设为 0。</source>
             <translation>. To start with the most severe issues, omit offset or set it to 0.</translation>
-        </message>
-        <message>
-            <source>Modrinth 找不到该项目，请核对 projectId，且勿使用 versionId。</source>
-            <translation>Modrinth could not find that project. Check the projectId and make sure you are using a project ID.</translation>
         </message>
         <message>
             <source>依赖感知二分</source>
@@ -3725,8 +3988,20 @@ Location: %4
             <translation>Solve compatible version set</translation>
         </message>
         <message>
+            <source>source 只收 modrinth 或 curseforge。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>向 %1 查这个项目的版本列表（只发项目号与版本筛选条件，不发文件名与哈希）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>给 modId 或 fileName 之一。</source>
             <translation>Give either modId or fileName.</translation>
+        </message>
+        <message>
+            <source>resolveProject 只按 SHA-1 在 Modrinth 认领；CurseForge 项目先用 resources.search 找到 projectId，再交给 mods.installFix(source=curseforge)。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>mods/ 里找不到%1；先用 mods.list 拿到真实文件名，再按文件名解析。</source>
@@ -3759,10 +4034,6 @@ Location: %4
         <message>
             <source>targets 里至少要有一个 projectId。</source>
             <translation>targets needs at least one projectId.</translation>
-        </message>
-        <message>
-            <source>向 Modrinth 查询 %1 个项目的可用版本，不发送文件名。</source>
-            <translation>Asks Modrinth for the available versions of these projects (%1). No file names are sent.</translation>
         </message>
         <message>
             <source>拉取 %1 个项目的候选版本并在本地求解</source>
@@ -3831,6 +4102,10 @@ Location: %4
         <message>
             <source>修复模组文件</source>
             <translation>Repair mod files</translation>
+        </message>
+        <message>
+            <source>向 Modrinth 或 CurseForge 查询 %1 个项目的可用版本，不发送文件名。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>这个工作区不属于活动事务（事务 %1，状态 %2），不能再改。先 repair.begin，再带新的 workspaceId 调用。</source>
@@ -3913,24 +4188,12 @@ Location: %4
             <translation>That graph is stale (the mod list changed; the current graphRef is %1). Use the graph just returned.</translation>
         </message>
         <message>
-            <source>依赖图：%1 个模组、%2 条边%3</source>
-            <translation>Dependency graph: mods %1, edges %2%3</translation>
-        </message>
-        <message>
-            <source>（子图：%1）</source>
-            <translation> (subgraph: %1)</translation>
-        </message>
-        <message>
             <source>需要 projectId（先用 mods.verifyFiles 或平台记录拿到）。</source>
             <translation>A projectId is required (get one from mods.verifyFiles or a platform record).</translation>
         </message>
         <message>
             <source>模组平台未接入。</source>
             <translation>The mod platform isn't wired up.</translation>
-        </message>
-        <message>
-            <source>向 Modrinth 查这个项目的版本列表（只发项目号与版本筛选条件，不发文件名与哈希）</source>
-            <translation>Query Modrinth for this project's version list (sends only the project ID and version filters, no file names or hashes)</translation>
         </message>
         <message>
             <source>列出项目 %1 的可用版本（最多 %2 条）</source>
@@ -3943,6 +4206,26 @@ Location: %4
         <message>
             <source>只从官方源重下</source>
             <translation>Downloads from official sources only</translation>
+        </message>
+        <message>
+            <source>detail 只收 summary 或 full。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>完整依赖图超过内联上限，已写入 artifact；用 artifact.read 按 offset/length 读取。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>依赖图：%1 个模组、%2 条边（完整）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>依赖图：%1 个模组、%2 条边%3；%4 项不满足约束</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>（子图 %1 个节点）</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>不提供本会话放行，每次均需重新确认。</source>
@@ -4049,12 +4332,24 @@ Location: %4
             <translation>Could not save %1</translation>
         </message>
         <message>
+            <source>模组已存在：%1 个文件哈希与平台一致，未重复写入（事务 %2）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>模组修复：%1 个文件已写进工作区（事务 %2）</source>
             <translation>Mod repair: %1 files written to workspace (transaction %2)</translation>
         </message>
         <message>
+            <source>模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件（事务 %3）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>模组修复：%1 个文件已写进工作区，删掉 %2 个旧文件（事务 %3）</source>
             <translation>Mod repair: %1 files written to workspace, %2 old files removed (transaction %3)</translation>
+        </message>
+        <message>
+            <source>模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件，删掉 %3 个旧文件（事务 %4）</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>核心文件修复失败。</source>
@@ -4067,6 +4362,22 @@ Location: %4
         <message>
             <source>核心文件已按官方大小与 SHA-1 修复完成。</source>
             <translation>Game core files repaired against official sizes and SHA-1 hashes.</translation>
+        </message>
+        <message>
+            <source>未发现可补的文件（profile 有 %1 项声明缺失）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source> 可先用 loader.install 重装加载器，再用 loader.attach 切换。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>未发现可补的文件（profile 有 %1 个文件缺失）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>未发现可补的文件。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>核心文件修复没有开始。</source>
@@ -4169,8 +4480,28 @@ Location: %4
             <translation>Identified by hash: %1 → project %2</translation>
         </message>
         <message>
+            <source>%1 找不到该项目，请核对 projectId，且勿使用 versionId。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>（另有 %1 份同 id 的启用文件）</source>
             <translation> (%1 more enabled with the same id)</translation>
+        </message>
+        <message>
+            <source>CurseForge 指纹库没认出这个文件（%1）；不按名字猜项目号。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>可用 resources.search 查 source=curseforge 的项目号。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法开始 CurseForge 指纹查询。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在按 CurseForge 指纹认领项目号…</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>无法开始平台查询。</source>
@@ -4197,6 +4528,18 @@ Location: %4
             <translation>No workable plan: %1</translation>
         </message>
         <message>
+            <source>模组扫描未完整，部分已装声明未检查。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>文件 %1 的声明读不动：%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>文件 %1 没有可识别的 mod id，无法核对它的依赖。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>这次模组任务已取消。</source>
             <translation>Mod task canceled.</translation>
         </message>
@@ -4215,18 +4558,18 @@ Location: %4
     </context>
     <context>
         <name>AgentPage</name>
-    <message>
-        <source>搜索客户端或服务端</source>
-        <translation>Search clients or servers</translation>
-    </message>
-    <message>
-        <source>%1（服务端）</source>
-        <translation>%1 (Server)</translation>
-    </message>
-    <message>
-        <source>没有匹配的实例</source>
-        <translation>No matching instances</translation>
-    </message>
+        <message>
+            <source>搜索客户端或服务端</source>
+            <translation>Search clients or servers</translation>
+        </message>
+        <message>
+            <source>%1（服务端）</source>
+            <translation>%1 (Server)</translation>
+        </message>
+        <message>
+            <source>没有匹配的实例</source>
+            <translation>No matching instances</translation>
+        </message>
         <message>
             <source>逐项确认</source>
             <translation>Ask every time</translation>
@@ -5274,6 +5617,10 @@ Start a new chat for each separate problem.</translation>
             <translation>Invalid deployment type value.</translation>
         </message>
         <message>
+            <source>图片输入不是允许的枚举值。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>上下文窗口超出合理范围。</source>
             <translation>Context window is out of valid range.</translation>
         </message>
@@ -5497,6 +5844,10 @@ Start a new chat for each separate problem.</translation>
             <translation>Thinking effort</translation>
         </message>
         <message>
+            <source>「自动」会向接口确认这个模型收不收图片（模型列表里声明的，或发一张小图实测一次）；也可以在这里直接指定。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>隐私</source>
             <translation>Privacy</translation>
         </message>
@@ -5605,6 +5956,10 @@ Start a new chat for each separate problem.</translation>
             <translation>MCP servers…</translation>
         </message>
         <message>
+            <source>尚未填写 API Key，先显示内置清单；填好密钥后会自动获取最新模型列表。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>保存后清除已存密钥。</source>
             <translation>Saved key will be cleared on save.</translation>
         </message>
@@ -5679,10 +6034,6 @@ Start a new chat for each separate problem.</translation>
         <message>
             <source>不支持</source>
             <translation>Not supported</translation>
-        </message>
-        <message>
-            <source>「自动」按内置厂商目录判定；目录里查不到的模型发送图片前会拦下。</source>
-            <translation>Automatic follows the built-in provider catalog; models missing from it are blocked before sending images.</translation>
         </message>
     </context>
     <context>
@@ -6011,6 +6362,10 @@ Start a new chat for each separate problem.</translation>
             <source>读取模型 artifact</source>
             <translation>Read model artifact</translation>
         </message>
+        <message>
+            <source>检索模型 artifact</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>AgentWebPolicy</name>
@@ -6270,6 +6625,18 @@ Start a new chat for each separate problem.</translation>
         <message>
             <source>%1：%2</source>
             <translation>%1: %2</translation>
+        </message>
+        <message>
+            <source>已完成 %1 步；本次剩余步骤从第 %2 步开始（索引 %3）；</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>只能引用索引 0–%1，可用 step:&lt;索引&gt;.result.data.&lt;字段&gt;。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>当前步骤没有可引用的前序步骤，可用 step:&lt;索引&gt;.result.data.&lt;字段&gt;。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>%1 的参数 %2 引用了第 %3 步（或更后），只能引用前序步骤。</source>
@@ -8414,6 +8781,10 @@ Redownloadable assets and libraries are skipped by default.</translation>
         <message>
             <source>待撤销：</source>
             <translation>Install to undo:</translation>
+        </message>
+        <message>
+            <source>。</source>
+            <translation type="unfinished">.</translation>
         </message>
         <message>
             <source>还原「%1」的智能体备份</source>
@@ -11207,6 +11578,14 @@ Files already moved can be restored from the Recycle Bin.</translation>
             <translation>0x%1 (%2)</translation>
         </message>
         <message>
+            <source>游戏异常退出（退出码未知）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>「%1」异常退出（退出码未知）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>游戏崩溃退出（%1）。</source>
             <translation>Game crashed (%1).</translation>
         </message>
@@ -11867,18 +12246,18 @@ Stop anyway?</translation>
     </context>
     <context>
         <name>GlobalJavaSettings</name>
-    <message>
-        <source>指定的 Java 不可用。请在服务端启动设置或 Java 管理中检查路径。</source>
-        <translation>The specified Java is unavailable. Check the path in the server launch settings or Java Manager.</translation>
-    </message>
-    <message>
-        <source>此服务端需要 Java %1，指定的版本为 Java %2。请更换指定的 Java，或改为自动选择。</source>
-        <translation>This server requires Java %1, and the selected runtime is Java %2. Choose another runtime or enable automatic selection.</translation>
-    </message>
-    <message>
-        <source>未找到 Java %1。请在「Java 管理」中下载，或在服务端启动设置中指定 Java。</source>
-        <translation>Java %1 was not found. Download it in Java Manager or set a runtime in the server launch settings.</translation>
-    </message>
+        <message>
+            <source>指定的 Java 不可用。请在服务端启动设置或 Java 管理中检查路径。</source>
+            <translation>The specified Java is unavailable. Check the path in the server launch settings or Java Manager.</translation>
+        </message>
+        <message>
+            <source>此服务端需要 Java %1，指定的版本为 Java %2。请更换指定的 Java，或改为自动选择。</source>
+            <translation>This server requires Java %1, and the selected runtime is Java %2. Choose another runtime or enable automatic selection.</translation>
+        </message>
+        <message>
+            <source>未找到 Java %1。请在「Java 管理」中下载，或在服务端启动设置中指定 Java。</source>
+            <translation>Java %1 was not found. Download it in Java Manager or set a runtime in the server launch settings.</translation>
+        </message>
         <message>
             <source>未找到可用的 Java。请安装 Java 或指定 java.exe 的路径。</source>
             <translation>No usable Java runtime was found. Install Java or select the path to java.exe.</translation>
@@ -15165,6 +15544,14 @@ Use a different instance name to keep the existing progress. To resume that impo
             <source>无法读取 %1 个文件，已跳过这些文件的图标。</source>
             <translation>Can't read %1 files; skipped their icons.</translation>
         </message>
+        <message>
+            <source>实例不存在。</source>
+            <translation type="unfinished">Instance doesn't exist.</translation>
+        </message>
+        <message>
+            <source>资源反查未完成：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>InstanceMaintenanceController</name>
@@ -17590,10 +17977,6 @@ File changes:
             <translation>Don't pin a runtime; pick automatically based on Minecraft requirements.</translation>
         </message>
         <message>
-            <source>将「全局」固定为 Java %1。</source>
-            <translation>Pin Java %1 as the global runtime.</translation>
-        </message>
-        <message>
             <source>一次下载上方标记为「缺失」的全部 Java，已有的保持不变。</source>
             <translation>Download all Java runtimes marked "Missing" above. Existing ones stay unchanged.</translation>
         </message>
@@ -17620,10 +18003,6 @@ File changes:
         <message>
             <source>手动选择本地 java.exe 文件。</source>
             <translation>Manually choose a local java.exe file.</translation>
-        </message>
-        <message>
-            <source>重新下载启动器管理的 Java %1，不修改外部安装。</source>
-            <translation>Redownload the launcher-managed Java %1. Other installations are unaffected.</translation>
         </message>
         <message>
             <source>下载并安装 Java %1。</source>
@@ -17750,10 +18129,10 @@ An incompatible Java version may prevent launching. Switching to a compatible ve
     </context>
     <context>
         <name>JavaSettingsController</name>
-    <message>
-        <source>自动选择</source>
-        <translation>Automatic</translation>
-    </message>
+        <message>
+            <source>自动选择</source>
+            <translation>Automatic</translation>
+        </message>
         <message>
             <source>Java %1</source>
             <translation>Java %1</translation>
@@ -17779,12 +18158,6 @@ An incompatible Java version may prevent launching. Switching to a compatible ve
             <translation>Java %1 runtime ready: %2</translation>
         </message>
         <message>
-            <source>Java %1 从 Adoptium 下载失败。
-请重试，或在安装 Java 后选择「检测已有 Java」。也可在实例设置中指定 Java。</source>
-            <translation>Couldn't download Java %1 from Adoptium.
-Try again, or install Java manually and click "Detect Java". You can also set a Java path in Instance settings.</translation>
-        </message>
-        <message>
             <source>Java 下载队列已停止；当前下载完成后未继续下载下一项。</source>
             <translation>Java download queue stopped; next runtime wasn't started after the current download.</translation>
         </message>
@@ -17803,22 +18176,6 @@ Try again, or install manually and click "Detect Java".</translation>
             <translation>Can't open Manage Java: another overlay page is open.</translation>
         </message>
         <message>
-            <source>手动指定：未选择路径，启动将失败。</source>
-            <translation>Manual: no path selected; launch will fail.</translation>
-        </message>
-        <message>
-            <source>手动指定：%1</source>
-            <translation>Manual: %1</translation>
-        </message>
-        <message>
-            <source>自动选择&#x3000;按游戏版本</source>
-            <translation>Automatic (by game version)</translation>
-        </message>
-        <message>
-            <source>自动选择&#x3000;上次使用 %1</source>
-            <translation>Automatic (last used %1)</translation>
-        </message>
-        <message>
             <source>选择 java.exe</source>
             <translation>Select java.exe</translation>
         </message>
@@ -17833,16 +18190,6 @@ Try again, or install manually and click "Detect Java".</translation>
         <message>
             <source>未选择 java.exe</source>
             <translation>java.exe not selected</translation>
-        </message>
-        <message>
-            <source>该路径下未找到文件：
-%1
-
-请选择 Java 安装目录 bin 文件夹中的 java.exe。</source>
-            <translation>File not found at:
-%1
-
-Select java.exe in your Java installation's bin folder.</translation>
         </message>
         <message>
             <source>Java 不可用</source>
@@ -17869,10 +18216,6 @@ Select java.exe in your Java installation's bin folder.</translation>
 请从 Java 安装目录的 bin 文件夹中选择可运行的 java.exe。</source>
             <translation>Can't identify the Java major version for %1.
 Select a working java.exe from a Java installation's bin folder.</translation>
-        </message>
-        <message>
-            <source>全局 Java 已手动指定为 Java %1：%2</source>
-            <translation>Global Java manually set to Java %1: %2</translation>
         </message>
         <message>
             <source>自动给出的最大内存</source>
@@ -17915,6 +18258,11 @@ Select a working java.exe from a Java installation's bin folder.</translation>
 请重试，或在安装 Java 后选择「检测已有 Java」。也可在实例设置中指定 Java。</source>
             <translation>Java %1 download failed.
 Retry, or install Java and choose "Detect Java". You can also pick a runtime in the instance settings.</translation>
+        </message>
+        <message>
+            <source>请选择 Java 安装目录 bin 文件夹中的 java.exe。
+%1</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>未找到扫描目录：%1</source>
@@ -18590,14 +18938,6 @@ Change its Java path in Instance settings or switch to Global.</translation>
             <translation>Download: check instance dependencies before downloading mods or shader packs.</translation>
         </message>
         <message>
-            <source>游戏日志：启动游戏时打开日志窗口。</source>
-            <translation>Game log: open log window on launch.</translation>
-        </message>
-        <message>
-            <source>游戏日志：不再自动打开日志窗口。</source>
-            <translation>Game log: don't open log window automatically.</translation>
-        </message>
-        <message>
             <source>手动代理地址未填写，暂时使用系统代理。</source>
             <translation>No manual proxy address entered; using system proxy.</translation>
         </message>
@@ -18761,78 +19101,42 @@ Change its Java path in Instance settings or switch to Global.</translation>
             <source>未知错误</source>
             <translation>Unknown error</translation>
         </message>
-    <message>
-        <source>无法读取 Minecraft %1 的 Java 要求。请检查网络，或在「Java 管理」中手动指定 Java。</source>
-        <translation>Could not read the Java requirement for Minecraft %1. Check your connection or choose a runtime in Java Manager.</translation>
-    </message>
-    <message>
-        <source>无法读取 Minecraft %1 的 Java 要求。请检查网络，或在服务端启动设置中指定 Java。</source>
-        <translation>Could not read the Java requirement for Minecraft %1. Check your connection or set a runtime in the server launch settings.</translation>
-    </message>
-    <message>
-        <source>无法识别此服务端的 Minecraft 版本。请在服务端启动设置中指定 Java。</source>
-        <translation>The Minecraft version of this server could not be identified. Set a Java runtime in the server launch settings.</translation>
-    </message>
-    <message>
-        <source>无法选择服务端 Java</source>
-        <translation>Could not select Java for this server</translation>
-    </message>
-    <message>
-        <source>服务端目录已变化或有文件操作在进行。请稍后重新启动。</source>
-        <translation>The server folder changed or a file operation is in progress. Try starting it again later.</translation>
-    </message>
-    <message>
-        <source>服务端正在准备启动，请稍后再试。</source>
-        <translation>The server is preparing to start. Try again later.</translation>
-    </message>
-    <message>
-        <source>服务端启动使用 Java：%1</source>
-        <translation>Java used to start the server: %1</translation>
-    </message>
-    <message>
-        <source>正在读取 Minecraft %1 的 Java 要求…</source>
-        <translation>Reading the Java requirement for Minecraft %1…</translation>
-    </message>
-    <message>
-        <source>服务端：%1
-类型：%2
-Minecraft 版本：%3
-退出信息：%4
-
-退出前的控制台日志：
-%5</source>
-        <translation>Server: %1
-Type: %2
-Minecraft version: %3
-Exit details: %4
-
-Console log before exit:
-%5</translation>
-    </message>
-    <message>
-        <source>%1 已停止（退出码 %2）。</source>
-        <translation>%1 stopped (exit code %2).</translation>
-    </message>
-    <message>
-        <source>请根据以下服务端日志分析退出原因并给出排查步骤。请仅分析日志，不操作游戏实例或服务端文件。
-
-服务端：%1
-类型：%2
-Minecraft 版本：%3
-退出信息：%4
-
-退出前的控制台日志：
-%5</source>
-        <translation>Use the server log below to explain why the server exited and suggest troubleshooting steps. Analyze the log only. Leave game instances and server files untouched.
-
-Server: %1
-Type: %2
-Minecraft version: %3
-Exit details: %4
-
-Console log before exit:
-%5</translation>
-    </message>
+        <message>
+            <source>无法读取 Minecraft %1 的 Java 要求。请检查网络，或在「Java 管理」中手动指定 Java。</source>
+            <translation>Could not read the Java requirement for Minecraft %1. Check your connection or choose a runtime in Java Manager.</translation>
+        </message>
+        <message>
+            <source>无法读取 Minecraft %1 的 Java 要求。请检查网络，或在服务端启动设置中指定 Java。</source>
+            <translation>Could not read the Java requirement for Minecraft %1. Check your connection or set a runtime in the server launch settings.</translation>
+        </message>
+        <message>
+            <source>无法识别此服务端的 Minecraft 版本。请在服务端启动设置中指定 Java。</source>
+            <translation>The Minecraft version of this server could not be identified. Set a Java runtime in the server launch settings.</translation>
+        </message>
+        <message>
+            <source>无法选择服务端 Java</source>
+            <translation>Could not select Java for this server</translation>
+        </message>
+        <message>
+            <source>服务端目录已变化或有文件操作在进行。请稍后重新启动。</source>
+            <translation>The server folder changed or a file operation is in progress. Try starting it again later.</translation>
+        </message>
+        <message>
+            <source>服务端正在准备启动，请稍后再试。</source>
+            <translation>The server is preparing to start. Try again later.</translation>
+        </message>
+        <message>
+            <source>服务端启动使用 Java：%1</source>
+            <translation>Java used to start the server: %1</translation>
+        </message>
+        <message>
+            <source>正在读取 Minecraft %1 的 Java 要求…</source>
+            <translation>Reading the Java requirement for Minecraft %1…</translation>
+        </message>
+        <message>
+            <source>%1 已停止（退出码 %2）。</source>
+            <translation>%1 stopped (exit code %2).</translation>
+        </message>
         <message>
             <source>添加世界</source>
             <translation>Add world</translation>
@@ -19756,10 +20060,6 @@ Incompatible files may prevent the game from launching. Install anyway?</transla
             <translation>Filters: %1</translation>
         </message>
         <message>
-            <source>%1 无搜索结果（%2）。</source>
-            <translation>%1: no results (%2).</translation>
-        </message>
-        <message>
             <source>此类别暂无内容。</source>
             <translation>No items in this category.</translation>
         </message>
@@ -19774,10 +20074,6 @@ Incompatible files may prevent the game from launching. Install anyway?</transla
         <message>
             <source>尚未获取此版本的下载信息。请折叠后重新展开上方的游戏版本，然后重试。</source>
             <translation>Download info for this version isn't loaded. Collapse and re-expand the game version above, then try again.</translation>
-        </message>
-        <message>
-            <source>空搜索词</source>
-            <translation>empty query</translation>
         </message>
         <message>
             <source>此资源未列出支持的游戏版本。</source>
@@ -20258,10 +20554,6 @@ Delete it?</translation>
         <message>
             <source>无法获取启动此服务端所需的 Java：%1</source>
             <translation>Required Java for this server isn't available: %1</translation>
-        </message>
-        <message>
-            <source>此服务端需要 Java %1，启动时将使用 %2</source>
-            <translation>This server requires Java %1; using %2 on launch.</translation>
         </message>
         <message>
             <source>启动服务端 %1：%2 个模组、存档 %3，停止时最多等待 %4 秒。</source>
@@ -22004,8 +22296,12 @@ You can undo the last update in "Update center".</translation>
             <translation>Missing project ID</translation>
         </message>
         <message>
-            <source>无法确认实例中已安装的模组，未开始安装。</source>
-            <translation>Can't confirm the mods installed in the instance, so installation didn't start.</translation>
+            <source>无法确认实例中已安装的模组是否包含前置：%1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>可用 installDependencies=false 只装本体，或先在实例文件页核对已安装模组。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>有必装前置没能解析出可下载的版本。</source>
@@ -22131,38 +22427,53 @@ Exit details: %4
             <source>由 JVM 决定</source>
             <translation>JVM default</translation>
         </message>
-    <message>
-        <source>不显示日志窗口</source>
-        <translation>Do not show log window</translation>
-    </message>
-    <message>
-        <source>显示，游戏正常退出后自动关闭</source>
-        <translation>Show; close after the game exits normally</translation>
-    </message>
-    <message>
-        <source>显示，保持打开</source>
-        <translation>Show; keep open</translation>
-    </message>
-    <message>
-        <source>使用系统原生控制台</source>
-        <translation>Use system console</translation>
-    </message>
-    <message>
-        <source>使用启动器内置控制台</source>
-        <translation>Use built-in launcher console</translation>
-    </message>
-    <message>
-        <source>启动服务端时自动打开，停止时自动关闭</source>
-        <translation>Open automatically when the server starts; close when it stops</translation>
-    </message>
-    <message>
-        <source>手动打开和关闭</source>
-        <translation>Open and close manually</translation>
-    </message>
-    <message>
-        <source>启动服务端时自动打开，手动关闭</source>
-        <translation>Open automatically when the server starts; close manually</translation>
-    </message>
+        <message>
+            <source>不显示日志窗口</source>
+            <translation>Do not show log window</translation>
+        </message>
+        <message>
+            <source>显示，游戏正常退出后自动关闭</source>
+            <translation>Show; close after the game exits normally</translation>
+        </message>
+        <message>
+            <source>显示，保持打开</source>
+            <translation>Show; keep open</translation>
+        </message>
+        <message>
+            <source>使用系统原生控制台</source>
+            <translation>Use system console</translation>
+        </message>
+        <message>
+            <source>使用启动器内置控制台</source>
+            <translation>Use built-in launcher console</translation>
+        </message>
+        <message>
+            <source>启动服务端时自动打开，停止时自动关闭</source>
+            <translation>Open automatically when the server starts; close when it stops</translation>
+        </message>
+        <message>
+            <source>手动打开和关闭</source>
+            <translation>Open and close manually</translation>
+        </message>
+        <message>
+            <source>启动服务端时自动打开，手动关闭</source>
+            <translation>Open automatically when the server starts; close manually</translation>
+        </message>
+    </context>
+    <context>
+        <name>MainWindowDownloadPage</name>
+        <message>
+            <source>上一页</source>
+            <translation>Previous page</translation>
+        </message>
+        <message>
+            <source>第 1 页</source>
+            <translation>Page 1</translation>
+        </message>
+        <message>
+            <source>下一页</source>
+            <translation>Next page</translation>
+        </message>
     </context>
     <context>
         <name>MainWindowPanels</name>
@@ -22228,14 +22539,6 @@ Exit details: %4
         <message>
             <source>运行时</source>
             <translation>Runtime</translation>
-        </message>
-        <message>
-            <source>Java 管理…</source>
-            <translation>Manage Java…</translation>
-        </message>
-        <message>
-            <source>点击打开 Java 管理</source>
-            <translation>Click to manage Java runtimes</translation>
         </message>
         <message>
             <source>Java 版本</source>
@@ -22314,20 +22617,12 @@ Exit details: %4
             <translation>After launch</translation>
         </message>
         <message>
-            <source>关闭后仍写入日志文件。</source>
-            <translation>Logs are still written to disk when off.</translation>
-        </message>
-        <message>
             <source>进程优先级</source>
             <translation>Process priority</translation>
         </message>
         <message>
             <source>提高进程优先级可能影响其他程序。</source>
             <translation>Higher priorities may slow down other apps.</translation>
-        </message>
-        <message>
-            <source>游戏可能沿用自身保存的尺寸。</source>
-            <translation>The game may use its own saved window size.</translation>
         </message>
         <message>
             <source>隐藏启动器仅隐藏窗口，游戏不受影响。</source>
@@ -22664,10 +22959,6 @@ Exit details: %4
         <message>
             <source>查看新版本</source>
             <translation>View new release</translation>
-        </message>
-        <message>
-            <source>默认</source>
-            <translation>Default</translation>
         </message>
         <message>
             <source>模组原名</source>
@@ -23771,10 +24062,6 @@ You can still remove online players with "Kick…"; output appears in the consol
             <translation>Logs</translation>
         </message>
         <message>
-            <source>任务中心</source>
-            <translation>Task center</translation>
-        </message>
-        <message>
             <source>另有 %1 项</source>
             <translation>%1 more</translation>
         </message>
@@ -24215,10 +24502,6 @@ You can still remove online players with "Kick…"; output appears in the consol
         <message>
             <source>没有可用的游戏目录</source>
             <translation>No game directories available</translation>
-        </message>
-        <message>
-            <source>启动游戏时启动游戏日志窗口</source>
-            <translation>Open the game log window when launching a game</translation>
         </message>
         <message>
             <source>游戏日志窗口</source>
@@ -25950,6 +26233,38 @@ How to complete: Open the project page above, find the file matching the game ve
             <translation>Connected (HTTP %1, %2 ms).</translation>
         </message>
         <message>
+            <source>模型列表响应超过 16 MB 上限。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已获取 %1 个模型（接口还有更多，未能全部列出）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>请先选择模型。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>接口接受了图片输入。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>接口返回 %1：密钥无效或无权访问。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>接口返回 429：请求被限流。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>接口返回 %1：服务暂时不可用。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>接口拒绝了图片输入。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>服务端不支持模型列表（HTTP 404）；无法通过列表验证，但配置格式有效。</source>
             <translation>Server doesn't support model listing (HTTP 404); can't verify via list, though profile syntax is valid.</translation>
         </message>
@@ -25960,6 +26275,10 @@ How to complete: Open the project page above, find the file matching the game ve
         <message>
             <source>连接失败（HTTP %1）。</source>
             <translation>Couldn't connect (HTTP %1).</translation>
+        </message>
+        <message>
+            <source>当前模型不接受图片输入：%1</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>流已开始后中断，已保留收到的部分内容。</source>
@@ -32000,10 +32319,6 @@ Restore canceled; existing files were kept.</translation>
             <translation>Can't write to backup folder: %1</translation>
         </message>
         <message>
-            <source>要备份的文件超过 512 MB。</source>
-            <translation>The files to back up exceed 512 MB.</translation>
-        </message>
-        <message>
             <source>磁盘空间不足，无法备份这些文件。</source>
             <translation>Not enough disk space to back up these files.</translation>
         </message>
@@ -33693,8 +34008,12 @@ Wait a minute or two and retry.</translation>
             <translation>Next page</translation>
         </message>
         <message>
-            <source>正在加载下一页…</source>
-            <translation>Loading next page…</translation>
+            <source>正在加载第 %1 页…</source>
+            <translation>Loading page %1…</translation>
+        </message>
+        <message>
+            <source>第 %1 页</source>
+            <translation>Page %1</translation>
         </message>
         <message>
             <source>重试下一页</source>
@@ -33718,22 +34037,6 @@ Wait a minute or two and retry.</translation>
         <message>
             <source>版本列表无法解析（接口返回的内容不是版本清单）</source>
             <translation>Can't parse version list (response isn't a version manifest)</translation>
-        </message>
-        <message>
-            <source>
-
-公共接口连接受限。可在设置页「下载」中配置个人 CurseForge API Key。</source>
-            <translation>
-
-Public API is rate-limited. Set a personal CurseForge API key under Download settings.</translation>
-        </message>
-        <message>
-            <source>
-
-CurseForge API Key 无效或已过期，请重新配置。</source>
-            <translation>
-
-CurseForge API key is invalid or expired. Update it in settings.</translation>
         </message>
         <message>
             <source>%1失败（HTTP %2）：%3%4</source>
@@ -34212,14 +34515,6 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Command wasn't sent (server is no longer running).</translation>
         </message>
         <message>
-            <source>无法打开服务器控制台：界面已被另一页占用。</source>
-            <translation>Can't open server console: another overlay page is open.</translation>
-        </message>
-        <message>
-            <source>暂无日志</source>
-            <translation>No logs</translation>
-        </message>
-        <message>
             <source>控制台尚无输出。</source>
             <translation>No console output yet.</translation>
         </message>
@@ -34234,10 +34529,6 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>导出服务端日志失败：%1</source>
             <translation>Couldn't export server log: %1</translation>
-        </message>
-        <message>
-            <source>导出失败</source>
-            <translation>Couldn't export</translation>
         </message>
         <message>
             <source>无法写入文件（%1）：
@@ -34271,10 +34562,6 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>将控制台全部输出保存为文本文件（含被筛选排除的行）。</source>
             <translation>Save all console output to a text file (including filtered-out lines).</translation>
-        </message>
-        <message>
-            <source>向此服务端输入命令（如 say 大家好），按回车发送</source>
-            <translation>Enter a server command (e.g. say hello) and press Enter to send</translation>
         </message>
         <message>
             <source>保存存档、完成收尾后退出（推荐）。</source>
@@ -35978,6 +36265,22 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Vanilla instance (no mod loader)</translation>
         </message>
         <message>
+            <source>缺少声明：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>缺少文件：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>加载器 profile 不完整：缺 %1 项声明、%2 个文件</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>可重装加载器或修复核心文件（loader.install / loader.attach / instance.repairCore）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>未预先指定 Java，启动时自动选择</source>
             <translation>Java not specified; selected automatically on launch</translation>
         </message>
@@ -36854,36 +37157,8 @@ Close the app using the port, or change the port in General.</translation>
             <translation>, incompatible +%1</translation>
         </message>
         <message>
-            <source> 的书</source>
-            <translation> (Book)</translation>
-        </message>
-        <message>
-            <source> 的装备</source>
-            <translation> (Gear)</translation>
-        </message>
-        <message>
-            <source>只有一件，无需合并。</source>
-            <translation>Only 1 item, no combine needed.</translation>
-        </message>
-        <message>
-            <source>合计 %1 级%2，合并后为 %3。</source>
-            <translation>Total: %1 levels%2; result: %3.</translation>
-        </message>
-        <message>
-            <source>（每一步都在 39 级以内）</source>
-            <translation> (all steps within 39)</translation>
-        </message>
-        <message>
             <source>材料组合较多，当前结果为近似最优。减少材料数量可计算精确最优解。</source>
             <translation>Too many combinations to search exhaustively; this plan is approximate. Reduce the number of items for an exact optimum.</translation>
-        </message>
-        <message>
-            <source>★ 计划中有一步的代价超过 39 级；生存模式下铁砧会拒绝该步骤（创造模式不受限制）。请调整顺序，或先降低部分材料的先前工作惩罚。</source>
-            <translation>★ A step exceeds 39 levels and is too expensive in Survival (Creative has no limit). Adjust the order or use items with lower prior work penalties.</translation>
-        </message>
-        <message>
-            <source>合并后该件的先前工作惩罚为 %1（相当于在铁砧上使用过 %2 次）。</source>
-            <translation>Final prior work penalty: %1 (%2 anvil uses).</translation>
         </message>
         <message>
             <source>附魔顺序助手：%1 件，合计 %2 级%3</source>
@@ -36960,44 +37235,12 @@ Close the app using the port, or change the port in General.</translation>
 </translation>
         </message>
         <message>
-            <source>%1纹饰</source>
-            <translation>%1 Armor Trim</translation>
-        </message>
-        <message>
             <source>（无附魔）</source>
             <translation>(no enchantments)</translation>
         </message>
         <message>
-            <source>无可合并的内容</source>
-            <translation>Nothing to combine</translation>
-        </message>
-        <message>
-            <source>请先在表中添加至少一行：选择附魔并填写等级。</source>
-            <translation>Add at least one row with an enchantment and level.</translation>
-        </message>
-        <message>
             <source>（无法识别的物品）</source>
             <translation>(unknown item)</translation>
-        </message>
-        <message>
-            <source>第 %1 步：「%2」与目标已有的附魔互斥，此步骤无法合入；目标保留原有附魔（铁砧仍按每条互斥 +1 级）。若要保留该附魔，请先将其所在的物品放到左槽合并。</source>
-            <translation>Step %1: "%2" is incompatible with an existing enchantment on the target item and was dropped; the target kept its original enchantment (the anvil still charges +1 level per conflict). To keep this enchantment, place its item in the left slot first.</translation>
-        </message>
-        <message>
-            <source>只有一件，无需合并；重命名需要 %1 级。</source>
-            <translation>Only 1 item, no combine needed; renaming costs %1 levels.</translation>
-        </message>
-        <message>
-            <source>未使用的材料：%1（加入后也无法提升；无需使用全部材料）。</source>
-            <translation>Unused items: %1 (adding them gives no improvement; not all items need to be used).</translation>
-        </message>
-        <message>
-            <source>第 %1 步合并时同时重命名，总代价增加 1 级（该步骤本身按 %2 级计；一条计划只重命名一次）。</source>
-            <translation>Rename during step %1 (+1 level to total; step itself costs %2 levels, renamed once per plan).</translation>
-        </message>
-        <message>
-            <source>合并完成后单独重命名：%1 级（单独重命名 = 该物品先前工作惩罚 + 1，上限 39；不会再提高该惩罚）。</source>
-            <translation>Rename afterward in a separate step: %1 levels (prior work penalty + 1, capped at 39; doesn't increase penalty).</translation>
         </message>
         <message>
             <source>以下组件未解析：%1。其内容需由游戏内的服务器或语言文件确定，此处不做推测。</source>
@@ -37022,10 +37265,6 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>例如 `mc.hypixel.net` 或 `127.0.0.1:25565`。</source>
             <translation>For example, `mc.hypixel.net` or `127.0.0.1:25565`.</translation>
-        </message>
-        <message>
-            <source>%1纹饰材料</source>
-            <translation>%1 (trim)</translation>
         </message>
         <message>
             <source>尚未选择装备</source>
@@ -37285,14 +37524,6 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Level</translation>
         </message>
         <message>
-            <source>物品</source>
-            <translation>Item</translation>
-        </message>
-        <message>
-            <source>已用次数</source>
-            <translation>Prior uses</translation>
-        </message>
-        <message>
             <source>记住输入</source>
             <translation>Remember inputs</translation>
         </message>
@@ -37307,26 +37538,6 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>计算</source>
             <translation>Calculate</translation>
-        </message>
-        <message>
-            <source>合并顺序</source>
-            <translation>Combine order</translation>
-        </message>
-        <message>
-            <source>附魔书</source>
-            <translation>Enchanted Book</translation>
-        </message>
-        <message>
-            <source>装备</source>
-            <translation>Equipment</translation>
-        </message>
-        <message>
-            <source>同上一件</source>
-            <translation>Same as above</translation>
-        </message>
-        <message>
-            <source>%1 步</source>
-            <translation>%1 steps</translation>
         </message>
         <message>
             <source>需 1.16 起。</source>
@@ -37515,14 +37726,6 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Upgrade (Glowstone)</translation>
         </message>
         <message>
-            <source>步骤</source>
-            <translation>Steps</translation>
-        </message>
-        <message>
-            <source>底色</source>
-            <translation>Base color</translation>
-        </message>
-        <message>
             <source>计算最省等级的合并顺序</source>
             <translation>Find the lowest-cost anvil combine order</translation>
         </message>
@@ -37539,32 +37742,12 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Copy result to clipboard</translation>
         </message>
         <message>
-            <source>在铁砧上使用过的次数。</source>
-            <translation>Number of prior anvil uses.</translation>
-        </message>
-        <message>
-            <source>删除此行</source>
-            <translation>Remove row</translation>
-        </message>
-        <message>
             <source>返回工具箱目录</source>
             <translation>Back to Toolbox</translation>
         </message>
         <message>
-            <source>在末尾添加一行</source>
-            <translation>Add a row at the end</translation>
-        </message>
-        <message>
-            <source>添加一行</source>
-            <translation>Add row</translation>
-        </message>
-        <message>
             <source>同时重命名</source>
             <translation>Include rename</translation>
-        </message>
-        <message>
-            <source>勾选「同时重命名」时增加 1 级。</source>
-            <translation>Adds 1 level for renaming the item.</translation>
         </message>
         <message>
             <source>编辑预览</source>
@@ -37651,14 +37834,6 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Load design…</translation>
         </message>
         <message>
-            <source>保存 / 导出旗帜设计</source>
-            <translation>Save or export this banner design</translation>
-        </message>
-        <message>
-            <source>载入 / 导入旗帜设计</source>
-            <translation>Load or import a banner design</translation>
-        </message>
-        <message>
             <source>图层（自下而上）</source>
             <translation>Layers (bottom to top)</translation>
         </message>
@@ -37717,15 +37892,6 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>复制指令</source>
             <translation>Copy command</translation>
-        </message>
-        <message>
-            <source>指令</source>
-            <translation>Command</translation>
-        </message>
-        <message>
-            <source>材料</source>
-            <comment>banner materials tab</comment>
-            <translation>Materials</translation>
         </message>
         <message>
             <source>第 %1 层：%2（%3）</source>
@@ -37791,6 +37957,10 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>添加已有附魔</source>
             <translation>Add existing enchantment</translation>
+        </message>
+        <message>
+            <source>材料</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>添加物品</source>
@@ -38673,6 +38843,10 @@ Back up the instance first. Continue anyway?</translation>
         <message>
             <source>%1 个文件里 %2 个要修：缺 %3 个、坏 %4 个</source>
             <translation>%2 of %1 files need repair: %3 missing, %4 damaged</translation>
+        </message>
+        <message>
+            <source>；加载器 profile 缺 %1 项声明、%2 个文件</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>资源对象 %1</source>
@@ -40624,111 +40798,6 @@ This world can only be viewed and backed up because its save data couldn't be re
 %1</source>
             <translation>The lock file is still in use by the system and could not be deleted:
 %1</translation>
-        </message>
-    </context>
-    <context>
-        <name>AgentAttachmentPolicy</name>
-        <message>
-            <source>一次最多附 %1 个附件</source>
-            <translation>At most %1 attachments per message</translation>
-        </message>
-        <message>
-            <source>文件名像凭据文件，不允许作为附件</source>
-            <translation>The file name looks like a credential file</translation>
-        </message>
-        <message>
-            <source>这个文件在启动器数据目录里，不允许作为附件</source>
-            <translation>The file is inside the launcher data directory</translation>
-        </message>
-        <message>
-            <source>单个文本附件超过 %1 KB</source>
-            <translation>Text attachment is larger than %1 KB</translation>
-        </message>
-        <message>
-            <source>单张图片超过 %1 MB</source>
-            <translation>Image is larger than %1 MB</translation>
-        </message>
-        <message>
-            <source>本次附件合计超过 %1 MB</source>
-            <translation>Attachments total more than %1 MB</translation>
-        </message>
-        <message>
-            <source>会话附件已占满 %1 MB</source>
-            <translation>This conversation already holds %1 MB of attachments</translation>
-        </message>
-        <message>
-            <source>当前模型不支持图片输入</source>
-            <translation>This model doesn't accept images</translation>
-        </message>
-        <message>
-            <source>无法确认当前模型是否支持图片输入</source>
-            <translation>Can't confirm whether this model accepts images</translation>
-        </message>
-        <message>
-            <source>这些附件会发送给模型服务</source>
-            <translation>These attachments will be sent to the model provider</translation>
-        </message>
-    </context>
-    <context>
-        <name>AgentAttachmentStore</name>
-        <message>
-            <source>无法读取这张图片</source>
-            <translation>This image can't be read</translation>
-        </message>
-        <message>
-            <source>原图 %1×%2 超过 %3 像素长边上限</source>
-            <translation>Image is %1×%2, over the %3 px long-edge limit</translation>
-        </message>
-        <message>
-            <source>原图 %1×%2 超过 %3 百万像素上限</source>
-            <translation>Image is %1×%2, over the %3 megapixel limit</translation>
-        </message>
-        <message>
-            <source>附件内容只包含凭据，未添加。</source>
-            <translation>The attachment only contains credentials and wasn't added.</translation>
-        </message>
-        <message>
-            <source>附件缺少会话 ID。</source>
-            <translation>The attachment has no conversation ID.</translation>
-        </message>
-        <message>
-            <source>附件内容为空，未写入磁盘。</source>
-            <translation>The attachment is empty and wasn't written to disk.</translation>
-        </message>
-        <message>
-            <source>附件加密失败，未写入磁盘。</source>
-            <translation>The attachment couldn't be encrypted and wasn't written to disk.</translation>
-        </message>
-        <message>
-            <source>无法创建附件目录。</source>
-            <translation>The attachment folder couldn't be created.</translation>
-        </message>
-        <message>
-            <source>附件写入失败。</source>
-            <translation>The attachment couldn't be written.</translation>
-        </message>
-        <message>
-            <source>附件读不到：%1</source>
-            <translation>The attachment can't be read: %1</translation>
-        </message>
-        <message>
-            <source>附件解密失败：%1</source>
-            <translation>The attachment couldn't be decrypted: %1</translation>
-        </message>
-        <message>
-            <source>会话附件已占满 %1 MB</source>
-            <translation>This conversation already holds %1 MB of attachments</translation>
-        </message>
-    </context>
-    <context>
-        <name>AgentAttachmentStrip</name>
-        <message>
-            <source>%1 个字符</source>
-            <translation>%1 characters</translation>
-        </message>
-        <message>
-            <source>移除这个附件</source>
-            <translation>Remove this attachment</translation>
         </message>
     </context>
     </TS>

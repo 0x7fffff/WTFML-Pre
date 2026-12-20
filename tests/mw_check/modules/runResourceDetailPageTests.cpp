@@ -226,11 +226,15 @@ void runResourceDetailPageTests() {
         ],"pagination":{"index":0,"pageSize":20,"resultCount":1,"totalCount":3}})");
         searchEdit->setText(QStringLiteral("1.21.1 page-one"));
         searchButton->click();
+        auto *prevPage = ui->getDownloadResourcePrevPage(key);
+        auto *pageLabel = ui->getDownloadResourcePageLabel(key);
         const bool readyForNext = pumpUntil([&] {
-            return tree->topLevelItemCount() == 1 && nextPage->isVisible();
+            return tree->topLevelItemCount() == 1 && nextPage->isVisible() && nextPage->isEnabled();
         }, 5000);
-        check(readyForNext, "Resource search offers the next page when results remain");
-        if (readyForNext) {
+        check(readyForNext && prevPage != nullptr && pageLabel != nullptr &&
+                  !prevPage->isEnabled() && pageLabel->text() == QStringLiteral("第 1 页"),
+              "Resource search shows the pager as soon as the first page arrives (第 1 页, 上一页 disabled)");
+        if (readyForNext && prevPage != nullptr && pageLabel != nullptr) {
             QTreeWidgetItem *oldRow = tree->topLevelItem(0);
             oldRow->setExpanded(true);
             searchEdit->setText(QStringLiteral("unsent-query"));
@@ -239,25 +243,38 @@ void runResourceDetailPageTests() {
             const bool retryOffered = pumpUntil([&] {
                 return nextPage->isEnabled() && nextPage->toolTip().contains(QStringLiteral("404"));
             }, 5000);
-            check(retryOffered && tree->topLevelItem(0) == oldRow && oldRow->isExpanded(),
-                  "Resource next-page failure preserves old results and offers a retry");
+            check(retryOffered && tree->topLevelItem(0) == oldRow && oldRow->isExpanded() &&
+                      pageLabel->text() == QStringLiteral("第 1 页") && nextPage->isVisible(),
+                  "A failed next page leaves the current page untouched and offers a retry");
             api.searchStatus = 200;
             api.searchBody = QByteArrayLiteral(R"({"data":[
               {"id":2990000000,"name":"Page one","slug":"page-one"},
               {"id":2990000001,"name":"Page two","slug":"page-two"}
             ],"pagination":{"index":1,"pageSize":20,"resultCount":2,"totalCount":3}})");
             nextPage->click();
-            const bool appended = pumpUntil([&] {
-                return tree->topLevelItemCount() == 2 && nextPage->isHidden();
+            const bool paged = pumpUntil([&] {
+                return tree->topLevelItemCount() == 2 && pageLabel->text() == QStringLiteral("第 2 页");
             }, 5000);
             const auto pageRequests = api.requests.filter(QStringLiteral("searchFilter=page-one"))
                                                    .filter(QStringLiteral("index=1"));
-            check(appended && tree->topLevelItem(0) == oldRow && oldRow->isExpanded() &&
+            check(paged && tree->topLevelItem(0)->text(0) == QStringLiteral("Page one") &&
                       tree->topLevelItem(1)->text(0) == QStringLiteral("Page two") &&
+                      prevPage->isEnabled() && !nextPage->isEnabled() &&
                       pageRequests.size() == 2 &&
                       pageRequests.filter(QStringLiteral("gameVersion=1.21.1")).size() == 2,
-                  "Resource next page retries the saved request, deduplicates and hides the button at the end",
+                  "Next page replaces the list with that page only (no append), and hides 下一页 at the end",
                   pageRequests.join(QLatin1Char('\n')));
+            if (paged) {
+                api.requests.clear();
+                prevPage->click();
+                const bool back = pumpUntil([&] {
+                    return tree->topLevelItemCount() == 1 &&
+                           pageLabel->text() == QStringLiteral("第 1 页");
+                }, 5000);
+                check(back && tree->topLevelItem(0)->text(0) == QStringLiteral("Page one") &&
+                          api.requests.isEmpty() && !prevPage->isEnabled(),
+                      "Going back re-renders the cached page without another request");
+            }
         }
         const int allIndex = sourceCombo->findData(QStringLiteral("all"));
         check(allIndex >= 0, "Resource search offers both platforms together");
@@ -277,10 +294,11 @@ void runResourceDetailPageTests() {
                 api.searchBody = QByteArrayLiteral(R"({"hits":[{"project_id":"mr-next","title":"Combined MR next"}],
                   "offset":1,"limit":20,"total_hits":2})");
                 nextPage->click();
-                const bool combinedAppended = pumpUntil([&] {
-                    return tree->topLevelItemCount() == 3 && nextPage->isHidden();
+                const bool combinedPaged = pumpUntil([&] {
+                    return tree->topLevelItemCount() == 1 && pageLabel != nullptr &&
+                           pageLabel->text() == QStringLiteral("第 2 页");
                 }, 5000);
-                check(combinedAppended && tree->topLevelItem(2)->text(0) == QStringLiteral("Combined MR next") &&
+                check(combinedPaged && tree->topLevelItem(0)->text(0) == QStringLiteral("Combined MR next") &&
                           api.requests.filter(QStringLiteral("/v2/search?")).filter(QStringLiteral("offset=1")).size() == 1 &&
                           api.requests.filter(QStringLiteral("/v1/mods/search?")).isEmpty(),
                       "Combined next page requests only the platform with remaining results",
