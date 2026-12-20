@@ -21,7 +21,7 @@ void runAgentSkillsTests() {
     check(general.id == QStringLiteral("general"), "技能：general 可查");
     check(general.name == QStringLiteral("智能体"), "技能：名字是智能体");
     check(general.promptId == QStringLiteral("core"), "提示词：常驻段是 core.md");
-    check(general.promptVersion == 12, "提示词：promptVersion 是 12",
+    check(general.promptVersion == 13, "提示词：promptVersion 是 13",
           QString::number(general.promptVersion));
     check(general.promptProblem.isEmpty(), "提示词：常驻段可加载", general.promptProblem);
     check(general.promptHash.size() == 64, "提示词：有 SHA-256", general.promptHash);
@@ -115,6 +115,14 @@ void runAgentSkillsTests() {
                   crash.text.contains(QStringLiteral("repair.verify")) &&
                   crash.text.contains(QStringLiteral("repair-plan")),
               "skill：崩溃手册指向诊断、计划与验证", problem);
+        check(crash.text.contains(QStringLiteral("Pre-flight (hard rule)")) &&
+                  crash.text.contains(QStringLiteral("instance.classpath")) &&
+                  crash.text.contains(QStringLiteral("Same-version `loader.attach` is a no-op")) &&
+                  crash.text.contains(QStringLiteral("requiredCapability")) &&
+                  crash.text.contains(QStringLiteral("fabricResolution")) &&
+                  crash.text.contains(QStringLiteral("profile.unknown")) &&
+                  crash.text.contains(QStringLiteral("false positive")),
+              "skill：崩溃手册写清 pre-flight、阻断阶梯、诊断预算与冲突口径", problem);
     }
 
     // 提示词正文（#317 E3）：以前对 general / crash-rescue / play 整份提示词的断言，改成对
@@ -135,8 +143,15 @@ void runAgentSkillsTests() {
         check(core.text.contains(QStringLiteral("workflow.reportBlocked")) &&
                   core.text.contains(QStringLiteral("missing_capability")) &&
                   core.text.contains(QStringLiteral("missing_permission")) &&
-                  core.text.contains(QStringLiteral("missing_information")),
-              "提示词：core 写清 reportBlocked 与三种阻塞原因");
+                  core.text.contains(QStringLiteral("missing_information")) &&
+                  core.text.contains(QStringLiteral("requiredCapability")),
+              "提示词：core 写清 reportBlocked、三种阻塞原因与 requiredCapability");
+        check(core.text.contains(QStringLiteral("profile.unknown")) &&
+                  core.text.contains(QStringLiteral("state the conflict")) &&
+                  core.text.contains(QStringLiteral("false positive")) &&
+                  core.text.contains(QStringLiteral("Do not put unverified causality")) &&
+                  core.text.contains(QStringLiteral("out-of-scope changes")),
+              "提示词：core 写清冲突口径、未验证因果与越界改动");
     }
     {
         QString problem;
@@ -145,6 +160,14 @@ void runAgentSkillsTests() {
                   plan.text.contains(QStringLiteral("step:0.result.data.workspaceId")) &&
                   plan.text.contains(QStringLiteral("errorCode")),
               "skill：repair-plan 写清 $from 引用与 errorCode", problem);
+        check(plan.text.contains(QStringLiteral("Pre-flight (hard rule)")) &&
+                  plan.text.contains(QStringLiteral("instance.classpath")) &&
+                  plan.text.contains(QStringLiteral("loader.verify")) &&
+                  plan.text.contains(QStringLiteral("instance.integrity")) &&
+                  plan.text.contains(QStringLiteral("Same-version `loader.attach` is a no-op")) &&
+                  plan.text.contains(QStringLiteral("`$from` placeholder is rejected")) &&
+                  plan.text.contains(QStringLiteral("Out-of-range `$from` errors")),
+              "skill：repair-plan 写清 pre-flight、同版本 attach 空操作与计划协议错误", problem);
         check(plan.text.contains(QStringLiteral("workflow.amendPlan")) &&
                   plan.text.contains(QStringLiteral("Do not resubmit the whole plan")),
               "skill：repair-plan 要求失败后改计划，不重交整份");
