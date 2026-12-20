@@ -451,7 +451,8 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 | `crash.readFull` | 读整份报告（≤8 MB）；只回分段目录与每段摘要，原文脱敏后进 artifact；输出 ≤24 KB |
 | `mods.analyzeCompatibility` | 读每个 JAR 的本地声明对照实例：加载器不匹配、版本不兼容、缺前置、重复、损坏（可选/软依赖与错误加载器的内部 id 不计入缺前置，平台没问成时不逐文件报未知）；`offline=false` 时经确认后把 SHA-1 发给 Modrinth 补平台结论。`issues` 按严重度排序去重后只回前 20 条，同时给 `issueTotal`（去重后总数）与 `nextOffset`（还有下一页时为 20，否则 `null`），其余用 `mods.listIssues` 翻页取。`files` 里每条带 `enabled` 与 `declaredVersion`（JAR 里声明的版本号，文件名里的版本号经常是旧的），顶层另给 `enabledCount` / `disabledCount`，禁用文件不参与依赖判定（重复 mod 只算 `warning`）。真有依赖解不开时才读声明里的嵌套 JAR（`jars[].file`）：整批只起一个进程、嵌套条目全在内存里开，单个外层包最多 128 个、深度 2，结果按外层 SHA-1 缓存（缓存 schema 2，旧的那份只解前 8 个、一律作废）。版本区间按声明条目的语法判：`mods.toml` / `neoforge.mods.toml` 走 Maven（裸版本号是「推荐版本」，不限制版本，只有 `[a,b]` 这种集合才限制），其余走 semver 习惯；带限定符的版本（`2.4-Fix`）与边界比不出大小时保守判未知，不当成不兼容 |
 | `mods.verifyFiles` | 逐个检查 `mods/` 下 JAR 的 zip 结构、大小、SHA-1；`platform=true` 时经同一份确认按哈希找回候选 |
-| `instance.integrity` | 8 秒预算，超时回部分结果；只给分组计数；额外返回 `profile {ok, unknown, issues[]}`，摘要写出缺声明/缺文件数量 |
+| `instance.integrity` | 8 秒预算，超时回部分结果；只给分组计数；额外返回 `profile {ok, unknown, issues[]}`，摘要写出缺声明/缺文件数量；`profile.unknown=true` 且 `ok=true`（这一趟推不出可核对的坐标）时额外给 `profileNote`，说明 `ok` 只表示没发现问题、不表示核对过 |
+| `instance.classpath` | 只读：列出这个实例启动时真正会放进 classpath 的每一条（客户端 jar / 库 / 兄弟 jar），逐条给 `kind` / `label` / `exists`，并给 `missing`（不在盘上的相对路径）、`missingCount`、`checked`；判据与启动同源（`LauncherManager::classpathEntries()`，库走 `LibraryRules::libraryAllowed` + `artifactFor().hasPath()`，含只有 `name`、没有下载地址的那一类）；路径一律相对游戏根，不给盘符。宿主不支持时回 `unsupported_operation` |
 | `mods.list` | 默认给启用/停用数；`detail=full` 列文件名并逐次确认，≤2000 |
 | `settings.get` | 白名单键的非路径字段（`java.path` 只写不读） |
 | `java.list` / `memory.suggest` | 主版本列表（`details: [{major, available, autoSelected}]`）/ 推荐 Xmx、Xms |
