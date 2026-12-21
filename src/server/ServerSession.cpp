@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QEventLoop>
+#include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
@@ -18,6 +19,10 @@
 #include <cstring>
 #include <utility>
 
+#ifdef Q_OS_LINUX
+#include <sys/un.h>
+#endif
+
 namespace ServerRun {
 namespace {
 constexpr auto kSessionFlag = "--server-session";
@@ -28,12 +33,24 @@ constexpr int kMaxLineChars = 32 * 1024;
 constexpr int kMaxQueuedBytes = 4 * 1024 * 1024;
 constexpr int kMaxCommandChars = 32 * 1024;
 
-QString endpoint(const QString &directory) {
+QString endpointName(const QString &directory) {
     return QStringLiteral("wtfml-server-v1-") + DirectorySessionLock::keyFor(directory);
 }
 
+QString endpoint(const QString &directory) {
+    const QString name = endpointName(directory);
+#ifdef Q_OS_LINUX
+    // 本地套接字的地址须放进 sun_path，深层 TMPDIR 仍可照常存放锁文件。
+    const QString address = QDir(QDir::tempPath()).filePath(name);
+    if (QFile::encodeName(address).size() >= sizeof(sockaddr_un::sun_path)) {
+        return QDir(QStringLiteral("/tmp")).filePath(name);
+    }
+#endif
+    return name;
+}
+
 QString leasePath(const QString &directory) {
-    return QDir(DirectorySessionLock::lockDirectory()).filePath(endpoint(directory) + QStringLiteral(".lock"));
+    return QDir(DirectorySessionLock::lockDirectory()).filePath(endpointName(directory) + QStringLiteral(".lock"));
 }
 
 bool activeLease(const QString &directory) {

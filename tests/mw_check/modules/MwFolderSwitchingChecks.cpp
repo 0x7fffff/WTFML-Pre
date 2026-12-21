@@ -1076,15 +1076,20 @@ int MwFolderSwitchingChecks(const QDir &root, MainWindow &window) {
 
         // ---- issue #403：官方启动器目录默认名称 ----
         {
-            const bool hadAppData = qEnvironmentVariableIsSet("APPDATA");
-            const QString savedAppData = qEnvironmentVariable("APPDATA");
-            const QString fakeAppData = root.filePath(QStringLiteral("official-appdata"));
-            const QString fakeOfficial = fakeAppData + QStringLiteral("/.minecraft");
+#ifdef Q_OS_LINUX
+            constexpr auto officialRootEnv = "HOME";
+#else
+            constexpr auto officialRootEnv = "APPDATA";
+#endif
+            const bool hadOfficialRoot = qEnvironmentVariableIsSet(officialRootEnv);
+            const QByteArray savedOfficialRoot = qgetenv(officialRootEnv);
+            const QString fakeOfficialRoot = root.filePath(QStringLiteral("official-launcher-root"));
+            const QString fakeOfficial = fakeOfficialRoot + QStringLiteral("/.minecraft");
             QDir().mkpath(fakeOfficial);
-            qputenv("APPDATA", fakeAppData.toUtf8());
+            qputenv(officialRootEnv, fakeOfficialRoot.toUtf8());
             const QString official = FolderManager::officialLauncherFolder();
             check(official.compare(QDir::cleanPath(fakeOfficial), Qt::CaseInsensitive) == 0,
-                  "P2c 临时 APPDATA 下算出来的官方启动器目录就是那一份", official);
+                  "P2c 隔离环境中的官方启动器目录与夹具一致", official);
             {
                 LauncherSettings seed;
                 FolderManager folders(&seed);
@@ -1114,10 +1119,10 @@ int MwFolderSwitchingChecks(const QDir &root, MainWindow &window) {
                 FolderManager folders(&seed);
                 check(folders.removeFolder(official), "P2c 收尾：把官方启动器目录从列表里拿掉");
             }
-            if (hadAppData) {
-                qputenv("APPDATA", savedAppData.toUtf8());
+            if (hadOfficialRoot) {
+                qputenv(officialRootEnv, savedOfficialRoot);
             } else {
-                qunsetenv("APPDATA");
+                qunsetenv(officialRootEnv);
             }
         }
 

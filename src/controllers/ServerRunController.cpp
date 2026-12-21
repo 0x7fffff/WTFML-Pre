@@ -346,7 +346,11 @@ void ServerRunController::onExited(const QString &serverId, int exitCode) {
         "服务端：%1\n类型：%2\nMinecraft 版本：%3\n退出信息：%4\n\n%5")
         .arg(shown, ServerInstall::flavorName(entry.flavor), entry.gameVersion, exitReason, details));
     const QString root = AgentInstanceLocks::gameRootId(AppPaths::minecraftDir());
-    showExitPrompt(serverId, root, QUuid::createUuid().toString(QUuid::WithoutBraces), message, question);
+    const QString crashKey = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    // 后台控制台可能在套接字的就绪回调里报告退出。先让回调返回，再进入弹窗的事件循环。
+    QTimer::singleShot(0, this, [this, serverId, root, crashKey, message, question] {
+        showExitPrompt(serverId, root, crashKey, message, question);
+    });
 }
 
 void ServerRunController::showExitPrompt(const QString &serverId, const QString &gameRootId,
