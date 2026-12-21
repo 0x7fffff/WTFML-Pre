@@ -1060,4 +1060,86 @@ void runAgentToolTests() {
               skillEvidence.join(QLatin1Char(' ')));
         check(skillEvidence.isEmpty(), "技能：名字与说明没有漏翻的", skillEvidence.join(QLatin1Char(' ')));
     }
+
+    // ---------- 工具可用性：服务端会话不下发需要客户端实例的工具 ----------
+    {
+        check(AgentToolRegistry::toolsWithoutScope().isEmpty(),
+              "工具：每个内置工具都登记了作用域",
+              AgentToolRegistry::toolsWithoutScope().join(QStringLiteral(", ")));
+
+        AgentToolAvailability server;
+        server.serverSession = true;
+        AgentToolAvailability locked;
+        locked.instanceLocked = true;
+        const AgentToolAvailability unlocked;
+        check(AgentToolRegistry::availableInSession(QStringLiteral("logs.tail"), server) &&
+                  AgentToolRegistry::availableInSession(QStringLiteral("crash.readFull"), server) &&
+                  AgentToolRegistry::availableInSession(QStringLiteral("diagnostics.crashSnapshot"), server) &&
+                  !AgentToolRegistry::availableInSession(QStringLiteral("instance.context"), server) &&
+                  !AgentToolRegistry::availableInSession(QStringLiteral("fs.read"), server) &&
+                  !AgentToolRegistry::availableInSession(QStringLiteral("repair.begin"), server),
+              "工具：服务端会话只留日志与崩溃取证");
+        // 没锁实例的普通会话第一次调用会自动锁定，所以什么都不隐藏。
+        check(AgentToolRegistry::availableInSession(QStringLiteral("instance.context"), unlocked) &&
+                  AgentToolRegistry::availableInSession(QStringLiteral("instance.context"), locked),
+              "工具：未锁实例与已锁实例的会话都保留实例工具");
+
+        const QStringList groups = AgentToolRegistry::unavailableGroups(server);
+        check(groups.contains(QStringLiteral("fs.*")) && groups.contains(QStringLiteral("mods.*")) &&
+                  groups.contains(QStringLiteral("loader.*")) && groups.contains(QStringLiteral("repair.*")) &&
+                  !groups.contains(QStringLiteral("logs.*")) && !groups.contains(QStringLiteral("crash.*")) &&
+                  !groups.contains(QStringLiteral("resources.*")) && !groups.contains(QStringLiteral("play.*")),
+              "工具：不可用清单按前缀合并，日志、崩溃、平台搜索与 play.* 不在其中",
+              groups.join(QStringLiteral(", ")));
+        check(AgentToolRegistry::unavailableGroups(unlocked).isEmpty() &&
+                  AgentToolRegistry::unavailableGroups(locked).isEmpty(),
+              "工具：客户端会话的不可用清单为空");
+
+        const auto context = [](QString *) { return AgentToolContext{}; };
+        AgentFileTools files;
+        AgentArtifactStore artifacts;
+        AgentFileToolEngine fileEngine(&files, &artifacts, context);
+        AgentWorkflowEngine workflowEngine(nullptr);
+        AgentSkillToolEngine skillEngine;
+        const auto namesOf = [](const AgentCompositeToolEngine &engine) {
+            QStringList names;
+            for (const QJsonValue &value : engine.schemas()) {
+                names.append(value.toObject()
+                                 .value(QStringLiteral("function"))
+                                 .toObject()
+                                 .value(QStringLiteral("name"))
+                                 .toString());
+            }
+            return names;
+        };
+        AgentCompositeToolEngine serverComposite;
+        serverComposite.addEngine(&fileEngine);
+        serverComposite.addEngine(&workflowEngine);
+        serverComposite.addEngine(&skillEngine);
+        serverComposite.setAvailabilityProvider([server] { return server; });
+        const QStringList serverTools = namesOf(serverComposite);
+        check(!serverTools.contains(QStringLiteral("fs_read")) &&
+                  !serverTools.contains(QStringLiteral("fs_list")) &&
+                  serverTools.contains(QStringLiteral("artifact_read")) &&
+                  serverTools.contains(QStringLiteral("workflow_submitPlan")),
+              "工具：服务端会话的工具表去掉文件工具、保留 artifact 与工作流工具",
+              serverTools.join(QStringLiteral(", ")));
+
+        AgentCompositeToolEngine clientComposite;
+        clientComposite.addEngine(&fileEngine);
+        clientComposite.addEngine(&workflowEngine);
+        clientComposite.addEngine(&skillEngine);
+        clientComposite.setAvailabilityProvider([locked] { return locked; });
+        check(namesOf(clientComposite).contains(QStringLiteral("fs_read")),
+              "工具：锁定实例的会话工具表保留文件工具");
+
+        // 模型硬调一个没下发的工具：当场说清，不走到子引擎、也不弹审批。
+        const AgentToolResult refused = serverComposite.invoke(callFor(
+            QStringLiteral("fs.read"), QJsonObject{{QStringLiteral("path"), QStringLiteral("config/a.toml")}}));
+        check(refused.status == AgentToolResult::Status::Error &&
+                  refused.data.value(QStringLiteral("unavailable")).toBool() &&
+                  refused.data.value(QStringLiteral("errorCode")).toString() ==
+                      QStringLiteral("missing_required_context"),
+              "工具：服务端会话硬调实例工具当场拒绝", refused.summary);
+    }
 }

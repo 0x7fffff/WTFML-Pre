@@ -16,6 +16,7 @@
 #include "AgentWorkflowEngine.hpp"
 
 #include <QCoreApplication>
+#include <QHash>
 #include <QJsonValue>
 #include <QStringList>
 
@@ -197,6 +198,137 @@ QString AgentToolRegistry::riskKey(AgentRisk risk) {
     case AgentRisk::ExternalMcp: return QStringLiteral("external-mcp");
     }
     return QStringLiteral("external-mcp");
+}
+
+namespace {
+
+/// 内置工具的作用域登记表：新增工具必须在这里写一行，`toolsWithoutScope()` 会把漏写的抓出来。
+const QHash<QString, AgentToolScope> &scopeTable() {
+    static const QHash<QString, AgentToolScope> table{
+        // 不依赖实例：会话级工具、启动器级查询、跨实例的 play.*
+        {QStringLiteral("artifact.read"), AgentToolScope::Session},
+        {QStringLiteral("artifact.search"), AgentToolScope::Session},
+        {QStringLiteral("instance.list"), AgentToolScope::Session},
+        {QStringLiteral("settings.get"), AgentToolScope::Session},
+        {QStringLiteral("settings.set"), AgentToolScope::Session},
+        {QStringLiteral("java.list"), AgentToolScope::Session},
+        {QStringLiteral("java.select"), AgentToolScope::Session},
+        {QStringLiteral("memory.suggest"), AgentToolScope::Session},
+        {QStringLiteral("backup.list"), AgentToolScope::Session},
+        {QStringLiteral("resources.search"), AgentToolScope::Session},
+        {QStringLiteral("workflow.submitPlan"), AgentToolScope::Session},
+        {QStringLiteral("workflow.amendPlan"), AgentToolScope::Session},
+        {QStringLiteral("workflow.finish"), AgentToolScope::Session},
+        {QStringLiteral("workflow.startNewIncident"), AgentToolScope::Session},
+        {QStringLiteral("skill.load"), AgentToolScope::Session},
+        {QStringLiteral("web.search"), AgentToolScope::Session},
+        {QStringLiteral("web.fetch"), AgentToolScope::Session},
+        {QStringLiteral("command.diagnose"), AgentToolScope::Session},
+        {QStringLiteral("play.instances"), AgentToolScope::Session},
+        {QStringLiteral("play.launch"), AgentToolScope::Session},
+        {QStringLiteral("play.gameVersions"), AgentToolScope::Session},
+        {QStringLiteral("play.loaderVersions"), AgentToolScope::Session},
+        {QStringLiteral("play.searchModpacks"), AgentToolScope::Session},
+        {QStringLiteral("play.modpackVersions"), AgentToolScope::Session},
+        {QStringLiteral("play.install"), AgentToolScope::Session},
+        // 客户端实例与服务端会话都能取证：日志、崩溃报告、崩溃快照
+        {QStringLiteral("logs.tail"), AgentToolScope::InstanceOrServer},
+        {QStringLiteral("logs.search"), AgentToolScope::InstanceOrServer},
+        {QStringLiteral("logs.readRange"), AgentToolScope::InstanceOrServer},
+        {QStringLiteral("crash.list"), AgentToolScope::InstanceOrServer},
+        {QStringLiteral("crash.readFull"), AgentToolScope::InstanceOrServer},
+        {QStringLiteral("diagnostics.crash"), AgentToolScope::InstanceOrServer},
+        {QStringLiteral("diagnostics.crashSnapshot"), AgentToolScope::InstanceOrServer},
+        // 必须有锁定的客户端实例
+        {QStringLiteral("fs.list"), AgentToolScope::Instance},
+        {QStringLiteral("fs.listNames"), AgentToolScope::Instance},
+        {QStringLiteral("fs.read"), AgentToolScope::Instance},
+        {QStringLiteral("fs.write"), AgentToolScope::Instance},
+        {QStringLiteral("instance.context"), AgentToolScope::Instance},
+        {QStringLiteral("instance.integrity"), AgentToolScope::Instance},
+        {QStringLiteral("instance.classpath"), AgentToolScope::Instance},
+        {QStringLiteral("instance.repairCore"), AgentToolScope::Instance},
+        {QStringLiteral("instance.testLaunch"), AgentToolScope::Instance},
+        {QStringLiteral("diagnostics.startup"), AgentToolScope::Instance},
+        {QStringLiteral("mods.list"), AgentToolScope::Instance},
+        {QStringLiteral("mods.setEnabled"), AgentToolScope::Instance},
+        {QStringLiteral("mods.remove"), AgentToolScope::Instance},
+        {QStringLiteral("mods.analyzeCompatibility"), AgentToolScope::Instance},
+        {QStringLiteral("mods.verifyFiles"), AgentToolScope::Instance},
+        {QStringLiteral("mods.dependencyGraph"), AgentToolScope::Instance},
+        {QStringLiteral("mods.listIssues"), AgentToolScope::Instance},
+        {QStringLiteral("mods.listVersions"), AgentToolScope::Instance},
+        {QStringLiteral("mods.resolveProject"), AgentToolScope::Instance},
+        {QStringLiteral("mods.resolveCompatibleSet"), AgentToolScope::Instance},
+        {QStringLiteral("mods.installFix"), AgentToolScope::Instance},
+        {QStringLiteral("mods.bisect"), AgentToolScope::Instance},
+        {QStringLiteral("backup.create"), AgentToolScope::Instance},
+        {QStringLiteral("backup.restore"), AgentToolScope::Instance},
+        {QStringLiteral("upgrade.inspect"), AgentToolScope::Instance},
+        {QStringLiteral("upgrade.openWizard"), AgentToolScope::Instance},
+        {QStringLiteral("loader.listVersions"), AgentToolScope::Instance},
+        {QStringLiteral("loader.install"), AgentToolScope::Instance},
+        {QStringLiteral("loader.attach"), AgentToolScope::Instance},
+        {QStringLiteral("loader.verify"), AgentToolScope::Instance},
+        {QStringLiteral("loader.rollback"), AgentToolScope::Instance},
+        {QStringLiteral("loader.inspect"), AgentToolScope::Instance},
+        {QStringLiteral("launcher.openPage"), AgentToolScope::Instance},
+        {QStringLiteral("resources.install"), AgentToolScope::Instance},
+        {QStringLiteral("repair.begin"), AgentToolScope::Instance},
+        {QStringLiteral("repair.diff"), AgentToolScope::Instance},
+        {QStringLiteral("repair.verify"), AgentToolScope::Instance},
+        {QStringLiteral("repair.finish"), AgentToolScope::Instance},
+        {QStringLiteral("repair.status"), AgentToolScope::Instance},
+    };
+    return table;
+}
+
+}  // namespace
+
+AgentToolScope AgentToolRegistry::scopeOf(const QString &internalName) {
+    return scopeTable().value(internalName, AgentToolScope::Session);
+}
+
+QStringList AgentToolRegistry::toolsWithoutScope() {
+    QStringList missing;
+    for (const AgentToolSpec &spec : builtins()) {
+        if (!scopeTable().contains(spec.name)) missing.append(spec.name);
+    }
+    missing.sort();
+    return missing;
+}
+
+bool AgentToolRegistry::availableInSession(const QString &internalName,
+                                           const AgentToolAvailability &availability) {
+    if (scopeOf(internalName) != AgentToolScope::Instance) return true;
+    return !(availability.serverSession && !availability.instanceLocked);
+}
+
+QStringList AgentToolRegistry::unavailableGroups(const AgentToolAvailability &availability) {
+    QHash<QString, int> totalByPrefix;
+    QHash<QString, int> hiddenByPrefix;
+    QStringList hidden;
+    for (const AgentToolSpec &spec : builtins()) {
+        const QString prefix = spec.name.section(QLatin1Char('.'), 0, 0);
+        totalByPrefix[prefix] += 1;
+        if (availableInSession(spec.name, availability)) continue;
+        hiddenByPrefix[prefix] += 1;
+        hidden.append(spec.name);
+    }
+    QStringList groups;
+    for (auto it = hiddenByPrefix.constBegin(); it != hiddenByPrefix.constEnd(); ++it) {
+        // 整组都不可用才合并成 `fs.*`；只藏了一部分的前缀保留单名，免得把还能用的说成不能用。
+        if (it.value() == totalByPrefix.value(it.key())) {
+            groups.append(it.key() + QStringLiteral(".*"));
+        }
+    }
+    for (const QString &name : hidden) {
+        const QString prefix = name.section(QLatin1Char('.'), 0, 0);
+        if (hiddenByPrefix.value(prefix) == totalByPrefix.value(prefix)) continue;
+        groups.append(name);
+    }
+    groups.sort();
+    return groups;
 }
 
 QList<AgentToolSpec> AgentToolRegistry::fileBuiltins() {
