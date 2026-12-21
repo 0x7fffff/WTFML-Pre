@@ -6,9 +6,11 @@
 #include "Support.hpp"
 
 #include "agent/AgentWorkspaceStore.hpp"
+#include "util/AppPaths.hpp"
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 
 void runAgentWorkspaceStoreTests() {
@@ -66,4 +68,21 @@ void runAgentWorkspaceStoreTests() {
     check(!QFile::exists(store.recordPath(id)), "工作区：登记已删");
     check(!store.load(id, &loaded, &problem), "工作区：清理后读不到登记");
     check(!store.cleanup(id, &problem), "工作区：未知 id 不删任何东西");
+
+    const QString previousRoot = AppPaths::minecraftDirOverride();
+    AppPaths::setMinecraftDir(temp.filePath(QStringLiteral("startup-root")));
+    AgentWorkspaceStore earlyStore(temp.filePath(QStringLiteral("late-records")));
+    AppPaths::setMinecraftDir(temp.filePath(QStringLiteral("loaded-game-root")));
+    record.rootPath = earlyStore.workspaceRoot(id);
+    const QString gameWorkspace = AppPaths::agentWorkspacesDir() + QLatin1Char('/') + id;
+    check(record.rootPath == gameWorkspace && earlyStore.create(record, &problem),
+          "工作区：启动时创建的登记器使用设置加载后的游戏目录", problem);
+    AgentWorkspaceStore toolStore(earlyStore.recordsRoot());
+    check(toolStore.load(id, &loaded, &problem) && loaded.rootPath == gameWorkspace,
+          "工作区：执行工具能读取启动前创建的登记器写出的记录", problem);
+    AppPaths::setMinecraftDir(temp.filePath(QStringLiteral("other-game-root")));
+    check(!earlyStore.load(id, &loaded, &problem) && !toolStore.cleanup(id, &problem)
+              && QFileInfo::exists(gameWorkspace),
+          "工作区：切换游戏目录后旧工作区拒绝读取和清理", problem);
+    AppPaths::setMinecraftDir(previousRoot);
 }

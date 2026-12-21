@@ -509,6 +509,8 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 
 #### 9.4.3 修复事务（Stage 5.2，`AgentRepairHost`）
 
+修复和测试启动按操作时的游戏目录创建并校验工作区。工作区登记所指目录与当前游戏目录不一致时，写入和清理仍会被拒绝。尚未提交、没有文件备份或设置待恢复的旧草稿可直接结束，原实例与旧工作区均保留。
+
 | 工具 | 行为 | 审批 |
 | --- | --- | --- |
 | `repair.begin` | 复制隔离工作区、记录源实例基线；返回 `transactionId` / `workspaceId` 与预算字段 `scopeBytes` / `budgetBytes` / `grantedBy` / `autoCeilingBytes`；可选 `symptomKey`（从 `diagnostics.crashSnapshot` 的 `signature` 抄来，只允许 `[A-Za-z0-9_.:+\|-]`、≤160 字符；空白先归一成 `_`）；可选 `diskBudgetMb`（1–32768）。预算按**实测范围大小**批：省略时自动批「范围的 1.25 倍、不低于 512 MB」，显式给的值小于实测就抬到实测；批到的预算超过 8 GB 自动上限时这张卡不归计划批准与 Auto-safe 覆盖，要用户点头；范围超过 32 GB 硬上限直接回 `budget_exceeded`，不弹卡。准备工作区失败（预算、磁盘空间、复制、基线）时事务记 `cancelled`、工作区连登记一起删，不占实例 | `自动审批`/`完全访问` 自动（预算超过自动上限时仍询问）；`逐项确认` 询问 |
