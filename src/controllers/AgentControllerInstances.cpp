@@ -224,6 +224,19 @@ void AgentController::setInstanceContextForTest(const QString &rootPath,
 
 void AgentController::approveToolForTest(bool approved) { onApproval(approved); }
 
+AgentToolAvailability AgentController::toolAvailability() const {
+    AgentToolAvailability availability;
+    const AgentInstanceLock &lock = m_session.meta.instanceLock;
+    if (lock.server) {
+        // 服务端会话：工具上下文只给 serverPath，客户端实例工具永远拿不到 instanceId。
+        availability.serverSession = true;
+        return availability;
+    }
+    // 没锁实例的普通会话不算不可用：第一次实例工具调用会自动锁定主页当前实例。
+    availability.instanceLocked = lock.isValid() && AgentInstanceLocks::isUsable(lock, lockedInstance());
+    return availability;
+}
+
 AgentToolContext AgentController::toolContext(QString *problem) {
     AgentToolContext context;
     context.sessionId = m_session.meta.id;

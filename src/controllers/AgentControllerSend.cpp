@@ -229,6 +229,16 @@ void AgentController::proceedSend(const QString &trimmed, const QList<EncodedAtt
                                 .arg(QString::fromUtf8(QJsonDocument(m_workflow.statusJson())
                                                            .toJson(QJsonDocument::Compact)));
     }
+    // 服务端会话没有客户端实例：需要实例的工具这次不下发，把这件事告诉模型，
+    // 免得它先去撞 `instance.context` 拿一句「会话尚未锁定实例」再换路。
+    const QStringList unavailable = AgentToolRegistry::unavailableGroups(toolAvailability());
+    if (!unavailable.isEmpty()) {
+        user.modelContext += QStringLiteral(
+            "\nTools not available in this session (server session, no client instance): %1. "
+            "Server evidence: logs.tail, logs.search, logs.readRange, crash.list, crash.readFull, "
+            "diagnostics.crashSnapshot.")
+            .arg(unavailable.join(QStringLiteral(", ")));
+    }
     // 上一次处置还没收尾（重启过、或者用户隔了一会儿又说"继续"）：把已知状态带给模型，
     // 它就不必靠聊天记忆猜下一步，也不会把同一份证据重采一遍。这段只进 `modelContext`，
     // 用户气泡里看到的还是他自己写的那句话；发一次就清，之后的消息不再重复带（#221 第 4 项）。

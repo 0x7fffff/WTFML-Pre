@@ -414,6 +414,8 @@ private:
     /// 「思考强度」那颗胶囊：当前模型支持推理时才给 low/medium/high 三档。
     void refreshReasoningUi();
     AgentToolContext toolContext(QString *problem);
+    /// 本会话的工具可用性：无副作用（不触发自动锁定），只读会话锁。工具表下发与派发前都现算。
+    AgentToolAvailability toolAvailability() const;
     void updateInstanceChip();
     void showToolCardsFromHistory();
     QList<AgentView::ToolCard> toolCardsFromHistory() const;

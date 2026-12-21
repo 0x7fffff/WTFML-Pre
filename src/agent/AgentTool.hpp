@@ -42,6 +42,22 @@ struct AgentToolContext {
     QString serverPath;
 };
 
+/**
+ * 工具在什么会话里能用。服务端会话（只锁了服务端）没有客户端实例，需要实例的工具在那里
+ * 永远只会回「会话尚未锁定实例」，所以不下发、硬调也当场说清。
+ */
+enum class AgentToolScope {
+    Session,          ///< 不依赖实例：artifact.*、workflow.*、启动器级查询、play.*
+    Instance,         ///< 必须有锁定的客户端实例：fs.*、mods.*、repair.*、loader.* 等
+    InstanceOrServer, ///< 客户端实例或服务端会话都能用：logs.*、crash.*、崩溃快照
+};
+
+/// 本会话的工具可用性事实。只读会话锁，**不触发自动锁定**（工具上下文那一条会锁实例）。
+struct AgentToolAvailability {
+    bool instanceLocked = false;  ///< 会话锁定了可用的客户端实例
+    bool serverSession = false;   ///< 服务端会话：只有 serverPath，没有客户端实例
+};
+
 struct AgentToolSpec {
     QString name;
     /// 用户可见的工具名（工具卡、审批卡、命令摘要）：必须按界面语言翻译，
@@ -119,6 +135,17 @@ public:
     static QString wireName(const QString &internal);
     static QString internalName(const QString &wire);
     static QString riskKey(AgentRisk risk);
+
+    /// 工具的作用域。登记表里没有的名字（MCP 工具）按 `Session`：拿不准就不隐藏。
+    static AgentToolScope scopeOf(const QString &internalName);
+    /// 登记表里没写作用域的内置工具名（新增工具忘了登记时给测试用），按名字排序。
+    static QStringList toolsWithoutScope();
+    /// 当前会话能不能用这个工具。只有「必须实例」的工具会在服务端会话里被隐藏：
+    /// 没锁实例的普通会话第一次调用就会自动锁定，所以那种会话什么都不隐藏。
+    static bool availableInSession(const QString &internalName,
+                                   const AgentToolAvailability &availability);
+    /// 当前会话用不了的工具，按前缀合并成 `fs.*` 这样的短名（整组都不可用才合并），按名字排序。
+    static QStringList unavailableGroups(const AgentToolAvailability &availability);
 
     /// JSON Schema 子集：type/required/properties/enum/maxLength/maximum/additionalProperties。
     static bool validateArguments(const QJsonObject &schema, const QJsonObject &arguments,
