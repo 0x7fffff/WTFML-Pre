@@ -79,8 +79,6 @@ void runElevationTests() {
               "EV4 盘符不存在的路径判「路径不在」", missingRoot);
     }
 
-#endif
-
     // 改 ACL 这条路只对 NTFS / ReFS 有效：临时目录在系统盘上（本程序的游戏目录也在 NTFS）。
     check(Elevation::supportsAcl(fixture.path()), "EV5 系统盘上的目录支持设置权限");
     check(!Elevation::supportsAcl(missingRoot.isEmpty() ? QStringLiteral("Z:/nope")
@@ -90,7 +88,6 @@ void runElevationTests() {
     // 授权要用当前用户的 SID 作为受托人：取不到 SID 就等于弹了 UAC 也没法授权。
     const QString sid = Elevation::currentUserSid();
     check(sid.startsWith(QStringLiteral("S-1-")), "EV5 取到当前用户 SID", sid);
-#ifdef Q_OS_WIN
     check(Elevation::runGrantAclChild(fixture.path(), QStringLiteral("S-1-1-0")) == 14,
           "EV6 提权子进程拒绝不是当前用户的 SID");
     check(Elevation::runGrantAclChild(qEnvironmentVariable("SystemRoot") +

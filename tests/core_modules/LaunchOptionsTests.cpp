@@ -863,7 +863,7 @@ void runLaunchOptionsTests(const QString &sandbox) {
             {}, versionId, QStringLiteral("1"), json, jvm, true, 17);
         const int cpAt = args.lastIndexOf(QStringLiteral("-cp"));
         const QStringList onCommandLine =
-            cpAt >= 0 && cpAt + 1 < args.size() ? args.at(cpAt + 1).split(QLatin1Char(';'))
+            cpAt >= 0 && cpAt + 1 < args.size() ? args.at(cpAt + 1).split(QDir::listSeparator())
                                                 : QStringList();
         const QList<ClasspathEntry> entries =
             launcher.classpathEntries(versionId, json);

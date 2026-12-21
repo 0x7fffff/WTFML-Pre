@@ -1660,7 +1660,7 @@ void runCopyAndSavePageTests() {
         // findChild<InstanceSettingsDialog *>() 会抓到上一轮的隐藏页并在提示循环里被析构。
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QTimer::singleShot(0, [&] {
-            OverlayHost *host = currentPageOverlay();
+            OverlayHost *host = pageOverlay();
             InstanceSettingsDialog *page = nullptr;
             if (host != nullptr) {
                 for (auto *candidate : host->findChildren<InstanceSettingsDialog *>()) {
@@ -1737,6 +1737,9 @@ void runCopyAndSavePageTests() {
                 QApplication::processEvents();
             }
         });
+
+        QMetaObject::invokeMethod(&window, "openInstanceSettings", Qt::DirectConnection,
+                                  Q_ARG(QString, id));
 
         // `processEvents()` 不递 `DeferredDelete`（`deleteLater()` 走的就是它）——
         // 页收掉之后那一份要等这一发才真的析构，下面 `findChild()` 才量得准。
