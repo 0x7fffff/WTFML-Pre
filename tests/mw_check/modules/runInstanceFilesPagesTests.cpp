@@ -2552,11 +2552,20 @@ void runInstanceFilesPagesTests() {
             // 收页用 `closeOverlay()`：产品那颗返回箭头会多问一句「改过没保存」，那一趟
             // 在 T20.7 / T20.10 里。
             const auto withPage = [&w](const QString &id, auto &&act) {
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+                PromptAnswerer unexpectedPrompt({0});
+                unexpectedPrompt.start();
                 QTimer::singleShot(0, [&] {
                     OverlayHost *host = currentPageOverlay();
-                    auto *page = host != nullptr
-                                     ? host->findChild<InstanceSettingsDialog *>()
-                                     : nullptr;
+                    InstanceSettingsDialog *page = nullptr;
+                    if (host != nullptr) {
+                        for (auto *candidate : host->findChildren<InstanceSettingsDialog *>()) {
+                            if (!candidate->isHidden()) {
+                                page = candidate;
+                                break;
+                            }
+                        }
+                    }
                     if (page != nullptr) {
                         act(page);
                     }
@@ -2578,6 +2587,11 @@ void runInstanceFilesPagesTests() {
                 QMetaObject::invokeMethod(&w, "openInstanceSettings", Qt::DirectConnection,
                                           Q_ARG(QString, id));
                 QApplication::processEvents();
+                unexpectedPrompt.stop();
+                for (const auto &prompt : unexpectedPrompt.answered) {
+                    qWarning() << "T20.11 unexpected prompt:" << prompt.title << prompt.text;
+                }
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
             };
 
             const QJsonObject metaBefore = readMeta();
@@ -2808,11 +2822,20 @@ void runInstanceFilesPagesTests() {
             // 动作排在 0 毫秒定时器里，收页走顶上那颗返回箭头 —— `closeOverlay()` 不经过
             // 页面自己的 reject，收页钩子那一套也不跑）。
             const auto withPage = [&w](const QString &id, auto &&act) {
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+                PromptAnswerer unexpectedPrompt({0});
+                unexpectedPrompt.start();
                 QTimer::singleShot(0, [&] {
                     OverlayHost *host = currentPageOverlay();
-                    auto *page = host != nullptr
-                                     ? host->findChild<InstanceSettingsDialog *>()
-                                     : nullptr;
+                    InstanceSettingsDialog *page = nullptr;
+                    if (host != nullptr) {
+                        for (auto *candidate : host->findChildren<InstanceSettingsDialog *>()) {
+                            if (!candidate->isHidden()) {
+                                page = candidate;
+                                break;
+                            }
+                        }
+                    }
                     if (page != nullptr) {
                         act(page);
                     }
@@ -2830,6 +2853,11 @@ void runInstanceFilesPagesTests() {
                 QMetaObject::invokeMethod(&w, "openInstanceSettings", Qt::DirectConnection,
                                           Q_ARG(QString, id));
                 QApplication::processEvents();
+                unexpectedPrompt.stop();
+                for (const auto &prompt : unexpectedPrompt.answered) {
+                    qWarning() << "T20.11b unexpected prompt:" << prompt.title << prompt.text;
+                }
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
             };
             // 那一格上的**一对单选钮换成了一个下拉框**（要求「所有单选框
             // 换成下拉的」），`customRadioName()` / `followRadioName()` 两个名字一起没了，

@@ -7,6 +7,7 @@
 
 #include "AgentRedaction.hpp"
 
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QSet>
@@ -318,6 +319,37 @@ bool isInfoLogLine(const QString &line) {
     return infoTag.match(line).hasMatch();
 }
 
+bool isWarnLogLine(const QString &line) {
+    static const QRegularExpression warnTag(
+        QStringLiteral(R"(\[\s*(?:[^\]\s]+/)?WARN\s*\])"));
+    return warnTag.match(line).hasMatch();
+}
+
+bool isFatalOrErrorLogLine(const QString &line) {
+    static const QRegularExpression fatalTag(
+        QStringLiteral(R"(\[\s*(?:[^\]\s]+/)?(?:FATAL|ERROR)\s*\])"));
+    return fatalTag.match(line).hasMatch();
+}
+
+bool isCriticalExceptionType(const QString &exceptionType, const QString &line) {
+    if (exceptionType.contains(QStringLiteral("InjectionError")) ||
+        exceptionType.contains(QStringLiteral("MixinTransformerError")) ||
+        exceptionType.contains(QStringLiteral("MixinApplyError")) ||
+        exceptionType.contains(QStringLiteral("InvalidMixinException")) ||
+        exceptionType.contains(QStringLiteral("ModLoadingException")) ||
+        exceptionType.contains(QStringLiteral("OutOfMemoryError")) ||
+        exceptionType.contains(QStringLiteral("NoClassDefFoundError")) ||
+        exceptionType.contains(QStringLiteral("NoSuchMethodError")) ||
+        exceptionType.contains(QStringLiteral("NoSuchFieldError")) ||
+        exceptionType.contains(QStringLiteral("VerifyError")) ||
+        exceptionType.contains(QStringLiteral("LinkageError")) ||
+        exceptionType.contains(QStringLiteral("BootstrapMethodError"))) {
+        return true;
+    }
+    return line.contains(QStringLiteral("Critical injection failure"), Qt::CaseInsensitive) ||
+           line.contains(QStringLiteral("has class loading errors"), Qt::CaseInsensitive);
+}
+
 /// 失败信号里不能留盘符、用户名或任何目录结构：整段路径先换成 <path>，再走通用脱敏。
 QString scrubLaunchText(const QString &text) {
     QString result = text;
@@ -406,6 +438,36 @@ QStringList extractMissingPaths(const QString &text, QString *lineOut, QString *
     return found;
 }
 
+/// 游戏自己报的「classpath 上有文件不存在」：`Class path entries reference missing files: a, b`。
+/// 这一句是**根因**（后面那句 `NoClassDefFoundError` 只是症状），所以单独立一条信号。
+/// 路径一律过 `normalizeMissingPath()`：只留 `libraries/...` 相对路径或纯文件名。
+QStringList extractClasspathMissingPaths(const QString &text, QString *lineOut) {
+    static const QString phrase = QStringLiteral("Class path entries reference missing files");
+    const int phraseAt = text.indexOf(phrase, 0, Qt::CaseInsensitive);
+    if (phraseAt < 0) return {};
+    int lineStart = text.lastIndexOf(QLatin1Char('\n'), phraseAt);
+    if (lineStart < 0) lineStart = 0;
+    else ++lineStart;
+    int lineEnd = text.indexOf(QLatin1Char('\n'), phraseAt);
+    if (lineEnd < 0) lineEnd = text.size();
+    const QString line = text.mid(lineStart, lineEnd - lineStart).trimmed();
+    if (lineOut != nullptr) *lineOut = line;
+    const int colon = line.indexOf(QLatin1Char(':'), phraseAt - lineStart + phrase.size());
+    if (colon < 0) return {};
+    const QString listText = line.mid(colon + 1).trimmed();
+    if (listText.isEmpty()) return {};
+    QStringList found;
+    const QStringList parts =
+        listText.split(QRegularExpression(QStringLiteral("[,;]")), Qt::SkipEmptyParts);
+    for (const QString &part : parts) {
+        const QString normalized = normalizeMissingPath(part);
+        if (normalized.isEmpty() || found.contains(normalized)) continue;
+        found.append(normalized);
+        if (found.size() >= 20) break;
+    }
+    return found;
+}
+
 QJsonObject launchSignal(const QString &kind, const QString &headline,
                          const QString &exceptionType, const QStringList &missingPaths,
                          const QString &excerpt) {
@@ -443,6 +505,17 @@ LaunchFailureFindings launchFailureFindings(const QString &text) {
         result.failureSignals.append(launchSignal(QStringLiteral("missing_loader_libraries"),
                                            QStringLiteral("Invalid paths argument, contained no existing paths"),
                                            missingException, missingPaths, missingLine));
+    }
+
+    QString classpathLine;
+    const QStringList classpathMissing = extractClasspathMissingPaths(text, &classpathLine);
+    if (!classpathMissing.isEmpty()) {
+        result.failureSignals.append(launchSignal(QStringLiteral("classpath_missing"),
+                                           QStringLiteral("Class path entries reference missing files"),
+                                           QString(), classpathMissing, classpathLine));
+        if (result.summary.isEmpty()) {
+            result.summary = QStringLiteral("类路径条目缺失：%1").arg(classpathMissing.join(QStringLiteral(", ")));  // i18n-ignore
+        }
     }
 
     const ModResolutionFindings resolution = modResolutionFindings(text);
@@ -487,9 +560,14 @@ LaunchFailureFindings launchFailureFindings(const QString &text) {
         break;
     }
 
-    // 首条异常行：排除正常 INFO 行里的 Exception 字样与栈帧。
-    QString firstExceptionType;
-    QString firstExceptionLine;
+    // 按严重度挑最具代表性的异常行：致命/根因（FATAL、Mixin/ModLoading/OOM/Caused by）
+    // 优先于普通 ERROR/stderr，普通 ERROR 又优先于无害可选兼容 WARN（如 mixin 找不到未装模组的类）。
+    struct ExceptionCandidate {
+        int tier = 99;  // 0 = 根因/致命，1 = ERROR/stderr，2 = WARN 兜底
+        QString type;
+        QString line;
+    };
+    ExceptionCandidate best;
     bool sawOom = false;
     for (const QString &rawLine : text.split(QLatin1Char('\n'))) {
         const QString line = rawLine.trimmed();
@@ -499,28 +577,42 @@ LaunchFailureFindings launchFailureFindings(const QString &text) {
         }
         if (isInfoLogLine(line)) continue;
         if (line.contains(QStringLiteral("caught an exception"), Qt::CaseInsensitive)) continue;
+        QString foundType;
         const auto match = launchExceptionPattern().match(line);
-        if (!match.hasMatch()) {
-            if (line.contains(QStringLiteral("OutOfMemoryError"), Qt::CaseInsensitive)) {
-                sawOom = true;
-                if (firstExceptionType.isEmpty()) {
-                    firstExceptionType = QStringLiteral("java.lang.OutOfMemoryError");
-                    firstExceptionLine = line;
-                }
-                if (!firstExceptionLine.isEmpty()) break;
-            }
+        if (match.hasMatch()) {
+            foundType = match.captured(0);
+        } else if (line.contains(QStringLiteral("OutOfMemoryError"), Qt::CaseInsensitive)) {
+            foundType = QStringLiteral("java.lang.OutOfMemoryError");
+        } else {
             continue;
         }
-        firstExceptionType = match.captured(0);
-        firstExceptionLine = line;
-        if (firstExceptionType.contains(QStringLiteral("OutOfMemoryError"))) sawOom = true;
-        break;
+        if (foundType.contains(QStringLiteral("OutOfMemoryError"))) sawOom = true;
+
+        int tier = 1;
+        const bool isCausedBy = line.startsWith(QStringLiteral("Caused by:"), Qt::CaseInsensitive);
+        const bool isCritical = isCriticalExceptionType(foundType, line);
+        const bool isWarn = isWarnLogLine(line);
+        if (isCritical || (isCausedBy && !isWarn)) {
+            tier = 0;
+        } else if (isWarn && !isFatalOrErrorLogLine(line)) {
+            tier = 2;
+        }
+        // 同为 0 级时优先保留更深层、带 mixin/injection/Caused by 线索的那一条。
+        const bool preferOverCurrent =
+            tier < best.tier ||
+            (tier == 0 && best.tier == 0 && isCausedBy &&
+             !best.line.startsWith(QStringLiteral("Caused by:"), Qt::CaseInsensitive));
+        if (preferOverCurrent) {
+            best.tier = tier;
+            best.type = foundType;
+            best.line = line;
+        }
     }
-    if (!firstExceptionLine.isEmpty()) {
-        result.failureSignals.append(launchSignal(QStringLiteral("exception"), firstExceptionLine.left(240),
-                                           firstExceptionType, {}, firstExceptionLine));
+    if (!best.line.isEmpty()) {
+        result.failureSignals.append(launchSignal(QStringLiteral("exception"), best.line.left(240),
+                                           best.type, {}, best.line));
         if (result.summary.isEmpty()) {
-            result.summary = scrubLaunchText(firstExceptionLine).left(300);
+            result.summary = scrubLaunchText(best.line).left(300);
         }
     } else if (sawOom && result.summary.isEmpty()) {
         result.summary = QStringLiteral("内存不足：OutOfMemoryError");  // i18n-ignore
@@ -629,6 +721,16 @@ QJsonObject integrity(const VersionIntegrity::Report &report, const InstanceFact
                        {QStringLiteral("groups"), groups}};
     if (!report.error.isEmpty()) {
         object.insert(QStringLiteral("error"), sanitizeEvidence(report.error));
+    }
+    if (report.profile.ok && report.profile.unknown) {
+        // `ok=true` 在这里只读成「没发现问题」，不是「核对过」：Fabric / Quilt 这一档
+        // `checkLoaderProfile()` 推不出坐标就记 unknown，整趟下来一个字节都没比。
+        // 模型侧不写这一句就会把「没核对」读成「档案没问题」。
+        object.insert(QStringLiteral("profileNote"),
+                      QCoreApplication::translate(
+                          "AgentDiagnosticProjection",
+                          "加载器 profile 这一趟没有核对（推不出可核对的坐标）；"
+                          "profile.ok=true 只表示没发现问题，不表示档案已核对。"));
     }
     if (evidence != nullptr) {
         Evidence item;

@@ -109,6 +109,11 @@ QByteArray manifestBody(const QByteArray &id) {
     return "{\"versions\":[{\"id\":\"" + id + "\",\"type\":\"release\",\"url\":\"https://example.test/version.json\"}]}";
 }
 void runManifestRaceScenario(int scenario) {
+    // 这四个场景量的是「两条清单请求只发一次信号」。`fetchVersionManifest()` 开头会先把
+    // 上一次成功的清单从盘上读出来交给界面（`versions/.wtfml/cache/version-manifest.json`），
+    // 而场景 0 跑完就把一份写进去了 —— 不先删掉的话，从场景 1 起每一场都多一发缓存信号，
+    // 判据（`emissions == 1`）量的就不是竞速本身了。
+    QFile::remove(AppPaths::versionManifestCachePath());
     ManifestRaceNetwork *network = nullptr;
     DownloadManager manager(nullptr, [&](QObject *owner) {
         network = new ManifestRaceNetwork(owner, [scenario](const QUrl &url, int number) {

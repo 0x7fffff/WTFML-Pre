@@ -16,7 +16,9 @@
 #include "download/ResourceStore.hpp"
 #include "manage/VersionManager.hpp"
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QLineEdit>
+#include <QPushButton>
 #include <QSet>
 #include <QTreeWidget>
 #include <utility>
@@ -25,6 +27,7 @@ namespace {
 constexpr int kVersionsRequestKeyRole = Qt::UserRole + 41;
 constexpr int kSearchSourceRankRole = Qt::UserRole + 42;
 constexpr int kSearchRankRole = Qt::UserRole + 43;
+constexpr int kSearchErrorRole = Qt::UserRole + 44;
 
 /// 新版本号（26.1 / 26.2 …）在下载树里归成 `26.x` 一行；1.21 这类旧写法保持原样。
 QString downloadVersionRowKey(const QString &version)
@@ -58,6 +61,7 @@ void ResourceSearchController::startResourceSearch(ResourceCatalog::Kind kind) {
     }
     const QLineEdit *edit = m_owner.m_ui->getDownloadSearchEdit(key);
     const QString query = edit == nullptr ? QString() : edit->text().trimmed();
+    if (QWidget *pager = m_owner.m_ui->getDownloadResourcePager(key)) pager->hide();
 
     // 上一批结果连同展开状态一起清掉，盖上整块加载态（150ms 还没回来才露面）。不盖的话，
     // 用户按回车之后界面**完全没有反应**（请求一秒上下才回来），而"点了没反应"是用户唯一
@@ -72,10 +76,11 @@ void ResourceSearchController::startResourceSearch(ResourceCatalog::Kind kind) {
     batch.query = query;
     batch.combined = combined;
     batch.pending = QSet<ResourceCatalog::Source>(sources.cbegin(), sources.cend());
-    m_searchBatches.insert(key, std::move(batch));
     const QString gameVersion = m_owner.downloadFilterGameVersion(kind);
     const QString loader = m_owner.downloadFilterLoader(kind);
     const QString category = m_owner.downloadFilterCategory(kind);
+    batch.gameVersion = gameVersion;
+    batch.category = category;
 
     m_owner.appendLog(query.isEmpty() ? MainWindow::tr("正在获取最热门的%1…").arg(ResourceCatalog::kindLabel(kind))
                               : MainWindow::tr("正在搜索%1「%2」…")
@@ -104,25 +109,213 @@ void ResourceSearchController::startResourceSearch(ResourceCatalog::Kind kind) {
 
     const QString loaderName = loader.isEmpty() ? QString()
         : shownText(m_owner.m_ui->getDownloadFilterLoaderCombo(key));
+    for (const auto source : sources) {
+        batch.loaders.insert(source, combined ? ResourceCatalog::loaderRequestValue(loaderName, source)
+                                              : loader);
+    }
+    batch.page = 1;
+    batch.pageCursors[1] = {};
+    const auto active = m_searchBatches.insert(key, std::move(batch));
     for (const auto source : ResourceCatalog::allSources()) {
         if (!sources.contains(source)) {
             m_owner.m_resourceStore->cancelSearch(kind, source);
             continue;
         }
-        const QString sourceLoader = combined ? ResourceCatalog::loaderRequestValue(loaderName, source) : loader;
-        m_owner.m_resourceStore->search(ResourceCatalog::searchRequestKey(kind, source), kind, source,
-                                       query, gameVersion, sourceLoader, category, /*matchPartialNames=*/true);
+        requestPage(kind, source, active.value());
+    }
+}
+
+void ResourceSearchController::clearResourceSearch(ResourceCatalog::Kind kind) {
+    const QString key = ResourceCatalog::kindKey(kind);
+    m_searchBatches.remove(key);
+    for (const auto source : ResourceCatalog::allSources()) {
+        m_owner.m_resourceStore->cancelSearch(kind, source);
+    }
+    if (QWidget *pager = m_owner.m_ui->getDownloadResourcePager(key)) pager->hide();
+    if (auto *tree = m_owner.m_ui->getDownloadResourceTree(key)) {
+        LoadingState::finish(tree);
+        tree->clear();
+    }
+}
+
+void ResourceSearchController::requestPage(ResourceCatalog::Kind kind, ResourceCatalog::Source source,
+                                           const SearchBatch &batch,
+                                           const QList<ResourceCatalog::SearchCursor> &pages) {
+    m_owner.m_resourceStore->search(ResourceCatalog::searchRequestKey(kind, source), kind, source,
+                                   batch.query, batch.gameVersion, batch.loaders.value(source),
+                                   batch.category, /*matchPartialNames=*/true, pages);
+}
+
+int ResourceSearchController::currentPage(ResourceCatalog::Kind kind) const
+{
+    const auto batch = m_searchBatches.constFind(ResourceCatalog::kindKey(kind));
+    return batch == m_searchBatches.constEnd() ? 0 : batch->page;
+}
+
+bool ResourceSearchController::hasNextPage(ResourceCatalog::Kind kind) const
+{
+    const auto batch = m_searchBatches.constFind(ResourceCatalog::kindKey(kind));
+    if (batch == m_searchBatches.constEnd()) return false;
+    const auto cursors = batch->pageCursors.value(batch->page + 1);
+    for (auto cursor = cursors.cbegin(); cursor != cursors.cend(); ++cursor) {
+        if (!cursor.value().isEmpty()) return true;
+    }
+    return false;
+}
+
+void ResourceSearchController::loadNextPage(ResourceCatalog::Kind kind)
+{
+    goToPage(kind, currentPage(kind) + 1);
+}
+
+void ResourceSearchController::loadPreviousPage(ResourceCatalog::Kind kind)
+{
+    goToPage(kind, currentPage(kind) - 1);
+}
+
+void ResourceSearchController::goToPage(ResourceCatalog::Kind kind, int target)
+{
+    const QString key = ResourceCatalog::kindKey(kind);
+    auto batch = m_searchBatches.find(key);
+    QTreeWidget *tree = m_owner.m_ui->getDownloadResourceTree(key);
+    if (batch == m_searchBatches.end() || tree == nullptr || target < 1 ||
+        !batch->pending.isEmpty()) {
+        return;
+    }
+    // 翻回看过的页：直接用存下的结果重画，不再发请求。
+    if (batch->pageResults.contains(target)) {
+        batch->page = target;
+        batch->problems.clear();
+        batch->pageProblem.clear();
+        renderPage(kind, batch.value(), tree);
+        return;
+    }
+    if (!batch->pageCursors.contains(target) || (target > batch->page && !hasNextPage(kind))) return;
+
+    batch->page = target;
+    batch->problems.clear();
+    batch->pageProblem.clear();
+    batch->pageCleared = false;
+    batch->pageDisplayed.clear();
+    LoadingState::begin(tree, tr("正在加载第 %1 页…").arg(target));
+    requestCurrentPage(kind, batch.value());
+    updatePager(kind, batch.value());
+}
+
+void ResourceSearchController::requestCurrentPage(ResourceCatalog::Kind kind, SearchBatch &batch)
+{
+    const auto sources = m_owner.downloadFilterSources(kind);
+    batch.pending.clear();
+    for (const auto source : sources) {
+        const auto cursors = batch.pageCursors.value(batch.page).value(source);
+        if (batch.page > 1 && cursors.isEmpty()) continue;
+        batch.pending.insert(source);
+        requestPage(kind, source, batch, cursors);
+    }
+}
+
+void ResourceSearchController::reloadPage(ResourceCatalog::Kind kind)
+{
+    const QString key = ResourceCatalog::kindKey(kind);
+    auto batch = m_searchBatches.find(key);
+    QTreeWidget *tree = m_owner.m_ui->getDownloadResourceTree(key);
+    if (batch == m_searchBatches.end() || tree == nullptr || !batch->pending.isEmpty()) return;
+    batch->pageResults.remove(batch->page);
+    batch->problems.clear();
+    batch->pageCleared = false;
+    batch->pageDisplayed.clear();
+    LoadingState::begin(tree, tr("正在加载第 %1 页…").arg(batch->page));
+    requestCurrentPage(kind, batch.value());
+    updatePager(kind, batch.value());
+}
+
+/// 把 `batch.page` 那一页已经回来的结果画上去。每翻一次页都整棵重画：分页的语义就是
+/// "这一页只有这些"，和原来的"往下续"不是一回事。
+void ResourceSearchController::renderPage(ResourceCatalog::Kind kind, SearchBatch &batch,
+                                          QTreeWidget *tree)
+{
+    tree->clear();
+    LoadingState::finish(tree);
+    batch.pageDisplayed.clear();
+    batch.pageCleared = true;
+    const auto results = batch.pageResults.value(batch.page);
+    for (const auto source : ResourceCatalog::allSources()) {
+        const auto found = results.constFind(source);
+        if (found == results.constEnd()) continue;
+        auto result = found.value();
+        result.hits.removeIf([&batch](const auto &hit) {
+            const QString id = hit.iconCacheId();
+            if (batch.pageDisplayed.contains(id)) return true;
+            batch.pageDisplayed.insert(id);
+            return false;
+        });
+        if (result.ok && !result.hits.isEmpty()) {
+            fillResourceHitRows(tree, kind, result, batch.combined, 0);
+        }
+    }
+    finishPageDisplay(kind, batch, tree);
+}
+
+/// 一页的收尾：错误行 / 空态 / 翻页条。增量到达和整页重画都汇到这里。
+void ResourceSearchController::finishPageDisplay(ResourceCatalog::Kind kind, SearchBatch &batch,
+                                                 QTreeWidget *tree)
+{
+    const bool hasHits = !batch.pageDisplayed.isEmpty();
+    const QString problem = batch.problems.join(QLatin1Char('\n'));
+    if (!problem.isEmpty() && hasHits) {
+        auto *row = m_owner.addResourcePlaceholderRow(tree, problem);
+        row->setData(0, kSearchErrorRole, true);
+        LoadingState::failRow(row, problem, [this, kind] { reloadPage(kind); });
+    } else if (!problem.isEmpty() && !hasHits) {
+        LoadingState::fail(tree, problem, [this, kind] { reloadPage(kind); });
+    } else if (!hasHits) {
+        const QString &query = batch.query;
+        m_owner.addResourcePlaceholderRow(tree, query.isEmpty()
+                                                      ? MainWindow::tr("此类别暂无内容。")
+                                                      : MainWindow::tr("未搜索到「%1」。").arg(query));
+    }
+    updatePager(kind, batch);
+}
+
+void ResourceSearchController::updatePager(ResourceCatalog::Kind kind, const SearchBatch &batch)
+{
+    const QString key = ResourceCatalog::kindKey(kind);
+    QWidget *pager = m_owner.m_ui->getDownloadResourcePager(key);
+    if (pager == nullptr) return;
+    bool hasHits = false;
+    const auto results = batch.pageResults.value(batch.page);
+    for (auto hit = results.cbegin(); hit != results.cend() && !hasHits; ++hit) {
+        hasHits = hit->ok && !hit->hits.isEmpty();
+    }
+    pager->setVisible(hasHits || batch.page > 1);
+    if (auto *label = m_owner.m_ui->getDownloadResourcePageLabel(key)) {
+        label->setText(tr("第 %1 页").arg(batch.page));
+    }
+    const bool idle = batch.pending.isEmpty();
+    if (auto *prev = m_owner.m_ui->getDownloadResourcePrevPage(key)) {
+        prev->setEnabled(idle && batch.page > 1);
+    }
+    if (auto *next = m_owner.m_ui->getDownloadResourceNextPage(key)) {
+        const QString problem = batch.pageProblem.isEmpty() ? batch.problems.join(QLatin1Char('\n'))
+                                                            : batch.pageProblem;
+        next->setEnabled(idle && hasNextPage(kind));
+        next->setToolTip(problem);
+        next->setAccessibleDescription(problem);
+        next->setText(problem.isEmpty()
+                          ? tr("下一页")
+                          : tr("重试下一页"));
     }
 }
 
 void ResourceSearchController::fillResourceHitRows(QTreeWidget *tree, ResourceCatalog::Kind kind,
-                                      const ResourceCatalog::SearchResult &result, bool combined) {
+                                      const ResourceCatalog::SearchResult &result, bool combined,
+                                      int pageStart) {
     if (tree == nullptr) {
         return;
     }
     const int column = MainWindowUI::versionTreeKeyColumn();
     int rank = 0;
-    int position = 0;
+    int position = pageStart;
     const QString naming = kind == ResourceCatalog::Kind::Mod ? ModNameIndex::displayMode() : QString();
     for (const ResourceCatalog::Hit &hit : result.hits) {
         auto *item = new QTreeWidgetItem;
@@ -254,6 +447,12 @@ void ResourceSearchController::onResourceSearchFinished(const QString &requestKe
         m_searchBatches.erase(batch);
         return;
     }
+    batch->pageResults[batch->page][fromSource] = result;
+    if (result.ok && !result.nextPages.isEmpty()) {
+        batch->pageCursors[batch->page + 1][fromSource] = result.nextPages;
+    } else {
+        batch->pageCursors[batch->page + 1].remove(fromSource);
+    }
     if (!result.ok || !result.problem.isEmpty()) {
         const QString problem = batch->combined
             ? QStringLiteral("%1: %2").arg(ResourceCatalog::sourceLabel(fromSource), result.problem)
@@ -261,38 +460,42 @@ void ResourceSearchController::onResourceSearchFinished(const QString &requestKe
         batch->problems.append(problem);
         m_owner.appendLog(TextMarks::failed(tr("搜索%1失败：%2").arg(ResourceCatalog::kindLabel(kind), problem)));
     }
+    // 先到的平台**立刻显示**（旧行为）：这一页第一次真有命中时才清空旧页，
+    // 后到的来源往同一份列表里插，已上屏的行和展开状态都留着。
     if (result.ok && !result.hits.isEmpty()) {
-        LoadingState::finish(tree);
-        batch->hasHits = true;
-        fillResourceHitRows(tree, kind, result, batch->combined);
-    }
-    if (!batch->pending.isEmpty()) return;
-
-    const SearchBatch completed = batch.value();
-    m_searchBatches.erase(batch);
-    if (!completed.problems.isEmpty()) {
-        const QString problem = completed.problems.join(QLatin1Char('\n'));
-        const auto retry = [this, kind] { startResourceSearch(kind); };
-        if (completed.hasHits) {
-            auto *row = m_owner.addResourcePlaceholderRow(tree, problem);
-            LoadingState::failRow(row, problem, retry);
-        } else {
-            LoadingState::fail(tree, problem, retry);
+        if (!batch->pageCleared) {
+            tree->clear();
+            LoadingState::finish(tree);
+            batch->pageCleared = true;
+            batch->pageDisplayed.clear();
         }
+        auto additions = result;
+        additions.hits.removeIf([&batch](const auto &hit) {
+            const QString id = hit.iconCacheId();
+            if (batch->pageDisplayed.contains(id)) return true;
+            batch->pageDisplayed.insert(id);
+            return false;
+        });
+        if (!additions.hits.isEmpty()) {
+            fillResourceHitRows(tree, kind, additions, batch->combined, 0);
+        }
+    }
+    if (!batch->pending.isEmpty()) {
+        updatePager(kind, batch.value());
         return;
     }
-
-    LoadingState::finish(tree);
-    if (!completed.hasHits) {
-        // **问到了、就是没有** —— 不算错，也**不弹窗**（一个"什么都没发生"的弹窗比没有
-        // 更烦人）。用记下来的那个搜索词，别读编辑框里现在的字（理由见 startResourceSearch）。
-        const QString &query = completed.query;
-        m_owner.appendLog(MainWindow::tr("%1 无搜索结果（%2）。")
-                      .arg(ResourceCatalog::kindLabel(kind), query.isEmpty() ? MainWindow::tr("空搜索词") : query));
-        m_owner.addResourcePlaceholderRow(tree, query.isEmpty()
-                                            ? MainWindow::tr("此类别暂无内容。")
-                                            : MainWindow::tr("未搜索到「%1」。").arg(query));
+    // 这一页全回来了。翻页失败时退回原来那一页，树上的行一个都不动。
+    if (batch->pageDisplayed.isEmpty() && !batch->problems.isEmpty() && batch->page > 1) {
+        batch->pageProblem = batch->problems.join(QLatin1Char('\n'));
+        batch->page -= 1;
+        batch->problems.clear();
+        batch->pageResults.remove(batch->page + 1);
+        LoadingState::finish(tree);
+        updatePager(kind, batch.value());
+        return;
     }
+    if (batch->page > 1) batch->pageProblem.clear();
+    finishPageDisplay(kind, batch.value(), tree);
 }
 
 void ResourceSearchController::onResourceIconReady(const QString &iconId, const QPixmap &icon) {

@@ -339,6 +339,10 @@ LaunchController::StartupFilesResult LaunchController::verifyStartupFiles(
     m_owner->m_installOccupancy.setBatch(InstallOccupancy::Batch::Repair, versionId);
     const auto releaseOccupancy = qScopeGuard([&] {
         m_owner->m_installOccupancy.clearBatch(InstallOccupancy::Batch::Repair);
+        // 补全期间这一版从「已安装版本」下拉框里藏着（见 applyInstalledVersions 那条：
+        // 文件正在写，不许启动半截）。补完要把列表刷回来，否则它会一直缺着一格 ——
+        // 自动刷新刚才已经按"在补全"重算过一次，不会自己再算第二次。
+        m_owner->refreshInstalledVersions();
     });
     QEventLoop repair;
     bool finished = false;

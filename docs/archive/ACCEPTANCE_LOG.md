@@ -1,4 +1,4 @@
-# 验收流水（2026-10-25 ～ 2026-11-10）
+# 验收流水（2026-10-25 起）
 
 给要查"某项真机/实盘验收跑过没有、数字是多少、遇到过什么坑"的人看。按日期分节，每条写 日期｜跑了什么｜结论｜首轮失败/意外发现；
 证据路径都在本地 `build/` 下（已被 git 忽略，不随仓库分发）。需要重跑时见文末「复现命令」。
@@ -519,3 +519,21 @@ python tools/acceptance_directory_boundary.py --exe <WTFMinecraftLauncher.exe> -
 2026-12-19｜校正批量操作栏的图标展开测试基准｜本地独立模组操作栏测试通过｜复现 CI 原用例失败，改为测量带字按钮宽度后验证隐藏动作不影响展开。
 2026-12-19｜修复 HTTP 200 响应正文中途断开后被当成成功｜core-agent、core-resources、core-accounts、core-downloads 和凭据保护故障验证 5/5 通过，静态 EXE 从 ZIP 解压后隔离启动通过｜本机接口由单次半截响应误报无版本，变为两次请求并成功读取版本。
 2026-12-19｜把主仓库 v0.7.0（2b72deff..cdba1724）合进 Linux 分支，并把分支整理成 main 跟随上游 main、开发分支改名 Linux｜Windows 上 MinGW 构建主程序通过（441 个构建步骤），check-repo-layout、check-doc-links、check-test-modules、check-i18n 全 PASS；Linux 侧的编译与测试交给 Linux CI 复核｜105 处冲突里 8 处在代码（Java 运行时、文件页右键菜单、弹层背景、提权判据等）、其余在文档与译文；上游删掉的 PowerShell 解包实现按上游删除。
+
+2026-12-19｜资源下载搜索添加「下一页」｜core-resources、主窗口资源详情专项、应用增量构建与文档、布局、翻译检查通过｜验证两站各自翻页、搜索词分别续页、失败重试、保留展开状态、追加去重和末页隐藏按钮。
+2026-12-19｜实例自动排序与目录刷新、内置服务端控制台跨进程恢复｜应用构建、core-servers、实例刷新、服务端进程与设置、退出专项及仓库检查通过｜独立启动器进程退出后重接控制台，补读日志、收发命令、正常停服；实际应用后台入口以隔离服务端夹具完成收发和停服。
+
+2026-12-20｜修 CI 的 main-window 超时：目录变更探测从 QFileSystemWatcher 改成 800 ms 轮询（Windows 上通知句柄会挡住实例目录的改名与删除，删实例那一格就卡死），启动前补全结束后刷新已安装版本列表，主窗口回归把 Program Files 指到空夹具、时限提到 600 s｜本地 `wtfml.main-window` 3799 条断言全通过（290 s）｜CI 50493461950 的 `52 - wtfml.main-window (Timeout)` 是删实例卡住，不是单纯慢；顺带发现补全期间隐藏的实例在补全结束后不会自己回到下拉框。
+2026-12-20｜优化启动内存驻留｜core-resources、ui、ui_check 增量构建与文档检查通过｜风景图按窗口尺寸解码，窗口隐藏释放背景缓存，离开下载页释放模组中文名索引。
+2026-12-20｜限制主题与下载页图标缓存的内存驻留｜core-resources、wtfml.ui、ui_check、文档链接、仓库布局与翻译检查通过｜主题图片缓存按 48 MiB 字节预算淘汰，下载页图标缓存按 16 MiB 字节预算淘汰，淘汰后仍可从盘上缓存恢复。
+2026-12-20｜缓存在线版本清单并评估运行时字段｜core-resources、核心验证目标构建、文档链接、仓库布局与翻译检查通过｜当前游戏目录保存 `versions/.wtfml/cache/version-manifest.json`，启动先用上一份成功清单，网络扫描成功后原子更新；`time` 字段保留以兼容公开结构，主要内存收益来自 UI 与图片缓存控制。
+2026-12-20｜收起主界面时释放运行期背景与资源图标缓存｜core-resources、应用独立构建、文档链接、仓库布局、翻译和差异检查通过｜HUD、托盘收起和启动后隐藏会清空图标与模组名称运行期副本，系统最小化会释放风景、模糊和取色缓存，恢复时按需重建。
+2026-12-20｜补齐主题全局图片缓存释放｜应用独立构建、core-resources、文档链接、仓库布局、翻译和差异检查通过｜收起主界面时同时清空 `Theme::cachedImage()` 的全局图片缓存，解释了前一版只释放控件引用但内存曲线无明显变化的问题。
+
+2026-12-20｜下载页资源搜索改成翻页：底部固定「上一页 / 第 N 页 / 下一页」，一页一次请求，看过的页直接用内存里的结果重画，翻页失败留在原页并可重试｜wtfml.main-window 全过（含翻页、回退复用、失败重试与合并来源先到即显示），wtfml.ui 通过，check-i18n PASS｜「下一页」到头是置灰而不是消失；后到的来源仍往里插、保留已上屏的行与展开状态。
+2026-12-20｜兼容 MUA 与 SJMC 的第三方认证登录｜core-accounts、ui-refresh-check、应用构建、文档链接、仓库布局、翻译和差异检查通过｜支持标准 meta 与早期根级 Yggdrasil 元数据，兼容两种签名公钥字段；未声明 Mojang anti-features 时在确认页提示风险。
+2026-12-20｜完成 Part B 加载器工具链修复并提交 PR #452（解析改名实例版本 json、verify 信号与 attach 幂等判据、安装结果字段与提示、文档）｜远程 CI（plan、repo-rules、ci-app、ci-core、ci-integration）全绿；本地未跑测试｜loader.attach 换版本时旧名目录里会另起 <实例名>.json 的路径已由 InstanceFiles::jsonPath 取代，改名遗留的另一份 json 保留并列入 preservedJsonPaths。
+2026-12-20｜完成 Part A 类路径可见性并提交 PR #453（classpath 拼装抽出唯一出处、新只读工具 instance.classpath、失败信号 classpath_missing、profile.unknown 提示）｜远程 CI（plan、repo-rules、ci-app、ci-core、ci-integration、ci-ui）全绿；本地只做编译单元语法检查与静态检查｜checkPreLaunch 没有改成拦截缺失的类路径条目：JVM 会忽略不存在的条目，拦截会让现在能启动的实例点不了启动；体检清单也没有扩「有路径但没有下载地址」的库，那会同时改到完整性页、启动前补全与整合包导入。
+2026-12-20｜智能体计划协议纠错与崩溃急救技能 pre-flight：amendPlan 缺验证步自动补/带模板、$from 越界给改写示例、未知工具给 3 个最近合法名、直接调用拒绝 $from 占位、workflow.finish 列出已完成与还差步骤，技能与提示词写入 pre-flight/阶梯/预算/冲突口径｜PR #455 远程 CI（plan、repo-rules、ci-app、ci-core、build-and-test）全绿，本地未跑测试｜技能正文贴近 8 KB 预算（改后 crash-rescue 8170、repair-plan 8183 字节）；pre-flight 写明「通过」的判据并排除原版实例，instance.classpath 由 PR #453 注册，提示词版本升到 13。
+2026-12-20｜完成 Part C 版本比较统一与崩溃快照数据质量并提交 PR #456（求解器 / 依赖图 / 兼容性分析共用 ModVersionDeclaration 一份比较器、构建元数据不参与优先级、多提供方逐个判、快照按最新启动日志重算嫌疑与规则、loaderVersion 只取数字段）｜远程 CI（plan、repo-rules、ci-app、ci-core、ci-integration）全绿；本地未跑测试｜FabricVersionDeclaration 保留成转发层，UpgradeAssessment 仍在用；补齐 AGENT.md / FEATURES.md 与本条验收记录。
+2026-12-21｜修复智能体隔离工作区使用启动时默认目录｜应用构建、core-agent、main-window-agent 通过｜自定义游戏目录下的事务可被执行工具读取，无备份和待恢复设置的旧草稿可安全结束。

@@ -79,6 +79,8 @@ void runElevationTests() {
               "EV4 盘符不存在的路径判「路径不在」", missingRoot);
     }
 
+#endif
+
     // 改 ACL 这条路只对 NTFS / ReFS 有效：临时目录在系统盘上（本程序的游戏目录也在 NTFS）。
     check(Elevation::supportsAcl(fixture.path()), "EV5 系统盘上的目录支持设置权限");
     check(!Elevation::supportsAcl(missingRoot.isEmpty() ? QStringLiteral("Z:/nope")

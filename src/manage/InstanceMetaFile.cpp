@@ -9,6 +9,7 @@
 #include <QJsonParseError>
 #include <QJsonValue>
 #include <QSaveFile>
+#include <QThread>
 
 namespace InstanceMetaFile {
 namespace {
@@ -114,14 +115,29 @@ bool mergeWrite(const QString &path, const QJsonObject &fields, QString *errorOu
     if (bytes.size() > kSizeLimit) {
         return refuse(message("%1 写出来太大了，这次没有改动。").arg(path));
     }
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly)) {
+    bool openFailed = false;
+    QString lastError;
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        if (attempt > 0) {
+            QThread::msleep(30);
+        }
+        QSaveFile file(path);
+        if (!file.open(QIODevice::WriteOnly)) {
+            openFailed = true;
+            lastError = file.errorString();
+            continue;
+        }
+        openFailed = false;
+        if (file.write(bytes) == bytes.size() && file.commit()) {
+            return true;
+        }
+        lastError = file.errorString();
+    }
+    qWarning() << "InstanceMetaFile::mergeWrite failed:" << path << lastError;
+    if (openFailed) {
         return refuse(message("无法写入 %1。").arg(path));
     }
-    if (file.write(bytes) != bytes.size() || !file.commit()) {
-        return refuse(message("写入 %1 失败。").arg(path));
-    }
-    return true;
+    return refuse(message("写入 %1 失败。").arg(path));
 }
 
 bool fieldsAlreadyEqual(const QJsonObject &current, const QJsonObject &fields) {

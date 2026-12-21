@@ -73,6 +73,33 @@ bool isWriteRisk(AgentRisk risk) {
            risk == AgentRisk::Command || risk == AgentRisk::ExternalMcp;
 }
 
+/// `{"$from":"..."}` 执行期引用占位：只由计划步骤的执行器解析，直接调用必须先拒绝。
+/// 只看顶层字段值，不往计划提交参数（`steps[].arguments`）或正文内容里递归找：
+/// `workflow.submitPlan` / `workflow.amendPlan` 的步骤参数本来就要带占位。
+bool isFromPlaceholder(const QJsonValue &value, QString *reference) {
+    if (!value.isObject()) return false;
+    const QJsonObject object = value.toObject();
+    if (object.size() != 1 || !object.value(QStringLiteral("$from")).isString()) return false;
+    const QString path = object.value(QStringLiteral("$from")).toString().trimmed();
+    if (path.isEmpty()) return false;
+    if (reference != nullptr) *reference = path;
+    return true;
+}
+
+/// 顶层参数里带 `$from` 占位的字段名。
+QStringList fromPlaceholderFields(const QJsonObject &arguments, QString *firstReference,
+                                  QString *firstField) {
+    QStringList fields;
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+        QString reference;
+        if (!isFromPlaceholder(it.value(), &reference)) continue;
+        fields.append(it.key());
+        if (firstReference != nullptr && firstReference->isEmpty()) *firstReference = reference;
+        if (firstField != nullptr && firstField->isEmpty()) *firstField = it.key();
+    }
+    return fields;
+}
+
 /// 这些工具成功之后，实例状态就变了：旧证据可能失效，按状态计的预算与去重缓存都要重来。
 bool isStateChangingTool(const QString &internal) {
     return internal == QStringLiteral("fs.write") ||
@@ -651,7 +678,47 @@ AgentToolResult AgentExecutionController::invoke(const Agent::ToolCall &call) {
         }
         return out;
     };
-    const QJsonObject validationArguments = withImpliedContext(call.arguments, nullptr);
+    QJsonObject validationArguments = withImpliedContext(call.arguments, nullptr);
+
+    const int planIndex = m_workflow != nullptr ? m_workflow->nextStepIndex() : -1;
+    AgentPlanStep planned;
+    bool plannedDeferredMatch = false;
+    if (m_workflow != nullptr && planIndex >= 0 &&
+        planIndex < m_workflow->planSteps().size()) {
+        planned = m_workflow->planSteps().at(planIndex);
+        plannedDeferredMatch = !planned.deferredArguments.isEmpty() &&
+                               AgentToolRegistry::internalName(planned.tool) == internal &&
+                               AgentWorkflow::matchesPlannedStep(planned, validationArguments);
+    }
+    QString placeholderReference;
+    QString placeholderField;
+    const QStringList placeholderFields =
+        fromPlaceholderFields(validationArguments, &placeholderReference, &placeholderField);
+    if (!placeholderFields.isEmpty()) {
+        bool coveredByPlan = plannedDeferredMatch;
+        if (coveredByPlan) {
+            for (const QString &field : placeholderFields) {
+                if (!planned.deferredArguments.contains(field)) {
+                    coveredByPlan = false;
+                    break;
+                }
+            }
+        }
+        if (!coveredByPlan) {
+            return fail(QCoreApplication::translate(
+                            "AgentExecutionController",
+                            "参数 %1 是 $from 占位符（%2）。占位符只在计划步骤里由启动器解析，"
+                            "直接调用请填上一步结果里的具体值，或把这次调用写成计划步骤。")
+                            .arg(placeholderField, placeholderReference),
+                        QCoreApplication::translate(
+                            "AgentExecutionController",
+                            "填具体值后重新调用；不要原样重试占位符。"),
+                        false, QStringLiteral("missing_required_context"));
+        }
+        for (const QString &field : placeholderFields) {
+            validationArguments.insert(field, QStringLiteral("__deferred_reference__"));
+        }
+    }
 
     // 2b. 参数校验：不合法直接回，不派发。错误里带具体字段，模型照着改一次就够了。
     if (!spec.name.isEmpty()) {
@@ -669,16 +736,10 @@ AgentToolResult AgentExecutionController::invoke(const Agent::ToolCall &call) {
 
     // 3b. 计划里带执行期引用（`$from`）：现在就把它们换成真值，换不出来就不派发。
     //     典型场景：`workspaceId` 由 `repair.begin` 生成，提交计划时它还不存在。
-    const int planIndex = m_workflow != nullptr ? m_workflow->nextStepIndex() : -1;
     int rewrittenPlanIndex = -1;
-    if (m_workflow != nullptr && planIndex >= 0 &&
-        planIndex < m_workflow->planSteps().size()) {
-        const AgentPlanStep planned = m_workflow->planSteps().at(planIndex);
-        // 先判「模型这一发是不是计划里的那一步」：只看工具名会把同一批同名调用全压到同一步
-        // 上，第一发失败后其余几发按同一份参数命中封口（#296）。
-        if (!planned.deferredArguments.isEmpty() &&
-            AgentToolRegistry::internalName(planned.tool) == internal &&
-            AgentWorkflow::matchesPlannedStep(planned, validationArguments)) {
+    // 先判「模型这一发是不是计划里的那一步」：只看工具名会把同一批同名调用全压到同一步
+    // 上，第一发失败后其余几发按同一份参数命中封口（#296）。
+    if (plannedDeferredMatch) {
             // 模型自己给了真值的引用字段就照它给的走：计划里写的是引用，可模型这一发已经把
             // `workspaceId` / `transactionId` 填成了真值（上一轮的工具结果就在它上下文里），
             // 再拿上一步的结果盖一遍只会把它拒在门外 —— 重启后 `m_stepResults` 断档时尤其明显。
@@ -739,7 +800,6 @@ AgentToolResult AgentExecutionController::invoke(const Agent::ToolCall &call) {
                                                    .toJson(QJsonDocument::Compact))
                                  .left(400)));
             }
-        }
     }
 
     // 计划匹配与 `$from` 解析之后统一补上省略的事务上下文；已解析/显式填写的值不被覆盖。
@@ -824,8 +884,9 @@ AgentToolResult AgentExecutionController::invoke(const Agent::ToolCall &call) {
         (spec.risk == AgentRisk::ReadOnly || spec.risk == AgentRisk::NetworkRead) &&
         internal != QStringLiteral("mods.dependencyGraph") &&
         internal != QStringLiteral("mods.listIssues") &&
-        // artifact.read 每次都重新走外发确认（脱敏 + 严格模式逐次审批），不能用去重缓存绕过。
+        // artifact.read / artifact.search 每次都重新走外发确认（脱敏 + 严格模式逐次审批），不能用去重缓存绕过。
         internal != QStringLiteral("artifact.read") &&
+        internal != QStringLiteral("artifact.search") &&
         internal != QStringLiteral("skill.load");
     bool staleFingerprint = false;
     if (dedupeEligible && AgentRepairState::isCollectTool(internal) && m_fingerprint) {
@@ -1107,7 +1168,8 @@ void AgentExecutionController::onResult(const Agent::ToolCall &routed, AgentTool
             internal != QStringLiteral("workflow.startNewIncident") &&
             internal != QStringLiteral("mods.dependencyGraph") &&
             internal != QStringLiteral("mods.listIssues") &&
-            internal != QStringLiteral("artifact.read")) {
+            internal != QStringLiteral("artifact.read") &&
+            internal != QStringLiteral("artifact.search")) {
             m_cache.insert(signatureOf(routed), result);
         }
         if (internal == QStringLiteral("workflow.startNewIncident")) {

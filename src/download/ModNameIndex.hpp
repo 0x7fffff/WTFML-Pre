@@ -47,8 +47,8 @@ public:
 
     static const ModNameIndex &local() {
         const QString root = AppPaths::localDataRoot();
-        static QString loadedRoot;
-        static ModNameIndex index;
+        QString &loadedRoot = localLoadedRoot();
+        ModNameIndex &index = localIndex();
         if (root != loadedRoot) {
             ModNameIndex next;
             next.load(QStringLiteral(":/assets/mcmod/mod-map.json"));
@@ -60,6 +60,11 @@ public:
             loadedRoot = root;
         }
         return index;
+    }
+
+    static void releaseLocal() {
+        localIndex() = {};
+        localLoadedRoot().clear();
     }
 
     void add(const QJsonDocument &document) {
@@ -186,6 +191,15 @@ public:
     }
 
 private:
+    static QString &localLoadedRoot() {
+        static QString root;
+        return root;
+    }
+    static ModNameIndex &localIndex() {
+        static ModNameIndex index;
+        return index;
+    }
+
     void load(const QString &path) {
         QFile file(path);
         if (file.open(QIODevice::ReadOnly) && file.size() <= 24 * 1024 * 1024)

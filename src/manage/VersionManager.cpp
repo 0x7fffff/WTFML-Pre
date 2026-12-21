@@ -2246,6 +2246,22 @@ VersionDisplayParts VersionManager::displayParts(const QString &versionId) const
     return parts;
 }
 
+VersionDisplayParts VersionManager::resolvedDisplayParts(const QString &versionId) const {
+    VersionDisplayParts parts = displayParts(versionId);
+    if (parts.realVersion.trimmed().isEmpty()) {
+        parts.realVersion = instanceDisplayGameVersion(versionId);
+    }
+    if (parts.loaderName.isEmpty()) {
+        QString name;
+        QString version;
+        if (instanceModLoader(versionId, &name, &version)) {
+            parts.loaderName = name;
+            parts.loaderVersion = version;
+        }
+    }
+    return parts;
+}
+
 void VersionManager::onVersionManifestFetched(const QList<MinecraftVersion> &versions) {
     QStringList versionIds;
     for (const MinecraftVersion &version : versions) {

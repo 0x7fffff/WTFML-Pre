@@ -95,6 +95,8 @@ QList<AgentToolSpec> AgentModToolEngine::specs() {
         QCoreApplication::translate("AgentModToolEngine", "模组依赖图"),
         QStringLiteral("取依赖图：节点是文件提供的 id（含 provides 与嵌套 JAR），"  // i18n-ignore
                        "边是 depends/breaks/provides/nested，带版本区间与本地判定 yes/no/unknown。"  // i18n-ignore
+                       "模组间 depends 的 satisfied 同时判存在、启用与版本区间，source 写声明条目与点名的前置；"  // i18n-ignore
+                       "mods.toml 的裸版本号按 Maven「推荐版本」处理，不限制版本。"  // i18n-ignore
                        "传 modIds + depth 只取子图；模组变了 graphRef 作废。"  // i18n-ignore
                        "detail=summary 默认回计数与未满足约束，detail=full 回完整边表。"),  // i18n-ignore
         AgentRisk::ReadOnly,
@@ -145,9 +147,9 @@ QList<AgentToolSpec> AgentModToolEngine::specs() {
     list.append(spec(
         QStringLiteral("mods.resolveProject"),
         QCoreApplication::translate("AgentModToolEngine", "解析模组项目号"),
-        QStringLiteral("按 modId 或 fileName 找到 mods/ 下的 jar，用 SHA-1 让 Modrinth 认领平台项目，"  // i18n-ignore
-                       "不按名字猜。返回 modId、fileName、sha1、projectId、versionId；"  // i18n-ignore
-                       "认不出回 not_found 并提示可改用 resources.search 查 CurseForge。"),  // i18n-ignore
+        QStringLiteral("按 modId 或 fileName 找到 mods/ 下的 jar，按 SHA-1 在 Modrinth 认领平台项目，"  // i18n-ignore
+                       "未命中时自动按 CurseForge 指纹反查，不按名字猜。返回 modId、fileName、sha1、"  // i18n-ignore
+                       "projectId、versionId、source；都认不出回 not_found 并提示可用 resources.search。"),  // i18n-ignore
         AgentRisk::NetworkRead,
         objectSchema({},
                      {{QStringLiteral("modId"), stringField(QStringLiteral("string"), 80)},
@@ -159,7 +161,10 @@ QList<AgentToolSpec> AgentModToolEngine::specs() {
         QStringLiteral("给定要装的模组（projectId，可带 modId），拉候选版本后在本地按 "  // i18n-ignore
                        "depends/breaks/provides/游戏版本/加载器求解，尽量少禁用、少改动。"  // i18n-ignore
                        "无解回 errorCode=no_solution 并列出未满足的约束；对不上 mod id 的项目"  // i18n-ignore
-                       "记进 unknownMapping，不算缺前置。source 可选 modrinth/curseforge，默认 modrinth。"),  // i18n-ignore
+                       "记进 unknownMapping，不算缺前置。source 可选 modrinth/curseforge，默认 modrinth。"  // i18n-ignore
+                       "已装模组之间原本就不满足、且候选补不上的旧声明会把整次求解顶成无解；"  // i18n-ignore
+                       "确认与本次目标无关时传 ignoreInstalledViolations=true 放过它们，"  // i18n-ignore
+                       "被放过的约束原样列在 ignoredConstraints 里（方案没有修好它们）。"),  // i18n-ignore
         AgentRisk::NetworkRead,
         objectSchema({QStringLiteral("targets")},
                      {{QStringLiteral("source"), sourceField()},
@@ -186,13 +191,16 @@ QList<AgentToolSpec> AgentModToolEngine::specs() {
                                    {QStringLiteral("items"),
                                     QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
                                                 {QStringLiteral("maxLength"), 80}}}}},
-                      {QStringLiteral("allowDisable"), boolField()}})));
+                      {QStringLiteral("allowDisable"), boolField()},
+                      {QStringLiteral("ignoreInstalledViolations"), boolField()}})));
     list.append(spec(
         QStringLiteral("mods.installFix"), QCoreApplication::translate("AgentModToolEngine", "修复模组文件"),
         QStringLiteral("按 projectId（可加 versionId、expectedSha1）下载平台文件，校验大小与 SHA-1 "  // i18n-ignore
                        "后写进事务工作区，可补齐必需前置；不收下载地址，必须有活动事务。"  // i18n-ignore
                        "source 选 modrinth 或 curseforge；同 mod id 旧文件自动替换，同哈希跳过。"  // i18n-ignore
-                       "replace 填装完要删的旧文件名，换版本一步完成。"),  // i18n-ignore
+                       "replace 填装完要删的旧文件名，换版本一步完成。"  // i18n-ignore
+                       "自动补的前置不覆盖本事务已改过的同 mod id 文件（计划里选定的版本），"  // i18n-ignore
+                       "记进 skippedDependencies；版本不够时由验证暴露再显式装。"),  // i18n-ignore
         AgentRisk::Write,
         objectSchema({QStringLiteral("projectId"), QStringLiteral("workspaceId")},
                      {{QStringLiteral("projectId"), stringField(QStringLiteral("string"), 64)},
@@ -512,7 +520,8 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
                                                            "source 只收 modrinth 或 curseforge。"),
                                QStringLiteral("invalid_arguments"));
         }
-        if (resolveSource == QStringLiteral("curseforge")) {
+        if (resolveSource == QStringLiteral("curseforge") &&
+            (m_modHost == nullptr || !m_modHost->supportsCurseForgeFingerprintLookup())) {
             AgentToolResult hint = errorResult(
                 Agent::ErrorKind::ToolError,
                 QCoreApplication::translate(
@@ -628,6 +637,7 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
                                                               : match->declaration.modId;
         pending.wantFileName = match->fileName;
         pending.resolvedSha1 = match->sha1.trimmed().toLower();
+        pending.resolvedFilePath = match->path;
         pending.resolvedEnabled = match->enabled;
         pending.matchedVia = matches.constFirst().via;
         // 同一个 mod id 有多份启用文件（重复副本）时全部报出来：以前只拿第一份去认哈希，
@@ -724,6 +734,8 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
             if (!id.isEmpty()) pending.keep.append(id);
         }
         pending.allowDisable = call.arguments.value(QStringLiteral("allowDisable")).toBool(true);
+        pending.ignoreInstalledViolations =
+            call.arguments.value(QStringLiteral("ignoreInstalledViolations")).toBool(false);
         pending.job = Job::ResolveSet;
         const QString reason = QCoreApplication::translate(
             "AgentModToolEngine", "向 Modrinth 或 CurseForge 查询 %1 个项目的可用版本，不发送文件名。")

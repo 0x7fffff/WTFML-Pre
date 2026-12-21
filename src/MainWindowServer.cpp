@@ -206,6 +206,9 @@ void MainWindow::refreshServerList() {
 
     tree->clear();
     const QList<ServerRegistry::Entry> entries = ServerRegistry::scanAll();
+    QStringList serverIds;
+    for (const auto &entry : entries) serverIds.append(entry.serverId);
+    m_serverWorkspace->restoreManaged(serverIds);
     const QSize rowSize(0, ListRowDelegate::rowHeight());
     QTreeWidgetItem *preferred = nullptr;
     for (const ServerRegistry::Entry &entry : entries) {

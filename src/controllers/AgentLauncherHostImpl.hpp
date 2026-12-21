@@ -56,6 +56,8 @@ public:
     bool modsDirectory(const QString &instanceId, QString *path, QString *problem) override;
     bool integrity(const QString &instanceId, VersionIntegrity::Report *report,
                    QString *problem) override;
+    bool classpathEntries(const QString &instanceId, QList<AgentHostClasspathEntry> *items,
+                          QString *problem) override;
     bool mods(const QString &instanceId, QList<AgentHostModEntry> *items, QString *problem) override;
     bool setModEnabled(const QString &instanceId, const QString &fileName, bool enabled,
                        QString *previous, QString *problem, bool *noopOut = nullptr) override;
@@ -119,6 +121,9 @@ public:
                            const QString &loaderVersion, const QString &loader,
                            const QStringList &sha1s, const PlatformCompletion &done,
                            QString *problem) override;
+    bool supportsCurseForgeFingerprintLookup() const override { return true; }
+    bool lookupCurseForgeModFile(const QString &instanceId, const QString &filePath,
+                                 const PlatformCompletion &done, QString *problem) override;
     bool resolveModTarget(const QString &instanceId, const QString &projectId,
                           const QString &versionId, const QString &expectedSha1,
                           const QString &source, const ResolveCompletion &done,

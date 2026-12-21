@@ -805,6 +805,7 @@ void runCopyAndSavePageTests();
 // Qt 的行为还在不在、放回去之后选中项丢没丢、树露着的那一趟是不是当场放回。
 // =========================================================================
 void runInstanceTreeScrollTests();
+void runLiveInstanceRefreshTests();
 
 // =========================================================================
 // T28. 文件管理那几页顶上那条搜索 + 按钮下面那栏状态里的「可更新」
@@ -1019,6 +1020,7 @@ void runDependencyAndBatchTests();
 // 在 verify 的 ZZ 一节里钉死，这一节不重复量 —— 这里量的是**它们真的被用上了**。
 // =========================================================================
 void runServerProcessTests();
+int runServerSessionOwnerFixture(int argc, char *argv[]);
 
 // =========================================================================
 // T42. 「服务端设置」那一整页（M4-4）
@@ -1068,7 +1070,7 @@ int MwNonInteractiveInstallCheck(QApplication &app);
 int MwPlayerSkinChecks(MainWindow &window);
 int MwHomeQuickCollapseChecks(MainWindow &window);
 int MwJavaPreferencesChecks(const bool settingsWired, MainWindow &window, QComboBox * &javaVersionCombo, QCheckBox * &javaWarn, QComboBox * &memoryMode, QLabel * &memoryHint, QSpinBox * &maxSpin, QComboBox * &behaviourCombo, QComboBox * &sourceCombo, QPlainTextEdit * &jvmEdit, MemorySlider * &maxSlider);
-int MwMemoryPreferencesChecks(const bool settingsWired, const QString &kDecorated, MainWindow &window, QComboBox * &installed, QComboBox * &memoryMode, QLabel * &memoryHint, QSpinBox * &maxSpin, QComboBox * &behaviourCombo, QComboBox * &sourceCombo, QPlainTextEdit * &jvmEdit, SettingsParts::CommitOnFocusOut * &applyJvm, MemorySlider * &maxSlider);
+int MwMemoryPreferencesChecks(const bool settingsWired, const QString &kRenamed, MainWindow &window, QComboBox * &installed, QComboBox * &memoryMode, QLabel * &memoryHint, QSpinBox * &maxSpin, QComboBox * &behaviourCombo, QComboBox * &sourceCombo, QPlainTextEdit * &jvmEdit, SettingsParts::CommitOnFocusOut * &applyJvm, MemorySlider * &maxSlider);
 int MwJavaSelectionChecks(const QDir &root);
 int MwFolderSwitchingChecks(const QDir &root, MainWindow &window);
 int MwLoginCompletionChecks();

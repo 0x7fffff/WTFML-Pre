@@ -42,7 +42,7 @@ public:
     static bool validId(const QString &id);
 
     QString recordsRoot() const { return m_recordsRoot; }
-    QString workspacesRoot() const { return m_workspacesRoot; }
+    QString workspacesRoot() const;
     QString recordPath(const QString &id) const;
     QString recordDir(const QString &id) const;
     QString logsDir(const QString &id) const;

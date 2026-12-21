@@ -22,6 +22,10 @@
 
 #include "MainWindow.hpp"
 
+#include "download/ModNameIndex.hpp"
+#include "download/ResourceStore.hpp"
+#include "../ui/Theme.hpp"
+
 // Linux 移植：相邻头文件引用使用 Windows 路径分隔符，Linux 编译需改用正斜杠。
 #include "../ui/GlassPopover.hpp"
 #include "../ui/HudConversation.hpp"
@@ -242,6 +246,7 @@ void MainWindow::showHud() {
         m_hud->setAnchor(anchor);
     }
     hide();
+    releaseHiddenCaches();
     refreshHudInstances();
     m_hud->setWindowOpacity(1.0);  // 退出时淡出过、又没退成的那一趟
     if (wasVisible) {
@@ -286,6 +291,13 @@ void MainWindow::minimizeToTray() {
     QWidget *surface = activeSurface();
     if (surface == m_hud) m_hud->collapseList();
     surface->hide();
+    releaseHiddenCaches();
+}
+
+void MainWindow::releaseHiddenCaches() {
+    if (m_resourceStore != nullptr) m_resourceStore->releaseMemoryCache();
+    ModNameIndex::releaseLocal();
+    Theme::releaseCachedImages();
 }
 
 void MainWindow::restoreFromTray() {

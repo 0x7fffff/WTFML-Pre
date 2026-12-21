@@ -10,6 +10,7 @@
 #include "agent/AgentArtifactStore.hpp"
 #include "agent/AgentLauncherHost.hpp"
 #include "agent/AgentModCompat.hpp"
+#include "agent/AgentModGraph.hpp"
 #include "agent/AgentModHost.hpp"
 #include "agent/AgentModToolEngine.hpp"
 #include "agent/AgentRepairTransaction.hpp"
@@ -569,6 +570,25 @@ public:
     /// 同上：为假时这次平台查询没能开始，`platformStartProblem` 是宿主写下的原因。
     bool platformStarts = true;
     QString platformStartProblem;
+    bool supportCurseForgeFingerprint = false;
+    QList<AgentModCompat::PlatformEntry> cfFingerprintEntries;
+    QString cfFingerprintProblem;
+    int cfFingerprintCalls = 0;
+    bool supportsCurseForgeFingerprintLookup() const override {
+        return supportCurseForgeFingerprint;
+    }
+    bool lookupCurseForgeModFile(const QString &instanceId, const QString &filePath,
+                                 const PlatformCompletion &done, QString *problem) override {
+        Q_UNUSED(instanceId);
+        Q_UNUSED(filePath);
+        if (!supportCurseForgeFingerprint) {
+            if (problem != nullptr) problem->clear();
+            return false;
+        }
+        ++cfFingerprintCalls;
+        queue([this, done] { done(cfFingerprintEntries, cfFingerprintProblem); });
+        return true;
+    }
     bool lookupModPlatform(const QString &instanceId, const QString &gameVersion,
                            const QString &loaderVersion, const QString &loader,
                            const QStringList &sha1s, const PlatformCompletion &done,
@@ -3293,7 +3313,8 @@ version="1.0.0"
         check(replacedNames.contains(QStringLiteral("etf-7.1.0.jar")),
               "自动替换：replaced 列出旧 ETF 文件名", replacedNames.join(QLatin1Char(',')));
 
-        // 重复安装同版本：同哈希进入 skippedExisting / alreadyInstalled，不再写第二个文件。
+        // 重复安装同版本：同哈希进入 skippedExisting / alreadyInstalled，不再写第二个文件也不再发起网络下载。
+        const int downloadsBeforeRepeat = modHost.downloadCalls;
         autoCollector.done = false;
         autoCollector.result = {};
         AgentToolResult againAsk = engine.invoke(callFor(
@@ -3305,8 +3326,9 @@ version="1.0.0"
         check(autoCollector.result.status == AgentToolResult::Status::Ok &&
                   autoCollector.result.data.value(QStringLiteral("alreadyInstalled")).toBool() &&
                   autoCollector.result.data.value(QStringLiteral("skippedExisting")).toArray().size() == 2 &&
+                  modHost.downloadCalls == downloadsBeforeRepeat &&
                   QDir(autoMods).entryList(QDir::Files, QDir::Name).size() == 2,
-              "自动替换：重复安装同版本幂等，不产生重复 JAR",
+              "自动替换：重复安装同版本幂等，不产生重复 JAR 且跳过网络下载",
               autoCollector.result.summary);
         autoTransactions.updateState(autoRecord.id, QStringLiteral("rolled_back"), QString(),
                                      &autoProblem);
@@ -3380,6 +3402,129 @@ version="1.0.0"
         }
         check(fluidInstall, "已装约束：缺失前置出现在 changes 的 install 里",
               QString::fromUtf8(QJsonDocument(fluidResult.data).toJson(QJsonDocument::Compact)));
+    }
+
+    // ---------------------------------------------------------------- 自动前置不覆盖本事务改过的文件
+    {
+        AgentWorkspaceStore keepWorkspaces;
+        AgentWorkspaceRecord keepWorkspace;
+        keepWorkspace.id = AgentWorkspaceStore::newId();
+        keepWorkspace.sourceInstanceId = testContext().instanceId;
+        keepWorkspace.versionId = AgentWorkspaceStore::newVersionId(keepWorkspace.id);
+        keepWorkspace.rootPath = keepWorkspaces.workspaceRoot(keepWorkspace.id);
+        keepWorkspace.status = QStringLiteral("ready");
+        const QString keepMods = keepWorkspace.rootPath + QStringLiteral("/versions/") +
+                                 keepWorkspace.versionId + QStringLiteral("/mods");
+        QDir().mkpath(keepMods);
+        QString keepProblem;
+        check(keepWorkspaces.create(keepWorkspace, &keepProblem),
+              "保留前置夹具：建工作区", keepProblem);
+
+        // 工作区里已经有一份 ETF 7.2.0（上一张计划显式装的），基线里记的是另一个哈希：
+        // 也就是「本事务改过这个文件」。
+        QTemporaryDir keepJarTemp;
+        check(keepJarTemp.isValid(), "保留前置夹具：临时 JAR 目录");
+        const QString chosenEtfPath = keepJarTemp.filePath(QStringLiteral("etf-7.2.0.jar"));
+        check(makeFakeJar(chosenEtfPath,
+                          {{QStringLiteral("fabric.mod.json"),
+                            QByteArrayLiteral(R"({"id":"entity_texture_features","version":"7.2.0"})")}}),
+              "保留前置夹具：造计划选定的 ETF JAR");
+        const QByteArray chosenEtfBytes = [&] {
+            QFile f(chosenEtfPath);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        }();
+        writeFile(keepMods + QStringLiteral("/etf-7.2.0.jar"), chosenEtfBytes);
+
+        AgentRepairTransactionStore keepTransactions;
+        AgentRepairTransactionRecord keepRecord;
+        keepRecord.id = AgentRepairTransactionStore::newId();
+        keepRecord.instanceId = testContext().instanceId;
+        keepRecord.workspaceId = keepWorkspace.id;
+        keepRecord.state = QStringLiteral("ready");
+        keepRecord.scopes = QStringList{QStringLiteral("mods")};
+        keepRecord.baseline = QJsonObject{
+            {QStringLiteral("mods/etf-7.2.0.jar"),
+             QString::fromLatin1(QCryptographicHash::hash(QByteArrayLiteral("baseline-bytes"),
+                                                          QCryptographicHash::Sha256)
+                                     .toHex())}};
+        check(keepTransactions.create(keepRecord, &keepProblem),
+              "保留前置夹具：建事务", keepProblem);
+
+        const QString mainJarPath = keepJarTemp.filePath(QStringLiteral("emf-3.3.5.jar"));
+        const QString depJarPath = keepJarTemp.filePath(QStringLiteral("etf-7.2.10.jar"));
+        check(makeFakeJar(mainJarPath,
+                          {{QStringLiteral("fabric.mod.json"),
+                            QByteArrayLiteral(R"({"id":"entity_model_features","version":"3.3.5"})")}}),
+              "保留前置夹具：造主模组 JAR");
+        check(makeFakeJar(depJarPath,
+                          {{QStringLiteral("fabric.mod.json"),
+                            QByteArrayLiteral(R"({"id":"entity_texture_features","version":"7.2.10"})")}}),
+              "保留前置夹具：造平台最新版 ETF JAR");
+        const QByteArray mainBytes = [&] {
+            QFile f(mainJarPath);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        }();
+        const QByteArray depBytes = [&] {
+            QFile f(depJarPath);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        }();
+
+        FakeModHost keepHost;
+        AgentHostModTarget keepMain;
+        keepMain.projectId = QStringLiteral("proj-keep-emf");
+        keepMain.versionId = QStringLiteral("ver-keep-emf");
+        keepMain.versionNumber = QStringLiteral("3.3.5");
+        keepMain.modId = QStringLiteral("entity_model_features");
+        keepMain.fileName = QStringLiteral("emf-3.3.5.jar");
+        keepMain.sha1 = sha1Of(mainBytes);
+        keepMain.size = mainBytes.size();
+        keepMain.source = QStringLiteral("modrinth");
+        keepMain.requiredProjectIds = QStringList{QStringLiteral("proj-keep-etf")};
+        AgentHostModTarget keepDep;
+        keepDep.projectId = QStringLiteral("proj-keep-etf");
+        keepDep.versionId = QStringLiteral("ver-keep-etf");
+        keepDep.versionNumber = QStringLiteral("7.2.10");
+        keepDep.modId = QStringLiteral("entity_texture_features");
+        keepDep.fileName = QStringLiteral("etf-7.2.10.jar");
+        keepDep.sha1 = sha1Of(depBytes);
+        keepDep.size = depBytes.size();
+        keepDep.source = QStringLiteral("modrinth");
+        keepHost.targetsByProject.insert(QStringLiteral("proj-keep-emf"), keepMain);
+        keepHost.targetsByProject.insert(QStringLiteral("proj-keep-etf"), keepDep);
+        keepHost.downloadBodiesByFileName.insert(QStringLiteral("emf-3.3.5.jar"), mainBytes);
+        keepHost.downloadBodiesByFileName.insert(QStringLiteral("etf-7.2.10.jar"), depBytes);
+
+        FakeLauncherHost keepLauncher;
+        AgentModToolEngine keepEngine(&keepLauncher, &keepHost,
+                                      [](QString *) { return testContext(); },
+                                      QCoreApplication::instance());
+        Collector keepCollector;
+        keepCollector.attach(&keepEngine);
+        const AgentToolResult keepAsk = keepEngine.invoke(callFor(
+            QStringLiteral("mods.installFix"),
+            QJsonObject{{QStringLiteral("projectId"), QStringLiteral("proj-keep-emf")},
+                        {QStringLiteral("workspaceId"), keepWorkspace.id}}));
+        check(keepAsk.status == AgentToolResult::Status::ApprovalRequired,
+              "保留前置：安装先审批", keepAsk.summary);
+        keepEngine.resolveApproval(approvalIdOf(keepAsk), true);
+        check(waitFor(keepCollector), "保留前置：安装在时限内交付");
+        const QJsonArray skippedDeps =
+            keepCollector.result.data.value(QStringLiteral("skippedDependencies")).toArray();
+        const QByteArray keptBytes = [&] {
+            QFile f(keepMods + QStringLiteral("/etf-7.2.0.jar"));
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        }();
+        check(keepCollector.result.status == AgentToolResult::Status::Ok &&
+                  skippedDeps.size() == 1 &&
+                  skippedDeps.first().toObject().value(QStringLiteral("keptFileName")).toString() ==
+                      QStringLiteral("etf-7.2.0.jar") &&
+                  !QFileInfo::exists(keepMods + QStringLiteral("/etf-7.2.10.jar")) &&
+                  keptBytes == chosenEtfBytes,
+              "保留前置：自动前置不覆盖本事务已改过的同 mod id 文件",
+              keepCollector.result.summary);
+        keepTransactions.updateState(keepRecord.id, QStringLiteral("rolled_back"), QString(),
+                                     &keepProblem);
+        keepWorkspaces.remove(keepWorkspace.id, true, &keepProblem);
     }
 
     // ---------------------------------------------------------------- 嵌套 JAR：整批一次读完
@@ -3604,4 +3749,441 @@ version="1.0.0"
         }
     }
 #endif
+    // ---------------------------------------------------------------- Forge Jar-in-Jar、双加载器隔离、模组间版本约束与 CF 指纹回退
+    {
+        // 1) ModVersionDeclaration 同前缀 Forge 版本区间
+        check(ModVersionDeclaration::matches(QJsonValue(QStringLiteral("[1.20-2.16.19,)")),
+                                             QStringLiteral("1.20-2.13.45")) ==
+                  ModVersionDeclaration::Match::No,
+              "版本范围：同前缀 Forge 版本 1.20-2.13.45 不满足 [1.20-2.16.19,)");
+        check(ModVersionDeclaration::matches(QJsonValue(QStringLiteral("[1.20-2.16.19,)")),
+                                             QStringLiteral("1.20-2.16.26")) ==
+                  ModVersionDeclaration::Match::Yes,
+              "版本范围：同前缀 Forge 版本 1.20-2.16.26 满足 [1.20-2.16.19,)");
+        check(ModVersionDeclaration::matches(QJsonValue(QStringLiteral("[1.20-2.16.19,)")),
+                                             QStringLiteral("1.21-2.16.26")) ==
+                  ModVersionDeclaration::Match::Unknown,
+              "版本范围：不同前缀保守判 Unknown");
+
+        // 2) ModDeclarations 解析 Forge META-INF/jarjar/metadata.json 与 FMLModType
+        {
+            ModDeclarations::Mod parsedJarJar;
+            const QHash<QString, QByteArray> entries{
+                {QStringLiteral("META-INF/jarjar/metadata.json"),
+                 QByteArrayLiteral(R"({"jars":[{"path":"META-INF/jarjar/kffmod-4.11.0.jar"}]})")},
+                {QStringLiteral("META-INF/MANIFEST.MF"),
+                 QByteArrayLiteral("Manifest-Version: 1.0\r\nFMLModType: LANGPROVIDER\r\n")}};
+            ModDeclarations::parse(QStringLiteral("kotlinforforge-4.11.0-all.jar"), entries, {},
+                                   &parsedJarJar);
+            check(ModDeclarations::nestedJarEntries(parsedJarJar) ==
+                          QStringList{QStringLiteral("META-INF/jarjar/kffmod-4.11.0.jar")} &&
+                      parsedJarJar.fmlModType == QStringLiteral("LANGPROVIDER") &&
+                      parsedJarJar.problem.isEmpty(),
+                  "模组声明：识别 Forge jarjar/metadata.json 与 FMLModType: LANGPROVIDER");
+        }
+
+        // 3) AgentModCompat：双加载器 JAR 不泄漏另一加载器的依赖 + 模组间版本约束检查
+        {
+            ModDeclarations::Mod dualMod;
+            const QHash<QString, QByteArray> dualEntries{
+                {QStringLiteral("fabric.mod.json"),
+                 QByteArrayLiteral(R"({"id":"satisfying_buttons","version":"1.1.2","depends":{"minecraft":"1.20.1","fabric-api":"*"}})")},
+                {QStringLiteral("META-INF/mods.toml"),
+                 QByteArrayLiteral("[[mods]]\nmodId=\"satisfying_buttons\"\nversion=\"1.1.2\"\n"
+                                   "[[dependencies.satisfying_buttons]]\nmodId=\"forge\"\nmandatory=true\nversionRange=\"[47,)\"\n"
+                                   "[[dependencies.satisfying_buttons]]\nmodId=\"minecraft\"\nmandatory=true\nversionRange=\"[1.20.1,1.21)\"\n")}};
+            ModDeclarations::parse(QStringLiteral("satisfying_buttons-forge-1.1.2.jar"), dualEntries, {}, &dualMod);
+
+            ModDeclarations::Mod esfMod;
+            ModDeclarations::parse(
+                QStringLiteral("esf-0.8.2.jar"),
+                {{QStringLiteral("META-INF/mods.toml"),
+                  QByteArrayLiteral("[[mods]]\nmodId=\"entity_sound_features\"\nversion=\"0.8.2\"\n"
+                                    "[[dependencies.entity_sound_features]]\nmodId=\"entity_texture_features\"\nmandatory=true\nversionRange=\"[7.2,)\"\n")}},
+                {}, &esfMod);
+
+            ModDeclarations::Mod etfMod;
+            ModDeclarations::parse(
+                QStringLiteral("etf-7.1.jar"),
+                {{QStringLiteral("META-INF/mods.toml"),
+                  QByteArrayLiteral("[[mods]]\nmodId=\"entity_texture_features\"\nversion=\"7.1\"\n")}},
+                {}, &etfMod);
+
+            ModDeclarations::Mod kffMod;
+            ModDeclarations::parse(
+                QStringLiteral("kotlinforforge-4.11.0-all.jar"),
+                {{QStringLiteral("META-INF/MANIFEST.MF"),
+                  QByteArrayLiteral("FMLModType: LANGPROVIDER\r\n")}},
+                {}, &kffMod);
+
+            auto wrap = [](const QString &name, const ModDeclarations::Mod &decl) {
+                AgentModCompat::InstalledFile f;
+                f.fileName = name;
+                f.enabled = true;
+                f.bytes = 1024;
+                f.declaration = decl;
+                return f;
+            };
+            AgentModCompat::Target forgeTarget;
+            forgeTarget.gameVersion = QStringLiteral("1.20.1");
+            forgeTarget.loader = QStringLiteral("forge");
+            forgeTarget.loaderVersion = QStringLiteral("47.3.22");
+            forgeTarget.javaMajor = 17;
+
+            const AgentModCompat::Analysis analysis = AgentModCompat::analyzeLocal(
+                {wrap(QStringLiteral("satisfying_buttons-forge-1.1.2.jar"), dualMod),
+                 wrap(QStringLiteral("esf-0.8.2.jar"), esfMod),
+                 wrap(QStringLiteral("etf-7.1.jar"), etfMod),
+                 wrap(QStringLiteral("kotlinforforge-4.11.0-all.jar"), kffMod)},
+                forgeTarget);
+            check(!hasIssue(analysis, QStringLiteral("missing_dependency"),
+                            QStringLiteral("satisfying_buttons-forge-1.1.2.jar")),
+                  "兼容判定：双加载器 JAR 在 Forge 实例下不误报缺 fabric-api");
+            check(!hasIssue(analysis, QStringLiteral("unknown"),
+                            QStringLiteral("kotlinforforge-4.11.0-all.jar")),
+                  "兼容判定：FMLModType: LANGPROVIDER 不误报无模组声明");
+            const AgentModCompat::Issue *depMismatch = findIssue(
+                analysis, QStringLiteral("incompatible_version"), QStringLiteral("esf-0.8.2.jar"));
+            check(depMismatch != nullptr &&
+                      depMismatch->detail.contains(QStringLiteral("entity_texture_features")) &&
+                      depMismatch->detail.contains(QStringLiteral("[7.2,)")),
+                  "兼容判定：模组间前置版本过低直接报 incompatible_version",
+                  depMismatch != nullptr ? depMismatch->detail : QString());
+        }
+
+        // 4) mods.resolveProject：Modrinth 未命中时自动回退 CurseForge 指纹反查
+        {
+            QTemporaryDir cfTemp;
+            check(cfTemp.isValid(), "CF 指纹夹具：临时目录");
+            const QString cfMods = cfTemp.filePath(QStringLiteral("mods"));
+            QDir().mkpath(cfMods);
+            const QString cfJar = cfMods + QStringLiteral("/citadel_fix-1.2.jar");
+            check(makeFakeJar(
+                      cfJar,
+                      {{QStringLiteral("META-INF/mods.toml"),
+                        QByteArrayLiteral("[[mods]]\nmodId=\"citadel_fix\"\nversion=\"1.2\"\n")}}),
+                  "CF 指纹夹具：造 citadel_fix JAR");
+            FakeLauncherHost cfLauncher;
+            cfLauncher.modsDirectoryPath = cfMods;
+            AgentHostModEntry cfEntry;
+            cfEntry.fileName = QStringLiteral("citadel_fix-1.2.jar");
+            cfEntry.enabled = true;
+            cfEntry.bytes = QFileInfo(cfJar).size();
+            cfEntry.path = cfJar;
+            cfLauncher.modEntries.append(cfEntry);
+            FakeModHost cfModHost;
+            cfModHost.supportCurseForgeFingerprint = true;
+            cfModHost.platformEntries = {};  // Modrinth 未命中
+            AgentModCompat::PlatformEntry cfHit;
+            cfHit.projectId = QStringLiteral("1265931");
+            cfHit.versionId = QStringLiteral("6539241");
+            cfHit.versionNumber = QStringLiteral("citadel_fix-1.2.jar");
+            cfModHost.cfFingerprintEntries = {cfHit};
+            AgentModToolEngine cfEngine(&cfLauncher, &cfModHost,
+                                        [](QString *p) {
+                                            if (p != nullptr) p->clear();
+                                            AgentToolContext ctx = testContext();
+                                            ctx.permissionMode = AgentPermissionMode::Auto;
+                                            return ctx;
+                                        },
+                                        QCoreApplication::instance());
+            Collector cfCollector;
+            cfCollector.attach(&cfEngine);
+            const AgentToolResult ask = cfEngine.invoke(callFor(
+                QStringLiteral("mods.resolveProject"),
+                QJsonObject{{QStringLiteral("modId"), QStringLiteral("citadel_fix")}}));
+            if (ask.status == AgentToolResult::Status::ApprovalRequired) {
+                cfEngine.resolveApproval(approvalIdOf(ask), true);
+            }
+            check(waitFor(cfCollector), "CF 指纹回退：在时限内交付");
+            check(cfCollector.result.status == AgentToolResult::Status::Ok &&
+                      cfCollector.result.data.value(QStringLiteral("source")).toString() ==
+                          QStringLiteral("curseforge") &&
+                      cfCollector.result.data.value(QStringLiteral("matchedBy")).toString() ==
+                          QStringLiteral("fingerprint") &&
+                      cfCollector.result.data.value(QStringLiteral("projectId")).toString() ==
+                          QStringLiteral("1265931") &&
+                      cfModHost.cfFingerprintCalls == 1,
+                  "CF 指纹回退：Modrinth 未命中时自动按 CurseForge 指纹精确认领项目号",
+                  cfCollector.result.summary);
+        }
+    }
+
+    // ---------------------------------------------------------------- Maven 推荐版本、依赖图区间与判据来源
+    {
+        // citadel_fix 声明 citadel "1.0.0"（裸版本号）：Maven 把它当推荐版本，运行时任何版本都满足；
+        // 实际盘上是 citadel 2.6.1，启动也正常。判成「只接受 1.0.0」会报出并不存在的版本不符。
+        ModDeclarations::Mod fixer;
+        ModDeclarations::parse(
+            QStringLiteral("citadel_fix-1.2.jar"),
+            {{QStringLiteral("META-INF/mods.toml"),
+              QByteArrayLiteral("[[mods]]\nmodId=\"citadel_fix\"\nversion=\"1.2\"\n"
+                                "[[dependencies.citadel_fix]]\nmodId=\"citadel\"\nmandatory=true\n"
+                                "versionRange=\"1.0.0\"\n")}},
+            {}, &fixer);
+        ModDeclarations::Mod citadel;
+        ModDeclarations::parse(
+            QStringLiteral("citadel-2.6.1-1.20.1.jar"),
+            {{QStringLiteral("META-INF/mods.toml"),
+              QByteArrayLiteral("[[mods]]\nmodId=\"citadel\"\nversion=\"2.6.1\"\n")}},
+            {}, &citadel);
+        // 带方括号的集合照判：esf 要 etf [7.2,)，盘上是 7.1。
+        ModDeclarations::Mod esf;
+        ModDeclarations::parse(
+            QStringLiteral("esf-0.8.2.jar"),
+            {{QStringLiteral("META-INF/mods.toml"),
+              QByteArrayLiteral("[[mods]]\nmodId=\"entity_sound_features\"\nversion=\"0.8.2\"\n"
+                                "[[dependencies.entity_sound_features]]\n"
+                                "modId=\"entity_texture_features\"\nmandatory=true\n"
+                                "versionRange=\"[7.2,)\"\n")}},
+            {}, &esf);
+        ModDeclarations::Mod etf;
+        ModDeclarations::parse(
+            QStringLiteral("etf-7.1.jar"),
+            {{QStringLiteral("META-INF/mods.toml"),
+              QByteArrayLiteral("[[mods]]\nmodId=\"entity_texture_features\"\nversion=\"7.1\"\n")}},
+            {}, &etf);
+        // 声明了但盘上没有的前置。
+        ModDeclarations::Mod fluidium;
+        ModDeclarations::parse(
+            QStringLiteral("fluidium-1.4.0.jar"),
+            {{QStringLiteral("META-INF/mods.toml"),
+              QByteArrayLiteral("[[mods]]\nmodId=\"fluidium\"\nversion=\"1.20.1-1.4.0\"\n"
+                                "[[dependencies.fluidium]]\nmodId=\"duplicationless\"\n"
+                                "mandatory=true\nversionRange=\"[1.1.5,)\"\n")}},
+            {}, &fluidium);
+        // Fabric 声明不走 Maven：裸版本号仍然是精确值。
+        ModDeclarations::Mod fabricDependent;
+        ModDeclarations::parse(
+            QStringLiteral("fabric-dependent-1.0.jar"),
+            {{QStringLiteral("fabric.mod.json"),
+              QByteArrayLiteral(R"({"id":"fabric_dependent","version":"1.0","depends":{"minecraft":">=1.20","libx":"1.0"}})")}},
+            {}, &fabricDependent);
+        ModDeclarations::Mod libx;
+        ModDeclarations::parse(
+            QStringLiteral("libx-2.0.jar"),
+            {{QStringLiteral("fabric.mod.json"),
+              QByteArrayLiteral(R"({"id":"libx","version":"2.0","depends":{"minecraft":">=1.20"}})")}},
+            {}, &libx);
+
+        check(fixer.declarations.size() == 1 && fixer.declarations.constFirst().mavenRanges &&
+                  !fabricDependent.declarations.constFirst().mavenRanges,
+              "模组声明：只有 mods.toml 的声明按 Maven 区间语法判");
+
+        const auto wrap = [](const QString &name, const ModDeclarations::Mod &decl) {
+            AgentModCompat::InstalledFile f;
+            f.fileName = name;
+            f.enabled = true;
+            f.bytes = 1024;
+            f.declaration = decl;
+            return f;
+        };
+        AgentModCompat::Target forgeTarget;
+        forgeTarget.gameVersion = QStringLiteral("1.20.1");
+        forgeTarget.loader = QStringLiteral("forge");
+        forgeTarget.loaderVersion = QStringLiteral("47.3.22");
+        forgeTarget.javaMajor = 17;
+
+        const QList<AgentModCompat::InstalledFile> files{
+            wrap(QStringLiteral("citadel_fix-1.2.jar"), fixer),
+            wrap(QStringLiteral("citadel-2.6.1-1.20.1.jar"), citadel),
+            wrap(QStringLiteral("esf-0.8.2.jar"), esf),
+            wrap(QStringLiteral("etf-7.1.jar"), etf),
+            wrap(QStringLiteral("fluidium-1.4.0.jar"), fluidium)};
+        const AgentModCompat::Analysis analysis =
+            AgentModCompat::analyzeLocal(files, forgeTarget);
+        check(!hasIssue(analysis, QStringLiteral("incompatible_version"),
+                        QStringLiteral("citadel_fix-1.2.jar")),
+              "兼容判定：mods.toml 裸版本号是推荐版本，不报版本不符");
+        check(hasIssue(analysis, QStringLiteral("incompatible_version"),
+                       QStringLiteral("esf-0.8.2.jar")),
+              "兼容判定：带方括号的集合仍然照判版本不符");
+
+        AgentModCompat::Target fabricTarget = forgeTarget;
+        fabricTarget.loader = QStringLiteral("fabric");
+        const AgentModCompat::Analysis fabricAnalysis = AgentModCompat::analyzeLocal(
+            {wrap(QStringLiteral("fabric-dependent-1.0.jar"), fabricDependent),
+             wrap(QStringLiteral("libx-2.0.jar"), libx)},
+            fabricTarget);
+        check(hasIssue(fabricAnalysis, QStringLiteral("incompatible_version"),
+                       QStringLiteral("fabric-dependent-1.0.jar")),
+              "兼容判定：Fabric 声明的裸版本号仍是精确值");
+
+        // 依赖图：模组间 depends 边带声明区间、三态判定与判据来源。
+        const AgentModGraph::Graph graph = AgentModGraph::build(files, forgeTarget);
+        const auto edgeOf = [&graph](const QString &from, const QString &to) {
+            for (const AgentModGraph::Edge &edge : graph.edges) {
+                if (edge.relation == QStringLiteral("depends") && edge.from == from &&
+                    edge.to == to) {
+                    return edge;
+                }
+            }
+            return AgentModGraph::Edge{};
+        };
+        const AgentModGraph::Edge recommended = edgeOf(QStringLiteral("citadel_fix"),
+                                                        QStringLiteral("citadel"));
+        check(recommended.versionRange == QStringLiteral("1.0.0") &&
+                  recommended.satisfied == QStringLiteral("yes") &&
+                  recommended.source.contains(QStringLiteral("META-INF/mods.toml")) &&
+                  recommended.source.contains(QStringLiteral("citadel")),
+              "依赖图：推荐版本边带区间原文、判定与声明条目",
+              recommended.source);
+        const AgentModGraph::Edge mismatch = edgeOf(QStringLiteral("entity_sound_features"),
+                                                    QStringLiteral("entity_texture_features"));
+        check(mismatch.versionRange == QStringLiteral("[7.2,)") &&
+                  mismatch.satisfied == QStringLiteral("no"),
+              "依赖图：版本确实不满足的边判 no", mismatch.satisfied);
+        const AgentModGraph::Edge missingEdge = edgeOf(QStringLiteral("fluidium"),
+                                                       QStringLiteral("duplicationless"));
+        check(missingEdge.satisfied == QStringLiteral("no") &&
+                  graph.missing.contains(QStringLiteral("duplicationless")),
+              "依赖图：声明了但盘上没有的前置判 no 并进 missing");
+    }
+
+    // ---------------------------------------------------------------- Part C：版本比较统一与多提供方一致
+    {
+        const auto semver = ModVersionDeclaration::Syntax::Semver;
+        const auto fabric = ModVersionDeclaration::Syntax::Fabric;
+        check(ModVersionDeclaration::matches(QJsonValue(QStringLiteral(">=6.3.3")),
+                                             QStringLiteral("6.3.3+72073ef09e"), semver) ==
+                  ModVersionDeclaration::Match::Yes &&
+                  ModVersionDeclaration::matches(QJsonValue(QStringLiteral(">=6.3.3")),
+                                                 QStringLiteral("6.3.3+72073ef09e"), fabric) ==
+                      ModVersionDeclaration::Match::Yes &&
+                  AgentModSolve::rangeMatches(QStringLiteral(">=6.3.3"),
+                                              QStringLiteral("6.3.3+72073ef09e")) ==
+                      QStringLiteral("yes"),
+              "版本比较：构建元数据不参与优先级，6.3.3+72073ef09e 满足 >=6.3.3");
+        check(ModVersionDeclaration::matches(QJsonValue(QStringLiteral(">=0.9.4")),
+                                             QStringLiteral("0.9.4-beta.1"), fabric) ==
+                  ModVersionDeclaration::Match::No &&
+                  AgentModSolve::rangeMatches(QStringLiteral(">=0.9.4"),
+                                              QStringLiteral("0.9.4-beta.1")) ==
+                      QStringLiteral("no"),
+              "版本比较：0.9.4-beta.1 仍低于 0.9.4，不满足 >=0.9.4");
+        // 预发布下界：0.9.4- 是空预发布下界，连预发布一起算。
+        check(ModVersionDeclaration::matches(QJsonValue(QStringLiteral(">=0.9.4-")),
+                                             QStringLiteral("0.9.4-beta.1"), fabric) ==
+                  ModVersionDeclaration::Match::Yes,
+              "版本比较：>=0.9.4- 接受 0.9.4 的预发布");
+
+        // 同一组已装声明：fabric-api 提供 networking 6.3.5，malilib 自带旧版 6.3.3；
+        // malilib 声明 >=6.3.3。求解器、依赖图、兼容性分析不能再一边说不满足一边说正常。
+        ModDeclarations::Mod malilib;
+        ModDeclarations::parse(
+            QStringLiteral("malilib-fabric-26.2-0.29.6.jar"),
+            {{QStringLiteral("fabric.mod.json"),
+              QByteArrayLiteral(R"({"id":"malilib","version":"0.29.6","depends":{"minecraft":"26.2","fabric-networking-api-v1":">=6.3.3"}})")}},
+            {}, &malilib);
+        if (!malilib.providedIds.contains(QStringLiteral("fabric-networking-api-v1"))) {
+            malilib.providedIds.append(QStringLiteral("fabric-networking-api-v1"));
+            malilib.providedVersions.insert(QStringLiteral("fabric-networking-api-v1"),
+                                            QStringLiteral("6.3.3+72073ef09e"));
+        } else {
+            malilib.providedVersions.insert(QStringLiteral("fabric-networking-api-v1"),
+                                            QStringLiteral("6.3.3+72073ef09e"));
+        }
+        ModDeclarations::Mod fabricApi;
+        ModDeclarations::parse(
+            QStringLiteral("fabric-api-0.161.0+26.2.jar"),
+            {{QStringLiteral("fabric.mod.json"),
+              QByteArrayLiteral(R"({"id":"fabric-api","version":"0.161.1+26.2","depends":{"minecraft":"26.2"}})")}},
+            {}, &fabricApi);
+        fabricApi.providedIds.append(QStringLiteral("fabric-networking-api-v1"));
+        fabricApi.providedVersions.insert(QStringLiteral("fabric-networking-api-v1"),
+                                          QStringLiteral("6.3.5+2989c6a09e"));
+
+        AgentModCompat::InstalledFile malilibFile;
+        malilibFile.fileName = QStringLiteral("malilib-fabric-26.2-0.29.6.jar");
+        malilibFile.enabled = true;
+        malilibFile.bytes = 1024;
+        malilibFile.declaration = malilib;
+        AgentModCompat::InstalledFile fabricApiFile;
+        fabricApiFile.fileName = QStringLiteral("fabric-api-0.161.0+26.2.jar");
+        fabricApiFile.enabled = true;
+        fabricApiFile.bytes = 2048;
+        fabricApiFile.declaration = fabricApi;
+
+        AgentModCompat::Target target;
+        target.gameVersion = QStringLiteral("26.2");
+        target.loader = QStringLiteral("fabric");
+        target.loaderVersion = QStringLiteral("0.19.5");
+        target.javaMajor = 25;
+
+        const AgentModCompat::Analysis analysis =
+            AgentModCompat::analyzeLocal({malilibFile, fabricApiFile}, target);
+        bool hasDependencyProblem = false;
+        for (const AgentModCompat::Issue &issue : analysis.issues) {
+            if (issue.modId == QStringLiteral("malilib") &&
+                (issue.type == QStringLiteral("missing_dependency") ||
+                 issue.type == QStringLiteral("incompatible_version"))) {
+                hasDependencyProblem = true;
+            }
+        }
+        check(!hasDependencyProblem,
+              "兼容性分析：多提供方里任一版本满足 >=6.3.3 即不报不满足");
+
+        const AgentModGraph::Graph graph =
+            AgentModGraph::build({malilibFile, fabricApiFile}, target);
+        bool graphSatisfied = false;
+        for (const AgentModGraph::Edge &edge : graph.edges) {
+            if (edge.from == QStringLiteral("malilib") &&
+                edge.to == QStringLiteral("fabric-networking-api-v1") &&
+                edge.relation == QStringLiteral("depends")) {
+                graphSatisfied = edge.satisfied == QStringLiteral("yes");
+            }
+        }
+        check(graphSatisfied, "依赖图：多提供方里命中 6.3.5 即判 satisfied=yes");
+
+        AgentModSolve::Request request;
+        request.gameVersion = target.gameVersion;
+        request.loader = target.loader;
+        request.loaderVersion = target.loaderVersion;
+        for (int order = 0; order < 2; ++order) {
+            AgentModSolve::Installed installedMalilib;
+            installedMalilib.modId = QStringLiteral("malilib");
+            installedMalilib.version = QStringLiteral("0.29.6");
+            installedMalilib.enabled = true;
+            installedMalilib.provides = {QStringLiteral("fabric-networking-api-v1")};
+            installedMalilib.providedVersions.insert(QStringLiteral("fabric-networking-api-v1"),
+                                                     QStringLiteral("6.3.3+72073ef09e"));
+            installedMalilib.depends.append({QStringLiteral("fabric-networking-api-v1"),
+                                             QStringLiteral(">=6.3.3"), fabric});
+            AgentModSolve::Installed installedFabricApi;
+            installedFabricApi.modId = QStringLiteral("fabric-api");
+            installedFabricApi.version = QStringLiteral("0.161.1+26.2");
+            installedFabricApi.enabled = true;
+            installedFabricApi.provides = {QStringLiteral("fabric-networking-api-v1")};
+            installedFabricApi.providedVersions.insert(QStringLiteral("fabric-networking-api-v1"),
+                                                       QStringLiteral("6.3.5+2989c6a09e"));
+            request.installed = order == 0
+                                    ? QList<AgentModSolve::Installed>{installedMalilib, installedFabricApi}
+                                    : QList<AgentModSolve::Installed>{installedFabricApi, installedMalilib};
+            request.mayDisable = {QStringLiteral("malilib"), QStringLiteral("fabric-api")};
+            const AgentModSolve::Solution solution = AgentModSolve::solve(request);
+            check(solution.solved && solution.unsatisfiedConstraints.isEmpty(),
+                  order == 0 ? QStringLiteral("求解器：两个提供方按顺序 A 时 >=6.3.3 仍满足")
+                             : QStringLiteral("求解器：两个提供方按顺序 B 时 >=6.3.3 仍满足"),
+                  solution.explanation);
+        }
+
+        // 只有旧版 6.3.3 时仍要如实报不满足（比较器本身没有放宽）。
+        AgentModSolve::Request oldOnly;
+        oldOnly.gameVersion = target.gameVersion;
+        oldOnly.loader = target.loader;
+        AgentModSolve::Installed oldMalilib;
+        oldMalilib.modId = QStringLiteral("malilib");
+        oldMalilib.version = QStringLiteral("0.29.6");
+        oldMalilib.enabled = true;
+        oldMalilib.provides = {QStringLiteral("fabric-networking-api-v1")};
+        oldMalilib.providedVersions.insert(QStringLiteral("fabric-networking-api-v1"),
+                                           QStringLiteral("6.3.3+72073ef09e"));
+        oldMalilib.depends.append({QStringLiteral("fabric-networking-api-v1"),
+                                   QStringLiteral(">=6.3.4"), fabric});
+        oldOnly.installed = {oldMalilib};
+        const AgentModSolve::Solution oldSolution = AgentModSolve::solve(oldOnly);
+        check(!oldSolution.solved && !oldSolution.unsatisfiedConstraints.isEmpty(),
+              "求解器：6.3.3+72073ef09e 不满足 >=6.3.4（构建元数据不当作更高）",
+              oldSolution.explanation);
+    }
 }

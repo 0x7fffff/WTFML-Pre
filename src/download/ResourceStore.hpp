@@ -43,6 +43,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QCache>
 #include <QHash>
 #include <QList>
 #include <QNetworkRequest>
@@ -67,6 +68,9 @@ public:
     explicit ResourceStore(QObject *parent = nullptr);
     ResourceStore(QObject *parent, const std::function<QNetworkAccessManager *(QObject *)> &networkFactory);
     ~ResourceStore() override;
+
+    /// 主窗口收进 HUD / 托盘时释放运行期图标副本。盘上缓存不动，重新打开时可直接恢复。
+    void releaseMemoryCache();
 
     /// CurseForge 那两发请求要用的设置（**和 VersionManager 那一对是同一件事、同一个来源**：
     /// 都是 MainWindow 从 LauncherSettings 推过来，判断和取舍都在
@@ -104,7 +108,8 @@ public:
     void search(const QString &requestKey, ResourceCatalog::Kind kind,
                 ResourceCatalog::Source source, const QString &query,
                 const QString &gameVersion = QString(), const QString &loader = QString(),
-                const QString &category = QString(), bool matchPartialNames = false);
+                const QString &category = QString(), bool matchPartialNames = false,
+                const QList<ResourceCatalog::SearchCursor> &pages = {});
     void cancelSearch(ResourceCatalog::Kind kind, ResourceCatalog::Source source);
 
     /**
@@ -369,8 +374,7 @@ public:
     /// 掐掉所有还在飞的请求（窗口关了、或者要重来一遍时用）。
     void abortAll();
 
-    /// 一页取多少条。**没有"加载更多"**：这一轮就是搜一页出来给用户挑，翻页还没做
-    /// （要做得连 offset 和"结果到底有没有下一页"一起做，不是只把数字改大）。
+    /// 每个实际查询词单页请求的项目数。
     ///
     /// NOTE: 放在 signals 段**外面**（这里、而不是下面）—— 那一整段是给 moc 看的，
     /// 里面放一个数据成员 moc 会直接报 `Not a signal or slot declaration`。
@@ -421,8 +425,12 @@ private:
     void startResourceGet(const QString &requestKey, const QNetworkRequest &request,
                           RequestBudget::ControlGet::Completion finished,
                           bool fallbackAttempt = false);
+    struct SearchRequest {
+        QNetworkRequest request;
+        ResourceCatalog::SearchCursor cursor;
+    };
     void searchNext(const QString &requestKey, ResourceCatalog::Source source,
-                    QList<QNetworkRequest> requests, ResourceCatalog::SearchResult result);
+                    QList<SearchRequest> requests, ResourceCatalog::SearchResult result);
     /// CurseForge 版本列表的下一页（见 `fetchVersions(..., allPages=true)`）。状态在
     /// `m_versionsPages` 里，取消时整格摘掉即可，不靠 lambda 自持。
     void requestVersionsPage(const QString &requestKey, const QString &projectId,
@@ -537,8 +545,9 @@ private:
     /// 发批次的代号（只增不减，见 LatestRun::generation）。
     quint64 m_latestGeneration = 0;
     /// 图标：`Hit::iconCacheId()` -> 图。前面还有一层盘上的（见上面的静态函数），这里是
-    /// 这一趟运行的副本，命中它连盘都不用读。
-    QHash<QString, QPixmap> m_icons;
+    /// 这一趟运行的副本，命中它连盘都不用读。按估算的像素字节数限制，避免翻页或反复搜索
+    /// 后把所有图标一直留在私有内存里。盘上缓存仍然保留，淘汰后再次显示只需读盘。
+    QCache<QString, QPixmap> m_icons{16 * 1024 * 1024};
     /// 正在问的图标（同一格别问两遍）。
     QSet<QString> m_iconPending;
     /// 明确没有图标的（HTTP 404）。注意这和"这次没取到"**不是一回事**：网络失败不进这里，

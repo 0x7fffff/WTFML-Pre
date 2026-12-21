@@ -140,6 +140,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>解锁已保存账号</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>皮肤</source>
             <translation type="unfinished"></translation>
         </message>
@@ -149,6 +153,10 @@
         </message>
         <message>
             <source>登录于 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在等待系统密钥环解锁…</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -191,14 +199,6 @@
             <source>移除手动设置的皮肤，恢复此账号的默认皮肤。</source>
             <translation type="unfinished"></translation>
         </message>
-        <message>
-            <source>解锁已保存账号</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>正在等待系统密钥环解锁…</source>
-            <translation type="unfinished"></translation>
-        </message>
     </context>
     <context>
         <name>AccountStore</name>
@@ -231,6 +231,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>无法解密已保存的微软账号。请在原设备上解锁系统密钥环后重试。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>切换离线账号时保存设置失败：</source>
             <translation type="unfinished"></translation>
         </message>
@@ -238,6 +242,18 @@
             <source>账号已添加到列表。%1
 
 请重新选择该账号。若仍失败，请检查启动器设置的写入权限。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法保存恢复的账号，原有备份已保留。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>仍有已保存的微软账号无法解密。请使用保存这些账号时的系统用户和密钥环。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法保护本次微软登录凭据，原有账号已保留。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -326,22 +342,6 @@
         </message>
         <message>
             <source>无法清除上一个账号的登录信息（%1），已取消添加。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法解密已保存的微软账号。请在原设备上解锁系统密钥环后重试。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法保存恢复的账号，原有备份已保留。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>仍有已保存的微软账号无法解密。请使用保存这些账号时的系统用户和密钥环。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法保护本次微软登录凭据，原有账号已保留。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -632,6 +632,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>artifact 检索关键词无效。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>artifact 不存在或不可读。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -908,6 +912,10 @@
         </message>
         <message>
             <source>粘贴的图片</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>剪贴板里有图片来自网页，读不到。请把图片存成文件后拖进来，或用截图工具复制。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -1562,6 +1570,13 @@
         </message>
     </context>
     <context>
+        <name>AgentDiagnosticProjection</name>
+        <message>
+            <source>加载器 profile 这一趟没有核对（推不出可核对的坐标）；profile.ok=true 只表示没发现问题，不表示档案已核对。</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>AgentEgressPolicy</name>
         <message>
             <source>禁止读取和发送凭据文件或凭据存储。</source>
@@ -1640,6 +1655,14 @@
         </message>
         <message>
             <source>计划已连续 %1 次未通过本地校验，不再接受重新提交。请先用只读工具补齐信息；无法继续时，调用 workflow.reportBlocked 说明缺少什么。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>参数 %1 是 $from 占位符（%2）。占位符只在计划步骤里由启动器解析，直接调用请填上一步结果里的具体值，或把这次调用写成计划步骤。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>填具体值后重新调用；不要原样重试占位符。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1854,6 +1877,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>检索 artifact：命中 %1 条（已脱敏）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>审批请求已失效。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2032,6 +2059,10 @@
     <context>
         <name>AgentLauncherHost</name>
         <message>
+            <source>当前宿主不支持读取类路径。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>当前宿主不支持选择 Java。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2052,6 +2083,10 @@
         </message>
         <message>
             <source>上一次平台查询尚未结束。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>缺少模组文件路径。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2104,6 +2139,10 @@
         </message>
         <message>
             <source>mods 目录不存在。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>读不到实例的版本 json，无法列出类路径。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2346,6 +2385,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>类路径检查</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>列模组</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2570,6 +2613,14 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>类路径 %1 个条目都在盘上</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>类路径 %1 个条目里 %2 个不在盘上</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>模组概况</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2742,6 +2793,30 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>实例版本 json 缺失或打不开，无法核对加载器档案。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例没有安装加载器（原版）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>加载器档案不完整：实例是扁平目录，但版本 json 里认不出加载器。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>加载器档案缺失：实例挂在 %1 上，但目标加载器目录或档案不在了。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>加载器档案在，但读不到版本号，无法与期望版本 %1 核对。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>加载器档案在，但版本不符：当前 %1 %2，期望 %3。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>只恢复记录里那几份文件（版本 json、wtfml.meta、客户端 jar）；新装的加载器目录、libraries、存档与模组都不动。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2799,10 +2874,6 @@
         </message>
         <message>
             <source>实例自带加载器（扁平目录）：%1 %2</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>实例没有可用的加载器目录（原版或目录丢失）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3068,6 +3139,10 @@
         </message>
         <message>
             <source>已装好加载器 %1 %2；要用它请再调 loader.attach。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>loader.attach（同版本 attach 是空操作；要重建档案得装不同版本再 attach）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3785,6 +3860,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>需要前置 %1 %2（当前 %3）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>平台没有这个哈希的记录（可能是自行构建的版本）</source>
             <translation type="unfinished"></translation>
         </message>
@@ -3837,6 +3916,10 @@
         </message>
         <message>
             <source>这一版里没有哈希为 %1 的文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>哈希 %1 指向非主文件附件 %2，拒绝作为模组安装；请改用主文件 %3（sha1 %4）。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -4318,7 +4401,19 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件（事务 %3）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>模组修复：%1 个文件已写进工作区，删掉 %2 个旧文件（事务 %3）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件，删掉 %3 个旧文件（事务 %4）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>；保留本事务已改过的 %1 个同 mod id 前置文件（skippedDependencies）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -4426,10 +4521,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>%1 找不到该项目，请核对 projectId，且勿使用 versionId。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>无法开始查询版本列表。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -4450,15 +4541,31 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>可用 resources.search 查 source=curseforge 的项目号。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>已按哈希认领：%1 → 项目 %2</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>%1 找不到该项目，请核对 projectId，且勿使用 versionId。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>（另有 %1 份同 id 的启用文件）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>CurseForge 指纹库没认出这个文件（%1）；不按名字猜项目号。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>可用 resources.search 查 source=curseforge 的项目号。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法开始 CurseForge 指纹查询。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在按 CurseForge 指纹认领项目号…</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -5364,6 +5471,22 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>加密凭据写入失败（%1）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法保存凭据。请启动并解锁系统密钥环后重试。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法解密凭据。请检查当前账户的密钥存储。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>加密凭据清除失败（%1）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>DPAPI 保护失败，拒绝保存凭据（不降级为明文）。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -5377,22 +5500,6 @@
         </message>
         <message>
             <source>无可用凭据，需重新输入 API Key。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>加密凭据写入失败（%1）。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法解密凭据。请检查当前账户的密钥存储。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>加密凭据清除失败（%1）。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法保存凭据。请启动并解锁系统密钥环后重试。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -5944,6 +6051,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>密钥已加密保存，由当前账户的系统密钥环保护。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>从列表选择</source>
             <translation type="unfinished"></translation>
         </message>
@@ -5993,10 +6104,6 @@
         </message>
         <message>
             <source>不支持</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>密钥已加密保存，由当前账户的系统密钥环保护。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -6326,6 +6433,10 @@
             <source>读取模型 artifact</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>检索模型 artifact</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>AgentWebPolicy</name>
@@ -6571,6 +6682,14 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>最接近的合法工具名：%1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工具内部名用点号写法（例如 %1），不是下划线写法。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>%1 不能为工作流工具本身。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -6591,14 +6710,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>只能引用索引 0–%1，可用 step:&lt;索引&gt;.result.data.&lt;字段&gt;。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>当前步骤没有可引用的前序步骤，可用 step:&lt;索引&gt;.result.data.&lt;字段&gt;。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>%1 的参数 %2 引用了第 %3 步（或更后），只能引用前序步骤。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -6615,11 +6726,39 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>验证修复结果</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>计划须至少包含一个验证步：某一步写 `"verify": true`，或直接用 repair.verify / instance.testLaunch（这两个工具本身就当验证步算）。当前这份计划里所有步骤都是写操作，没有任何一步能观测修好没有。可直接复制到 planSteps 的修正模板：%1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>计划缺少目标：顶层 `goal`（≤ %1 字）没有写。整个参数是 {"goal":"…","steps":[{"tool":"…","arguments":{},"reason":"…"}]}；`goal` 与 `steps` 平级。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>计划目标过长（上限 %1 字）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>自动补上的验证步</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>…（共 %1 步）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>第 %1 步 %2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>计划仍有 %1 步未执行（已完成 %2 步：%3；还差：%4）。直接调用成功不算计划步骤，须按计划顺序补齐；无法继续时，请先调用 workflow.reportBlocked 说明原因。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -6631,11 +6770,15 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>计划未包含任何修复步骤，不能仅包含只读步骤。</source>
+            <source>合法引用范围是索引 0–%1。把 %2 的 %3 改成 {"$from":"%4"} 再提交。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>计划须至少包含一个验证步：某一步写 `"verify": true`，或直接用 repair.verify / instance.testLaunch（这两个工具本身就当验证步算）。当前这份计划里所有步骤都是写操作，没有任何一步能观测修好没有。</source>
+            <source>当前步骤没有可引用的前序步骤，不能使用 $from；删掉这个字段，改成具体值。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>计划未包含任何修复步骤，不能仅包含只读步骤。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -6665,10 +6808,6 @@
         </message>
         <message>
             <source>修复计划尚未通过审批。无法继续时，请先调用 workflow.reportBlocked 说明原因。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>计划仍有 %1 步未执行。无法继续时，请先调用 workflow.reportBlocked 说明原因。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -7975,6 +8114,14 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>微软登录服务未返回完整的令牌。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>微软授权已完成，但无法保存本次登录凭据。%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>无法写入启动器设置，登录信息未保存。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -8043,14 +8190,6 @@
             <source>新令牌没能写入本地（%1）。</source>
             <translation type="unfinished"></translation>
         </message>
-        <message>
-            <source>微软登录服务未返回完整的令牌。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>微软授权已完成，但无法保存本次登录凭据。%1</source>
-            <translation type="unfinished"></translation>
-        </message>
     </context>
     <context>
         <name>AuthlibClient</name>
@@ -8092,10 +8231,6 @@
         </message>
         <message>
             <source>认证服务器没有提供签名公钥，无法使用。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>该认证服务器未声明 %1，本启动器暂不支持。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -8182,6 +8317,10 @@
     <context>
         <name>AuthlibLoginPrompt</name>
         <message>
+            <source>该服务器未声明 Mojang 反特性检查。继续登录会让 authlib-injector 接管部分 Mojang 权限查询，请只在你信任该服务器时继续。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>服务器：%1
 %2
 确认无误后再点一次「%3」。</source>
@@ -8220,7 +8359,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>只支持声明开启 Mojang 反特性检查（feature.enable_mojang_anti_features）的服务器。第三方账号不能用于正版验证服务器或 Realms。</source>
+            <source>支持 Yggdrasil / authlib-injector 认证服务器。未声明 Mojang 反特性检查的服务器会在确认时提示风险；第三方账号不能用于正版验证服务器或 Realms。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -14877,7 +15016,15 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>用默认应用打开</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>在资源管理器中显示</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>在文件管理器中显示</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -15146,14 +15293,6 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>留空恢复默认显示名。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>用默认应用打开</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>在文件管理器中显示</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -16140,6 +16279,10 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>Shell 脚本 (*.sh)</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>批处理文件 (*.bat)</source>
             <translation type="unfinished"></translation>
         </message>
@@ -16442,10 +16585,6 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>含空格的路径要加双引号；参数里不能带双引号。留空表示不包装。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Shell 脚本 (*.sh)</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -18536,6 +18675,14 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>该版本需要原生库，但 %1 中没有找到解压后的文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>解压后未找到原生库：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>natives 组件尚未下载，请先重新下载该版本。缺少：%1</source>
             <translation type="unfinished"></translation>
         </message>
@@ -18561,14 +18708,6 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>无法启动游戏进程：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>该版本需要原生库，但 %1 中没有找到解压后的文件。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>解压后未找到原生库：%1</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -18727,42 +18866,6 @@ Minecraft %2 / %3 %4</source>
     <context>
         <name>MainWindow</name>
         <message>
-            <source>无法读取 Minecraft %1 的 Java 要求。请检查网络，或在「Java 管理」中手动指定 Java。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法读取 Minecraft %1 的 Java 要求。请检查网络，或在服务端启动设置中指定 Java。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法识别此服务端的 Minecraft 版本。请在服务端启动设置中指定 Java。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法选择服务端 Java</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>服务端目录已变化或有文件操作在进行。请稍后重新启动。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>服务端正在准备启动，请稍后再试。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>服务端启动使用 Java：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>正在读取 Minecraft %1 的 Java 要求…</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>%1 已停止（退出码 %2）。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>这不是无界面资源安装的续传记录。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -18812,6 +18915,42 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>未知错误</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法读取 Minecraft %1 的 Java 要求。请检查网络，或在「Java 管理」中手动指定 Java。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法读取 Minecraft %1 的 Java 要求。请检查网络，或在服务端启动设置中指定 Java。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法识别此服务端的 Minecraft 版本。请在服务端启动设置中指定 Java。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法选择服务端 Java</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务端目录已变化或有文件操作在进行。请稍后重新启动。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务端正在准备启动，请稍后再试。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务端启动使用 Java：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在读取 Minecraft %1 的 Java 要求…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 已停止（退出码 %2）。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -19714,10 +19853,6 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>%1 无搜索结果（%2）。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>此类别暂无内容。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -19731,10 +19866,6 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>尚未获取此版本的下载信息。请折叠后重新展开上方的游戏版本，然后重试。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>空搜索词</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -20516,6 +20647,10 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>无法打开账号与皮肤页：界面已被另一页占用。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法解锁已保存账号</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -21980,10 +22115,6 @@ Minecraft 版本：%3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>无法解锁已保存账号</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>不显示日志窗口</source>
             <translation type="unfinished"></translation>
         </message>
@@ -22013,6 +22144,21 @@ Minecraft 版本：%3
         </message>
         <message>
             <source>启动服务端时自动打开，手动关闭</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>MainWindowDownloadPage</name>
+        <message>
+            <source>上一页</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>第 1 页</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>下一页</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -33435,6 +33581,22 @@ Minecraft %2 / %3
     <context>
         <name>ResourceSearchController</name>
         <message>
+            <source>下一页</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在加载第 %1 页…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>第 %1 页</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>重试下一页</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>搜索%1失败：%2</source>
             <translation type="unfinished"></translation>
         </message>
@@ -35056,6 +35218,18 @@ Minecraft %2 / %3
     </context>
     <context>
         <name>ServerRun::ServerProcess</name>
+        <message>
+            <source>无法启动服务端后台进程。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法连接服务端后台控制台。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法向服务端发送停止命令。</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>服务端进程未启动（%1）。请检查 Java 设置。</source>
             <translation type="unfinished"></translation>

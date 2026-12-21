@@ -2,6 +2,7 @@
 #include <QCoreApplication>
 #include "MainWindow.hpp"
 #include "controllers/ResourceInstallController.hpp"
+#include "controllers/ResourceSearchController.hpp"
 #include "Animations.hpp"
 #include "InlineMessage.hpp"
 #include "MainWindowUI.hpp"
@@ -717,6 +718,14 @@ void ConnectionsController::setup() {
         if (QPushButton *searchButton = m_owner->m_ui->getDownloadFilterSearchButton(key)) {
             connect(searchButton, &QPushButton::clicked, m_owner,
                     [this, kind] { m_owner->startResourceSearch(kind); });
+        }
+        if (QPushButton *nextPage = m_owner->m_ui->getDownloadResourceNextPage(key)) {
+            connect(nextPage, &QPushButton::clicked, m_owner,
+                    [this, kind] { m_owner->m_resourceSearch->loadNextPage(kind); });
+        }
+        if (QPushButton *prevPage = m_owner->m_ui->getDownloadResourcePrevPage(key)) {
+            connect(prevPage, &QPushButton::clicked, m_owner,
+                    [this, kind] { m_owner->m_resourceSearch->loadPreviousPage(kind); });
         }
         // 「清空条件」：把名称框和四个筛子退回"不筛"，然后**重搜一发**（清完不动的话，
         // 界面和列表就对不上 —— 六个框全空着，底下还摆着上一批按老条件筛出来的结果）。

@@ -60,8 +60,7 @@ AgentWorkspaceStore::AgentWorkspaceStore(const QString &recordsRoot,
                                          const QString &workspacesRoot)
     : m_recordsRoot(recordsRoot.isEmpty() ? AgentPaths::workspaceRecordsDir()
                                           : QDir::cleanPath(recordsRoot)),
-      m_workspacesRoot(workspacesRoot.isEmpty() ? AppPaths::agentWorkspacesDir()
-                                                : QDir::cleanPath(workspacesRoot)) {}
+      m_workspacesRoot(workspacesRoot.isEmpty() ? QString() : QDir::cleanPath(workspacesRoot)) {}
 
 QString AgentWorkspaceStore::newId() {
     return QStringLiteral("ws-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -97,8 +96,13 @@ QString AgentWorkspaceStore::logsDir(const QString &id) const {
     return recordDir(id) + QStringLiteral("/logs");
 }
 
+QString AgentWorkspaceStore::workspacesRoot() const {
+    // 宿主创建时设置可能还没加载，切换游戏目录后也要按当前目录登记和校验。
+    return m_workspacesRoot.isEmpty() ? AppPaths::agentWorkspacesDir() : m_workspacesRoot;
+}
+
 QString AgentWorkspaceStore::workspaceRoot(const QString &id) const {
-    return m_workspacesRoot + QLatin1Char('/') + id;
+    return workspacesRoot() + QLatin1Char('/') + id;
 }
 
 bool AgentWorkspaceStore::writeRecord(const AgentWorkspaceRecord &record,
