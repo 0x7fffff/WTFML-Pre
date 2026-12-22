@@ -362,6 +362,20 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 
 `AgentToolSpec` 的 `displayName` 是用户可见的（工具卡标题、审批卡标题、命令摘要），一律按界面语言翻译；`description` 只发给模型（`tools[].function.description`），统一用源语言中文、不跟随界面语言 —— 同一份工具列表只有一个语言，不会半中半英。工具卡标题用 `displayName`（`AgentController::toolCardTitle()` 查注册表），MCP 等未登记的外部工具保留原名。
 
+### 9.1.1 工具可用性与会话类型
+
+每个内置工具在 `AgentToolRegistry::scopeOf()` 的登记表里写明作用域，新增工具必须登记；`toolsWithoutScope()` 由验证工程钉住，漏登记即失败。
+
+| 作用域 | 工具 | 服务端会话（只锁了服务端） |
+| --- | --- | --- |
+| `Session` | `artifact.*`、`workflow.*`、`skill.load`、`instance.list`、`settings.*`、`java.*`、`memory.suggest`、`backup.list`、`resources.search`、`web.*`、`command.diagnose`、`play.*` | 下发 |
+| `InstanceOrServer` | `logs.tail` / `logs.search` / `logs.readRange`、`crash.list`、`crash.readFull`、`diagnostics.crash`、`diagnostics.crashSnapshot` | 下发 |
+| `Instance` | `fs.*`、`instance.*`、`mods.*`、`loader.*`、`repair.*`、`upgrade.*`、`backup.create` / `backup.restore`、`resources.install`、`launcher.openPage`、`diagnostics.startup` | 不下发 |
+
+规则只有一条：服务端会话（工具上下文只有 `serverPath`、没有客户端实例）不下发 `Instance` 工具 —— 那些工具在那里只会回「会话尚未锁定实例」。没锁实例的普通会话不隐藏任何工具，第一次实例工具调用会锁定主页当前实例；不在登记表里的工具（MCP）按 `Session`，不隐藏。
+
+可用性由 `AgentController::toolAvailability()` 无副作用地现算（只读会话锁，不触发自动锁定）。`AgentCompositeToolEngine` 在 `schemas()` 里过滤、在 `invoke()` 里对硬调回 `missing_required_context` 并带 `unavailable: true`；每条用户消息的 `modelContext` 追加一行 `Tools not available in this session (server session, no client instance): …`，按前缀合并，整组不可用才写成 `fs.*`。
+
 ### 9.2 权限档与审批矩阵
 
 审批由全局设置 `Agent/PermissionMode` 控制，分三档：`ask`（逐项确认）、`auto`（自动审批，默认）、`full`（完全访问），在智能体页输入框底部工具条选择。策略判断在 `AgentApprovalPolicy::decide()` 中按以下顺序生效：

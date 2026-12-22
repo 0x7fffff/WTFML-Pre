@@ -23,6 +23,10 @@ AgentToolEngine *AgentCompositeToolEngine::findEngine(const QString &internalNam
     return nullptr;
 }
 
+AgentToolAvailability AgentCompositeToolEngine::currentAvailability() const {
+    return m_availability ? m_availability() : AgentToolAvailability{};
+}
+
 void AgentCompositeToolEngine::setCompletionSink(AgentToolSink sink) {
     m_sink = std::move(sink);
     for (AgentToolEngine *engine : m_engines) {
@@ -211,12 +215,16 @@ QJsonArray AgentCompositeToolEngine::engineSchemas() const {
 QJsonArray AgentCompositeToolEngine::schemas() const {
     QJsonArray result;
     const AgentSkill skill = m_workflow != nullptr ? m_workflow->skill() : AgentSkill{};
+    const AgentToolAvailability availability = currentAvailability();
     for (const QJsonValue &value : engineSchemas()) {
         const QJsonObject tool = value.toObject();
         const QJsonObject function = tool.value(QStringLiteral("function")).toObject();
         const QString wire = function.value(QStringLiteral("name")).toString();
         const QString internal = AgentToolRegistry::internalName(wire);
         if (!skill.allows(internal)) continue;
+        // 服务端会话没有客户端实例：需要实例的工具在这里永远只会回「会话尚未锁定实例」，
+        // 不如不下发；模型硬调时 invoke() 会说清该用哪几个。
+        if (!AgentToolRegistry::availableInSession(internal, availability)) continue;
         // #317 工具定义压缩：发给模型的那一份去掉纯校验用的长度/下限约束。
         // 只改注册表里有的内置工具；MCP 工具的 schema 由第三方服务器声明，原样下发。
         // 本地校验照旧用 `spec.schema`（完整），见 `AgentToolRegistry::validateArguments()`。
@@ -320,6 +328,24 @@ AgentToolResult AgentCompositeToolEngine::invoke(const Agent::ToolCall &call) {
         result.error.message = result.summary;
         result.data = QJsonObject{{QStringLiteral("errorCode"),
                                    QStringLiteral("unsupported_operation")}};
+        return result;
+    }
+    // 可用性先于阶段闸：这一发在本会话里根本用不了，不必先判计划、也不必弹审批。
+    if (!AgentToolRegistry::availableInSession(routed.name, currentAvailability())) {
+        AgentToolResult result;
+        result.status = AgentToolResult::Status::Error;
+        result.summary = QCoreApplication::translate(
+                             "AgentCompositeToolEngine",
+                             "服务端会话没有客户端实例，这个工具不可用：%1。服务端证据用 logs.* / crash.* / diagnostics.crashSnapshot。")
+                             .arg(routed.name);
+        result.error.kind = Agent::ErrorKind::ToolError;
+        result.error.message = result.summary;
+        result.data = QJsonObject{{QStringLiteral("unavailable"), true},
+                                  {QStringLiteral("scope"), QStringLiteral("instance")},
+                                  {QStringLiteral("serverSession"), true},
+                                  {QStringLiteral("errorCode"),
+                                   QStringLiteral("missing_required_context")}};
+        if (m_workflow != nullptr) m_workflow->recordResult(routed, result);
         return result;
     }
     // 越界判断先于阶段闸：只回「不提供」的引擎自己答复，别再被改写成 `missing_required_context`。

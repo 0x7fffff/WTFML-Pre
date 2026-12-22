@@ -962,6 +962,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>服务端会话没有客户端实例，这个工具不可用：%1。服务端证据用 logs.* / crash.* / diagnostics.crashSnapshot。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>审批请求已失效。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1233,6 +1237,12 @@
         </message>
         <message>
             <source>「%1」的文件有缺失。按修复流程直接开工：先核对完整性证据，再提交修复计划，批准后补齐并复查；能自己做的不要只给我人工步骤。全部做完再汇报结论、回退方式和未解决项。
+
+%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>「%1」的实例升级流程失败。请先核对升级阶段、失败原因、模组兼容性和文件状态，再给出可执行的修复计划。需要修改文件时先备份并取得确认，完成后汇报原因、回退方式和未解决项。
 
 %2</source>
             <translation type="unfinished"></translation>
@@ -2263,6 +2273,18 @@
         </message>
         <message>
             <source>会话尚未锁定实例。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>智能体已打开实例升级页面；目标版本和加载器仍需由用户确认。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>智能体已打开升级页面</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>智能体只能打开升级入口，不能替你确认目标版本。请在页面中选择对应的 Minecraft、加载器和版本后继续。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -13982,10 +14004,6 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>只读检查当前启用文件及有效缓存，不联网。资料未知时可先检查更新再查看。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>当前资源无可用的项目网址。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -14122,6 +14140,18 @@ Minecraft %2 / %3 %4</source>
         <message>
             <source>以下模组未找到匹配版本或未下载：
 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>只读检查当前启用文件及有效缓存；缺失的前置可在这里直接补装。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>只读检查当前启用文件及有效缓存。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>补全依赖</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -15293,6 +15323,10 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>留空恢复默认显示名。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在搜索来源…</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -17031,7 +17065,7 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>已完成。禁用旧模组 %1 个。恢复材料：%2</source>
+            <source>已完成。禁用旧模组 %1 个。恢复材料已保留。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -17593,12 +17627,6 @@ Minecraft %2 / %3 %4</source>
     </context>
     <context>
         <name>InstanceUpgradeController</name>
-        <message>
-            <source>
-文件变更：
-</source>
-            <translation type="unfinished"></translation>
-        </message>
         <message>
             <source>升级工作发生异常；恢复检查：%1</source>
             <translation type="unfinished"></translation>
@@ -18356,6 +18384,24 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>这个实例的主类要 Java %1（version.json 里写的是 %2），按主类算。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Java 版本不匹配：当前 %1（主版本 %2），此版本需要 Java %3</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Java 版本不匹配</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>当前使用的 Java 是 %1（主版本 %2），而此版本需要 Java %3。
+
+请在「设置 → Java」里换一个匹配的运行时，或在「实例设置…」里给这个实例指定 Java %3。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Java 版本不匹配（需要 Java %1）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -21148,44 +21194,6 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>「%1」仍在运行。关闭启动器后，游戏、存档和联机会继续运行。
-
-确认关闭启动器？</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>仍有 %1 个游戏在运行：%2。
-
-关闭启动器后，这些游戏会继续运行。确认关闭启动器？</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>游戏正在运行</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>关闭启动器</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>已关闭启动器，服务端已停止。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>已关闭启动器，服务端继续运行。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>已关闭启动器，游戏继续运行。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>服务端「%1」仍在运行。
-
-可选择保存并停止服务端，或关闭启动器后让它在后台继续运行。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>还有 %1 项排队任务将被取消。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -21210,9 +21218,29 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>仍有 %1 个服务端在运行：%2。
+            <source>游戏：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务端：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>仍有程序正在运行</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1
 
-可选择保存并停止服务端，或让它们在后台继续运行。</source>
+关闭启动器后，游戏和服务端会继续运行。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>继续关闭</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已关闭启动器，运行中的游戏和服务端继续运行。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -21221,14 +21249,6 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>停止服务端</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>保持后台运行</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>启动器已关闭，但服务端 %1 未正常停止。最近的存档修改可能未保存。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -21462,6 +21482,24 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>已删除服务端 %1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>删除文件</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>要从服务端「%1」里删除这个文件吗？
+
+%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法删除「%1」。请检查文件是否被占用。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已从服务端内容里删除「%1」。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -24641,11 +24679,23 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source> …（还有 %1 个）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>未识别：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>重复启用：%1（%2）。不自动选定版本或删除文件。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>（已禁用）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>当前版本或依赖资料未知；未知不代表没有依赖。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -24670,11 +24720,6 @@ SHA-256：%2
         </message>
         <message>
             <source>当前已识别启用清单</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>
-仅根据有效缓存和已识别资料判断；未识别项目仍需自行确认。不是完整求解器，不保证可启动，也不会修改文件。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -24727,6 +24772,10 @@ SHA-256：%2
         </message>
         <message>
             <source>全部下载</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>补全依赖</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -24791,10 +24840,6 @@ SHA-256：%2
         </message>
         <message>
             <source>游戏版本：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>当前版本或依赖资料未知。可先检查更新，再回来查看；未知不代表没有依赖。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -26054,6 +26099,10 @@ SHA-256：%2
         </message>
         <message>
             <source>未完成项：</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>按上面的原因调整升级方案，再从实例更新向导重新执行。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -30782,10 +30831,6 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>返回目标选择，重新检查</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>在独立向导中选择目标、检查模组并确认更新。更新当前实例前会创建完整快照。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -30820,6 +30865,15 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>当前实例：%1
+目标：Minecraft %2 / %3 %4
+
+保留启用：%5&#x3000;替换适配版：%6&#x3000;禁用但保留文件：%7&#x3000;待确认：%8
+
+%9%10</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>更新当前实例：完整快照并校验后替换，保留回滚。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -30828,31 +30882,15 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>当前实例：%1
-目标：Minecraft %2 / %3 %4
-
-保留启用：%5&#x3000;替换适配版：%6&#x3000;禁用但保留文件：%7&#x3000;待确认：%8
-
-%9
-
-存档跨版本后可能无法降级；执行前会检查磁盘空间。
-%11%10</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>更新当前实例：先创建并逐文件校验完整 ZIP 快照（约需 2 倍实例空间），原目录另行保留，可用「回滚上次更新…」恢复。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>创建独立副本并逐文件校验，约需一份实例空间；保留源实例，不重复创建 ZIP 快照。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>兼容声明不是运行保证。未知项必须明确选择处理方式，不会自动禁用；只有平台明确给出目标发行版的模组才提供「替换为平台适配版」，必要前置会自动补齐，替换失败时整个更新流程回滚。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>点击「开始更新」后在此处显示进度</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>关闭并重新检查</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -30883,12 +30921,6 @@ Minecraft %2 / %3
         <message>
             <source>
 游戏目录已改变，请关闭向导后重新进入。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>
-
-将下载并替换 %1 个模组；必要前置失败或任一替换失败时整个更新流程回滚，并生成原因报告。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -30986,6 +31018,12 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>
+
+目标：Minecraft %1 / %2 %3</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>已取消下载适配模组；整个更新流程未执行，源实例未作任何改动。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -31010,26 +31048,6 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>将要替换/新增以下 %1 个模组文件；嵌套 JAR 随父 JAR 一起替换。
-
-%2%3
-
-替换失败或必要前置失败时整个更新流程回滚，并生成原因报告。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>用户取消了替换；整个更新流程未执行，源实例未作任何改动。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>更新到 Minecraft %1 / %2 %3。
-
-有目标发行版的模组可替换为适配版（缺的前置会自动补齐），其余按保留或禁用处理；无法确认的需先选处理方式。
-替换失败或前置失败时整个更新流程回滚，并生成报告。
-存档跨版本后可能无法降级；请勿同时运行实例。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>
 
 替换失败原因报告：
@@ -31046,6 +31064,10 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>正在复制更新副本并校验，请等待事务结果…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法创建模组适配暂存目录，未开始替换。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -31072,18 +31094,6 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>已取消模组适配替换</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>模组适配替换失败</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>必要前置或适配文件缺失/校验失败。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>平台发行版在确认后发生变化（预览 %1，实际 %2）；更新已完整回滚，请重新检查配置后重试。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -31104,23 +31114,6 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>
-…（还有 %1 个文件）</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>确认替换模组</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>执行替换</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>取消并回滚</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>已下载并校验 %1 个文件。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -31130,6 +31123,17 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>暂时无法更新</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>
+
+将下载并替换 %1 个模组，失败时自动回滚。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>
+…（还有 %1 项）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -31151,14 +31155,6 @@ Minecraft %2 / %3
         <message>
             <source>实例更新声明检查：%1 项未知/需确认（必须逐项选择）
 %2</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>确认实例更新</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>准备并继续</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -33593,6 +33589,10 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>正在获取其他来源…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>重试下一页</source>
             <translation type="unfinished"></translation>
         </message>
@@ -35382,6 +35382,10 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>升级</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>这个文件夹里还没有文件。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -38130,14 +38134,6 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>至少选择一类要迁移的内容。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>请执行兼容性检查后确认迁移。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>目标或选择已更改，需要重新检查。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

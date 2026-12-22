@@ -25,6 +25,7 @@
  * 这里只把"谁按了什么 → 调哪一个 / 界面上那颗按钮该写什么字"接起来。
  */
 
+#include "server/ServerContent.hpp"
 #include "MainWindow.hpp"
 
 #include "../ui/InlineMessage.hpp"
@@ -1009,6 +1010,42 @@ void MainWindow::addServerContent() {
 
 void MainWindow::toggleServerContent(const QString &name, bool enable) {
     ServerManagementActions::toggleServerContent(this, name, enable);
+}
+
+void MainWindow::toggleServerContentFile(const QString &path) {
+    const QString name = QFileInfo(path).fileName();
+    if (name.isEmpty()) return;
+    // 现在是禁用着 ⇒ 这次是启用；否则是禁用（和那一页开关的方向一致）。
+    const bool enable = ServerContent::isDisabledName(name);
+    toggleServerContent(name, enable);
+}
+
+void MainWindow::deleteServerContentFile(const QString &path) {
+    const QString name = QFileInfo(path).fileName();
+    const QString folder = serverContentFolder();
+    if (name.isEmpty() || folder.isEmpty()) return;
+    if (!m_serverSettings->editable()) {
+        InlineMessage::warning(m_ui->overlay(), tr("当前无法修改"),
+                               MainWindowUI::serverSettingsRunningNote());
+        return;
+    }
+    if (!QFileInfo(QDir(folder).filePath(name)).isFile()) {
+        refreshServerContent();
+        return;
+    }
+    if (!InlineMessage::question(m_ui->overlay(), tr("删除文件"),
+                                 tr("要从服务端「%1」里删除这个文件吗？\n\n%2").arg(
+                                     m_serverSettings->serverId(), name),
+                                 tr("删除"), tr("取消"), false)) {
+        return;
+    }
+    if (!QFile::remove(QDir(folder).filePath(name))) {
+        InlineMessage::warning(m_ui->overlay(), tr("删除失败"),
+                               tr("无法删除「%1」。请检查文件是否被占用。").arg(name));
+        return;
+    }
+    appendLog(tr("已从服务端内容里删除「%1」。").arg(name));
+    refreshServerContent();
 }
 
 void MainWindow::openServerContentFolder() {

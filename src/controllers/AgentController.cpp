@@ -189,6 +189,7 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
     m_compositeEngine->setWorkflow(&m_workflow);
     m_compositeEngine->setStrictEgress(AgentSettings::strictEgress());
     m_compositeEngine->setPermissionMode(m_permissionMode);
+    m_compositeEngine->setAvailabilityProvider([this] { return toolAvailability(); });
     m_playTools->setStrictEgress(AgentSettings::strictEgress());
     m_playTools->setPermissionMode(m_permissionMode);
     // #317：Auto-safe 授权器由权限档驱动（auto / full 常开，继续负责事务绑定与 audit.json 审计）。
