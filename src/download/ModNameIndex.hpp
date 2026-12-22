@@ -107,7 +107,25 @@ public:
         if (byId < 0 || byUrl < 0 || (byId > 0 && byUrl > 0 && byId != byUrl)) return {};
         const qint64 selected = byId > 0 ? byId : byUrl;
         if (selected > 0) return {entryFor(selected), true};
-        return {entryFor(m_names.value(nameKey(title))), false};
+        const QString titleKey = nameKey(title);
+        const qint64 exact = m_names.value(titleKey);
+        if (exact > 0) return {entryFor(exact), false};
+        // Platform titles often append a short alias, for example
+        // "Just Enough Items (JEI)". Match a unique full name contained in
+        // that title so the direct MC百科 link does not fall back to search.
+        qint64 partial = 0;
+        for (const auto &entry : std::as_const(m_entries)) {
+            const QString original = nameKey(entry.original);
+            const QString chinese = nameKey(entry.chinese);
+            if (original.size() >= 3 && titleKey.contains(original)) {
+                if (partial != 0 && partial != entry.id) return {};
+                partial = entry.id;
+            } else if (chinese.size() >= 3 && titleKey.contains(chinese)) {
+                if (partial != 0 && partial != entry.id) return {};
+                partial = entry.id;
+            }
+        }
+        return {entryFor(partial), false};
     }
 
     QString searchName(const QString &query) const {

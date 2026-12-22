@@ -275,6 +275,21 @@ void ResourceInstallController::install(ResourceCatalog::Kind kind, QString disp
     installNow(kind, displayTitle, version, {}, *destination, projectIconId);
 }
 
+void ResourceInstallController::completeInstanceDependencies(
+    const QString &instanceId, const QList<ModDependencies::Lookup> &missing,
+    ResourceCatalog::Source source) {
+    if (instanceId.isEmpty() || missing.isEmpty()) return;
+    const QString instanceDir = AppPaths::versionDir(instanceId);
+    const InstallTarget destination{QDir(instanceDir).filePath(QStringLiteral("mods")), instanceId,
+                                    instanceDir};
+    if (!targetStillAvailable(destination)) return;
+    const ModDependencies::Target target = m_owner.dependencyTargetFor(instanceId, source);
+    startDependencyCheck(ResourceCatalog::Kind::Mod, m_owner.instanceDisplayName(instanceId),
+                         ResourceCatalog::VersionEntry{}, destination, target, missing,
+                         /*installedKnown=*/true, /*dependenciesOnly=*/false,
+                         /*reviewInstalled=*/true);
+}
+
 void ResourceInstallController::checkMissingDependenciesForUpdates(
     const QString &instanceId, const QList<SourceModUpdates> &updatesBySource,
     const QSet<QString> &extraInstalledKeys) {
@@ -736,7 +751,7 @@ void ResourceInstallController::presentDependencyPlan(DependencyCheck check,
         }
         InlineMessageBox prompt(MessageKind::Question, ModDependencies::dependencyPromptTitle(), text,
                                 {ModDependencies::dependencyOnlyThisButtonText(),
-                                 plan.unresolved.isEmpty() ? ModDependencies::dependencyAllButtonText()
+                                plan.unresolved.isEmpty() ? ModDependencies::dependencyCompleteButtonText()
                                                            : MainWindow::tr("下载可用前置")},
                                 0, -1);
         prompt.setNote(ModDependencies::dependencyPromptNoteText());
