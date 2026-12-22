@@ -24,6 +24,7 @@
 #include "controllers/InstallPageController.hpp"
 #include "controllers/DownloadTaskLedgerController.hpp"
 #include "controllers/AgentController.hpp"
+#include "download/ModNameIndex.hpp"
 #include "manage/VersionManager.hpp"
 #include "operations/InstanceUpgrade.hpp"
 #include "operations/UpgradePageState.hpp"
@@ -1266,6 +1267,31 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
                                      one.fromVersion = info.value(QStringLiteral("fromVersion")).toString();
                                      one.toVersion = info.value(QStringLiteral("versionNumber")).toString();
                                      one.fromDependency = false;
+                                     // 升级替换本质上也是一次下载：落盘名按**同一套设置**（原始名 / 中文名 / 方括号…）
+                                     // 走，不然同一个模组从下载页装是 `[钠] sodium.jar`、从升级进来却成了 `sodium.jar`。
+                                     // 认不出中文名、或与候选目录里别的文件撞名时保平台名 —— 绝不因为改名把整趟更新弄失败。
+                                     {
+                                         const qsizetype colon = project.indexOf(QLatin1Char(':'));
+                                         ResourceCatalog::Source renameSource = ResourceCatalog::Source::Modrinth;
+                                         const QString renameProject =
+                                             colon > 0 && ResourceCatalog::sourceFromKey(project.left(colon), &renameSource)
+                                                 ? project.mid(colon + 1)
+                                                 : project;
+                                         const QString preferred = ModNameIndex::downloadFileName(
+                                             one.fileName, renameSource, renameProject,
+                                             ResourceCatalog::projectPageUrl(renameSource, ResourceCatalog::Kind::Mod, QString()),
+                                             info.value(QStringLiteral("title")).toString());
+                                         if (!preferred.isEmpty() && preferred != one.fileName &&
+                                             InstanceFiles::validateFileName(preferred).isEmpty()) {
+                                             // 候选目录里所有替换文件都还在**平台名**上；按同一个目录判撞名即可，
+                                             // 真正落盘时 copyReplacementIntoCandidate() 还会按最终名字再遇一次。
+                                             const QString renameDir = QDir(stageDir).filePath(QStringLiteral("mods"));
+                                             const QString preferredPath = QDir(renameDir).filePath(preferred);
+                                             const bool conflicts = QFileInfo::exists(preferredPath) &&
+                                                                    QFileInfo(preferredPath).fileName() != one.replaces;
+                                             if (!conflicts) one.fileName = preferred;
+                                         }
+                                     }
                                      actualChanges.append(
                                          one.replaces.isEmpty()
                                              ? QObject::tr("新增：%1（%2 %3）")

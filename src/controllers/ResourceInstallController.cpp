@@ -940,8 +940,8 @@ void ResourceInstallController::installNow(ResourceCatalog::Kind kind, const QSt
                     : ResourceCatalog::projectPageUrl(source, kind, known->slug),
                 known == owner.m_resourceHits.cend() ? displayTitle : known->title);
             if (match.entry && !match.entry->chinese.isEmpty()) {
-                const QString format = QSettings().value(QStringLiteral("Resource/ModFileNameFormat")).toString();
-                const QString chosen = ModNameIndex::formatJarName(file->filename, match.entry->chinese, format);
+                const QString chosen = ModNameIndex::downloadFileName(
+                    file->filename, source, projectIconId.mid(separator + 1));
                 if (InstanceFiles::validateFileName(chosen).isEmpty()) resourceFile.filename = chosen;
                 for (const auto &style : ModNameIndex::fileNameFormats()) {
                     const QString name = ModNameIndex::formatJarName(file->filename, match.entry->chinese, style);

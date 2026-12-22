@@ -170,6 +170,22 @@ public:
                 QStringLiteral("prefix"), QStringLiteral("suffix")};
     }
 
+    /// 平台文件名 → 按「设置 → 下载 → 下载的文件名」处理后的落盘名。
+    ///
+    /// 下载、更新、实例升级替换**共用这一处**：后两者本质上也是下载，文件名得跟下载
+    /// 那一套（原名 / 中文名 / 方括号…）一致，不然同一个模组从下载页装是
+    /// `[钠] sodium.jar`、从升级替换进来却是 `sodium.jar`。
+    /// 认不出中文名时原样回平台名；调用方仍需过 `InstanceFiles::validateFileName()`。
+    static QString downloadFileName(const QString &platformFilename, Source source,
+                                    const QString &projectId, const QString &pageUrl = {},
+                                    const QString &title = {}) {
+        if (projectId.isEmpty()) return platformFilename;
+        const Match match = local().match(source, projectId, pageUrl, title);
+        if (!match.entry || match.entry->chinese.isEmpty()) return platformFilename;
+        const QString format = QSettings().value(QStringLiteral("Resource/ModFileNameFormat")).toString();
+        return formatJarName(platformFilename, match.entry->chinese, format);
+    }
+
     static QString formatJarName(const QString &filename, QString chinese, const QString &format) {
         if (!filename.endsWith(QLatin1String(".jar"), Qt::CaseInsensitive)) return filename;
         static const QRegularExpression invalid(QStringLiteral(R"([<>:"/\\|?*\p{Cc}\p{Cf}])"));
