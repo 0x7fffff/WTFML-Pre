@@ -934,6 +934,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>服务端会话没有客户端实例，这个工具不可用：%1。服务端证据用 logs.* / crash.* / diagnostics.crashSnapshot。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>审批请求已失效。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1540,6 +1544,13 @@
         </message>
     </context>
     <context>
+        <name>AgentDiagnosticProjection</name>
+        <message>
+            <source>加载器 profile 这一趟没有核对（推不出可核对的坐标）；profile.ok=true 只表示没发现问题，不表示档案已核对。</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>AgentEgressPolicy</name>
         <message>
             <source>禁止读取和发送凭据文件或凭据存储。</source>
@@ -1618,6 +1629,14 @@
         </message>
         <message>
             <source>计划已连续 %1 次未通过本地校验，不再接受重新提交。请先用只读工具补齐信息；无法继续时，调用 workflow.reportBlocked 说明缺少什么。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>参数 %1 是 $from 占位符（%2）。占位符只在计划步骤里由启动器解析，直接调用请填上一步结果里的具体值，或把这次调用写成计划步骤。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>填具体值后重新调用；不要原样重试占位符。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2014,6 +2033,10 @@
     <context>
         <name>AgentLauncherHost</name>
         <message>
+            <source>当前宿主不支持读取类路径。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>当前宿主不支持选择 Java。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2090,6 +2113,10 @@
         </message>
         <message>
             <source>mods 目录不存在。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>读不到实例的版本 json，无法列出类路径。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2344,6 +2371,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>类路径检查</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>列模组</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2568,6 +2599,14 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>类路径 %1 个条目都在盘上</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>类路径 %1 个条目里 %2 个不在盘上</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>模组概况</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2740,6 +2779,30 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>实例版本 json 缺失或打不开，无法核对加载器档案。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例没有安装加载器（原版）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>加载器档案不完整：实例是扁平目录，但版本 json 里认不出加载器。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>加载器档案缺失：实例挂在 %1 上，但目标加载器目录或档案不在了。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>加载器档案在，但读不到版本号，无法与期望版本 %1 核对。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>加载器档案在，但版本不符：当前 %1 %2，期望 %3。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>只恢复记录里那几份文件（版本 json、wtfml.meta、客户端 jar）；新装的加载器目录、libraries、存档与模组都不动。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2797,10 +2860,6 @@
         </message>
         <message>
             <source>实例自带加载器（扁平目录）：%1 %2</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>实例没有可用的加载器目录（原版或目录丢失）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3066,6 +3125,10 @@
         </message>
         <message>
             <source>已装好加载器 %1 %2；要用它请再调 loader.attach。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>loader.attach（同版本 attach 是空操作；要重建档案得装不同版本再 attach）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -6597,6 +6660,14 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>最接近的合法工具名：%1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工具内部名用点号写法（例如 %1），不是下划线写法。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>%1 不能为工作流工具本身。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -6617,14 +6688,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>只能引用索引 0–%1，可用 step:&lt;索引&gt;.result.data.&lt;字段&gt;。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>当前步骤没有可引用的前序步骤，可用 step:&lt;索引&gt;.result.data.&lt;字段&gt;。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>%1 的参数 %2 引用了第 %3 步（或更后），只能引用前序步骤。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -6641,11 +6704,39 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>验证修复结果</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>计划须至少包含一个验证步：某一步写 `"verify": true`，或直接用 repair.verify / instance.testLaunch（这两个工具本身就当验证步算）。当前这份计划里所有步骤都是写操作，没有任何一步能观测修好没有。可直接复制到 planSteps 的修正模板：%1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>计划缺少目标：顶层 `goal`（≤ %1 字）没有写。整个参数是 {"goal":"…","steps":[{"tool":"…","arguments":{},"reason":"…"}]}；`goal` 与 `steps` 平级。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>计划目标过长（上限 %1 字）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>自动补上的验证步</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>…（共 %1 步）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>第 %1 步 %2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>计划仍有 %1 步未执行（已完成 %2 步：%3；还差：%4）。直接调用成功不算计划步骤，须按计划顺序补齐；无法继续时，请先调用 workflow.reportBlocked 说明原因。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -6657,11 +6748,15 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>计划未包含任何修复步骤，不能仅包含只读步骤。</source>
+            <source>合法引用范围是索引 0–%1。把 %2 的 %3 改成 {"$from":"%4"} 再提交。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>计划须至少包含一个验证步：某一步写 `"verify": true`，或直接用 repair.verify / instance.testLaunch（这两个工具本身就当验证步算）。当前这份计划里所有步骤都是写操作，没有任何一步能观测修好没有。</source>
+            <source>当前步骤没有可引用的前序步骤，不能使用 $from；删掉这个字段，改成具体值。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>计划未包含任何修复步骤，不能仅包含只读步骤。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -6691,10 +6786,6 @@
         </message>
         <message>
             <source>修复计划尚未通过审批。无法继续时，请先调用 workflow.reportBlocked 说明原因。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>计划仍有 %1 步未执行。无法继续时，请先调用 workflow.reportBlocked 说明原因。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -21326,6 +21417,24 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>删除文件</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>要从服务端「%1」里删除这个文件吗？
+
+%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法删除「%1」。请检查文件是否被占用。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已从服务端内容里删除「%1」。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>同意并启动</source>
             <translation type="unfinished"></translation>
         </message>
@@ -35186,6 +35295,10 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>升级</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>这个文件夹里还没有文件。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

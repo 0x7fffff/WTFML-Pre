@@ -2499,6 +2499,9 @@ private:
     void addServerContent();
     /// 「启用」/「禁用」：把 `.disabled` 尾巴加上或摘掉（文件内容一个字节都不动）。
     void toggleServerContent(const QString &name, bool enable);
+    /// 服务端模组文件页发来的两条：按**绝对路径**改名（启用/禁用）或删除。
+    void toggleServerContentFile(const QString &path);
+    void deleteServerContentFile(const QString &path);
     void openServerContentFolder();
     /// 现在这一页选中的那一类落在哪个文件夹（找不到 / `level-name` 认不出来回空串）。
     QString serverContentFolder() const;
