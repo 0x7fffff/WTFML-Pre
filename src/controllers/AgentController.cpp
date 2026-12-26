@@ -198,6 +198,10 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
     m_compositeEngine->addEngine(m_webTools);
     m_compositeEngine->addEngine(m_commandTools);
     m_compositeEngine->addEngine(m_playTools);
+    // #498：「正在写回实例文件」由引擎现答 —— 停在审批卡上、回滚时任务中心照样能取消。
+    m_taskLedger->setCommittingProvider([this] {
+        return m_compositeEngine != nullptr && m_compositeEngine->committing();
+    });
     m_compositeEngine->setWorkflow(&m_workflow);
     m_compositeEngine->setStrictEgress(AgentSettings::strictEgress());
     m_compositeEngine->setPermissionMode(m_permissionMode);
@@ -668,6 +672,11 @@ void AgentController::shutdown() {
     // 没有机会再跑，顺序反了这一次存盘就丢了。
     flushAssistantUpdate();
     if (m_saveTimer != nullptr) m_saveTimer->stop();
+    // #498：挂起的图片实测一并收掉（看门狗最长 35 秒），否则关窗后它的回调会去碰已销毁的会话。
+    cancelImageProbe();
+    // #498：提权线程回来之后不再放行任何审批卡 / 重试。
+    m_elevationDone = nullptr;
+    m_pendingElevation = {};
     if (m_loop != nullptr && m_loop->busy()) {
         m_loop->cancel();
     }
@@ -681,6 +690,12 @@ void AgentController::shutdown() {
     stopMcpServers();
     if (m_toolEngine != nullptr) {
         m_toolEngine->cancelPending();
+        // #498：测试启动 / 修复事务 / 模组三个引擎是堆上分配的非 QObject，从前 shutdown()
+        // 不 cancel 也不 delete —— 关闭后来自宿主或 QtConcurrent 的晚到回调直接访问已销毁对象。
+        // 先取消（提交中的事务拒绝取消，等它落定），再删；晚到的回调靠引擎里的存活令牌直接返回。
+        if (m_testLaunchTools != nullptr) m_testLaunchTools->cancelPending();
+        if (m_repairTools != nullptr) m_repairTools->cancelPending();
+        if (m_modTools != nullptr) m_modTools->cancelPending();
         if (m_loop != nullptr) m_loop->setToolEngine(nullptr);
         delete m_execution;
         m_execution = nullptr;
@@ -688,6 +703,12 @@ void AgentController::shutdown() {
         m_compositeEngine = nullptr;
         delete m_launcherTools;
         m_launcherTools = nullptr;
+        delete m_testLaunchTools;
+        m_testLaunchTools = nullptr;
+        delete m_repairTools;
+        m_repairTools = nullptr;
+        delete m_modTools;
+        m_modTools = nullptr;
         delete m_workflowEngine;
         m_workflowEngine = nullptr;
         delete m_skillTools;
@@ -812,11 +833,18 @@ void AgentController::ensureGameRootWritable(const QString &root, std::function<
     AgentSessionLog::append(m_session.meta.id, QStringLiteral("elevation"),
                             QStringLiteral("requested root=%1").arg(shown));
     // UAC 本身是系统模态框，但授权进程可能要扫一遍大树：放到后台线程，界面照常响应。
-    auto *worker = QThread::create([this, root] {
+    // #498：线程里不再裸捕获 this —— 关窗时控制器已经销毁，靠 QPointer 守卫直接收手。
+    const QPointer<AgentController> self(this);
+    auto *worker = QThread::create([self, root] {
         QString problem;
         const bool granted = Elevation::grantWriteAcl(root, &problem);
+        if (self.isNull()) return;
         QMetaObject::invokeMethod(
-            this, [this, granted, problem] { continueAfterElevation(granted, problem); },
+            self.data(),
+            [self, granted, problem] {
+                if (self.isNull()) return;
+                self->continueAfterElevation(granted, problem);
+            },
             Qt::QueuedConnection);
     });
     connect(worker, &QThread::finished, worker, &QObject::deleteLater);
@@ -824,6 +852,7 @@ void AgentController::ensureGameRootWritable(const QString &root, std::function<
 }
 
 void AgentController::continueAfterElevation(bool granted, const QString &problem) {
+    if (m_shuttingDown) return;
     const QString shown = QDir::toNativeSeparators(m_pendingElevation.root);
     // 日志归发起授权的那个会话：UAC 弹着的时候用户可能已经切到别的会话去了。
     const QString sessionId = m_pendingElevation.sessionId;

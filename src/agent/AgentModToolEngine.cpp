@@ -310,6 +310,8 @@ AgentModToolEngine::AgentModToolEngine(AgentLauncherHost *launcherHost, AgentMod
       m_provider(std::move(provider)),
       m_dispatcher(dispatcher) {}
 
+AgentModToolEngine::~AgentModToolEngine() { m_alive->store(false); }
+
 QJsonArray AgentModToolEngine::schemas() const {
     QJsonArray result;
     for (const AgentToolSpec &item : specs()) {
@@ -359,11 +361,44 @@ QJsonObject AgentModToolEngine::externalSendEgress(const QString &reason, int fi
 }
 
 void AgentModToolEngine::post(const std::function<void()> &work) {
-    if (m_dispatcher.isNull()) {
+    // #498：排到主线程的那一段可能在引擎销毁之后才轮到；先问令牌，再跑 work（work 里才会碰 this）。
+    const auto alive = m_alive;
+    const std::function<void()> guarded = [alive, work] {
+        if (!alive->load()) return;
         work();
+    };
+    if (m_dispatcher.isNull()) {
+        guarded();
         return;
     }
-    QMetaObject::invokeMethod(m_dispatcher.data(), work, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(m_dispatcher.data(), guarded, Qt::QueuedConnection);
+}
+
+AgentToolResult AgentModToolEngine::pendingResult(const QString &summary) {
+    AgentToolResult result;
+    result.status = AgentToolResult::Status::Pending;
+    result.summary = summary.isEmpty()
+                         ? QCoreApplication::translate("AgentModToolEngine", "正在处理…")
+                         : summary;
+    return result;
+}
+
+AgentToolResult AgentModToolEngine::runWithImmediateCapture(const std::function<void()> &start,
+                                                            const QString &pendingSummary) {
+    struct Slot {
+        bool has = false;
+        AgentToolResult result;
+    };
+    const auto slot = std::make_shared<Slot>();
+    const AgentToolSink original = m_sink;
+    m_sink = [slot](const Agent::ToolCall &, const AgentToolResult &result) {
+        slot->has = true;
+        slot->result = result;
+    };
+    start();
+    m_sink = original;
+    if (slot->has) return slot->result;
+    return pendingResult(pendingSummary);
 }
 
 bool AgentModToolEngine::runAlive(const Run &run) const {
@@ -1284,11 +1319,7 @@ AgentToolResult AgentModToolEngine::resolveApproval(const QString &approvalId, b
         return startAnalyzeOrVerify(pending);
     }
     if (pending.job == Job::Bisect) {
-        startBisect(pending);
-        AgentToolResult result;
-        result.status = AgentToolResult::Status::Pending;
-        result.summary = QCoreApplication::translate("AgentModToolEngine", "正在准备二分…");  // i18n-ignore
-        return result;
+        return startBisect(pending);
     }
     if (pending.job == Job::VersionList) {
         return startVersionList(pending);
@@ -1299,17 +1330,9 @@ AgentToolResult AgentModToolEngine::resolveApproval(const QString &approvalId, b
     if (pending.job == Job::ResolveProject) return startResolveProject(pending);
     if (pending.job == Job::ResolveSet) return startResolveSet(pending);
     if (pending.job == Job::Install) {
-        startInstall(pending);
-        AgentToolResult result;
-        result.status = AgentToolResult::Status::Pending;
-        result.summary = QCoreApplication::translate("AgentModToolEngine", "正在解析下载地址…");
-        return result;
+        return startInstall(pending);
     }
-    startRepairCore(pending);
-    AgentToolResult result;
-    result.status = AgentToolResult::Status::Pending;
-    result.summary = QCoreApplication::translate("AgentModToolEngine", "正在修复核心文件…");
-    return result;
+    return startRepairCore(pending);
 }
 
 void AgentModToolEngine::cancelPending() {
@@ -1319,6 +1342,9 @@ void AgentModToolEngine::cancelPending() {
     const bool wasBisect = m_bisect != nullptr;
     m_active = false;
     ++m_generation;
+    // #498：平台查询与地址解析在宿主里还占着「上一次查询尚未结束」那一格；取消时一并放掉，
+    // 否则底层请求（最长 180 秒）跑完之前，之后每一发查询都当场失败。
+    if (m_modHost != nullptr) m_modHost->cancelModPlatformQueries();
     if (wasBisect) {
         if (m_launchHost != nullptr) m_launchHost->cancelTestLaunch();
         restoreBisectBaseline();

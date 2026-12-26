@@ -119,10 +119,15 @@ bool compareDeclaredVersion(const QString &left, const QString &right, int *cmpO
 
 }  // namespace
 
-void AgentModToolEngine::startInstall(const Pending &pending) {
+AgentToolResult AgentModToolEngine::startInstall(const Pending &pending) {
     if (m_active) {
-        return;  // 审批后目标已被别的作业占用：不交付（调用方已收到 Pending 之外的结果）
+        // #498：审批后目标已被别的作业占用 —— 直接报冲突，不再假挂起等一个永远不会来的回调。
+        return errorResult(Agent::ErrorKind::ToolError,
+                           QCoreApplication::translate("AgentModToolEngine", "已有一个模组任务在运行。"),
+                           QStringLiteral("transaction_conflict"));
     }
+    return runWithImmediateCapture(
+        [&] {
     Run run;
     run.pending = pending;
     run.generation = ++m_generation;
@@ -135,6 +140,8 @@ void AgentModToolEngine::startInstall(const Pending &pending) {
         return;
     }
     resolveNext(run);
+        },
+        QCoreApplication::translate("AgentModToolEngine", "正在解析下载地址…"));
 }
 
 void AgentModToolEngine::resolveNext(Run run) {
@@ -163,7 +170,8 @@ void AgentModToolEngine::resolveNext(Run run) {
     const bool started = m_modHost->resolveModTarget(
         pending.context.instanceId, projectId,
         run.resolveIndex == 0 ? pending.versionId : QString(), expectedSha1, source,
-        [this, run](const AgentHostModTarget &target, const QString &problem) {
+        [this, run, alive = m_alive](const AgentHostModTarget &target, const QString &problem) {
+            if (!alive->load()) return;  // 引擎已随关窗销毁
             post([this, run, target, problem] { onResolved(run, target, problem); });
         },
         &problem);
@@ -277,7 +285,8 @@ void AgentModToolEngine::downloadNext(Run run) {
     QString problem;
     const bool started = m_modHost->downloadModFile(
         target, run.stagingDir,
-        [this, run, target](const AgentModHost::DownloadOutcome &outcome) {
+        [this, run, target, alive = m_alive](const AgentModHost::DownloadOutcome &outcome) {
+            if (!alive->load()) return;  // 引擎已随关窗销毁
             post([this, run, target, outcome] {
                 if (!runAlive(run)) return;
                 if (!outcome.ok) {
@@ -674,8 +683,15 @@ void AgentModToolEngine::copyStagedIntoWorkspace(Run run) {
     finishWithData(run, data, summary);
 }
 
-void AgentModToolEngine::startRepairCore(const Pending &pending) {
-    if (m_active) return;
+AgentToolResult AgentModToolEngine::startRepairCore(const Pending &pending) {
+    if (m_active) {
+        // #498：审批后目标已被别的作业占用 —— 直接报冲突，不再假挂起等一个永远不会来的回调。
+        return errorResult(Agent::ErrorKind::ToolError,
+                           QCoreApplication::translate("AgentModToolEngine", "已有一个模组任务在运行。"),
+                           QStringLiteral("transaction_conflict"));
+    }
+    return runWithImmediateCapture(
+        [&] {
     Run run;
     run.pending = pending;
     run.generation = ++m_generation;
@@ -684,7 +700,8 @@ void AgentModToolEngine::startRepairCore(const Pending &pending) {
     QString problem;
     const bool started = m_modHost->repairCoreFiles(
         pending.context.instanceId, pending.flaggedPaths,
-        [this, run](const AgentModHost::RepairOutcome &outcome) {
+        [this, run, alive = m_alive](const AgentModHost::RepairOutcome &outcome) {
+            if (!alive->load()) return;  // 引擎已随关窗销毁
             post([this, run, outcome] {
                 if (!runAlive(run)) return;
                 if (!outcome.ok) {
@@ -758,6 +775,8 @@ void AgentModToolEngine::startRepairCore(const Pending &pending) {
                         problem.isEmpty() ? QCoreApplication::translate("AgentModToolEngine", "核心文件修复没有开始。") : problem,
                         QStringLiteral("missing_required_context"));
     }
+        },
+        QCoreApplication::translate("AgentModToolEngine", "正在修复核心文件…"));
 }
 
 AgentToolResult AgentModToolEngine::requestRepairCore(const Agent::ToolCall &call,

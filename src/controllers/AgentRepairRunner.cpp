@@ -344,6 +344,12 @@ bool AgentRepairRunner::begin(const QString &instanceId, const QStringList &scop
     return true;
 }
 
+void AgentRepairRunner::cancelBegin() {
+    // 只撤 begin 那一趟：提交（`finish(commit=true)`）写的是原实例，不吃这个取消位。
+    if (m_beginWatcher == nullptr || !m_cancel) return;
+    m_cancel->store(true);
+}
+
 bool AgentRepairRunner::measureScopeBytes(const QString &instanceId, const QStringList &scopes,
                                          qint64 *scopeBytes, QString *problem) {
     if (scopeBytes != nullptr) *scopeBytes = 0;
