@@ -88,6 +88,8 @@ private:
     void failRequest(QString requestId, const Agent::Error &error);
     Agent::Error classifyNetworkError(QNetworkReply *reply) const;
     Agent::Error classifyHttpStatus(int status, const QByteArray &body) const;
+    /// HTTP 200 里那个错误体的分类（流式分片里的 `error` 对象、JSON 错误响应）。
+    Agent::Error classifyErrorBody(const QByteArray &body) const;
     void retireAttempt(ActiveRequest &request);
     bool cleanup(const QString &requestId);
     Agent::ModelReply replyFromActive(const ActiveRequest &active) const;

@@ -588,6 +588,38 @@ void runAgentOpenAiClientTests() {
               wireRequests.size() == 1,
           "#207 SSE 解析失败后中止只交付一次协议错误和用量记录");
 
+    // ---------- #502-3：error: null 不算错误；HTTP 200 的 JSON 体不再被 SSE 解析吞掉 ----------
+    request.stream = true;
+    prepareResponse("200 OK", "text/event-stream",
+        "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}],\"error\":null}\n\n"
+        "data: {\"choices\":[{\"delta\":{\"content\":\"!\"},\"finish_reason\":\"stop\"}],\"error\":null}\n\n"
+        "data: [DONE]\n\n");
+    runChat(QStringLiteral("req-error-null"));
+    check(successes == 1 && failures == 0,
+          "#502-3 流式分片里的 error: null 不算协议错误",
+          Agent::errorKey(captured.kind) + QStringLiteral(" / ") + captured.message);
+
+    prepareResponse("200 OK", "application/json",
+        R"({"error":{"message":"This model's maximum context length is 8192 tokens. Please reduce the length of the messages."}})");
+    runChat(QStringLiteral("req-json-error-body"));
+    check(failures == 1 && captured.kind == Agent::ErrorKind::ContextOverflow,
+          "#502-3 流式请求收到 HTTP 200 的 JSON 错误体时按错误体分类，不再报空响应",
+          Agent::errorKey(captured.kind) + QStringLiteral(" / ") + captured.message);
+
+    prepareResponse("200 OK", "application/json",
+        R"({"choices":[{"message":{"content":"non-stream reply"},"finish_reason":"stop"}]})");
+    runChat(QStringLiteral("req-json-body"));
+    check(successes == 1 && failures == 0,
+          "#502-3 流式请求收到 HTTP 200 的非流式补全时照常交付正文",
+          Agent::errorKey(captured.kind) + QStringLiteral(" / ") + captured.message);
+
+    prepareResponse("200 OK", "text/event-stream",
+        "data: {\"error\":{\"message\":\"Rate limit reached, please try again later.\"}}\n\n");
+    runChat(QStringLiteral("req-sse-error-object"));
+    check(failures == 1 && captured.kind == Agent::ErrorKind::RateLimited && captured.retryable,
+          "#502-3 SSE 里的真实 error 对象按错误体分类并可重试",
+          Agent::errorKey(captured.kind) + QStringLiteral(" / ") + captured.message);
+
     request.baseUrl = QStringLiteral("http://api.example.com/v1");
     runChat(QStringLiteral("req-invalid-settings"));
     check(failures == 1 && captured.kind == Agent::ErrorKind::NoConfiguration &&
