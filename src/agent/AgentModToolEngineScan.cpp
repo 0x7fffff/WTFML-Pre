@@ -935,11 +935,8 @@ AgentToolResult AgentModToolEngine::startAnalyzeOrVerify(const Pending &pending)
                            QCoreApplication::translate("AgentModToolEngine", "已有一个模组任务在运行。"),
                            QStringLiteral("transaction_conflict"));
     }
-    Run run;
-    run.pending = pending;
-    run.generation = ++m_generation;
-    m_run = run;
-    m_active = true;
+    // 只读分析按 call.id 记账：同批里两个分析可以并发，写任务在跑时上面那道闸照旧拒。
+    const Run run = beginReadRun(pending);
     if (pending.job == Job::Analyze) m_analysisClock.start();
     const Run captured = run;
     const QList<AgentHostModFile> mods = pending.mods;

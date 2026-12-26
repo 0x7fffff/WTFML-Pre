@@ -22,12 +22,18 @@
 namespace {
 
 constexpr int kMaxCauseChain = 8;
+/// `Caused by:` 后面那段消息的上限：一眼够判断，细节留在 `crash.readFull`。
+constexpr int kMaxCauseMessageChars = 240;
 constexpr int kMaxStackClasses = 40;
+/// 给模型的关键帧数：只给前几帧非 JVM 的（`包.类.方法`，不带文件名与行号），
+/// 多了也只是多烧 token（#499 第 3 项）。
+constexpr int kMaxStackFrames = 12;
 constexpr int kMaxSuspects = 8;
 constexpr int kMaxRulesInReport = 8;
 constexpr int kMaxRecommendations = 8;
 constexpr int kMaxFailureRegionChars = 8000;
-constexpr int kMaxExcerptChars = 400;
+/// 证据摘录：400 字只够看个开头，`Caused by` 那句常常被截在中间（#499 第 3 项）。
+constexpr int kMaxExcerptChars = 1200;
 constexpr int kMaxModList = 2000;
 constexpr int kMaxModLoadingFailures = 20;
 constexpr int kMaxMissingPaths = 20;
@@ -48,6 +54,29 @@ QString exceptionType(const QString &text) {
         R"(^([A-Za-z_$][\w$]*(?:\.[\w$]+)*\.(?:[\w$]*(?:Exception|Error|Throwable|Failure)))(?=[\s:;(]|$))"));
     const auto match = pattern.match(text.trimmed());
     return match.hasMatch() ? match.captured(1) : QString();
+}
+
+/// `<类型>: <消息>` 里类型后面那段；没有消息就回空串。
+QString exceptionMessage(const QString &text, const QString &type) {
+    const QString trimmed = text.trimmed();
+    const int at = type.isEmpty() ? -1 : trimmed.indexOf(type);
+    if (at < 0) return QString();
+    QString rest = trimmed.mid(at + type.size()).trimmed();
+    while (rest.startsWith(QLatin1Char(':')) || rest.startsWith(QLatin1Char(';'))) {
+        rest = rest.mid(1).trimmed();
+    }
+    return rest.left(kMaxCauseMessageChars);
+}
+
+/// JVM 自己的帧：给模型看关键帧时先滤掉，不然前几帧全是 `java.util` 的样板。
+bool isJvmFrame(const QString &frame) {
+    static const QStringList prefixes{QStringLiteral("java."), QStringLiteral("javax."),
+                                     QStringLiteral("jdk."), QStringLiteral("sun."),
+                                     QStringLiteral("com.sun.")};
+    for (const QString &prefix : prefixes) {
+        if (frame.startsWith(prefix)) return true;
+    }
+    return false;
 }
 
 bool looksLikeReportHeader(const QString &trimmed) {
@@ -494,9 +523,14 @@ Parsed parse(const QString &text, bool truncated) {
 
         // ---- 异常链 ----
         if (trimmed.startsWith(QStringLiteral("Caused by:"))) {
-            const QString type = exceptionType(trimmed.mid(10));
+            const QString rest = trimmed.mid(10);
+            const QString type = exceptionType(rest);
             if (!type.isEmpty()) {
+                // 类型名与消息一一对应地进两条表：只给类型名时模型得再跑一次 crash.readFull。
+                const bool fresh = !parsed.causeChain.contains(type) &&
+                                   parsed.causeChain.size() < kMaxCauseChain;
                 addUnique(&parsed.causeChain, type, kMaxCauseChain);
+                if (fresh) parsed.causeMessages.append(exceptionMessage(rest, type));
                 failureStarted = true;
             }
         } else if (!failureStarted && !looksLikeReportHeader(trimmed) &&
@@ -505,6 +539,7 @@ Parsed parse(const QString &text, bool truncated) {
             if (!type.isEmpty() && parsed.exception.isEmpty()) {
                 parsed.exception = type;
                 parsed.causeChain.prepend(type);
+                parsed.causeMessages.prepend(exceptionMessage(trimmed, type));
                 failureStarted = true;
             }
         }
@@ -727,6 +762,7 @@ Snapshot build(const SnapshotInput &input) {
     struct Row {
         QString modId;
         QString version;
+        QString fileName;
         QString role;
         double confidence = 0.0;
         QString basis;
@@ -753,6 +789,17 @@ Snapshot build(const SnapshotInput &input) {
         }
         Row row;
         row.modId = draft.modId;
+        // 文件名与版本同源：报告里的模组清单优先，其次是调用方给的映射。
+        row.fileName = input.modFileNames.value(draft.modId.toLower());
+        if (row.fileName.isEmpty()) {
+            for (const ModEntry &entry : parsed.modList) {
+                if (entry.fileName.isEmpty()) continue;
+                if (entry.modId.compare(draft.modId, Qt::CaseInsensitive) == 0) {
+                    row.fileName = entry.fileName;
+                    break;
+                }
+            }
+        }
         if (useCurrent) {
             row.version = currentVersions.value(draft.modId.toLower());
         } else {
@@ -825,17 +872,44 @@ Snapshot build(const SnapshotInput &input) {
     for (const Row &row : rows) {
         QJsonArray refs{sourceEvidenceId};
         if (row.tier == 2 && !mappingEvidenceId.isEmpty()) refs.append(mappingEvidenceId);
-        suspects.append(QJsonObject{
-            {QStringLiteral("modId"), row.modId},
-            {QStringLiteral("version"), row.version},
-            {QStringLiteral("role"), row.role},
-            {QStringLiteral("confidence"), row.confidence},
-            {QStringLiteral("confidenceBasis"), row.basis},
-            {QStringLiteral("evidence"), refs}});
+        QJsonObject suspect{{QStringLiteral("modId"), row.modId},
+                            {QStringLiteral("version"), row.version},
+                            {QStringLiteral("role"), row.role},
+                            {QStringLiteral("confidence"), row.confidence},
+                            {QStringLiteral("confidenceBasis"), row.basis},
+                            {QStringLiteral("evidence"), refs}};
+        // 文件名给全：`mods.setEnabled` / `mods.resolveProject` 认的是文件名，
+        // 没有它模型得再跑一次需用户确认的 `mods.list(detail: full)`（#499 第 3 项）。
+        if (!row.fileName.isEmpty()) suspect.insert(QStringLiteral("fileName"), row.fileName);
+        suspects.append(suspect);
     }
 
     QJsonArray causeChain;
     for (const QString &type : parsed.causeChain) causeChain.append(type);
+    // 类型名 + 消息一起给：只有类型名时模型得再跑 crash.readFull 才能说清“错在哪”。
+    QJsonArray causes;
+    for (int i = 0; i < parsed.causeChain.size(); ++i) {
+        QJsonObject cause{{QStringLiteral("type"), parsed.causeChain.at(i)}};
+        if (i < parsed.causeMessages.size() && !parsed.causeMessages.at(i).isEmpty()) {
+            cause.insert(QStringLiteral("message"), parsed.causeMessages.at(i));
+        }
+        causes.append(cause);
+    }
+    // 关键帧：`包.类.方法`，不带文件名与行号，也不带本机路径。
+    QJsonArray stackFrames;
+    for (const QString &frame : parsed.stackClasses) {
+        if (stackFrames.size() >= kMaxStackFrames) break;
+        if (isJvmFrame(frame)) continue;
+        stackFrames.append(frame);
+    }
+    // mixin 配置归属：配置名 → {模组 id, 文件名}。`repair.verify` 的 `mixinOwners` 是同一形状。
+    QJsonObject mixinOwners;
+    for (auto it = input.mixinOwners.constBegin(); it != input.mixinOwners.constEnd(); ++it) {
+        QJsonObject owner{{QStringLiteral("modId"), it.value()}};
+        const QString fileName = input.mixinOwnerFiles.value(it.key());
+        if (!fileName.isEmpty()) owner.insert(QStringLiteral("fileName"), fileName);
+        mixinOwners.insert(it.key(), owner);
+    }
     QJsonArray missingPaths;
     for (const QString &path : parsed.missingPaths) missingPaths.append(path);
     QJsonArray recommended;
@@ -870,9 +944,12 @@ Snapshot build(const SnapshotInput &input) {
                      {QStringLiteral("description"), parsed.description},
                      {QStringLiteral("exception"), parsed.exception},
                      {QStringLiteral("causeChain"), causeChain},
+                     {QStringLiteral("causes"), causes},
                      {QStringLiteral("stackFrameCount"), int(parsed.stackClasses.size())},
+                     {QStringLiteral("stackFrames"), stackFrames},
                      {QStringLiteral("missingPaths"), missingPaths}}},
         {QStringLiteral("suspects"), suspects},
+        {QStringLiteral("mixinOwners"), mixinOwners},
         {QStringLiteral("matchedRules"), ruleIds},
         {QStringLiteral("recommendedTests"), recommended},
         {QStringLiteral("suggestedAction"), suggestedAction},

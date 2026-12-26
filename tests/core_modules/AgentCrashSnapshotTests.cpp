@@ -777,4 +777,79 @@ void runAgentCrashSnapshotTests() {
               "崩溃快照：suspects 的 confidenceBasis 只写当前规则，不混陈旧 OOM",
               QStringLiteral("%1 | %2 | %3").arg(irisBasis, sodiumBasis, gcaBasis));
     }
+
+    {
+        // #499 第 3 项：快照直接带出 `Caused by` 消息、关键栈帧、`suspects[].fileName`
+        // 与 `mixinOwners` 的文件名，模型不必再跑 crash.readFull / mods.list(detail: full)。
+        const QString report = QStringLiteral(
+            "---- Minecraft Crash Report ----\n"
+            "Description: Rendering overlay\n"
+            "\n"
+            "java.lang.RuntimeException: Something broke\n"
+            "\tat net.minecraft.client.Minecraft.run(Minecraft.java:100)\n"
+            "\tat java.util.concurrent.ThreadPoolExecutor.run(ThreadPoolExecutor.java:1)\n"
+            "Caused by: org.spongepowered.asm.mixin.throwables.MixinApplyError: "
+            "Mixin apply for mod examplemod failed examplemod.mixins.json\n"
+            "\tat org.spongepowered.asm.mixin.Mixin.apply(Mixin.java:1)\n"
+            "\n"
+            "-- System Details --\n"
+            "Minecraft Version: 1.20.1\n"
+            "Mod List:\n"
+            "\texamplemod-1.2.0.jar | Example Mod | examplemod | 1.2.0\n");
+        AgentCrashSnapshot::SnapshotInput input;
+        input.parsed = AgentCrashSnapshot::parse(report);
+        input.rules = AgentKnowledge::loadCrashRules();
+        input.mixinOwners.insert(QStringLiteral("examplemod.mixins"), QStringLiteral("examplemod"));
+        input.mixinOwnerFiles.insert(QStringLiteral("examplemod.mixins"),
+                                     QStringLiteral("examplemod-1.2.0.jar"));
+        for (const AgentCrashSnapshot::ModEntry &entry : input.parsed.modList) {
+            input.modVersions.insert(entry.modId.toLower(), entry.version);
+            if (!entry.fileName.isEmpty()) {
+                input.modFileNames.insert(entry.modId.toLower(), entry.fileName);
+            }
+        }
+        input.sourceKind = input.parsed.kind;
+        input.sourceLabel = QStringLiteral("tests/meta/agent");
+        const AgentCrashSnapshot::Snapshot snapshot = AgentCrashSnapshot::build(input);
+        const QJsonObject crash = snapshot.json.value(QStringLiteral("crash")).toObject();
+
+        bool sawCauseMessage = false;
+        for (const QJsonValue &value : crash.value(QStringLiteral("causes")).toArray()) {
+            const QJsonObject cause = value.toObject();
+            if (cause.value(QStringLiteral("type")).toString().contains(
+                    QStringLiteral("MixinApplyError")) &&
+                cause.value(QStringLiteral("message")).toString().contains(
+                    QStringLiteral("Mixin apply for mod examplemod failed"))) {
+                sawCauseMessage = true;
+            }
+        }
+        check(sawCauseMessage, "崩溃快照：causes 带 Caused by 的消息，不只类型名");
+
+        const QJsonArray frames = crash.value(QStringLiteral("stackFrames")).toArray();
+        bool sawGameFrame = false;
+        bool sawJvmFrame = false;
+        for (const QJsonValue &value : frames) {
+            const QString frame = value.toString();
+            if (frame.startsWith(QStringLiteral("net.minecraft."))) sawGameFrame = true;
+            if (frame.startsWith(QStringLiteral("java."))) sawJvmFrame = true;
+        }
+        check(sawGameFrame && !sawJvmFrame && frames.size() <= 12,
+              "崩溃快照：stackFrames 只给非 JVM 的关键帧",
+              QString::number(frames.size()));
+
+        const QJsonObject suspect = suspectFor(snapshot.json, QStringLiteral("examplemod"));
+        check(suspect.value(QStringLiteral("fileName")).toString() ==
+                  QStringLiteral("examplemod-1.2.0.jar"),
+              "崩溃快照：suspects 带文件名",
+              suspect.value(QStringLiteral("fileName")).toString());
+
+        const QJsonObject owner = snapshot.json.value(QStringLiteral("mixinOwners"))
+                                      .toObject()
+                                      .value(QStringLiteral("examplemod.mixins"))
+                                      .toObject();
+        check(owner.value(QStringLiteral("modId")).toString() == QStringLiteral("examplemod") &&
+                  owner.value(QStringLiteral("fileName")).toString() ==
+                      QStringLiteral("examplemod-1.2.0.jar"),
+              "崩溃快照：mixinOwners 带 modId 与文件名");
+    }
 }

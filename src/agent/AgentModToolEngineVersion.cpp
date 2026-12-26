@@ -261,18 +261,19 @@ AgentToolResult AgentModToolEngine::startVersionList(const Pending &pending) {
                            QCoreApplication::translate("AgentModToolEngine", "模组平台未接入。"),
                            QStringLiteral("missing_required_context"));
     }
+    if (m_active) {
+        return errorResult(Agent::ErrorKind::ToolError,
+                           QCoreApplication::translate("AgentModToolEngine",
+                                                       "已有一个模组任务在运行。"),
+                           QStringLiteral("transaction_conflict"));
+    }
     const QString instanceId = pending.context.instanceId;
     AgentToolSink sink = m_sink;
-    // 和其它异步任务一样占住 Run：**回调里必须用模型发来的那个 call**（含它自己的 id），
-    // 不能自己造一个。造 id 的后果是会话里 assistant 的 tool_calls 与 tool 消息的
-    // tool_call_id 对不上，下一次请求直接被服务端拒绝：
-    // "The following tool_call_ids did not have response messages: versions-<实例>"。
-    m_active = true;
-    m_generation += 1;
-    Run run;
-    run.pending = pending;
-    run.generation = m_generation;
-    m_run = run;  // cancelPending() 要拿这个 call 回一条取消
+    // 只读联网查询按 call.id 记账（`beginReadRun`）：同批里别的只读查询照样能起。
+    // **回调里必须用模型发来的那个 call**（含它自己的 id），不能自己造一个。造 id 的后果是
+    // 会话里 assistant 的 tool_calls 与 tool 消息的 tool_call_id 对不上，下一次请求直接被
+    // 服务端拒绝："The following tool_call_ids did not have response messages: versions-<实例>"。
+    const Run run = beginReadRun(pending);
     QString problem;
     const bool started = m_modHost->listModVersions(
         instanceId, pending.projectId,
@@ -281,7 +282,7 @@ AgentToolResult AgentModToolEngine::startVersionList(const Pending &pending) {
                                            int httpStatus) {
             if (!alive->load()) return;  // 引擎已随关窗销毁
             if (!runAlive(run)) return;  // 已取消/换代：丢弃迟到的结果
-            m_active = false;
+            endRun(run);
             AgentToolResult out;
             if (!problem.isEmpty() && versions.isEmpty()) {
                 out.status = AgentToolResult::Status::Error;
@@ -316,7 +317,7 @@ AgentToolResult AgentModToolEngine::startVersionList(const Pending &pending) {
         },
         &problem, pending.target.gameVersion, pending.target.loader);
     if (!started) {
-        m_active = false;
+        endRun(run);
         // 宿主写明的原因（版本认不出、来源矛盾、缺项目号）比「无法开始」有用得多。
         return errorResult(Agent::ErrorKind::ToolError,
                            problem.isEmpty()
@@ -343,12 +344,7 @@ AgentToolResult AgentModToolEngine::startProjectInfo(const Pending &pending) {
                                                        "已有一个模组任务在运行。"),
                            QStringLiteral("transaction_conflict"));
     }
-    m_active = true;
-    m_generation += 1;
-    Run run;
-    run.pending = pending;
-    run.generation = m_generation;
-    m_run = run;
+    const Run run = beginReadRun(pending);
     AgentToolSink sink = m_sink;
     QString problem;
     const bool started = m_modHost->lookupModProjects(
@@ -359,7 +355,7 @@ AgentToolResult AgentModToolEngine::startProjectInfo(const Pending &pending) {
                                            const QString &problem) {
             if (!alive->load()) return;  // 引擎已随关窗销毁
             if (!runAlive(run)) return;
-            m_active = false;
+            endRun(run);
             AgentToolResult out;
             if (projects.isEmpty() && !problem.isEmpty()) {
                 out.status = AgentToolResult::Status::Error;
@@ -432,7 +428,7 @@ AgentToolResult AgentModToolEngine::startProjectInfo(const Pending &pending) {
         },
         &problem);
     if (!started) {
-        m_active = false;
+        endRun(run);
         return errorResult(Agent::ErrorKind::ToolError,
                            problem.isEmpty()
                                ? QCoreApplication::translate("AgentModToolEngine",
@@ -520,12 +516,7 @@ AgentToolResult AgentModToolEngine::startResolveProject(const Pending &pending) 
         return out;
     }
 
-    m_active = true;
-    m_generation += 1;
-    Run run;
-    run.pending = pending;
-    run.generation = m_generation;
-    m_run = run;
+    const Run run = beginReadRun(pending);
     AgentToolSink sink = m_sink;
     const QString instanceId = pending.context.instanceId;
     const auto buildResolvedOk = [](const Run &doneRun, const AgentModCompat::PlatformEntry &entry,
@@ -596,7 +587,7 @@ AgentToolResult AgentModToolEngine::startResolveProject(const Pending &pending) 
                 const QList<AgentModCompat::PlatformEntry> &entries, const QString &cfProblem) {
                 if (!alive->load()) return;  // 引擎已随关窗销毁
                 if (!runAlive(run)) return;
-                m_active = false;
+                endRun(run);
                 const AgentModCompat::PlatformEntry entry =
                     entries.isEmpty() ? AgentModCompat::PlatformEntry{} : entries.constFirst();
                 AgentToolResult result =
@@ -609,7 +600,7 @@ AgentToolResult AgentModToolEngine::startResolveProject(const Pending &pending) 
             },
             &problem);
         if (!started) {
-            m_active = false;
+            endRun(run);
             return errorResult(Agent::ErrorKind::ToolError,
                                problem.isEmpty()
                                    ? QCoreApplication::translate("AgentModToolEngine",
@@ -646,7 +637,7 @@ AgentToolResult AgentModToolEngine::startResolveProject(const Pending &pending) 
                             const QString &cfProblem) {
                             if (!alive->load()) return;  // 引擎已随关窗销毁
                             if (!runAlive(run)) return;
-                            m_active = false;
+                            endRun(run);
                             const AgentModCompat::PlatformEntry cfEntry =
                                 cfEntries.isEmpty() ? AgentModCompat::PlatformEntry{}
                                                     : cfEntries.constFirst();
@@ -668,7 +659,7 @@ AgentToolResult AgentModToolEngine::startResolveProject(const Pending &pending) 
                         &cfStartProblem);
                     if (cfStarted) return;
                 }
-                m_active = false;
+                endRun(run);
                 if (sink) {
                     sink(run.pending.call,
                          buildNotFound(run,
@@ -678,14 +669,14 @@ AgentToolResult AgentModToolEngine::startResolveProject(const Pending &pending) 
                 }
                 return;
             }
-            m_active = false;
+            endRun(run);
             const QString sourceName =
                 run.pending.source.isEmpty() ? QStringLiteral("modrinth") : run.pending.source;
             if (sink) sink(run.pending.call, buildResolvedOk(run, entry, sourceName, QStringLiteral("sha1")));
         },
         &problem);
     if (!started) {
-        m_active = false;
+        endRun(run);
         // 照实回宿主写下的原因：没说清才退回笼统的一句。
         return errorResult(Agent::ErrorKind::ToolError,
                            problem.isEmpty()
@@ -708,14 +699,9 @@ AgentToolResult AgentModToolEngine::startResolveSet(const Pending &pending) {
                                                        "已有一个模组任务在运行。"),
                            QStringLiteral("transaction_conflict"));
     }
-    m_active = true;
-    m_generation += 1;
-    Run run;
-    run.pending = pending;
-    run.generation = m_generation;
+    Run run = beginReadRun(pending);
     // 候选放进 run：回调按值捕获 run，列表的地址不再指向调用方的栈。
     run.setCandidates = std::make_shared<QList<AgentModSolve::Candidate>>();
-    m_run = run;
     querySetTargets(run, 0);
     AgentToolResult result;
     result.status = AgentToolResult::Status::Pending;
@@ -801,7 +787,7 @@ void AgentModToolEngine::querySetTargets(const Run &run, int index) {
 void AgentModToolEngine::finishSetProblem(const Run &run, const QString &problem,
                                           Agent::ErrorKind kind, const QString &errorCode,
                                           bool retryable) {
-    m_active = false;
+    endRun(run);
     AgentToolResult result;
     result.status = AgentToolResult::Status::Error;
     result.summary = problem;
@@ -814,7 +800,7 @@ void AgentModToolEngine::finishSetProblem(const Run &run, const QString &problem
 }
 
 void AgentModToolEngine::solveSet(const Run &run) {
-    m_active = false;
+    endRun(run);
     const QList<AgentModSolve::Candidate> candidates =
         run.setCandidates ? *run.setCandidates : QList<AgentModSolve::Candidate>{};
     // 本地清单：从盘上读声明（不联网），再交给纯函数求解。
