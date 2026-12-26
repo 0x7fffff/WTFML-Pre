@@ -52,6 +52,10 @@ struct Declaration {
     QString javaBasis;
     QJsonValue javaRange;
     QJsonValue breaks;
+    /// `breaks` 里的**全部**条目（id 小写 → 区间原文，空 = 没声明或只针对 Minecraft）。
+    /// `breaks` 那一格只留 Minecraft 的范围；模组之间的冲突（`{"sodium":"<=0.9.3"}`）在这里，
+    /// 依赖图要按已装模组逐条判，不该在声明解析这一层就丢掉。
+    QHash<QString, QString> breaksById;
     /// Fabric 的 `provides`：这个模组还**声明提供**哪些 id（别名，不等于依赖）。
     QStringList providedIds;
     /// Fabric 的 `jars[].file`：声明的嵌套 JAR 条目名（`META-INF/jars/x.jar` 这种）。

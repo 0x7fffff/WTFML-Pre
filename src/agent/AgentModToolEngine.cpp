@@ -117,6 +117,8 @@ QList<AgentToolSpec> AgentModToolEngine::specs() {
         QStringLiteral("取依赖图：节点是文件提供的 id（含 provides 与嵌套 JAR），"  // i18n-ignore
                        "边是 depends/breaks/provides/nested，带版本区间与本地判定 yes/no/unknown。"  // i18n-ignore
                        "模组间 depends 的 satisfied 同时判存在、启用与版本区间，source 写声明条目与点名的前置；"  // i18n-ignore
+                       "breaks 的 satisfied=no 表示声明的冲突真的成立（目标在盘上、启用且版本落在区间内），"  // i18n-ignore
+                       "yes 表示不成立；"  // i18n-ignore
                        "mods.toml 的裸版本号按 Maven「推荐版本」处理，不限制版本。"  // i18n-ignore
                        "传 modIds + depth 只取子图；模组变了 graphRef 作废。"  // i18n-ignore
                        "detail=summary 默认回计数与未满足约束，detail=full 回完整边表。"  // i18n-ignore

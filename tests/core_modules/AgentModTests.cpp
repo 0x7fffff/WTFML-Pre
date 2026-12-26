@@ -4878,4 +4878,110 @@ version="1.0.0"
         dedupTxStore.updateState(dedupTx.id, QStringLiteral("rolled_back"), QString(), &wrapProblem);
         wsStore.remove(dedupWs.id, true, &wrapProblem);
     }
+
+    // ---------------------------------------------------------------- #501：breaks 边按目标判满足度
+    {
+        ModDeclarations::Mod breaker;
+        ModDeclarations::parse(
+            QStringLiteral("breaker-1.0.jar"),
+            {{QStringLiteral("fabric.mod.json"),
+              QByteArrayLiteral(R"({"id":"breaker","version":"1.0.0","depends":{"minecraft":"1.20.1"},)"
+                                R"("breaks":{"minecraft":"1.20.1","victim":"<=1.0.0","absent":"*"}})")}},
+            {}, &breaker);
+        ModDeclarations::Mod victim;
+        ModDeclarations::parse(
+            QStringLiteral("victim-1.0.0.jar"),
+            {{QStringLiteral("fabric.mod.json"),
+              QByteArrayLiteral(R"({"id":"victim","version":"1.0.0"})")}},
+            {}, &victim);
+        const auto wrapFile = [](const QString &fileName, const ModDeclarations::Mod &declaration,
+                                 bool enabled) {
+            AgentModCompat::InstalledFile file;
+            file.fileName = fileName;
+            file.enabled = enabled;
+            file.bytes = 1024;
+            file.declaration = declaration;
+            return file;
+        };
+        AgentModCompat::Target target;
+        target.gameVersion = QStringLiteral("1.20.1");
+        target.loader = QStringLiteral("fabric");
+        const AgentModGraph::Graph graph = AgentModGraph::build(
+            {wrapFile(QStringLiteral("breaker-1.0.jar"), breaker, true),
+             wrapFile(QStringLiteral("victim-1.0.0.jar"), victim, true)},
+            target);
+        const auto breaksEdge = [&graph](const QString &to) {
+            for (const AgentModGraph::Edge &edge : graph.edges) {
+                if (edge.from == QStringLiteral("breaker") &&
+                    edge.relation == QStringLiteral("breaks") && edge.to == to) {
+                    return edge;
+                }
+            }
+            return AgentModGraph::Edge{};
+        };
+        const AgentModGraph::Edge game = breaksEdge(QStringLiteral("minecraft"));
+        const AgentModGraph::Edge hit = breaksEdge(QStringLiteral("victim"));
+        const AgentModGraph::Edge absent = breaksEdge(QStringLiteral("absent"));
+        check(game.versionRange == QStringLiteral("1.20.1") &&
+                  game.satisfied == QStringLiteral("no"),
+              "依赖图：breaks.minecraft 命中实例版本时判 no（冲突成立）", game.satisfied);
+        check(hit.versionRange == QStringLiteral("<=1.0.0") &&
+                  hit.satisfied == QStringLiteral("no"),
+              "依赖图：breaks 命中已装且启用的模组版本时判 no", hit.satisfied);
+        check(absent.satisfied == QStringLiteral("yes"),
+              "依赖图：breaks 的目标没装时不成立，判 yes", absent.satisfied);
+        // 目标只有停用文件：它不加载，冲突不成立。
+        const AgentModGraph::Graph disabledGraph = AgentModGraph::build(
+            {wrapFile(QStringLiteral("breaker-1.0.jar"), breaker, true),
+             wrapFile(QStringLiteral("victim-1.0.0.jar.disabled"), victim, false)},
+            target);
+        bool victimYes = false;
+        for (const AgentModGraph::Edge &edge : disabledGraph.edges) {
+            if (edge.from == QStringLiteral("breaker") && edge.to == QStringLiteral("victim") &&
+                edge.relation == QStringLiteral("breaks")) {
+                victimYes = edge.satisfied == QStringLiteral("yes");
+            }
+        }
+        check(victimYes, "依赖图：breaks 的目标只有停用文件时不成立");
+    }
+
+    // ---------------------------------------------------------------- #501：平台结论不把停用文件算成已装
+    {
+        AgentModCompat::InstalledFile needer;
+        needer.fileName = QStringLiteral("needer-1.0.jar");
+        needer.enabled = true;
+        needer.sha1 = QStringLiteral("dddddddddddddddddddddddddddddddddddddddd");
+        needer.declaration.modId = QStringLiteral("needer");
+        AgentModCompat::InstalledFile disabled;
+        disabled.fileName = QStringLiteral("old-1.0.jar.disabled");
+        disabled.enabled = false;
+        disabled.sha1 = QStringLiteral("cccccccccccccccccccccccccccccccccccccccc");
+        disabled.declaration.modId = QStringLiteral("old");
+        AgentModCompat::PlatformEntry oldEntry;
+        oldEntry.sha1 = disabled.sha1;
+        oldEntry.projectId = QStringLiteral("old-proj");
+        oldEntry.gameVersions = QStringList{QStringLiteral("1.19.2")};
+        oldEntry.loaders = QStringList{QStringLiteral("forge")};
+        AgentModCompat::PlatformEntry neederEntry;
+        neederEntry.sha1 = needer.sha1;
+        neederEntry.projectId = QStringLiteral("needer-proj");
+        neederEntry.requiredProjectIds = QStringList{QStringLiteral("old-proj")};
+        AgentModCompat::Target target;
+        target.gameVersion = QStringLiteral("1.20.1");
+        target.loader = QStringLiteral("fabric");
+        AgentModCompat::Analysis analysis;
+        AgentModCompat::applyPlatform(&analysis, {needer, disabled}, {oldEntry, neederEntry}, target,
+                                      true);
+        bool sawDisabledIssue = false;
+        bool sawMissingProject = false;
+        for (const AgentModCompat::Issue &issue : analysis.issues) {
+            if (issue.fileName == QStringLiteral("old-1.0.jar.disabled")) sawDisabledIssue = true;
+            if (issue.type == QStringLiteral("missing_dependency") &&
+                issue.detail.contains(QStringLiteral("old-proj"))) {
+                sawMissingProject = true;
+            }
+        }
+        check(!sawDisabledIssue, "平台结果：停用文件不报版本/加载器警告");
+        check(sawMissingProject, "平台结果：停用文件不算已装项目，平台要求的前置照报缺");
+    }
 }

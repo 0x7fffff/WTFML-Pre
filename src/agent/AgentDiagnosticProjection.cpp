@@ -241,24 +241,27 @@ QString valueAfterMarker(const QString &logText, const QString &marker) {
     return {};
 }
 
-/// `Fix:` 行里 `add [` / `remove [` / `replace [` 后面那一段的顶层条目。
-QStringList fixList(const QString &fixLine, const QString &key) {
+}  // namespace
+
+FixLineGroups fixLineGroups(const QString &fixLine) {
+    FixLineGroups groups;
     // 每个操作自带列表边界。半开版本区间可以用方括号开、圆括号闭。
     static const QRegularExpression group(
         QStringLiteral(R"((?:^|,\s*)(add|remove|replace)\s*\[)"));
     auto matches = group.globalMatch(fixLine);
     while (matches.hasNext()) {
         const auto match = matches.next();
-        if (match.captured(1) != key) continue;
         const qsizetype end = matches.hasNext() ? matches.peekNext().capturedStart() : fixLine.size();
         QString content = fixLine.mid(match.capturedEnd(), end - match.capturedEnd()).trimmed();
         if (content.endsWith(QLatin1Char(']'))) content.chop(1);
-        return splitTopLevel(content);
+        QStringList *target = &groups.replace;
+        if (match.captured(1) == QStringLiteral("add")) target = &groups.add;
+        else if (match.captured(1) == QStringLiteral("remove")) target = &groups.remove;
+        // 同一个动词写了两组就都收下（Fabric 的 Fix 行偶尔会把一组拆成两段）。
+        target->append(splitTopLevel(content));
     }
-    return {};
+    return groups;
 }
-
-}  // namespace
 
 QString ModResolutionFindings::firstConflict() const {
     const QStringList fromReason = splitTopLevel(reason);
@@ -287,11 +290,88 @@ ModResolutionFindings modResolutionFindings(const QString &logText) {
     findings.reason = stripOuterBrackets(valueAfterMarker(logText, QStringLiteral("Reason:")));
     const QString fix = valueAfterMarker(logText, QStringLiteral("Fix:"));
     if (!fix.isEmpty()) {
-        findings.add = fixList(fix, QStringLiteral("add"));
-        findings.remove = fixList(fix, QStringLiteral("remove"));
-        findings.replace = fixList(fix, QStringLiteral("replace"));
+        const FixLineGroups groups = fixLineGroups(fix);
+        findings.add = groups.add;
+        findings.remove = groups.remove;
+        findings.replace = groups.replace;
     }
     return findings;
+}
+
+QString logLineLevel(const QString &line) {
+    static const QRegularExpression tag(
+        QStringLiteral(R"(\[\s*(?:[^\]\r\n]+/)?(FATAL|ERROR|WARN|INFO|DEBUG|TRACE)\s*\])"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto match = tag.match(line);
+    return match.hasMatch() ? match.captured(1).toUpper() : QString();
+}
+
+bool isCriticalExceptionType(const QString &exceptionType, const QString &line) {
+    if (exceptionType.contains(QStringLiteral("InjectionError")) ||
+        exceptionType.contains(QStringLiteral("MixinTransformerError")) ||
+        exceptionType.contains(QStringLiteral("MixinApplyError")) ||
+        exceptionType.contains(QStringLiteral("InvalidMixinException")) ||
+        exceptionType.contains(QStringLiteral("ModLoadingException")) ||
+        exceptionType.contains(QStringLiteral("OutOfMemoryError")) ||
+        exceptionType.contains(QStringLiteral("NoClassDefFoundError")) ||
+        exceptionType.contains(QStringLiteral("NoSuchMethodError")) ||
+        exceptionType.contains(QStringLiteral("NoSuchFieldError")) ||
+        exceptionType.contains(QStringLiteral("VerifyError")) ||
+        exceptionType.contains(QStringLiteral("LinkageError")) ||
+        exceptionType.contains(QStringLiteral("BootstrapMethodError"))) {
+        return true;
+    }
+    return line.contains(QStringLiteral("Critical injection failure"), Qt::CaseInsensitive) ||
+           line.contains(QStringLiteral("has class loading errors"), Qt::CaseInsensitive);
+}
+
+QString nonFatalLaunchKind(const QString &line, bool authlibNoise, bool realmsNoise) {
+    const QString lower = line.toLower();
+    if (lower.contains(QStringLiteral("failed to fetch user properties"))) {
+        return QStringLiteral("authlib_auth");
+    }
+    if (lower.contains(QStringLiteral("authlib"))) {
+        if (lower.contains(QStringLiteral("401")) || lower.contains(QStringLiteral("403")) ||
+            lower.contains(QStringLiteral("unauthorized")) || lower.contains(QStringLiteral("forbidden"))) {
+            return QStringLiteral("authlib_auth");
+        }
+        if (authlibNoise && lower.contains(QStringLiteral("com.mojang.authlib"))) {
+            return QStringLiteral("authlib_auth");
+        }
+    }
+    if (lower.contains(QStringLiteral("could not authorize you against realms")) ||
+        lower.contains(QStringLiteral("failed to fetch realms feature flags")) ||
+        lower.contains(QStringLiteral("couldn't connect to realms")) ||
+        lower.contains(QStringLiteral("could not connect to realms")) ||
+        lower.contains(QStringLiteral("realms authentication error")) ||
+        lower.contains(QStringLiteral("failed to parse into signedjwt")) ||
+        (realmsNoise && lower.contains(QStringLiteral("com.mojang.realmsclient")))) {
+        return QStringLiteral("realms_auth");
+    }
+    if (lower.contains(QStringLiteral("can't ping")) || lower.contains(QStringLiteral("cant ping"))) {
+        return QStringLiteral("ping");
+    }
+    static const QStringList networkMarkers{
+        QStringLiteral("unknownhostexception"), QStringLiteral("unknownhosterror"),
+        QStringLiteral("name resolution"), QStringLiteral("getaddrinfo failed"),
+        QStringLiteral("temporary failure in name resolution"),
+        QStringLiteral("sockettimeoutexception"), QStringLiteral("connecttimeoutexception"),
+        QStringLiteral("httptimeoutexception"), QStringLiteral("connect timed out"),
+        QStringLiteral("connection timed out"), QStringLiteral("read timed out"),
+        QStringLiteral("network is unreachable"), QStringLiteral("no route to host")};
+    for (const QString &marker : networkMarkers) {
+        if (lower.contains(marker)) return QStringLiteral("network");
+    }
+    static const QStringList updateMarkers{
+        QStringLiteral("failed to check for updates"), QStringLiteral("update check failed"),
+        QStringLiteral("could not check for updates"), QStringLiteral("error checking for updates"),
+        QStringLiteral("failed to fetch update"), QStringLiteral("mod update check"),
+        QStringLiteral("while checking versions"), QStringLiteral("while checking patreon"),
+        QStringLiteral("online mod data expired")};
+    for (const QString &marker : updateMarkers) {
+        if (lower.contains(marker)) return QStringLiteral("mod_update_check");
+    }
+    return {};
 }
 
 namespace {
@@ -313,22 +393,14 @@ const QStringList &nativeCrashMarkers() {
     return markers;
 }
 
-bool isInfoLogLine(const QString &line) {
-    static const QRegularExpression infoTag(
-        QStringLiteral(R"(\[\s*(?:[^\]]+/)?INFO\s*\])"));
-    return infoTag.match(line).hasMatch();
-}
+// 级别判定统一走 `logLineLevel()`：崩溃解析（AgentCrashSnapshot）按同一份标签给异常行分档。
+bool isInfoLogLine(const QString &line) { return logLineLevel(line) == QStringLiteral("INFO"); }
 
-bool isWarnLogLine(const QString &line) {
-    static const QRegularExpression warnTag(
-        QStringLiteral(R"(\[\s*(?:[^\]]+/)?WARN\s*\])"));
-    return warnTag.match(line).hasMatch();
-}
+bool isWarnLogLine(const QString &line) { return logLineLevel(line) == QStringLiteral("WARN"); }
 
 bool isFatalOrErrorLogLine(const QString &line) {
-    static const QRegularExpression fatalTag(
-        QStringLiteral(R"(\[\s*(?:[^\]]+/)?(?:FATAL|ERROR)\s*\])"));
-    return fatalTag.match(line).hasMatch();
+    const QString level = logLineLevel(line);
+    return level == QStringLiteral("FATAL") || level == QStringLiteral("ERROR");
 }
 
 bool isLogEntryHeaderLine(const QString &line) {
@@ -350,25 +422,6 @@ bool isBenignWarnHeaderLine(const QString &line) {
     }
     return lower.contains(QStringLiteral("error loading class:")) &&
            lower.contains(QStringLiteral("classnotfoundexception"));
-}
-
-bool isCriticalExceptionType(const QString &exceptionType, const QString &line) {
-    if (exceptionType.contains(QStringLiteral("InjectionError")) ||
-        exceptionType.contains(QStringLiteral("MixinTransformerError")) ||
-        exceptionType.contains(QStringLiteral("MixinApplyError")) ||
-        exceptionType.contains(QStringLiteral("InvalidMixinException")) ||
-        exceptionType.contains(QStringLiteral("ModLoadingException")) ||
-        exceptionType.contains(QStringLiteral("OutOfMemoryError")) ||
-        exceptionType.contains(QStringLiteral("NoClassDefFoundError")) ||
-        exceptionType.contains(QStringLiteral("NoSuchMethodError")) ||
-        exceptionType.contains(QStringLiteral("NoSuchFieldError")) ||
-        exceptionType.contains(QStringLiteral("VerifyError")) ||
-        exceptionType.contains(QStringLiteral("LinkageError")) ||
-        exceptionType.contains(QStringLiteral("BootstrapMethodError"))) {
-        return true;
-    }
-    return line.contains(QStringLiteral("Critical injection failure"), Qt::CaseInsensitive) ||
-           line.contains(QStringLiteral("has class loading errors"), Qt::CaseInsensitive);
 }
 
 /// 失败信号里不能留盘符、用户名或任何目录结构：整段路径先换成 <path>，再走通用脱敏。
@@ -501,63 +554,6 @@ QJsonObject launchSignal(const QString &kind, const QString &headline,
         {QStringLiteral("missingPaths"), paths},
         {QStringLiteral("excerpt"), scrubLaunchText(excerpt).left(400)},
     };
-}
-
-/// 与「游戏能不能跑起来」无关的环境噪音：归非致命，不进 failureSummary，也不否决验证。
-/// 命中时回信号类别（`authlib_auth` / `realms_auth` / `network` / `mod_update_check` / `ping`），否则回空串。
-///
-/// @param authlibNoise 整份日志里出现过 authlib 认证失败（`Failed to fetch user properties`
-///                     或 authlib 的 401/403）。为真时 authlib 自己的异常行一并归非致命 ——
-///                     那一行常紧跟在认证失败后面，单看它就是一条 `ERROR`。
-/// @param realmsNoise  整份日志里出现过 Realms 认证失败（`Could not authorize you against Realms`
-///                     / `SignedJWT` 等）。为真时 Realms 客户端异常行一并归非致命。
-QString nonFatalLaunchKind(const QString &line, bool authlibNoise, bool realmsNoise) {
-    const QString lower = line.toLower();
-    if (lower.contains(QStringLiteral("failed to fetch user properties"))) {
-        return QStringLiteral("authlib_auth");
-    }
-    if (lower.contains(QStringLiteral("authlib"))) {
-        if (lower.contains(QStringLiteral("401")) || lower.contains(QStringLiteral("403")) ||
-            lower.contains(QStringLiteral("unauthorized")) || lower.contains(QStringLiteral("forbidden"))) {
-            return QStringLiteral("authlib_auth");
-        }
-        if (authlibNoise && lower.contains(QStringLiteral("com.mojang.authlib"))) {
-            return QStringLiteral("authlib_auth");
-        }
-    }
-    if (lower.contains(QStringLiteral("could not authorize you against realms")) ||
-        lower.contains(QStringLiteral("failed to fetch realms feature flags")) ||
-        lower.contains(QStringLiteral("couldn't connect to realms")) ||
-        lower.contains(QStringLiteral("could not connect to realms")) ||
-        lower.contains(QStringLiteral("realms authentication error")) ||
-        lower.contains(QStringLiteral("failed to parse into signedjwt")) ||
-        (realmsNoise && lower.contains(QStringLiteral("com.mojang.realmsclient")))) {
-        return QStringLiteral("realms_auth");
-    }
-    if (lower.contains(QStringLiteral("can't ping")) || lower.contains(QStringLiteral("cant ping"))) {
-        return QStringLiteral("ping");
-    }
-    static const QStringList networkMarkers{
-        QStringLiteral("unknownhostexception"), QStringLiteral("unknownhosterror"),
-        QStringLiteral("name resolution"), QStringLiteral("getaddrinfo failed"),
-        QStringLiteral("temporary failure in name resolution"),
-        QStringLiteral("sockettimeoutexception"), QStringLiteral("connecttimeoutexception"),
-        QStringLiteral("httptimeoutexception"), QStringLiteral("connect timed out"),
-        QStringLiteral("connection timed out"), QStringLiteral("read timed out"),
-        QStringLiteral("network is unreachable"), QStringLiteral("no route to host")};
-    for (const QString &marker : networkMarkers) {
-        if (lower.contains(marker)) return QStringLiteral("network");
-    }
-    static const QStringList updateMarkers{
-        QStringLiteral("failed to check for updates"), QStringLiteral("update check failed"),
-        QStringLiteral("could not check for updates"), QStringLiteral("error checking for updates"),
-        QStringLiteral("failed to fetch update"), QStringLiteral("mod update check"),
-        QStringLiteral("while checking versions"), QStringLiteral("while checking patreon"),
-        QStringLiteral("online mod data expired")};
-    for (const QString &marker : updateMarkers) {
-        if (lower.contains(marker)) return QStringLiteral("mod_update_check");
-    }
-    return {};
 }
 
 }  // namespace

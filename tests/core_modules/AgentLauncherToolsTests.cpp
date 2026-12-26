@@ -863,6 +863,52 @@ void runAgentLauncherToolsTests() {
                   snapshot.summary.contains(QStringLiteral("最新启动日志")),
               "陈旧快照提示以最新启动日志为准", snapshot.summary);
 
+        // #501：陈旧报告只当历史 —— 异常、栈帧与 mixin 归属扫描都按最新启动日志，不带旧报告的字段。
+        const QString staleMods = staleDir.filePath(QStringLiteral("mods"));
+        const bool madeNewMod = makeFakeJar(
+            staleMods + QStringLiteral("/newmod-1.0.jar"),
+            {{QStringLiteral("fabric.mod.json"),
+              QByteArrayLiteral(R"({"id":"newmod","mixins":["newmod.mixins.json"]})")}});
+        check(madeNewMod, "#501 夹具：造出声明 newmod.mixins.json 的模组 JAR");
+        writeFile(launcherPath,
+                  QByteArrayLiteral(
+                      "[12:00:00] [main/ERROR]: org.spongepowered.asm.mixin.throwables."
+                      "MixinApplyError: Error applying mixin newmod.mixins.json:NewMixin from mod newmod\n"
+                      "[12:00:00] [main/ERROR]: \tat org.spongepowered.asm.mixin.transformer."
+                      "MixinProcessor.applyMixins(MixinProcessor.java:392)\n"));
+        staleHost.modsPath = staleMods;
+        const AgentToolResult fromLog =
+            staleTools.invoke(callFor(QStringLiteral("diagnostics.crashSnapshot")));
+        const QJsonObject fromLogCrash = fromLog.data.value(QStringLiteral("crash")).toObject();
+        check(fromLog.status == AgentToolResult::Status::Ok &&
+                  fromLogCrash.value(QStringLiteral("exception")).toString() ==
+                      QStringLiteral("org.spongepowered.asm.mixin.throwables.MixinApplyError") &&
+                  fromLogCrash.value(QStringLiteral("stackFrameCount")).toInt() == 1,
+              "#501：陈旧快照的异常与栈帧取最新启动日志，不带旧报告的 RuntimeException",
+              fromLogCrash.value(QStringLiteral("exception")).toString());
+        bool sawNewMod = false;
+        for (const QJsonValue &value : fromLog.data.value(QStringLiteral("suspects")).toArray()) {
+            const QJsonObject suspect = value.toObject();
+            if (suspect.value(QStringLiteral("modId")).toString() == QStringLiteral("newmod") &&
+                suspect.value(QStringLiteral("role")).toString() == QStringLiteral("candidate")) {
+                sawNewMod = true;
+            }
+        }
+        check(sawNewMod, "#501：Mixin 归属扫描按最新启动日志点名的配置，newmod 进候选嫌疑",
+              QString::fromUtf8(
+                  QJsonDocument(fromLog.data.value(QStringLiteral("suspects")).toArray())
+                      .toJson(QJsonDocument::Compact)));
+        staleHost.modsPath.clear();
+        writeFile(launcherPath,
+                  QByteArrayLiteral(
+                      "[12:00:00] [main/ERROR]: Invalid paths argument, contained no existing paths: "
+                      "[C:\\game\\libraries\\net\\minecraftforge\\forge\\1.20.1-47.3.22\\"
+                      "forge-1.20.1-47.3.22-client.jar, "
+                      "C:\\game\\libraries\\net\\minecraft\\client\\1.20.1-20230612.114412\\"
+                      "client-1.20.1-20230612.114412-srg.jar, "
+                      "C:\\game\\libraries\\net\\minecraft\\client\\1.20.1-20230612.114412\\"
+                      "client-1.20.1-20230612.114412-extra.jar]\n"));
+
         GameExitDiagnosis::Facts unknownExit;
         unknownExit.crashed = true;
         unknownExit.exitCode = 0;
