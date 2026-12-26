@@ -21,6 +21,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QVariantAnimation>
+#include <QWheelEvent>
 
 #include <algorithm>
 #include <cmath>
@@ -321,13 +322,28 @@ HudConversation::HudConversation(QWidget *parent) : QWidget(parent) {
     m_scroll->hide();
     layout->addWidget(m_scroll);
 
-    // 和智能体页一个规矩（AgentPage::atBottom）：原本停在底部（差 8 px 以内）才跟着新内容走，往上翻过就不拽回去。
+    // 先装滚轮缓动、再挂本页过滤器：Qt 按后装先调执行，确保用户向上拨轮时先解除贴底，
+    // 避免流式更新在缓动起步或 8 px 容差内把滚动条拽回底部并中止缓动。
+    Anim::installSmoothWheel(m_scroll);
     QScrollBar *bar = m_scroll->verticalScrollBar();
-    connect(bar, &QScrollBar::rangeChanged, bar, [this, bar](int, int max) {
-        if (m_stickToBottom) bar->setValue(max);
+    m_scroll->viewport()->installEventFilter(this);
+    bar->installEventFilter(this);
+    m_lastScrollValue = bar->value();
+    connect(bar, &QScrollBar::rangeChanged, bar, [this](int, int) {
+        if (m_stickToBottom) jumpScrollToBottom();
     });
     connect(bar, &QScrollBar::valueChanged, this, [this, bar](int value) {
-        m_stickToBottom = bar->maximum() <= 0 || value >= bar->maximum() - 8;
+        const int prev = m_lastScrollValue;
+        m_lastScrollValue = value;
+        if (m_programmaticScroll) return;
+        const int max = bar->maximum();
+        if (max <= 0) {
+            m_stickToBottom = true;
+        } else if (value < prev) {
+            if (value < max) m_stickToBottom = false;
+        } else if (value > prev) {
+            if (value >= max - 8) m_stickToBottom = true;
+        }
     });
 
     for (QLabel *label : {m_progressStep, m_endText, m_loginText}) markSecondary(label, true);
@@ -388,7 +404,7 @@ void HudConversation::beginTurn() {
     m_launchSucceeded = false;
     m_modelError.clear();
     m_stickToBottom = true;  // 用户刚说了一句：回到底部看回话
-    m_scroll->verticalScrollBar()->setValue(m_scroll->verticalScrollBar()->maximum());
+    jumpScrollToBottom();
     if (m_state != HudAgentState::Confirming) {
         setState(HudAgentState::Thinking);
         showStatus(QString());  // 回车当下就有反应，不等流式信号
@@ -696,4 +712,39 @@ int HudConversation::fitHeight(int width, int maxHeight) {
     const int total = progressH + gap + scrollH;
     setFixedSize(width, total);
     return total;
+}
+
+void HudConversation::jumpScrollToBottom() {
+    if (m_scroll == nullptr) return;
+    QScrollBar *bar = m_scroll->verticalScrollBar();
+    if (bar == nullptr || bar->isSliderDown()) return;
+    if (bar->value() == bar->maximum()) {
+        m_lastScrollValue = bar->value();
+        return;
+    }
+    m_programmaticScroll = true;
+    bar->setValue(bar->maximum());
+    m_programmaticScroll = false;
+    m_lastScrollValue = bar->value();
+}
+
+bool HudConversation::eventFilter(QObject *watched, QEvent *event) {
+    if (m_scroll != nullptr &&
+        (watched == m_scroll->viewport() || watched == m_scroll->verticalScrollBar()) &&
+        event->type() == QEvent::Wheel) {
+        const auto *wheel = static_cast<QWheelEvent *>(event);
+        if (wheel->modifiers() == Qt::NoModifier) {
+            QScrollBar *bar = m_scroll->verticalScrollBar();
+            const int dy = !wheel->pixelDelta().isNull() ? wheel->pixelDelta().y()
+                                                         : wheel->angleDelta().y();
+            if (bar != nullptr && bar->maximum() > bar->minimum()) {
+                if (dy > 0) {
+                    m_stickToBottom = false;
+                } else if (dy < 0 && bar->value() >= bar->maximum() - 8) {
+                    m_stickToBottom = true;
+                }
+            }
+        }
+    }
+    return QWidget::eventFilter(watched, event);
 }
