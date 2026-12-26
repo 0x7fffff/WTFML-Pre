@@ -383,24 +383,6 @@ AgentToolResult AgentModToolEngine::pendingResult(const QString &summary) {
     return result;
 }
 
-AgentToolResult AgentModToolEngine::runWithImmediateCapture(const std::function<void()> &start,
-                                                            const QString &pendingSummary) {
-    struct Slot {
-        bool has = false;
-        AgentToolResult result;
-    };
-    const auto slot = std::make_shared<Slot>();
-    const AgentToolSink original = m_sink;
-    m_sink = [slot](const Agent::ToolCall &, const AgentToolResult &result) {
-        slot->has = true;
-        slot->result = result;
-    };
-    start();
-    m_sink = original;
-    if (slot->has) return slot->result;
-    return pendingResult(pendingSummary);
-}
-
 bool AgentModToolEngine::runAlive(const Run &run) const {
     return m_active && run.generation == m_generation;
 }

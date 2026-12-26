@@ -317,10 +317,6 @@ private:
     static QString listingFingerprint(const QList<AgentHostModEntry> &entries);
 
     void deliver(const Agent::ToolCall &call, const AgentToolResult &result);
-    /// 开工时套一层（#498）：作业当场就有终态（准备失败、宿主没接上）时把结果交回调用方，
-    /// 不走 sink —— 否则 `resolveApproval()` 还没返回 Pending，循环会把这发结果丢掉。
-    AgentToolResult runWithImmediateCapture(const std::function<void()> &start,
-                                            const QString &pendingSummary);
     /// 挂起结果里那句「正在…」；@p summary 为空时用默认那句。
     static AgentToolResult pendingResult(const QString &summary);
     void finishWithError(Run run, Agent::ErrorKind kind, const QString &message,

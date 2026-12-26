@@ -76,8 +76,6 @@ AgentToolResult AgentModToolEngine::startBisect(const Pending &pending) {
                            QCoreApplication::translate("AgentModToolEngine", "测试启动宿主未接入。"),  // i18n-ignore
                            QStringLiteral("missing_required_context"));
     }
-    return runWithImmediateCapture(
-        [&] {
     m_active = true;
     m_generation += 1;
     m_run = Run{};
@@ -150,14 +148,14 @@ AgentToolResult AgentModToolEngine::startBisect(const Pending &pending) {
                      m_bisectState.stagingDir + QStringLiteral("/options.txt"))) {
         finishWithError(m_run, Agent::ErrorKind::ToolError,
                         QCoreApplication::translate("AgentModToolEngine", "复制 options.txt 快照失败，未开始二分。"));  // i18n-ignore
-        return;
+        return pendingResult(QCoreApplication::translate("AgentModToolEngine", "正在准备二分…"));
     }
     if (!snapshotOk) {
         finishWithError(m_run, Agent::ErrorKind::ToolError,
                         snapshotProblem.isEmpty()
                             ? QCoreApplication::translate("AgentModToolEngine", "准备快照目录失败，未开始二分。")  // i18n-ignore
                             : snapshotProblem);
-        return;
+        return pendingResult(QCoreApplication::translate("AgentModToolEngine", "正在准备二分…"));
     }
 
     // 3) 规划器。
@@ -169,8 +167,7 @@ AgentToolResult AgentModToolEngine::startBisect(const Pending &pending) {
     options.prioritizedCandidates = pending.prioritizedCandidates;
     m_bisect = std::make_unique<AgentModBisect::Bisect>(mods, options);
     bisectNext();
-        },
-        QCoreApplication::translate("AgentModToolEngine", "正在准备二分…"));
+    return pendingResult(QCoreApplication::translate("AgentModToolEngine", "正在准备二分…"));
 }
 
 void AgentModToolEngine::clearBisectLogs() {

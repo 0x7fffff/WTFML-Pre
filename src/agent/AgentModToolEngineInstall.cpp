@@ -126,8 +126,6 @@ AgentToolResult AgentModToolEngine::startInstall(const Pending &pending) {
                            QCoreApplication::translate("AgentModToolEngine", "已有一个模组任务在运行。"),
                            QStringLiteral("transaction_conflict"));
     }
-    return runWithImmediateCapture(
-        [&] {
     Run run;
     run.pending = pending;
     run.generation = ++m_generation;
@@ -137,11 +135,10 @@ AgentToolResult AgentModToolEngine::startInstall(const Pending &pending) {
     m_run = run;  // 取消时也要能找到本次安装的暂存目录。
     if (!QDir().mkpath(run.stagingDir)) {
         finishWithError(run, Agent::ErrorKind::ToolError, QCoreApplication::translate("AgentModToolEngine", "建不出暂存目录，未下载任何文件。"));
-        return;
+        return pendingResult(QCoreApplication::translate("AgentModToolEngine", "正在解析下载地址…"));
     }
     resolveNext(run);
-        },
-        QCoreApplication::translate("AgentModToolEngine", "正在解析下载地址…"));
+    return pendingResult(QCoreApplication::translate("AgentModToolEngine", "正在解析下载地址…"));
 }
 
 void AgentModToolEngine::resolveNext(Run run) {
@@ -690,8 +687,6 @@ AgentToolResult AgentModToolEngine::startRepairCore(const Pending &pending) {
                            QCoreApplication::translate("AgentModToolEngine", "已有一个模组任务在运行。"),
                            QStringLiteral("transaction_conflict"));
     }
-    return runWithImmediateCapture(
-        [&] {
     Run run;
     run.pending = pending;
     run.generation = ++m_generation;
@@ -775,8 +770,7 @@ AgentToolResult AgentModToolEngine::startRepairCore(const Pending &pending) {
                         problem.isEmpty() ? QCoreApplication::translate("AgentModToolEngine", "核心文件修复没有开始。") : problem,
                         QStringLiteral("missing_required_context"));
     }
-        },
-        QCoreApplication::translate("AgentModToolEngine", "正在修复核心文件…"));
+    return pendingResult(QCoreApplication::translate("AgentModToolEngine", "正在修复核心文件…"));
 }
 
 AgentToolResult AgentModToolEngine::requestRepairCore(const Agent::ToolCall &call,
