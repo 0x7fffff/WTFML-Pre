@@ -1541,10 +1541,56 @@ int MwAgentChecks(QApplication &app) {
             profile, fake.lastRequest.messages, fake.lastRequest.systemPrompt, fake.lastRequest.tools);
         const auto firstMessages = first.value(QStringLiteral("messages")).toArray();
         const auto secondMessages = second.value(QStringLiteral("messages")).toArray();
-        check(!firstMessages.isEmpty() && secondMessages.size() > firstMessages.size() &&
-                  std::equal(firstMessages.cbegin(), firstMessages.cend(), secondMessages.cbegin()) &&
-                  first.value(QStringLiteral("tools")) == second.value(QStringLiteral("tools")),
-              "#163 工作流变化后，相邻请求的已有消息和工具定义保持稳定");
+        const bool grew = secondMessages.size() > firstMessages.size();
+        const bool prefixStable =
+            std::equal(firstMessages.cbegin(), firstMessages.cend(), secondMessages.cbegin());
+        const bool toolsStable =
+            first.value(QStringLiteral("tools")) == second.value(QStringLiteral("tools"));
+        // 失败时逐格报实测值：是哪一条消息被改写、还是工具定义变了，只看一句「不稳定」猜不出来。
+        int firstDiff = -1;
+        for (int i = 0; i < firstMessages.size() && i < secondMessages.size(); ++i) {
+            if (firstMessages.at(i) == secondMessages.at(i)) continue;
+            firstDiff = i;
+            break;
+        }
+        QString stabilityDetail =
+            QStringLiteral("first=%1 second=%2 prefix=%3 tools=%4 firstDiff=%5")
+                .arg(firstMessages.size())
+                .arg(secondMessages.size())
+                .arg(prefixStable)
+                .arg(toolsStable)
+                .arg(firstDiff);
+        if (firstDiff >= 0) {
+            stabilityDetail += QStringLiteral("\nfirst[%1]=%2\nsecond[%1]=%3")
+                                   .arg(firstDiff)
+                                   .arg(QString::fromUtf8(QJsonDocument(firstMessages.at(firstDiff).toObject())
+                                                              .toJson(QJsonDocument::Compact))
+                                            .left(400),
+                                        QString::fromUtf8(QJsonDocument(secondMessages.at(firstDiff).toObject())
+                                                              .toJson(QJsonDocument::Compact))
+                                            .left(400));
+        }
+        if (!toolsStable) {
+            const QJsonArray firstTools = first.value(QStringLiteral("tools")).toArray();
+            const QJsonArray secondTools = second.value(QStringLiteral("tools")).toArray();
+            stabilityDetail += QStringLiteral("\ntools first=%1 second=%2")
+                                   .arg(firstTools.size())
+                                   .arg(secondTools.size());
+            for (int i = 0; i < firstTools.size() && i < secondTools.size(); ++i) {
+                if (firstTools.at(i) == secondTools.at(i)) continue;
+                stabilityDetail += QStringLiteral("\ntool[%1] first=%2 second=%3")
+                                       .arg(i)
+                                       .arg(QString::fromUtf8(QJsonDocument(firstTools.at(i).toObject())
+                                                                  .toJson(QJsonDocument::Compact))
+                                                .left(240),
+                                            QString::fromUtf8(QJsonDocument(secondTools.at(i).toObject())
+                                                                  .toJson(QJsonDocument::Compact))
+                                                .left(240));
+                break;
+            }
+        }
+        check(!firstMessages.isEmpty() && grew && prefixStable && toolsStable,
+              "#163 工作流变化后，相邻请求的已有消息和工具定义保持稳定", stabilityDetail);
         const auto last = secondMessages.at(secondMessages.size() - 1).toObject()
                               .value(QStringLiteral("content")).toString();
         check(last.contains(QStringLiteral("\"stage\":\"report\"")),
