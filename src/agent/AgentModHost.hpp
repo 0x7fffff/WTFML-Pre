@@ -124,6 +124,9 @@ public:
                                  const DownloadCompletion &done, QString *problem) = 0;
     /// 只取消这次安装的下载或后台校验；已排队的回调仍由引擎按代次过滤。
     virtual void cancelModDownload(const QString &stagingDir) { Q_UNUSED(stagingDir); }
+    /// 取消在飞的平台查询与地址解析（#498）：后台请求接着跑完，但结果作废、不再占位，
+    /// 下一发查询可以立即开始。默认什么都不做（测试夹具）。
+    virtual void cancelModPlatformQueries() {}
 
     struct RepairOutcome {
         bool ok = false;

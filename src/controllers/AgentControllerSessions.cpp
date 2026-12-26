@@ -154,6 +154,8 @@ void AgentController::selectSession(const QString &sessionId) {
 
 void AgentController::openSession(const QString &sessionId, bool resetHud) {
     if (sessionId.isEmpty()) return;
+    // #498：换会话先把挂起的图片实测收掉，否则它回来时会把这边的消息与附件发进新会话。
+    cancelImageProbe();
     // 上一会话还没排上去的那段正文先刷进它自己，再切换。
     flushAssistantUpdate();
     // #389：缩略图与 data URL 按会话缓存，换会话就清。
@@ -387,6 +389,7 @@ bool AgentController::ensureBlankSession(bool resetHud) {
 }
 
 bool AgentController::onNewSession() {
+    cancelImageProbe();
     if (!ensureBlankSession(/*resetHud=*/true)) return false;
     emit hudConversationReset();
     m_lastContextPercent = 0;
@@ -430,6 +433,8 @@ void AgentController::onDelete(const QString &sessionId) {
                                     "关联事务、工作区和日志；文件维护备份会保留。确认删除？"),
         QStringList{QCoreApplication::translate("AgentController", "删除"), QCoreApplication::translate("AgentController", "取消")}, 1, 0);
     if (choice != 0) return;
+    // #498：删的正是当前会话时，挂起的图片实测要一并收掉。
+    if (m_session.meta.id == sessionId) cancelImageProbe();
 
     if (m_session.meta.id == sessionId && m_loop->busy()) {
         m_loop->cancel();

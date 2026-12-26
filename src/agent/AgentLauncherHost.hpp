@@ -270,6 +270,50 @@ public:
                                QStringList *skippedSettings = nullptr,
                                QStringList *keptModified = nullptr) = 0;
 
+    // ---------- 备份与加载器列表（异步，#498）----------
+    //
+    // 上面那三个同步方法要在主线程上等后台任务，在工具回调里会弹嵌套事件循环：等待期间界面照常
+    // 收点击与关窗，事件循环退栈后直接回到已销毁的调用栈。工具层一律走下面这几个异步入口，
+    // 宿主**不得**在 `done` 回调里同步执行；默认实现退回同步方法（测试夹具不用改）。
+
+    struct BackupCreateResult {
+        bool ok = false;
+        QString backupId;
+        QString problem;
+        QStringList skipped;
+    };
+    using BackupCreateCompletion = std::function<void(const BackupCreateResult &)>;
+    /// 异步建备份：立即返回，结果经 @p done 回主线程。
+    virtual bool createBackupAsync(const QString &sessionId, const QString &instanceId,
+                                   const AgentHostBackupPlan &plan,
+                                   const BackupCreateCompletion &done, QString *problem) {
+        Q_UNUSED(problem);
+        BackupCreateResult result;
+        result.ok = createBackup(sessionId, instanceId, plan, &result.backupId, &result.problem,
+                                 &result.skipped);
+        if (done) done(result);
+        return true;
+    }
+
+    struct BackupRestoreResult {
+        bool ok = false;
+        QString preRestoreBackupId;
+        QString problem;
+        QStringList skippedSettings;
+        QStringList keptModified;
+    };
+    using BackupRestoreCompletion = std::function<void(const BackupRestoreResult &)>;
+    /// 异步还原备份：立即返回，结果经 @p done 回主线程。
+    virtual bool restoreBackupAsync(const QString &sessionId, const QString &backupId,
+                                    const BackupRestoreCompletion &done, QString *problem) {
+        Q_UNUSED(problem);
+        BackupRestoreResult result;
+        result.ok = restoreBackup(sessionId, backupId, &result.preRestoreBackupId,
+                                  &result.problem, &result.skippedSettings, &result.keptModified);
+        if (done) done(result);
+        return true;
+    }
+
     // ---------- 加载器 ----------
     /// 查某个 Minecraft 版本可装哪些加载器版本（只读、走缓存）。
     /// @param loader 加载器键（fabric / forge / neoforge / quilt）；空 = 用实例当前那个。
@@ -280,6 +324,26 @@ public:
                                 const QString &minecraftVersion, QStringList *versionsOut,
                                 QList<bool> *stableOut, QString *problem,
                                 QString *errorCode = nullptr) = 0;
+
+    struct LoaderVersionsResult {
+        bool ok = false;
+        QStringList versions;
+        QList<bool> stable;
+        QString problem;
+        QString errorCode;
+    };
+    using LoaderVersionsCompletion = std::function<void(const LoaderVersionsResult &)>;
+    /// 异步版 `loaderVersions()`（#498）：立即返回，结果经 @p done 回主线程。默认实现退回同步方法。
+    virtual bool loaderVersionsAsync(const QString &instanceId, const QString &loader,
+                                     const QString &minecraftVersion,
+                                     const LoaderVersionsCompletion &done, QString *problem) {
+        Q_UNUSED(problem);
+        LoaderVersionsResult result;
+        result.ok = loaderVersions(instanceId, loader, minecraftVersion, &result.versions,
+                                   &result.stable, &result.problem, &result.errorCode);
+        if (done) done(result);
+        return true;
+    }
 
     /// 装一个**独立的**加载器版本目录（`versions/<loaderId>/`），不碰任何实例的 json。
     /// @param loaderVersion 钉死的加载器版本号（不是频道键）。

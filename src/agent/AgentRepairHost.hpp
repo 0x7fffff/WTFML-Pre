@@ -67,4 +67,7 @@ public:
     /// @param commit true = 提交到原实例；false = 回滚/丢弃工作区。
     virtual bool finishTransaction(const QString &transactionId, bool commit,
                                    const FinishCompletion &done, QString *problem) = 0;
+    /// 取消在飞的那一次 `beginTransaction()`（#498）：宿主把取消位置位，收尾时不把事务记成
+    /// ready，而是记 cancelled 并清掉工作区。提交（`finishTransaction(commit=true)`）期间不响应。
+    virtual void cancelBegin() {}
 };
