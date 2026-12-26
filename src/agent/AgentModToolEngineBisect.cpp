@@ -146,15 +146,21 @@ AgentToolResult AgentModToolEngine::startBisect(const Pending &pending) {
     if (snapshotOk && m_bisectState.optionsExisted &&
         !QFile::copy(m_bisectState.optionsPath,
                      m_bisectState.stagingDir + QStringLiteral("/options.txt"))) {
-        finishWithError(m_run, Agent::ErrorKind::ToolError,
-                        QCoreApplication::translate("AgentModToolEngine", "复制 options.txt 快照失败，未开始二分。"));  // i18n-ignore
+        const Run run = m_run;
+        post([this, run] {
+            finishWithError(run, Agent::ErrorKind::ToolError,
+                            QCoreApplication::translate("AgentModToolEngine", "复制 options.txt 快照失败，未开始二分。"));  // i18n-ignore
+        });
         return pendingResult(QCoreApplication::translate("AgentModToolEngine", "正在准备二分…"));
     }
     if (!snapshotOk) {
-        finishWithError(m_run, Agent::ErrorKind::ToolError,
-                        snapshotProblem.isEmpty()
-                            ? QCoreApplication::translate("AgentModToolEngine", "准备快照目录失败，未开始二分。")  // i18n-ignore
-                            : snapshotProblem);
+        const Run run = m_run;
+        const QString err = snapshotProblem.isEmpty()
+                                ? QCoreApplication::translate("AgentModToolEngine", "准备快照目录失败，未开始二分。")  // i18n-ignore
+                                : snapshotProblem;
+        post([this, run, err] {
+            finishWithError(run, Agent::ErrorKind::ToolError, err);
+        });
         return pendingResult(QCoreApplication::translate("AgentModToolEngine", "正在准备二分…"));
     }
 
@@ -276,7 +282,12 @@ void AgentModToolEngine::bisectNext() {
         },
         &startProblem);
     if (!started) {
-        onBisectLaunchDone(AgentTestLaunchSummary{}, startProblem);
+        const int gen = generation;
+        const QString err = startProblem;
+        post([this, gen, err] {
+            if (!m_active || gen != m_generation) return;
+            onBisectLaunchDone(AgentTestLaunchSummary{}, err);
+        });
     }
 }
 
@@ -365,5 +376,6 @@ void AgentModToolEngine::finishBisect() {
             .arg(result.launches);
     m_bisect.reset();
     m_bisectState = BisectState{};
-    finishWithData(m_run, data, summary);
+    const Run run = m_run;
+    post([this, run, data, summary] { finishWithData(run, data, summary); });
 }

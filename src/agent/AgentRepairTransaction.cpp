@@ -199,6 +199,46 @@ bool AgentRepairTransactionRecord::isUncommitted(bool hasLegacyBackup) const {
     return state != QStringLiteral("committing") && state != QStringLiteral("committed");
 }
 
+bool applyStagedJavaSettings(const QJsonObject &settings, EffectiveJavaSettings *io,
+                             bool *autoSelect) {
+    if (io == nullptr) return false;
+    bool applied = false;
+    const auto staged = [&settings](const QString &key) {
+        return settings.value(key).toObject().value(QStringLiteral("new"));
+    };
+    const QJsonValue autoMemory = staged(QStringLiteral("memory.auto"));
+    if (autoMemory.isBool()) {
+        io->autoMemory = autoMemory.toBool();
+        applied = true;
+    }
+    const QJsonValue xmx = staged(QStringLiteral("memory.xmx"));
+    if (xmx.isDouble()) {
+        io->xmx = xmx.toInt();
+        applied = true;
+    }
+    const QJsonValue xms = staged(QStringLiteral("memory.xms"));
+    if (xms.isDouble()) {
+        io->xms = xms.toInt();
+        applied = true;
+    }
+    const QJsonValue javaPath = staged(QStringLiteral("java.path"));
+    if (javaPath.isString()) {
+        io->javaPath = javaPath.toString();
+        applied = true;
+    }
+    const QJsonValue extraJvm = staged(QStringLiteral("args.extraJvm"));
+    if (extraJvm.isString()) {
+        io->extraJvmArgs = extraJvm.toString();
+        applied = true;
+    }
+    const QJsonValue javaAutoSelect = staged(QStringLiteral("java.autoSelect"));
+    if (javaAutoSelect.isBool() && autoSelect != nullptr) {
+        *autoSelect = javaAutoSelect.toBool();
+        applied = true;
+    }
+    return applied;
+}
+
 AgentRepairTransactionStore::AgentRepairTransactionStore(const QString &root)
     : m_root(root.isEmpty() ? AgentPaths::transactionsDir() : QDir::cleanPath(root)) {}
 

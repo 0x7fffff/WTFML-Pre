@@ -322,7 +322,7 @@ void AgentApprovalCard::setRequest(const QJsonObject &request) {
                                .toObject()
                                .value(QStringLiteral("count"))
                                .toInt(0);
-    if (batchCount > 1) notes << tr("本批共 %1 条只读调用，批准后一起放行。").arg(batchCount);
+    if (batchCount > 1) notes << tr("本批共 %1 条符合条件的可合并只读调用，批准后一起放行。").arg(batchCount);
     m_note->setText(notes.join(QLatin1Char('\n')));
     m_note->setVisible(!notes.isEmpty());
     const QJsonObject egress = request.value(QStringLiteral("egress")).toObject();

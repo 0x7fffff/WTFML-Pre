@@ -360,18 +360,25 @@ QJsonObject AgentModToolEngine::externalSendEgress(const QString &reason, int fi
                        {QStringLiteral("redactionHits"), 0}};
 }
 
-void AgentModToolEngine::post(const std::function<void()> &work) {
-    // #498：排到主线程的那一段可能在引擎销毁之后才轮到；先问令牌，再跑 work（work 里才会碰 this）。
-    const auto alive = m_alive;
+void AgentModToolEngine::postGuarded(const QPointer<QObject> &dispatcher,
+                                     const std::shared_ptr<std::atomic_bool> &alive,
+                                     const std::function<void()> &work) {
+    // #498：排到主线程的那一段可能在引擎销毁之后才轮到；后台线程不碰 `this`，
+    // 只靠值捕获的 dispatcher 与存活令牌投递，跑之前再核一次令牌。
+    if (!alive || !alive->load()) return;
     const std::function<void()> guarded = [alive, work] {
         if (!alive->load()) return;
         work();
     };
-    if (m_dispatcher.isNull()) {
+    if (dispatcher.isNull()) {
         guarded();
         return;
     }
-    QMetaObject::invokeMethod(m_dispatcher.data(), guarded, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(dispatcher.data(), guarded, Qt::QueuedConnection);
+}
+
+void AgentModToolEngine::post(const std::function<void()> &work) {
+    postGuarded(m_dispatcher, m_alive, work);
 }
 
 AgentToolResult AgentModToolEngine::pendingResult(const QString &summary) {

@@ -191,6 +191,12 @@ AgentLauncherHostImpl::~AgentLauncherHostImpl() {
     if (m_modDownloadJob) m_modDownloadJob->cancelled->store(true);
 }
 
+quint64 AgentLauncherHostImpl::beginPlatformQuery() {
+    const quint64 jobId = m_nextPlatformJobId++;
+    m_activePlatformJobs.insert(jobId);
+    return jobId;
+}
+
 bool AgentLauncherHostImpl::claimPlatformJob(PlatformJob *job, quint64 *idOut, QString *problem) {
     if (job == nullptr) return false;
     // 上一发还在飞且没被取消 → 拒绝；取消过的那一趟接着跑它的，但不再占位（#498）。
@@ -207,10 +213,10 @@ bool AgentLauncherHostImpl::claimPlatformJob(PlatformJob *job, quint64 *idOut, Q
 }
 
 void AgentLauncherHostImpl::cancelModPlatformQueries() {
-    for (PlatformJob *job : {&m_modPlatformJob, &m_modResolveJob}) {
-        if (job->id == 0) continue;
-        job->cancelled->store(true);
-        job->id = 0;
+    m_activePlatformJobs.clear();
+    if (m_modResolveJob.id != 0) {
+        m_modResolveJob.cancelled->store(true);
+        m_modResolveJob.id = 0;
     }
 }
 
@@ -231,8 +237,7 @@ bool AgentLauncherHostImpl::lookupModPlatform(const QString &instanceId,
         if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");  // i18n-ignore
         return false;
     }
-    quint64 jobId = 0;
-    if (!claimPlatformJob(&m_modPlatformJob, &jobId, problem)) return false;
+    const quint64 jobId = beginPlatformQuery();
     AgentModPlatform::LookupQuery query;
     query.sha1s = sha1s;
     query.gameVersion = gameVersion;
@@ -247,10 +252,7 @@ bool AgentLauncherHostImpl::lookupModPlatform(const QString &instanceId,
         QMetaObject::invokeMethod(
             window,
             [this, result, done, jobId, alive]() {
-                if (!alive->load()) return;
-                // 编号对不上 = 这一发已取消或已被新的一发顶掉：结果作废，不回调、不占位。
-                if (m_modPlatformJob.id != jobId) return;
-                m_modPlatformJob.id = 0;
+                if (!alive->load() || !m_activePlatformJobs.remove(jobId)) return;
                 if (done) done(result.entries, result.problem);
             },
             Qt::QueuedConnection);
@@ -271,8 +273,7 @@ bool AgentLauncherHostImpl::lookupCurseForgeModFile(const QString &instanceId,
         if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "缺少模组文件路径。");
         return false;
     }
-    quint64 jobId = 0;
-    if (!claimPlatformJob(&m_modPlatformJob, &jobId, problem)) return false;
+    const quint64 jobId = beginPlatformQuery();
     const QString apiBase = m_owner->m_settings->curseForgeApiBaseOverride();
     const QString apiKey = m_owner->m_settings->curseForgeApiKey();
     QPointer<MainWindow> owner(m_owner);
@@ -295,9 +296,7 @@ bool AgentLauncherHostImpl::lookupCurseForgeModFile(const QString &instanceId,
         QMetaObject::invokeMethod(
             window,
             [this, result, done, jobId, alive]() {
-                if (!alive->load()) return;
-                if (m_modPlatformJob.id != jobId) return;  // 已取消 / 已被新的一发顶掉
-                m_modPlatformJob.id = 0;
+                if (!alive->load() || !m_activePlatformJobs.remove(jobId)) return;
                 if (done) done(result.entries, result.problem);
             },
             Qt::QueuedConnection);
@@ -509,8 +508,7 @@ bool AgentLauncherHostImpl::lookupModProjects(const QString &instanceId, const Q
         if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "缺少项目号。");
         return false;
     }
-    quint64 jobId = 0;
-    if (!claimPlatformJob(&m_modPlatformJob, &jobId, problem)) return false;
+    const quint64 jobId = beginPlatformQuery();
     AgentModPlatform::ProjectQuery query;
     query.projectIds = projectIds;
     query.source = sourceKey;
@@ -529,9 +527,7 @@ bool AgentLauncherHostImpl::lookupModProjects(const QString &instanceId, const Q
         QMetaObject::invokeMethod(
             window,
             [this, result, done, jobId, alive]() {
-                if (!alive->load()) return;
-                if (m_modPlatformJob.id != jobId) return;  // 已取消 / 已被新的一发顶掉
-                m_modPlatformJob.id = 0;
+                if (!alive->load() || !m_activePlatformJobs.remove(jobId)) return;
                 if (done) done(result.projects, result.problem);
             },
             Qt::QueuedConnection);
@@ -573,11 +569,7 @@ bool AgentLauncherHostImpl::upgradePreflight(const QString &instanceId, const QS
                                                 "认不出目标版本的 Minecraft 版本，无法预检。"),
                     QStringLiteral("missing_required_context"));
     }
-    quint64 jobId = 0;
-    if (!claimPlatformJob(&m_modPlatformJob, &jobId, problem)) {
-        if (errorCode != nullptr) *errorCode = QStringLiteral("transaction_conflict");
-        return false;
-    }
+    const quint64 jobId = beginPlatformQuery();
     const QString modsPath = modsDir(instanceId);
 
     const QString modrinthBase = m_owner->m_settings->modrinthApiBaseOverride();
@@ -674,9 +666,7 @@ bool AgentLauncherHostImpl::upgradePreflight(const QString &instanceId, const QS
             window,
             [this, result, done, target, targetGame, loaderKey, targetLoaderVersion, jobId,
              alive]() {
-                if (!alive->load()) return;
-                if (m_modPlatformJob.id != jobId) return;  // 已取消 / 已被新的一发顶掉
-                m_modPlatformJob.id = 0;
+                if (!alive->load() || !m_activePlatformJobs.remove(jobId)) return;
                 if (!result.problem.isEmpty()) {
                     if (done) {
                         done(QJsonObject{{QStringLiteral("errorCode"),
@@ -1322,8 +1312,12 @@ bool AgentLauncherHostImpl::applySetting(const QString &key, const QJsonValue &v
         m_owner->m_javaSettings->setAutoMemory(value.toBool());
     } else if (key == QStringLiteral("memory.xmx")) {
         m_owner->m_javaSettings->setXmx(value.toInt());
+        // setXmx()/setXms()/setExtraJvmArgs() 只改内存成员，不落盘；这里不补一句 save()，
+        // 智能体调过的内存与 JVM 参数重启启动器后就静默丢回去了。
+        m_owner->m_javaSettings->save();
     } else if (key == QStringLiteral("memory.xms")) {
         m_owner->m_javaSettings->setXms(value.toInt());
+        m_owner->m_javaSettings->save();
     } else if (key == QStringLiteral("java.autoSelect")) {
         m_owner->m_javaSettings->setAutoSelectJava(value.toBool());
         m_owner->m_javaSettings->save();
@@ -1332,6 +1326,7 @@ bool AgentLauncherHostImpl::applySetting(const QString &key, const QJsonValue &v
         m_owner->m_javaSettings->save();
     } else if (key == QStringLiteral("args.extraJvm")) {
         m_owner->m_javaSettings->setExtraJvmArgs(value.toString());
+        m_owner->m_javaSettings->save();
     } else if (key == QStringLiteral("launch.wrapper")) {
         m_owner->m_settings->setLaunchWrapper(value.toString());
     } else if (key == QStringLiteral("launch.afterLaunch")) {
@@ -2036,10 +2031,28 @@ bool AgentLauncherHostImpl::loaderVersionsAsync(const QString &instanceId, const
     }
 
     QSharedPointer<LoaderVersionRequestState> state = m_loaderVersionRequests.value(cacheKey);
-    if (!state) {
+    const bool isNew = !state;
+    if (isNew) {
         state = QSharedPointer<LoaderVersionRequestState>::create();
         m_loaderVersionRequests.insert(cacheKey, state);
+    }
+    if (done) state->waiters.append(done);
+    if (isNew) {
+        // 先登记等待者并起看门狗，再发起请求：若 requestLoaderVersions() 同步发出
+        // loaderVersionsFetched（Qt::DirectConnection），finishLoaderVersionRequest() 也能
+        // 当场收尾并把结果交给 done，不会丢通知或漏停定时器。
         const auto alive = m_alive;
+        state->timer = new QTimer(m_owner);
+        state->timer->setSingleShot(true);
+        QObject::connect(state->timer, &QTimer::timeout, m_owner,
+                         [this, state, cacheKey, alive] {
+                             if (!alive->load() || state->finished) return;
+                             state->ok = false;
+                             state->failure = QCoreApplication::translate(
+                                 "AgentLauncherHostImpl", "获取加载器版本列表超时（35 秒）。");
+                             state->errorCode = QStringLiteral("timeout");
+                             finishLoaderVersionRequest(cacheKey, state);
+                         });
         state->connection = QObject::connect(
             m_owner->m_versionManager, &VersionManager::loaderVersionsFetched, m_owner,
             [this, state, cacheKey, kind, targetGame, alive](
@@ -2066,24 +2079,8 @@ bool AgentLauncherHostImpl::loaderVersionsAsync(const QString &instanceId, const
                 finishLoaderVersionRequest(cacheKey, state);
             },
             Qt::DirectConnection);
-        m_owner->m_versionManager->requestLoaderVersions(targetGame, kind);
-    }
-    if (done) state->waiters.append(done);
-    if (state->timer == nullptr) {
-        // 35 秒看门狗（#498）：不再靠轮询 + 嵌套事件循环等，逾时按 timeout 收尾。
-        const auto alive = m_alive;
-        state->timer = new QTimer(m_owner);
-        state->timer->setSingleShot(true);
-        QObject::connect(state->timer, &QTimer::timeout, m_owner,
-                         [this, state, cacheKey, alive] {
-                             if (!alive->load() || state->finished) return;
-                             state->ok = false;
-                             state->failure = QCoreApplication::translate(
-                                 "AgentLauncherHostImpl", "获取加载器版本列表超时（35 秒）。");
-                             state->errorCode = QStringLiteral("timeout");
-                             finishLoaderVersionRequest(cacheKey, state);
-                         });
         state->timer->start(kLoaderVersionsWaitMs);
+        m_owner->m_versionManager->requestLoaderVersions(targetGame, kind);
     }
     return true;
 }

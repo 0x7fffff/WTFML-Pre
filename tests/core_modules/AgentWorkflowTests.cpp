@@ -704,6 +704,59 @@ void runAgentWorkflowTests() {
               "阶段 C：回滚不丢已经采到的证据");
     }
 
+    // ---------- #500：Auto-safe 自动回滚之后回到 Collect ----------
+    {
+        const QJsonObject beginArgs{{QStringLiteral("scopes"), QJsonArray{QStringLiteral("mods")}}};
+        const QJsonObject verifyArgs{{QStringLiteral("transactionId"), QStringLiteral("tx-auto")}};
+        const auto planWithVerify = [&beginArgs, &verifyArgs] {
+            return QList<AgentPlanStep>{
+                stepFor(QStringLiteral("repair.begin"), beginArgs),
+                stepFor(QStringLiteral("repair.verify"), verifyArgs)};
+        };
+        AgentToolResult verifyFailed;
+        verifyFailed.status = AgentToolResult::Status::Error;
+        verifyFailed.summary = QStringLiteral("事务验证没有达到目标");
+        verifyFailed.error.kind = Agent::ErrorKind::ToolError;
+        verifyFailed.error.message = verifyFailed.summary;
+        verifyFailed.data = QJsonObject{
+            {QStringLiteral("errorCode"), QStringLiteral("verification_failed")},
+            {QStringLiteral("transactionState"), QStringLiteral("rolled_back")},
+            {QStringLiteral("autoRollback"),
+             QJsonObject{{QStringLiteral("ok"), true},
+                         {QStringLiteral("transactionId"), QStringLiteral("tx-auto")}}}};
+
+        AgentWorkflow rolled;
+        rolled.setSkill(AgentSkillRegistry::find(QStringLiteral("general")));
+        QString problem;
+        check(rolled.submitPlan(QStringLiteral("验证失败自动回滚"), planWithVerify(), &problem),
+              "#500 夹具：自动回滚的计划可提交", problem);
+        rolled.approvePlan(true);
+        rolled.recordResult(callFor(QStringLiteral("repair.begin"), beginArgs),
+                            okResultWithEvidence(QStringLiteral("E1")));
+        rolled.recordResult(callFor(QStringLiteral("repair.verify"), verifyArgs), verifyFailed);
+        check(rolled.stage() == AgentWorkflowStage::Collect && !rolled.planApproved() &&
+                  rolled.planSteps().isEmpty() && rolled.failureReason().isEmpty() &&
+                  rolled.evidenceIds().contains(QStringLiteral("E1")),
+              "#500：验证失败且事务已自动回滚，工作流回到 Collect（不再建议再调 repair.finish）",
+              rolled.stageName());
+
+        // 回滚没成功（`autoRollback.ok` 为假）：事务还在，照失败处理。
+        AgentWorkflow kept;
+        kept.setSkill(AgentSkillRegistry::find(QStringLiteral("general")));
+        check(kept.submitPlan(QStringLiteral("验证失败保留现场"), planWithVerify(), &problem),
+              "#500 夹具：保留现场的计划可提交", problem);
+        kept.approvePlan(true);
+        kept.recordResult(callFor(QStringLiteral("repair.begin"), beginArgs),
+                          okResultWithEvidence(QStringLiteral("E2")));
+        AgentToolResult keptFailed = verifyFailed;
+        keptFailed.data.insert(QStringLiteral("autoRollback"),
+                               QJsonObject{{QStringLiteral("ok"), false}});
+        keptFailed.data.insert(QStringLiteral("transactionState"), QStringLiteral("failed"));
+        kept.recordResult(callFor(QStringLiteral("repair.verify"), verifyArgs), keptFailed);
+        check(kept.stage() == AgentWorkflowStage::Failed,
+              "#500：自动回滚没成功时仍停在 Failed", kept.stageName());
+    }
+
     // ---------- 完成闸：证据 + 计划 + 验证 ----------
     AgentWorkflow second;
     // #317 E3：崩溃处置要有「拿到现场」这一步，要求的工具从技能挪到了处置上。

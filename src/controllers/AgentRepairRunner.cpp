@@ -700,17 +700,48 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
                                            .arg(change.relativePath);  // i18n-ignore
                     break;
                 }
-                const QByteArray bytes = source.readAll();
-                const QString afterHash = QString::fromLatin1(
-                    QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
-                if (afterHash != change.afterSha256) {
+                // 新增的文件可能落在源实例还不存在的子目录里（config/newmod/foo.toml）：
+                // 不先建目录，QSaveFile 打不开，整批修复就回滚了。
+                QDir().mkpath(QFileInfo(sourcePath).absolutePath());
+                QSaveFile target(sourcePath);
+                if (!target.open(QIODevice::WriteOnly)) {
+                    prepared.problem = QStringLiteral("写入源文件失败：%1")  // i18n-ignore
+                                           .arg(change.relativePath);  // i18n-ignore
+                    break;
+                }
+                // 流式复制并同步算哈希：事务上限 16 GB，把每个改动文件整份读进内存会炸；
+                // 0 字节的文件也走完这条路（`write(QByteArray())` 返回 0，不等于失败）。
+                // 对不上就 cancelWriting()：暂存文件不落盘，源实例一个字节都不动。
+                QCryptographicHash hash(QCryptographicHash::Sha256);
+                bool writeOk = true;
+                while (true) {
+                    const QByteArray chunk = source.read(1024 * 1024);
+                    if (chunk.isEmpty()) break;
+                    hash.addData(chunk);
+                    if (target.write(chunk) != chunk.size()) {
+                        writeOk = false;
+                        break;
+                    }
+                }
+                if (source.error() != QFileDevice::NoError) {
+                    target.cancelWriting();
+                    prepared.problem = QStringLiteral("读工作区文件失败：%1")  // i18n-ignore
+                                           .arg(change.relativePath);  // i18n-ignore
+                    break;
+                }
+                if (!writeOk) {
+                    target.cancelWriting();
+                    prepared.problem = QStringLiteral("写入源文件失败：%1")  // i18n-ignore
+                                           .arg(change.relativePath);  // i18n-ignore
+                    break;
+                }
+                if (QString::fromLatin1(hash.result().toHex()) != change.afterSha256) {
+                    target.cancelWriting();
                     prepared.problem = QStringLiteral("工作区文件在提交前变化：%1")  // i18n-ignore
                                            .arg(change.relativePath);  // i18n-ignore
                     break;
                 }
-                QSaveFile target(sourcePath);
-                if (!target.open(QIODevice::WriteOnly) || !target.write(bytes) ||
-                    !target.commit()) {
+                if (!target.commit()) {
                     prepared.problem = QStringLiteral("写入源文件失败：%1")  // i18n-ignore
                                            .arg(change.relativePath);  // i18n-ignore
                     break;

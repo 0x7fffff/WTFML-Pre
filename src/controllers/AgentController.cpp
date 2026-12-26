@@ -313,6 +313,8 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
         flushAssistantUpdate();
         noteUnfinishedIncident();
         m_session.pendingApproval = {};
+        // 过期审批不能留到下次启动：失败收尾后立刻落盘，不等保存节流（用户可能马上就关窗）。
+        flushSave(false);
         if (m_page != nullptr) {
             setPageStreaming(false);
             hidePageApproval();

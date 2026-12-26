@@ -134,7 +134,11 @@ AgentToolResult AgentModToolEngine::startInstall(const Pending &pending) {
                      QLatin1Char('-') + QUuid::createUuid().toString(QUuid::WithoutBraces);
     m_run = run;  // 取消时也要能找到本次安装的暂存目录。
     if (!QDir().mkpath(run.stagingDir)) {
-        finishWithError(run, Agent::ErrorKind::ToolError, QCoreApplication::translate("AgentModToolEngine", "建不出暂存目录，未下载任何文件。"));
+        // 先返回 Pending 再由事件队列交付失败，避免 AgentLoop 丢结果挂死。
+        post([this, run] {
+            finishWithError(run, Agent::ErrorKind::ToolError,
+                            QCoreApplication::translate("AgentModToolEngine", "建不出暂存目录，未下载任何文件。"));
+        });
         return pendingResult(QCoreApplication::translate("AgentModToolEngine", "正在解析下载地址…"));
     }
     resolveNext(run);
@@ -173,9 +177,12 @@ void AgentModToolEngine::resolveNext(Run run) {
         },
         &problem);
     if (!started) {
-        finishWithError(run, Agent::ErrorKind::ToolError,
-                        problem.isEmpty() ? QCoreApplication::translate("AgentModToolEngine", "解析下载地址失败，未下载任何文件。") : problem,
-                        QStringLiteral("network_error"));
+        const QString err = problem.isEmpty()
+                                ? QCoreApplication::translate("AgentModToolEngine", "解析下载地址失败，未下载任何文件。")
+                                : problem;
+        post([this, run, err] {
+            finishWithError(run, Agent::ErrorKind::ToolError, err, QStringLiteral("network_error"));
+        });
     }
 }
 
@@ -316,9 +323,12 @@ void AgentModToolEngine::downloadNext(Run run) {
         },
         &problem);
     if (!started) {
-        finishWithError(run, Agent::ErrorKind::ToolError,
-                        problem.isEmpty() ? QCoreApplication::translate("AgentModToolEngine", "下载没有开始，未写任何文件。") : problem,
-                        QStringLiteral("network_error"));
+        const QString err = problem.isEmpty()
+                                ? QCoreApplication::translate("AgentModToolEngine", "下载没有开始，未写任何文件。")
+                                : problem;
+        post([this, run, err] {
+            finishWithError(run, Agent::ErrorKind::ToolError, err, QStringLiteral("network_error"));
+        });
     }
 }
 
@@ -337,7 +347,9 @@ void AgentModToolEngine::copyStagedIntoWorkspace(Run run) {
         const QFileInfoList entries =
             QDir(modsDir).entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
         for (const QFileInfo &entry : entries) {
-            if (entries.size() > kMaxModFiles) break;
+            // 上限看的是**已经收进来的名字数**：写成 `entries.size()` 的话，mods/ 超过上限的
+            // 整合包在第 0 次迭代就 break，返回空表 —— 后面整段防重与同 mod id 替换全失效。
+            if (names.size() >= kMaxModFiles) break;
             if (!isModArchiveName(entry.fileName())) continue;
             names.append(entry.fileName());
         }
@@ -766,9 +778,13 @@ AgentToolResult AgentModToolEngine::startRepairCore(const Pending &pending) {
         },
         &problem);
     if (!started) {
-        finishWithError(run, Agent::ErrorKind::ToolError,
-                        problem.isEmpty() ? QCoreApplication::translate("AgentModToolEngine", "核心文件修复没有开始。") : problem,
-                        QStringLiteral("missing_required_context"));
+        const QString err = problem.isEmpty()
+                                ? QCoreApplication::translate("AgentModToolEngine", "核心文件修复没有开始。")
+                                : problem;
+        post([this, run, err] {
+            finishWithError(run, Agent::ErrorKind::ToolError, err,
+                            QStringLiteral("missing_required_context"));
+        });
     }
     return pendingResult(QCoreApplication::translate("AgentModToolEngine", "正在修复核心文件…"));
 }

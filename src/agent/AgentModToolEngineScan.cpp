@@ -946,13 +946,16 @@ AgentToolResult AgentModToolEngine::startAnalyzeOrVerify(const Pending &pending)
     const QString modsDir = pending.modsDir;
     const AgentModCompat::Target target = pending.target;
     const QString sessionId = pending.context.sessionId;
-    (void)QtConcurrent::run([this, captured, mods, modsDir, target, sessionId, alive = m_alive] {
+    const QPointer<QObject> dispatcher = m_dispatcher;
+    const auto alive = m_alive;
+    (void)QtConcurrent::run([this, captured, mods, modsDir, target, sessionId, dispatcher, alive] {
         if (!alive->load()) return;  // 引擎已随关窗销毁
         // 嵌套 JAR 也读：真要读时整批只起一个进程（内存里开嵌套条目），按会话与外层 SHA-1 缓存，
         // 第二次命中缓存零开销。不读的话 `fabric-api` 那些子模块会被成片报成“缺前置”。
         const LocalScan scan =
             scanMods(modsDir, mods, target, 60000, /*expandNested=*/true, sessionId);
-        post([this, captured, scan] {
+        if (!alive->load()) return;  // 扫描期间已关窗：不在后台线程碰 this
+        postGuarded(dispatcher, alive, [this, captured, scan] {
             if (!runAlive(captured)) return;
             if (captured.pending.job == Job::Analyze) {
                 if (!captured.pending.platform || m_modHost == nullptr) {

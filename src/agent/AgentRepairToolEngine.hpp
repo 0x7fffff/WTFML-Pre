@@ -101,6 +101,8 @@ private:
     bool m_committing = false;
     /// 后台正在建工作区/记基线（`repair.begin` 放行之后）。取消时要通知宿主撤掉这一趟。
     bool m_beginActive = false;
+    /// Auto-safe 自动回滚在飞（D12）：回滚收尾前 `cancelPending()` 不再对同一 toolCallId 补发结果。
+    bool m_autoRollbackActive = false;
     /// 存活令牌（#498）：宿主回调是异步的，引擎在 `AgentController::shutdown()` 里被删掉之后
     /// 晚到的回调靠它直接返回，不去碰已销毁的成员。
     std::shared_ptr<std::atomic_bool> m_alive = std::make_shared<std::atomic_bool>(true);

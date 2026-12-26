@@ -346,7 +346,11 @@ Verdict decide(const Agent::ToolCall &call, const Context &context) {
     }
 
     // 3. 工作区与事务前置条件。控制器只传 workflowActive，子引擎再补活动事务事实。
-    if (context.workflowActive && isWorkspaceBoundTool(name) && workspaceId.isEmpty()) {
+    //    写类工具缺 workspaceId 只在**确有活动事务或已批准的修复计划**时硬拦：这两种情况下
+    //    直写原实例会和正在修的那份工作区分叉。没有事务也没有计划时，单步写按权限档走
+    //    逐次确认，不再逼模型为一次改文件去开一套多 GB 的 repair.begin → verify → finish。
+    if (context.workflowActive && isWorkspaceBoundTool(name) && workspaceId.isEmpty() &&
+        (context.hasActiveTransaction || context.planApproved)) {
         return block(BlockKind::Precondition,
                      QCoreApplication::translate("AgentExecutionController", "%1 必须带 workspaceId（写操作只能落到事务工作区）。").arg(name),
                      QCoreApplication::translate("AgentApprovalPolicy", "修复进行中，暂时不能直接修改原实例。"));
@@ -451,6 +455,14 @@ Verdict decide(const Agent::ToolCall &call, const Context &context) {
             verdict.autoSafeApplied = true;
             return allow();
         }
+        // 不带 workspaceId 的测试启动：工具自己新建一份临时工作区跑一次，原实例一个字节不改
+        // （与「开隔离副本」同一类），自动审批 / 完全访问档直接放行并计启动次数。
+        // `mods.bisect` 不算：它要改的就是活动事务的工作区，没工作区就不该跑。
+        if (platformAuto && name == QStringLiteral("instance.testLaunch") &&
+            workspaceId.isEmpty()) {
+            verdict.autoSafeLaunches = launchCountOf(call);
+            return allow();
+        }
     }
 
     // 7. 按权限档与工具类别判定；严格外发（D11）与权限档正交，开着时外发确认一律逐次。
@@ -495,6 +507,15 @@ Verdict decide(const Agent::ToolCall &call, const Context &context) {
     if (name == QStringLiteral("resources.install") || name == QStringLiteral("play.install") ||
         name == QStringLiteral("loader.install") || name == QStringLiteral("loader.attach") ||
         name == QStringLiteral("loader.rollback")) {
+        if (fullTier) {
+            verdict.fullAccessApplied = true;
+            return allow();
+        }
+        return ask();
+    }
+    // 启动器设置与 Java 选择（底线清单里的键已在第 5b 段转逐次确认）：完全访问档自动放行，
+    // 照旧产出「已自动执行」记录；逐项确认与自动审批档逐次确认。
+    if (name == QStringLiteral("settings.set") || name == QStringLiteral("java.select")) {
         if (fullTier) {
             verdict.fullAccessApplied = true;
             return allow();

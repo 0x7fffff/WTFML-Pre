@@ -353,6 +353,9 @@ void AgentRepairToolEngine::deliver(const Agent::ToolCall &call, const AgentTool
     m_activeCall = {};
     m_committing = false;
     m_beginActive = false;
+    m_autoRollbackActive = false;
+    m_autoRollbackBase = {};
+    m_autoRollbackCall = {};
     if (m_sink) m_sink(call, result);
 }
 
@@ -899,7 +902,10 @@ AgentToolResult AgentRepairToolEngine::handleVerify(const Agent::ToolCall &call,
                 } else if (m_autoSafe != nullptr && m_autoSafe->enabled() &&
                            m_repairHost != nullptr) {
                     // Auto-safe（D12）：验证失败自动回滚，把回滚结果并进验证结果再交付。
-                    m_active = false;
+                    // 回滚在飞的这段时间 `m_active` 保持为真（不能再开第二个事务操作），
+                    // `m_autoRollbackActive` 记下这一段：`cancelPending()` 这时不能再对同一
+                    // toolCallId 补一条取消结果，回滚收尾时那一条合并结果才是这一发的唯一结果。
+                    m_autoRollbackActive = true;
                     m_autoRollbackBase = result;
                     m_autoRollbackCall = activeCall;
                     QString rollbackProblem;
@@ -919,9 +925,7 @@ AgentToolResult AgentRepairToolEngine::handleVerify(const Agent::ToolCall &call,
                             merged.summary +=
                                 finish.ok ? QStringLiteral("已自动回滚事务工作区。")  // i18n-ignore
                                           : QStringLiteral("自动回滚失败，保留现场。");  // i18n-ignore
-                            m_autoRollbackBase = {};
                             const Agent::ToolCall call = m_autoRollbackCall;
-                            m_autoRollbackCall = {};
                             deliver(call, merged);
                         },
                         &rollbackProblem);
@@ -935,9 +939,7 @@ AgentToolResult AgentRepairToolEngine::handleVerify(const Agent::ToolCall &call,
                             QCoreApplication::translate("AgentRepairToolEngine",
                                                         "自动回滚没有开始：%1")  // i18n-ignore
                                 .arg(rollbackProblem);
-                        m_autoRollbackBase = {};
                         const Agent::ToolCall call = m_autoRollbackCall;
-                        m_autoRollbackCall = {};
                         deliver(call, merged);
                     }
                     return;
@@ -1510,7 +1512,10 @@ void AgentRepairToolEngine::recordCaseFor(const QString &transactionId, bool ver
 void AgentRepairToolEngine::cancelPending() {
     m_pending.clear();
     // 提交正在写原实例：拒绝取消，等提交落定后照常交结果（#498）。强杀会留下半份事务。
-    if (m_committing) return;
+    // 自动回滚在飞：验证结果与回滚结果已经并成一条，回滚收尾时交付一次（`deliver()`）。
+    // 这时再发一条取消就是同一 toolCallId 的第二个结果，模型与账本各记一次。
+    // 宿主那边的回滚停不下来，这里只把待审批的卡清掉。
+    if (m_committing || m_autoRollbackActive) return;
     const Agent::ToolCall call = m_activeCall;
     const bool wasActive = m_active;
     const bool beginInFlight = m_beginActive;

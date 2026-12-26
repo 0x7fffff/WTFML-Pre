@@ -229,9 +229,10 @@ void runAgentToolDetailTextTests() {
         check(blocked >= 5 && modelSentenceWithIdentifier >= 3,
               "★ 规则拒绝：事务中直接改原实例的几个工具都被拒，且模型句里确有参数名（断言有对象）",
               QStringLiteral("blocked=%1 withIdentifier=%2").arg(blocked).arg(modelSentenceWithIdentifier));
-        // 工作流前置：缺 workspaceId。
+        // 工作流前置：确有活动事务时缺 workspaceId（#500：没有事务也没有获批计划时不再硬拦）。
         AgentApprovalPolicy::Context wf;
         wf.workflowActive = true;
+        wf.hasActiveTransaction = true;
         Agent::ToolCall write;
         write.name = QStringLiteral("fs.write");
         const AgentApprovalPolicy::Verdict missing = AgentApprovalPolicy::decide(write, wf);

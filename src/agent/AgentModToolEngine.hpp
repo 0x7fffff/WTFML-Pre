@@ -323,6 +323,9 @@ private:
                          const QString &errorCode = QString(),
                          const QJsonObject &extra = QJsonObject());
     void finishWithData(Run run, const QJsonObject &data, const QString &summary);
+    static void postGuarded(const QPointer<QObject> &dispatcher,
+                            const std::shared_ptr<std::atomic_bool> &alive,
+                            const std::function<void()> &work);
     void post(const std::function<void()> &work);
     bool runAlive(const Run &run) const;
     void cleanupStaging(const QString &stagingDir);

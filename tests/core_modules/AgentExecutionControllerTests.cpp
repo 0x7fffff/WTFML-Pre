@@ -254,8 +254,10 @@ void runAgentExecutionControllerTests() {
               "#311 同参 artifact 回读重新派发，执行当前外发审批策略");
     }
 
-    // ---------------------------------------------------------------- 写操作必须有工作区
+    // ---------------------------------------------------------------- 写操作与工作区
     {
+        // 没有活动事务也没有获批计划（#500）：单步写照常派发，逐次确认由引擎与审批闸判，
+        // 不再逼模型为一次改文件开一套 repair.begin → verify → finish。
         FakeInnerEngine inner;
         AgentExecutionController controller;
         controller.setEngine(&inner);
@@ -268,18 +270,61 @@ void runAgentExecutionControllerTests() {
             callFor(QStringLiteral("fs.write"),
                     {{QStringLiteral("path"), QStringLiteral("config/a.toml")},
                      {QStringLiteral("content"), QStringLiteral("body")}}));
-        check(noWorkspace.status == AgentToolResult::Status::Error &&
-                  noWorkspace.summary.contains(QStringLiteral("workspaceId")),
-              "执行控制器：不带 workspaceId 的写被拒", noWorkspace.summary);
-        check(inner.invokes == 0, "执行控制器：被拒的写在引擎那一层没执行");
+        check(noWorkspace.status == AgentToolResult::Status::Ok && inner.invokes == 1,
+              "#500：没有事务也没有计划时单步写照常派发", noWorkspace.summary);
 
         const AgentToolResult withWorkspace = controller.invoke(
             callFor(QStringLiteral("fs.write"),
                     {{QStringLiteral("path"), QStringLiteral("config/a.toml")},
                      {QStringLiteral("content"), QStringLiteral("body")},
                      {QStringLiteral("workspaceId"), QStringLiteral("ws-1")}}));
-        check(withWorkspace.status == AgentToolResult::Status::Ok && inner.invokes == 1,
+        check(withWorkspace.status == AgentToolResult::Status::Ok && inner.invokes == 2,
               "执行控制器：带 workspaceId 的写放行", withWorkspace.summary);
+
+        // 计划获批之后：写必须落到事务工作区，缺 workspaceId 当场拒，引擎那一层不执行。
+        FakeInnerEngine plannedInner;
+        AgentWorkflow planned;
+        planned.setSkill(AgentSkillRegistry::find(QStringLiteral("general")));
+        QList<AgentPlanStep> steps;
+        AgentPlanStep beginStep;
+        beginStep.tool = QStringLiteral("repair.begin");
+        beginStep.arguments =
+            QJsonObject{{QStringLiteral("scopes"), QJsonArray{QStringLiteral("config")}}};
+        beginStep.reason = QStringLiteral("开事务");
+        steps.append(beginStep);
+        AgentPlanStep writeStep;
+        writeStep.tool = QStringLiteral("fs.write");
+        writeStep.arguments = QJsonObject{
+            {QStringLiteral("path"), QStringLiteral("config/a.toml")},
+            {QStringLiteral("content"), QStringLiteral("body")},
+            {QStringLiteral("workspaceId"),
+             QJsonObject{{QStringLiteral("$from"),
+                          QStringLiteral("step:0.result.data.workspaceId")}}}};
+        writeStep.reason = QStringLiteral("改配置");
+        steps.append(writeStep);
+        AgentPlanStep verifyStep;
+        verifyStep.tool = QStringLiteral("logs.search");
+        verifyStep.arguments = QJsonObject{{QStringLiteral("query"), QStringLiteral("ERROR")}};
+        verifyStep.reason = QStringLiteral("验证");
+        verifyStep.verify = true;
+        steps.append(verifyStep);
+        QString planProblem;
+        check(planned.submitPlan(QStringLiteral("改配置"), steps, &planProblem),
+              "#500 夹具：计划可提交", planProblem);
+        planned.approvePlan(true);
+        AgentExecutionController plannedController;
+        plannedController.setEngine(&plannedInner);
+        plannedController.setWorkflow(&planned);
+        plannedController.beginIncident();
+
+        const AgentToolResult plannedNoWorkspace = plannedController.invoke(
+            callFor(QStringLiteral("fs.write"),
+                    {{QStringLiteral("path"), QStringLiteral("config/a.toml")},
+                     {QStringLiteral("content"), QStringLiteral("body")}}));
+        check(plannedNoWorkspace.status == AgentToolResult::Status::Error &&
+                  plannedNoWorkspace.summary.contains(QStringLiteral("workspaceId")) &&
+                  plannedInner.invokes == 0,
+              "#500：计划获批之后不带 workspaceId 的写被拒", plannedNoWorkspace.summary);
     }
 
     // ---------------------------------------------------------------- 预算与追加
@@ -2664,7 +2709,7 @@ void runAgentExecutionControllerTests() {
               "M7 注入：显式 workspaceId 不被活动事务覆盖（由引擎判不匹配）",
               explicitInner.lastCall.arguments.value(QStringLiteral("workspaceId")).toString());
 
-        // 没有活动事务时不注入，维持原来的缺少必填字段错误。
+        // 没有活动事务时不注入；单步写照常派发（#500），逐次确认由引擎与审批闸判。
         FakeInnerEngine noTxInner;
         AgentWorkflow noTxWorkflow;
         noTxWorkflow.setSkill(AgentSkillRegistry::find(QStringLiteral("general")));
@@ -2682,10 +2727,10 @@ void runAgentExecutionControllerTests() {
             QStringLiteral("fs.write"),
             QJsonObject{{QStringLiteral("path"), QStringLiteral("config/a.toml")},
                         {QStringLiteral("content"), QStringLiteral("body")}}));
-        check(noTx.status == AgentToolResult::Status::Error &&
-                  noTx.summary.contains(QStringLiteral("workspaceId")) &&
-                  noTxInner.invokes == before,
-              "M7 注入：没有活动事务时省略 workspaceId 仍按原规则被拒", noTx.summary);
+        check(noTx.status == AgentToolResult::Status::Ok &&
+                  !noTxInner.lastCall.arguments.contains(QStringLiteral("workspaceId")) &&
+                  noTxInner.invokes == before + 1,
+              "#500：没有活动事务时不注入，单步写照常派发", noTx.summary);
 
         check(store.updateState(tx.id, QStringLiteral("rolled_back"), QString(), &txProblem),
               "M7 注入：活动事务夹具收尾", txProblem);

@@ -26,6 +26,7 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QMetaObject>
+#include <QSet>
 #include <QSharedPointer>
 #include <QTimer>
 #include <atomic>
@@ -199,7 +200,9 @@ private:
         quint64 id = 0;  ///< 0 = 没有在飞
         std::shared_ptr<std::atomic_bool> cancelled = std::make_shared<std::atomic_bool>(false);
     };
-    /// 认领一格平台查询：上一发还在飞且没被取消 → 拒绝（回 false）；否则换新编号。
+    /// 认领一格只读平台查询（#498/#499）：每发分配独立编号，允许并发；取消时整表清空。
+    quint64 beginPlatformQuery();
+    /// 认领单槽地址解析：上一发还在飞且没被取消 → 拒绝（回 false）；否则换新编号。
     bool claimPlatformJob(PlatformJob *job, quint64 *idOut, QString *problem);
 
     /// 在飞的那一次加载器安装（#498）：同一时间只允许一发；终态信号按 id 认。
@@ -225,7 +228,7 @@ private:
     std::unique_ptr<AgentTestLaunchRunner> m_testLaunchRunner;
     std::unique_ptr<AgentRepairRunner> m_repairRunner;
     quint64 m_nextPlatformJobId = 1;
-    PlatformJob m_modPlatformJob;
+    QSet<quint64> m_activePlatformJobs;
     PlatformJob m_modResolveJob;
     LoaderInstallJob m_loaderInstall;
     /// 宿主回调是异步的：宿主随主窗口销毁之后晚到的回调靠这个令牌直接返回（#498）。
