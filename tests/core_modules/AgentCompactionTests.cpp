@@ -687,5 +687,33 @@ void runAgentCompactionTests() {
                   .arg(AgentContextBuilder::estimateTokens(fitted)));
     }
 
+    {
+        // #502-4：压缩时定下的前缀预算随摘要状态一起存，之后输入预算变小也不重新裁前缀。
+        AgentContextCompactor::State state;
+        state.summary = QString(600, QChar(u'文'));
+        state.coveredThroughId = QStringLiteral("u0");
+        state.prefixBudget = 400;
+        const QList<Agent::Message> frozen{
+            msg(QStringLiteral("u0"), Agent::Role::User, QStringLiteral("较早原话")),
+            msg(QStringLiteral("a2"), Agent::Role::Assistant, QStringLiteral("答")),
+            msg(QStringLiteral("u2"), Agent::Role::User, QStringLiteral("当前问题")),
+        };
+        const auto atCompaction = AgentContextCompactor::project(frozen, state, 4000);
+        const auto smallerBudget = AgentContextCompactor::project(frozen, state, 3000);
+        check(atCompaction.problem.isEmpty() && smallerBudget.problem.isEmpty() &&
+                  atCompaction.messages.constFirst().content ==
+                      smallerBudget.messages.constFirst().content,
+              "#502-4 压缩：前缀预算冻结后输入预算变小也不重新裁前缀",
+              smallerBudget.problem);
+        const auto quarterBudget = AgentContextCompactor::project(frozen, state, 1000);
+        check(quarterBudget.problem.isEmpty() &&
+                  quarterBudget.messages.constFirst().content !=
+                      smallerBudget.messages.constFirst().content,
+              "#502-4 压缩：输入预算缩到四分之一时安全阀生效，前缀改回现算",
+              quarterBudget.problem);
+        check(AgentContextCompactor::State::fromJson(state.toJson()).prefixBudget == 400,
+              "#502-4 压缩：前缀预算进会话 JSON 后可原样读回");
+    }
+
     runCompactionKeepsSkillsTests();
 }

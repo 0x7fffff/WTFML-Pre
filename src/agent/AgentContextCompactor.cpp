@@ -182,6 +182,7 @@ QJsonObject State::toJson() const {
                        {QStringLiteral("compactCount"), compactCount}};
     if (!summarizedAt.isEmpty()) object.insert(QStringLiteral("summarizedAt"), summarizedAt);
     if (!stateBlock.isEmpty()) object.insert(QStringLiteral("stateBlock"), stateBlock);
+    if (prefixBudget > 0) object.insert(QStringLiteral("prefixBudget"), prefixBudget);
     return object;
 }
 
@@ -192,6 +193,7 @@ State State::fromJson(const QJsonObject &object) {
     state.compactCount = object.value(QStringLiteral("compactCount")).toInt();
     state.summarizedAt = object.value(QStringLiteral("summarizedAt")).toString();
     state.stateBlock = object.value(QStringLiteral("stateBlock")).toString();
+    state.prefixBudget = object.value(QStringLiteral("prefixBudget")).toInt(0);
     return state;
 }
 
@@ -297,7 +299,13 @@ Projection project(const QList<Agent::Message> &history, const State &state, int
 
     // 摘要与最近用户原话合计不超过输入预算的 10%；先保证摘要，再尽量补入覆盖点前的用户原话
     // （按从旧到新排列）。前缀发给模型、不显示给用户，固定用英文常量以保持跨语言缓存稳定。
-    const int prefixBudget = qMax(1, budgetTokens * kRecentUserPercent / 100);
+    // 压缩时定下的前缀预算优先（#502-4）：在线校准系数变了也不重新裁前缀，KV 缓存才留得住。
+    // 安全阀：系数翻倍以上时当前输入预算缩到原来的几分之一，冻结的前缀不能反过来把整轮顶穿，
+    // 超过当前预算的 20% 就改回现算的（这种情况下本来就要重新压缩，前缀缓存作废无所谓）。
+    const int computedPrefixBudget = qMax(1, budgetTokens * kRecentUserPercent / 100);
+    const int prefixBudget = state.prefixBudget > 0
+                                 ? qMin(state.prefixBudget, qMax(computedPrefixBudget, budgetTokens / 5))
+                                 : computedPrefixBudget;
     const QString summaryTemplate = QStringLiteral(  // i18n-ignore
         "Summary of the earlier conversation (original messages were compacted):\n%1");  // i18n-ignore
     // 标签和正文之间的空行也算前缀的 token，先扣掉再压摘要。

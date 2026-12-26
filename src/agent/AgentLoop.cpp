@@ -169,6 +169,7 @@ void AgentLoop::setConfig(const Config &config) {
         m_compaction = {};
         m_compactionStart = 0;
         m_pendingStateBlock.clear();
+        m_pendingPrefixBudget = 0;
     }
     if (sessionChanged || config.profile.id != m_config.profile.id ||
         config.profile.baseUrl != m_config.profile.baseUrl ||
@@ -522,6 +523,7 @@ void AgentLoop::startCompaction() {
     request.purpose = QStringLiteral("compaction");
     m_compactionStart = start;
     m_pendingStateBlock = stateBlock;
+    m_pendingPrefixBudget = prefixBudget;
     m_compactRequestId = request.requestId;
     setState(State::Compacting);
     if (m_client == nullptr) {
@@ -539,7 +541,9 @@ void AgentLoop::finishCompaction(const QString &replyText) {
     }
     m_compaction.summary = text;
     m_compaction.stateBlock = m_pendingStateBlock;
+    m_compaction.prefixBudget = m_pendingPrefixBudget;
     m_pendingStateBlock.clear();
+    m_pendingPrefixBudget = 0;
     m_compaction.coveredThroughId =
         m_compactionStart > 0 ? m_history.at(m_compactionStart - 1).id : QString();
     m_compaction.compactCount += 1;
@@ -801,6 +805,7 @@ void AgentLoop::handleFailed(const QString &requestId, const Agent::Error &error
         m_compactRequestId.clear();
         m_compactionStart = 0;
         m_pendingStateBlock.clear();
+        m_pendingPrefixBudget = 0;
         if (m_state != State::Compacting) return;
         if (error.kind == Agent::ErrorKind::Cancelled) {
             setState(State::Cancelled);

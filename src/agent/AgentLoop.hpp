@@ -228,6 +228,8 @@ private:
     QString m_compactRequestId;
     /// 本次压缩定稿的状态块：压缩请求里带一份，摘要生效后拼在摘要前面。
     QString m_pendingStateBlock;
+    /// 本次压缩定下的前缀预算（token）：随摘要状态一起存，两次压缩之间不再变（#502-4）。
+    int m_pendingPrefixBudget = 0;
     qsizetype m_compactionStart = 0;
     int m_overflowCompactions = 0;
     QMap<QStringList, QStringList> m_toolInventories;
