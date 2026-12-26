@@ -110,6 +110,9 @@ signals:
     /// 「登录后自动启动」那一行的「登录」。
     void loginRequested();
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
     enum class Progress { None, Install, Launch };
     void setState(HudAgentState state);
@@ -121,6 +124,7 @@ private:
     void applyStatus(const QString &tool);
     void hideStatus();
     void showProgressStep(const QString &step);
+    void jumpScrollToBottom();
 
     QWidget *m_progress = nullptr;
     QLabel *m_progressTitle = nullptr;
@@ -153,5 +157,7 @@ private:
     bool m_toolUsed = false;
     bool m_launchSucceeded = false;
     bool m_stickToBottom = true;  ///< 停在底部（差 8 px 以内）才跟着新内容滚
+    int m_lastScrollValue = 0;
+    bool m_programmaticScroll = false;
     QString m_modelError;
 };
