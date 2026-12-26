@@ -1526,6 +1526,12 @@ int MwAgentChecks(QApplication &app) {
     }
 
     {
+        // 这一段比的是「工作流阶段变了也不改写请求前缀」：压缩会正当重写前缀（新的摘要与状态块），
+        // 所以两轮之间不能跨压缩边界。这条会话里已经附过文件缺失转发的三份 skill 与崩溃手册，
+        // 默认 32k 窗口下第二轮会先触发一次压缩 —— 这一段换成大窗口，压缩本身由后面 #211 那条钉。
+        AgentProviderProfile roomy = profile;
+        roomy.contextWindow = 1048576;
+        controller->applyProfileForTest(roomy, secret);
         controller->beginCrashIncidentForTest(QStringLiteral("mw-163|crash.txt"));
         controller->sendForTest(QStringLiteral("检查崩溃原因"));
         check(waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }),
@@ -1549,6 +1555,7 @@ int MwAgentChecks(QApplication &app) {
                               .value(QStringLiteral("content")).toString();
         check(last.contains(QStringLiteral("\"stage\":\"report\"")),
               "#163 新消息携带本轮工作流阶段", last);
+        controller->applyProfileForTest(profile, secret);
     }
 
     {
