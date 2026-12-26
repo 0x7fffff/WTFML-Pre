@@ -6,9 +6,9 @@ Work inside the locked instance. `repair-plan` owns transactions, plans, commit 
 
 ## 1. Diagnosis
 
-Start with `diagnostics.crashSnapshot` (`diagnostics.crash` also satisfies the gate); decide from `matchedRules`, `suspects` (`role` / `confidence` / `fileName`), `recommendedTests`, `crash.causes` and evidence.
+Start with `diagnostics.crashSnapshot` (`diagnostics.crash` also satisfies the gate); decide from `matchedRules`, `suspects` (`role` / `confidence` / `fileName`), `recommendedTests`, the `causes` under `crash` and evidence.
 
-- The snapshot already carries what the first rounds used to re-collect: `instance` (memory, mod counts, Java requirement), `suspects[].fileName`, `mixinOwners`, `crash.causes` (type plus message) and `crash.stackFrames`. Read those instead of spending a call on `instance.context`, `settings.get`, `mods.list(detail: full)` or `crash.readFull`.
+- The snapshot already carries what the first rounds used to re-collect: `instance` (memory, mod counts, Java requirement), `suspects` with their `fileName`, `mixinOwners`, and under `crash` the `causes` (type plus message) and `stackFrames`. Read those instead of spending a call on `instance.context`, `settings.get`, `mods.list(detail: full)` or `crash.readFull`.
 - A high-confidence rule with enough evidence ends discovery; do not collect again, probe missing directories with `fs.list`, or `fs.read` a directory. Empty `matchedRules` is not permission to explore: do targeted reads first (`logs.search` for the exception, first `Caused by`, loader errors, `hs_err`), then decide.
 - In `logs.search` / `logs.readRange`, use `source: "auto"` (or `resolvedSource`), not `"launcher"` / `"shared"` when `availableSources` lists only `"instance"`. Server sessions also have `latest` and `server/<file>`.
 - `crash.readFull` only when the snapshot omits needed lines; `mods.analyzeCompatibility` / `mods.verifyFiles` only for mod evidence; `mods.bisect` only when static analysis cannot isolate a combination.

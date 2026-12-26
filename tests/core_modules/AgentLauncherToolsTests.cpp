@@ -2313,9 +2313,12 @@ void runAgentLauncherToolsTests() {
                                                   {QStringLiteral("lineCount"), 501}}));
         check(result.status == AgentToolResult::Status::Error,
               "启动器工具：日志读取拒绝超过 500 行");
+        // 默认预算已经提到 16000（#499 第 4 项）：这里显式给 4096，钉的是「预算卡住时从实际末行的
+        // 下一行继续」这条判据，不是默认值。
         result = tools.invoke(callFor(QStringLiteral("logs.readRange"),
                                       QJsonObject{{QStringLiteral("startLine"), 502},
-                                                  {QStringLiteral("lineCount"), 66}}));
+                                                  {QStringLiteral("lineCount"), 66},
+                                                  {QStringLiteral("maxChars"), 4096}}));
         const int nextLine = result.data.value(QStringLiteral("nextStartLine")).toInt();
         check(result.status == AgentToolResult::Status::Ok &&
                   result.data.value(QStringLiteral("truncated")).toBool() &&
@@ -2339,7 +2342,7 @@ void runAgentLauncherToolsTests() {
               QStringLiteral("next=%1")
                   .arg(result.data.value(QStringLiteral("nextStartLine")).toInt()));
 
-        // #213：首行 10000 字符（超过 maxChars 上限 4096）时，续读前进到第 2 行。
+        // #213：首行 10000 字符（超过这次显式给的 4096 预算）时，续读前进到第 2 行。
         host.logPath = snapshotDir.filePath(QStringLiteral("ten-k-first.log"));
         {
             QFile file(host.logPath);
@@ -2350,7 +2353,8 @@ void runAgentLauncherToolsTests() {
                        QByteArray(120, 'b') + "\n");
         }
         result = tools.invoke(callFor(QStringLiteral("logs.readRange"),
-                                      QJsonObject{{QStringLiteral("startLine"), 1}}));
+                                      QJsonObject{{QStringLiteral("startLine"), 1},
+                                                  {QStringLiteral("maxChars"), 4096}}));
         check(result.status == AgentToolResult::Status::Ok &&
                   result.data.value(QStringLiteral("truncatedLine")).toBool() &&
                   result.data.value(QStringLiteral("lines")).toArray().size() == 1 &&

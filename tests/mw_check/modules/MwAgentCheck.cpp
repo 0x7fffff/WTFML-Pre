@@ -1526,6 +1526,14 @@ int MwAgentChecks(QApplication &app) {
     }
 
     {
+        // 前面几段已经往这条会话里附过 crash-rescue / repair-plan / mod-maintenance / upgrade 四份
+        // 手册，再加上工具表之后，默认 32k 窗口下这一段的第二条消息会先触发一次压缩：压缩请求的
+        // messages 是文本转录，不是「上一条请求的 messages + 新消息」，下面那条前缀稳定性断言就
+        // 测不到它要测的东西（#494~#496 扩了工具表之后开始踩到）。这一段换成大窗口，与下面 HUD
+        // 那段同一手法；压缩本身由后面 #211 那条钉。
+        AgentProviderProfile roomy = profile;
+        roomy.contextWindow = 1048576;
+        controller->applyProfileForTest(roomy, secret);
         controller->beginCrashIncidentForTest(QStringLiteral("mw-163|crash.txt"));
         controller->sendForTest(QStringLiteral("检查崩溃原因"));
         check(waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }),
