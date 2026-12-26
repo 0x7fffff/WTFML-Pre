@@ -11,6 +11,7 @@
 #include "AgentSseParser.hpp"
 
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -505,6 +506,20 @@ bool hasCompleteJsonObject(const Agent::ToolCall &call) {
     return err.error == QJsonParseError::NoError && doc.isObject();
 }
 
+/// `Retry-After` 响应头：秒数或 HTTP 日期；解析不出来返回 -1（#502-6）。429 / 503 给了退避
+/// 时间就按它等，不解析就只能在本地退避表里瞎猜。
+int retryAfterSeconds(const QByteArray &header) {
+    const QString text = QString::fromUtf8(header).trimmed();
+    if (text.isEmpty()) return -1;
+    bool ok = false;
+    const int seconds = text.toInt(&ok);
+    if (ok) return qMax(0, seconds);
+    const QDateTime until = QDateTime::fromString(text, Qt::RFC2822Date);
+    if (!until.isValid()) return -1;
+    const qint64 delta = QDateTime::currentDateTimeUtc().secsTo(until.toUTC());
+    return int(qBound<qint64>(qint64(0), delta, qint64(24 * 3600)));
+}
+
 /// 响应体里那个 `error` 是不是真的错误。`null`、空串都算没有：LiteLLM / vLLM / Go 结构体
 /// 没加 omitempty 的兼容层会在正常分片里带 `"error": null`（#502-3）。
 bool hasErrorBody(const QJsonObject &object) {
@@ -931,12 +946,15 @@ void OpenAiCompatibleClient::feedReply(const QString &requestId, QNetworkReply *
     if (request->parser != nullptr) {
         // 流式请求却收到 JSON 体（HTTP 200 的 application/json：非流式补全或错误体）：SSE 解析器
         // 会把没有 `data:` 前缀的行全丢掉，最后只剩一句「空响应」，真实错误与分类都没了（#502-3）。
-        // 认出来就整份转给非流式那条路。
+        // 认出来就整份转给非流式那条路。形似 SSE 的开头一律不转，端点把 SSE 标错 Content-Type 时
+        // 也不会把好端端的流当成 JSON。
         const QByteArray probe = (request->buffer + chunk).trimmed();
         const QString contentType = reply->header(QNetworkRequest::ContentTypeHeader).toString();
         const bool jsonType = contentType.contains(QLatin1String("json"), Qt::CaseInsensitive) &&
                               !contentType.contains(QLatin1String("event-stream"), Qt::CaseInsensitive);
-        if (probe.startsWith('{') || jsonType) {
+        const bool looksSse = probe.startsWith("data:") || probe.startsWith("event:") ||
+                              probe.startsWith(':');
+        if (!probe.isEmpty() && !looksSse && (probe.startsWith('{') || jsonType)) {
             request->parser.reset();
             request->buffer.append(chunk);
             return;
@@ -1218,9 +1236,12 @@ void OpenAiCompatibleClient::finishReply(const QString &requestId, QNetworkReply
         // （中文报错、只回一句 `Invalid request`、FastAPI 的 422），识别不到就等于
         // 每条消息都失败。所以：只要请求带了该选项、又是 400/422，就去掉重试一次；
         // 重试成功才把「不支持」记住，重试仍失败就报重试那次的错误，什么都不记。
-        const bool streamUsageCulprit = request->payload.contains(QStringLiteral("stream_options")) &&
-                                        !request->retriedWithoutStreamUsage &&
-                                        (status == 400 || status == 422);
+        // 例外：错误体已经明说输入超长（#502-6）—— 去掉用量选项重试也还是超长，白发一次超大
+        // 请求，而且重试「成功」了还会把用量统计永久关掉。
+        const bool streamUsageCulprit =
+            request->payload.contains(QStringLiteral("stream_options")) &&
+            !request->retriedWithoutStreamUsage && (status == 400 || status == 422) &&
+            classifyHttpStatus(status, body).kind != Agent::ErrorKind::ContextOverflow;
         if (streamUsageCulprit) {
             // 能解析时按范围记（模型级 / 端点级）；解析不出按端点级处理。
             const StreamUsageRejection parsed = streamUsageRejection(body);
@@ -1242,7 +1263,9 @@ void OpenAiCompatibleClient::finishReply(const QString &requestId, QNetworkReply
             sendAttempt(requestId, *request);
             return;
         }
-        failRequest(requestId, classifyHttpStatus(status, body));
+        Agent::Error error = classifyHttpStatus(status, body);
+        error.retryAfterSec = retryAfterSeconds(reply->rawHeader("Retry-After"));
+        failRequest(requestId, error);
         return;
     }
     if (request->parser != nullptr && status >= 200 && status < 300 && !request->streamDone) {

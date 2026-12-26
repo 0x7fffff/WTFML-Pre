@@ -240,7 +240,7 @@ QString AgentController::stateBlockForCompaction(int maxTokens) const {
         input.writes = state.writes;
         input.resolvedProjects = state.resolvedProjects;
         input.loadedSkills = state.loadedSkills;
-        input.evidenceIds = m_execution->evidenceIds();
+        input.evidenceIds = m_execution->knownEvidenceIds();
         input.sealedCalls = m_execution->sealedSignatures();
     }
     return AgentSessionStateBlock::render(input, maxTokens);

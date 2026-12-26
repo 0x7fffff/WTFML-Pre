@@ -73,6 +73,7 @@ public:
                 reply.message.role = Agent::Role::Assistant;
                 reply.message.content = compactionReplyText;
                 reply.message.status = Agent::MessageStatus::Complete;
+                reply.finishReason = compactionFinishReason;
                 emit finished(request.requestId, reply);
             });
             return;
@@ -175,6 +176,12 @@ public:
             reply.usage = Agent::Usage{reportedPromptTokens, 2, usageEstimated};
             if (!finishReasons.isEmpty()) reply.finishReason = finishReasons.takeFirst();
             if (!reasoningTexts.isEmpty()) reply.message.reasoning = reasoningTexts.takeFirst();
+            if (!replyTexts.isEmpty()) {
+                // 按剧本给正文：截断重发两次拿到的长短不一时用（#502-6）。
+                const QString scripted = replyTexts.takeFirst();
+                reply.message.content = scripted;
+                emit textDelta(request.requestId, scripted);
+            }
             emit finished(request.requestId, reply);
         });
     }
@@ -205,6 +212,10 @@ public:
     QStringList nextToolNames;
     /// 每次文本回复带的推理文本，按顺序消耗（#292-3：截断保留推理）。
     QStringList reasoningTexts;
+    /// 每次文本回复的正文，按顺序消耗；空 = 默认「你好」（#502-6：两次截断比长短）。
+    QStringList replyTexts;
+    /// 压缩请求回复的 `finish_reason`（空 = 不带）。
+    QString compactionFinishReason;
     /// 工具轮收尾前先流出一段正文与推理（#292-3/4：截断重发时要留住首次已收到的内容）。
     bool toolRoundPartialDeltas = false;
     bool repeatArguments = false;
@@ -1344,9 +1355,18 @@ void runAgentLoopTests() {
         loop.setHistory({user(QStringLiteral("查一下目录"))});
         loop.start();
         waitFor([&] { return loop.state() == AgentLoop::State::AwaitingApproval; });
+        Agent::Message finishedOnCancel;
+        QObject::connect(&loop, &AgentLoop::turnFinished, &loop,
+                         [&](const Agent::Message &message) { finishedOnCancel = message; });
         loop.cancel();
         check(loop.state() == AgentLoop::State::Cancelled && engine.cancelled,
               "Loop 工具：待审批时取消会清空 pending，不执行");
+        // #502-6：待审批阶段取消时，上一步已完成的 assistant 不改标成中断。
+        check(finishedOnCancel.status == Agent::MessageStatus::Complete &&
+                  loop.history().size() >= 2 &&
+                  loop.history().at(1).status == Agent::MessageStatus::Complete,
+              "#502-6 取消：待审批阶段不把已完成的 assistant 改标成中断",
+              Agent::statusKey(finishedOnCancel.status));
     }
     {
         // 单会话工具调用总数（设计 40）：跨回合累计，超过就不再执行工具。
@@ -1739,6 +1759,71 @@ void runAgentLoopTests() {
                   engine.invokeCount == 0 && loop.history().constLast().role == Agent::Role::Tool,
               "#288 装不下就不重发：截断的工具调用不执行，只提示",
               QString("%1 次请求 / 工具执行 %2 次").arg(client.requests.size()).arg(engine.invokeCount));
+    }
+    {
+        // #502-6：二次截断时保留更长的那一份 —— 重发（上限翻倍）拿到的更长就不被第一次覆盖。
+        const auto runTruncatedTwice = [](const QString &first, const QString &second) {
+            FakeModelClient client;
+            client.finishReasons = {QStringLiteral("length"), QStringLiteral("length")};
+            client.replyTexts = {first, second};
+            AgentLoop loop(&client);
+            AgentLoop::Config config;
+            config.profile.baseUrl = QStringLiteral("https://api.example.com/v1");
+            config.profile.model = QStringLiteral("m");
+            config.profile.contextWindow = 8192;
+            config.profile.maxOutput = 512;
+            config.declaredMaxOutput = 1024;
+            config.apiKey = QStringLiteral("k");
+            loop.setConfig(config);
+            loop.setRetryDelaysForTest({0, 0});
+            loop.setHistory({user(QStringLiteral("写一份长报告"))});
+            loop.start();
+            const bool done = waitFor([&] { return loop.state() == AgentLoop::State::Completed; });
+            return QPair<bool, QString>{done && client.requests.size() == 2,
+                                        loop.history().constLast().content};
+        };
+        const auto longer = runTruncatedTwice(QString(10, QLatin1Char('a')),
+                                              QString(200, QLatin1Char('b')));
+        check(longer.first && longer.second == QString(200, QLatin1Char('b')),
+              "#502-6 二次截断：重发拿到的更长时保留重发那份",
+              QStringLiteral("%1 字符").arg(longer.second.size()));
+        const auto shorter = runTruncatedTwice(QString(200, QLatin1Char('a')),
+                                               QString(10, QLatin1Char('b')));
+        check(shorter.first && shorter.second == QString(200, QLatin1Char('a')),
+              "#502-6 二次截断：重发拿到的更短时保留第一次那份",
+              QStringLiteral("%1 字符").arg(shorter.second.size()));
+    }
+    {
+        // #502-6：压缩摘要被单次输出上限截断时不再采用，直接报出来。
+        FakeModelClient client;
+        client.compactionFinishReason = QStringLiteral("length");
+        AgentLoop loop(&client);
+        AgentLoop::Config config;
+        config.profile.baseUrl = QStringLiteral("https://api.example.com/v1");
+        config.profile.model = QStringLiteral("m");
+        config.profile.contextWindow = 1712;
+        config.profile.maxOutput = 200;
+        config.apiKey = QStringLiteral("k");
+        config.sessionId = QStringLiteral("compaction-truncated");
+        loop.setConfig(config);
+        loop.setRetryDelaysForTest({0, 0});
+        QList<Agent::Message> history;
+        for (int i = 0; i < 5; ++i) {
+            Agent::Message message = user(QString(i == 4 ? 600 : 115, QChar(u'文')));
+            message.id = QStringLiteral("ct-%1").arg(i);
+            message.role = i % 2 == 0 ? Agent::Role::User : Agent::Role::Assistant;
+            history.append(message);
+        }
+        loop.setHistory(history);
+        Agent::Error failure;
+        QObject::connect(&loop, &AgentLoop::turnFailed, &loop,
+                         [&](const Agent::Error &error) { failure = error; });
+        loop.start();
+        check(waitFor([&] { return loop.state() == AgentLoop::State::Failed; }) &&
+                  failure.kind == Agent::ErrorKind::ContextOverflow &&
+                  !loop.compaction().valid() && client.requests.size() == 1,
+              "#502-6 压缩：摘要被输出上限截断时不采用，直接报出",
+              Agent::errorKey(failure.kind) + QStringLiteral(" / ") + failure.message);
     }
     {
         // #288 工具结果超过单次上限：整份落成模型可读 artifact，上下文里只留摘要与引用；

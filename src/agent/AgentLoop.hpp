@@ -183,6 +183,9 @@ private:
     void handleFailed(const QString &requestId, const Agent::Error &error);
     void deliverFailure(const Agent::Error &error);
     void appendAssistantToHistory();
+    /// #389：把 @p context 里各条消息的附件解析成请求里那一份（图片 = data URL，文本 = 正文）。
+    /// `context` 已是副本，不改 `m_history`；读不到的留空，请求构造时降级成占位文本。
+    void resolveAttachments(QList<Agent::Message> *context) const;
     /// 给这一条 assistant 里还没回结果的 `tool_calls` 逐条补一条 tool 消息。
     ///
     /// 为什么一定要补：OpenAI 兼容端点要求 `tool_calls` 的每个 id 都有对应的 tool 消息，

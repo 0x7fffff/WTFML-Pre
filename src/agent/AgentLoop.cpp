@@ -192,6 +192,16 @@ QJsonObject keyFieldsFor(const QString &internalToolName, const QJsonObject &dat
     return fields;
 }
 
+/// 一条 assistant 的体量（估算 token）：截断重发拿到两份回复时比谁更完整（#502-6）。
+int replyWeight(const Agent::Message &message) {
+    int weight = AgentContextBuilder::estimateTokens(message.content) +
+                 AgentContextBuilder::estimateTokens(message.reasoning);
+    for (const Agent::ToolCall &call : message.toolCalls) {
+        weight += AgentContextBuilder::estimateTokens(call.name) + 16;
+    }
+    return weight;
+}
+
 }  // namespace
 
 AgentLoop::AgentLoop(AgentModelClient *client, QObject *parent)
@@ -636,6 +646,23 @@ void AgentLoop::failContextSize() {
     deliverFailure(error);
 }
 
+void AgentLoop::resolveAttachments(QList<Agent::Message> *context) const {
+    if (context == nullptr || !m_config.resolveAttachment) return;
+    // #389：把附件解析成请求里那一份。`context` 已经是副本，不改 `m_history`；
+    // 读不到的留空，请求构造时降级成占位文本。压缩请求走 `requestMessages()` 的文本转录，不经过这里。
+    for (Agent::Message &message : *context) {
+        if (message.attachments.isEmpty()) continue;
+        message.inlinePayloads.clear();
+        message.inlinePayloads.reserve(message.attachments.size());
+        for (const Agent::Attachment &attachment : message.attachments) {
+            QString payload;
+            QString problem;
+            const bool ok = m_config.resolveAttachment(attachment, &payload, &problem);
+            message.inlinePayloads.append(ok ? payload : QString());
+        }
+    }
+}
+
 void AgentLoop::beginRequest(bool isRetry) {
     Q_UNUSED(isRetry);
     const Agent::Error configuration = configurationError();
@@ -677,21 +704,7 @@ void AgentLoop::beginRequest(bool isRetry) {
     QList<Agent::Message> context = AgentContextBuilder::build(
         outgoing, systemPrompt, m_config.profile.contextWindow, maxOutput,
         &report, tools, echoReasoning, estimateCalibration());
-    // #389：把附件解析成请求里那一份。`context` 已经是副本，不改 `m_history`；
-    // 读不到的留空，请求构造时降级成占位文本。压缩请求走 `requestMessages()` 的文本转录，不经过这里。
-    if (m_config.resolveAttachment) {
-        for (Agent::Message &message : context) {
-            if (message.attachments.isEmpty()) continue;
-            message.inlinePayloads.clear();
-            message.inlinePayloads.reserve(message.attachments.size());
-            for (const Agent::Attachment &attachment : message.attachments) {
-                QString payload;
-                QString problem;
-                const bool ok = m_config.resolveAttachment(attachment, &payload, &problem);
-                message.inlinePayloads.append(ok ? payload : QString());
-            }
-        }
-    }
+    resolveAttachments(&context);
 
     // 发送前估算达到输入预算的 85%：先压缩再发。还要有更早的消息可压，否则说明当前这一轮
     // 自己就放不下，交给下面的 overBudget 判断。
@@ -773,6 +786,17 @@ void AgentLoop::handleFinished(const QString &requestId, const Agent::ModelReply
     if (!m_compactRequestId.isEmpty() && requestId == m_compactRequestId) {
         m_compactRequestId.clear();
         if (m_state != State::Compacting) return;
+        if (reply.finishReason == QLatin1String("length")) {
+            // 摘要被单次输出上限截断：半份交接摘要会把没写完的部分当成结论，照样不能用（#502-6）。
+            m_compactionStart = 0;
+            m_pendingStateBlock.clear();
+            m_pendingPrefixBudget = 0;
+            Agent::Error error;
+            error.kind = Agent::ErrorKind::ContextOverflow;
+            error.message = tr("压缩摘要被单次输出上限截断，无法安全交接，请新建会话。");
+            deliverFailure(error);
+            return;
+        }
         finishCompaction(reply.message.content);
         return;
     }
@@ -793,12 +817,16 @@ void AgentLoop::handleFinished(const QString &requestId, const Agent::ModelReply
         if (m_estimateRatios.size() > kEstimateRatioWindow) m_estimateRatios.removeFirst();
     }
     const bool truncated = reply.finishReason == QLatin1String("length");
+    // 先把这一发的内容收进 m_assistant（流式分片已经拼过一遍，这里兜底非流式与漏掉的字段）。
+    if (!reply.message.content.isEmpty()) m_assistant.content = reply.message.content;
+    if (!reply.message.reasoning.isEmpty()) m_assistant.reasoning = reply.message.reasoning;
+    if (!reply.message.toolCalls.isEmpty()) m_assistant.toolCalls = reply.message.toolCalls;
+    // 二次截断：重发（上限翻倍）拿到的更长就留重发这份，别用较短的第一次覆盖它（#502-6）。
     if (truncated && !m_firstTruncatedReply.id.isEmpty()) {
-        m_assistant = std::exchange(m_firstTruncatedReply, {});
-    } else {
-        if (!reply.message.content.isEmpty()) m_assistant.content = reply.message.content;
-        if (!reply.message.reasoning.isEmpty()) m_assistant.reasoning = reply.message.reasoning;
-        if (!reply.message.toolCalls.isEmpty()) m_assistant.toolCalls = reply.message.toolCalls;
+        if (replyWeight(m_firstTruncatedReply) > replyWeight(m_assistant)) {
+            m_assistant = std::exchange(m_firstTruncatedReply, {});
+        }
+        m_firstTruncatedReply = {};
     }
     if (truncated) {
         if (!tryLengthResend(std::move(sentRequest), sentRawEstimate, promptTokens)) finishTruncatedReply();
@@ -998,6 +1026,9 @@ void AgentLoop::startClosingRound(const Agent::Error &error) {
     }
     m_closingRound = true;
     m_closingError = error;
+    // 收尾轮是新的一发：上一轮的「截断后翻倍重发」不带过来（#502-6）。
+    m_lengthResent = false;
+    m_firstTruncatedReply = {};
     // 这一批里已经发出去、还没拿到结果的调用先补齐，否则收尾请求带出去的是一段对不上
     // `tool_call_id` 的历史（服务端会整轮拒绕）。
     closePendingToolCalls(error.message);
@@ -1043,9 +1074,11 @@ void AgentLoop::startClosingRound(const Agent::Error &error) {
     outgoing.append(instruction);
 
     AgentContextReport report;
-    const QList<Agent::Message> context = AgentContextBuilder::build(
+    QList<Agent::Message> context = AgentContextBuilder::build(
         outgoing, m_config.systemPrompt, m_config.profile.contextWindow, maxOutput,
         &report, {}, echoReasoning, estimateCalibration());
+    // 收尾轮同样要把附件解析成请求里那一份，否则这一轮的截图与文本附件全丢（#502-6）。
+    resolveAttachments(&context);
     if (report.overBudget) {
         m_closingRound = false;
         m_closingError = {};
@@ -1367,6 +1400,9 @@ void AgentLoop::processToolCalls() {
         startClosingRound(error);
         return;
     }
+    // 新的一轮模型请求：上一轮的「截断后翻倍重发」不跨工具步生效（#502-6）。
+    m_lengthResent = false;
+    m_firstTruncatedReply = {};
     setState(State::Preparing);
     beginRequest(false);
 }
@@ -1654,10 +1690,15 @@ void AgentLoop::cancel() {
     m_nextToolCall = 0;
     invalidateRequest();
     if (!m_firstTruncatedReply.id.isEmpty()) m_assistant = std::exchange(m_firstTruncatedReply, {});
-    m_assistant.status = Agent::MessageStatus::Interrupted;
-    appendAssistantToHistory();
+    // 只有请求在途（这一条 assistant 还在流）时才标中断：压缩、工具执行、待审批阶段取消时，
+    // 上一步已经完成的 assistant 不能被改标成中断、把历史与界面覆盖掉（#502-6）。
+    const bool streaming = m_assistant.status == Agent::MessageStatus::Streaming;
+    if (streaming) {
+        m_assistant.status = Agent::MessageStatus::Interrupted;
+        appendAssistantToHistory();
+    }
     closePendingToolCalls({}, interruptedId);
     setState(State::Cancelled);
-    emit assistantUpdated(m_assistant);
+    if (streaming) emit assistantUpdated(m_assistant);
     emit turnFinished(m_assistant);
 }

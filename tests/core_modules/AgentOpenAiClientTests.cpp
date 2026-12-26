@@ -209,9 +209,18 @@ void runAgentOpenAiClientTests() {
     auto sseMessages = sseRequest.value(QStringLiteral("messages")).toArray();
     const bool grewByOne = sseMessages.size() == jsonMessages.size() + 1 && !jsonMessages.isEmpty();
     if (grewByOne) sseMessages.removeLast();
-    check(grewByOne && sseMessages == jsonMessages &&
+    // #502-6：send-back 只回传当前工具循环里的推理；这一条 assistant 已经在最后一条用户消息之前，
+    // 它的 reasoning_content 不再发出去。
+    QJsonArray earlierEcho = jsonMessages;
+    if (earlierEcho.size() > 2) {
+        QJsonObject earlier = earlierEcho.at(2).toObject();
+        earlier.remove(QStringLiteral("reasoning_content"));
+        earlierEcho.replace(2, earlier);
+    }
+    check(grewByOne && sseMessages == earlierEcho &&
+              !sseMessages.at(2).toObject().contains(QStringLiteral("reasoning_content")) &&
               sseRequest.value(QStringLiteral("tools")) == jsonRequest.value(QStringLiteral("tools")),
-          "#163 实际 API 请求保留已有消息和工具定义");
+          "#163 实际 API 请求保留已有消息和工具定义（历史轮推理不再回传）");
 
     const auto runChat = [&](const QString &id) {
         request.requestId = id;
@@ -589,6 +598,7 @@ void runAgentOpenAiClientTests() {
           "#207 SSE 解析失败后中止只交付一次协议错误和用量记录");
 
     // ---------- #502-3：error: null 不算错误；HTTP 200 的 JSON 体不再被 SSE 解析吞掉 ----------
+    queuedResponses.clear();
     request.stream = true;
     prepareResponse("200 OK", "text/event-stream",
         "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}],\"error\":null}\n\n"
@@ -619,6 +629,23 @@ void runAgentOpenAiClientTests() {
     check(failures == 1 && captured.kind == Agent::ErrorKind::RateLimited && captured.retryable,
           "#502-3 SSE 里的真实 error 对象按错误体分类并可重试",
           Agent::errorKey(captured.kind) + QStringLiteral(" / ") + captured.message);
+
+    // ---------- #502-6：解析 Retry-After 退避时间 ----------
+    const QByteArray retryBody = R"({"error":{"message":"slow down"}})";
+    response = "HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\nRetry-After: 3\r\n"
+               "Connection: close\r\nContent-Length: " + QByteArray::number(retryBody.size()) +
+               "\r\n\r\n" + retryBody;
+    runChat(QStringLiteral("req-retry-after-seconds"));
+    check(failures == 1 && captured.kind == Agent::ErrorKind::RateLimited &&
+              captured.retryAfterSec == 3,
+          "#502-6 解析 Retry-After 秒数", QString::number(captured.retryAfterSec));
+    response = "HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\n"
+               "Retry-After: Wed, 21 Oct 2015 07:28:00 GMT\r\nConnection: close\r\nContent-Length: " +
+               QByteArray::number(retryBody.size()) + "\r\n\r\n" + retryBody;
+    runChat(QStringLiteral("req-retry-after-date"));
+    check(failures == 1 && captured.retryAfterSec == 0,
+          "#502-6 解析 Retry-After 的 HTTP 日期（已过期按 0 算）",
+          QString::number(captured.retryAfterSec));
 
     request.baseUrl = QStringLiteral("http://api.example.com/v1");
     runChat(QStringLiteral("req-invalid-settings"));

@@ -421,8 +421,8 @@ void runAgentSkillLibraryTests() {
         input.loadedSkills = {QStringLiteral("alpha"), QStringLiteral("beta")};
         const QString block = AgentSessionStateBlock::render(input);
         check(block.contains(QStringLiteral(
-                  "Loaded skills: alpha, beta (details were compacted; reload with skill.load if "
-                  "needed)")),
+                  "Loaded skills: alpha, beta (their text is carried into this hand-off; load "
+                  "another one with skill.load)")),
               "状态块：带上已加载的 skill");
         AgentSessionStateBlock::Input empty;
         check(!AgentSessionStateBlock::render(empty).contains(QStringLiteral("Loaded skills:")),

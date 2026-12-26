@@ -97,10 +97,12 @@ qsizetype coverageIndex(const QList<Agent::Message> &history,
     return -1;
 }
 
-QString messageLine(const Agent::Message &message) {
+QString messageLine(const Agent::Message &message, double scale = 1.0) {
+    // 逐级收紧时每类消息的字符上限按 scale 缩，最少也留 40 个字符（#502-6）。
+    const auto cap = [scale](int chars) { return qMax(40, int(double(chars) * scale)); };
     switch (message.role) {
     case Agent::Role::User: {
-        QString line = QStringLiteral("User: ") + capped(message.content, kUserChars);
+        QString line = QStringLiteral("User: ") + capped(message.content, cap(kUserChars));
         // #389：压缩请求本身不带附件，只在转录里留一行元数据。
         for (const Agent::Attachment &attachment : message.attachments) {
             line += attachment.isText()
@@ -115,21 +117,21 @@ QString messageLine(const Agent::Message &message) {
         return line;
     }
     case Agent::Role::Assistant: {
-        QString line = QStringLiteral("Assistant: ") + capped(message.content, kAssistantChars);
+        QString line = QStringLiteral("Assistant: ") + capped(message.content, cap(kAssistantChars));
         for (const Agent::ToolCall &call : message.toolCalls) {
             const QString arguments =
                 QString::fromUtf8(QJsonDocument(call.arguments).toJson(QJsonDocument::Compact));
             // 工具名一律用点号形式：模型照抄的下划线写法（`mods_listVersions`）在下一轮
             // 不是合法工具名，摘要里两种写法混着就有人照着写错（#300 第 3 项）。
             line += QStringLiteral("\nTool call %1: %2")
-                        .arg(AgentToolRegistry::internalName(call.name), capped(arguments, kArgumentChars));
+                        .arg(AgentToolRegistry::internalName(call.name), capped(arguments, cap(kArgumentChars)));
         }
         return line;
     }
     case Agent::Role::Tool:
         return QStringLiteral("Tool result (%1): ").arg(
                    AgentToolRegistry::internalName(message.toolName)) +
-               capped(message.content, kToolChars);
+               capped(message.content, cap(kToolChars));
     case Agent::Role::System:
         break;
     }
@@ -233,21 +235,27 @@ QList<Agent::Message> requestMessages(const QList<Agent::Message> &history, cons
     if (startIndex <= from) return fail(QStringLiteral("没有可压缩的早期消息"));  // i18n-ignore
     if (startIndex > history.size()) return fail(QStringLiteral("压缩边界超出历史"));  // i18n-ignore
 
-    QStringList lines;
-    // 机器状态块原样带在记录最前面：模型不用自己重推，也不该把它抄进摘要。
-    if (!stateBlock.isEmpty()) lines.append(stateBlock);
-    if (state.valid()) {
-        lines.append(QStringLiteral("Previous hand-off summary:\n") + state.summary);
-    }
-    for (qsizetype i = from; i < startIndex; ++i) {
-        const QString line = messageLine(history.at(i));
-        if (!line.isEmpty()) lines.append(line);
-    }
-    if (lines.isEmpty()) return fail(QStringLiteral("没有可压缩的早期消息"));  // i18n-ignore
-
-    const QString record = lines.join(QStringLiteral("\n\n"));
+    // 记录放不下时先把每条消息的字符上限逐级收紧（1/2、1/4、1/10），而不是一超就整轮失败（#502-6）。
+    // 收紧到头还放不下才如实失败：宁可停这一轮，也不把整段历史悄悄截掉。
     const int limit = qMax(1, budgetTokens * kTranscriptPercent / 100);
-    if (AgentContextBuilder::estimateTokens(record) > limit) {
+    QString record;
+    for (const double scale : {1.0, 0.5, 0.25, 0.1}) {
+        QStringList lines;
+        // 机器状态块原样带在记录最前面：模型不用自己重推，也不该把它抄进摘要。
+        if (!stateBlock.isEmpty()) lines.append(stateBlock);
+        if (state.valid()) {
+            lines.append(QStringLiteral("Previous hand-off summary:\n") + state.summary);
+        }
+        for (qsizetype i = from; i < startIndex; ++i) {
+            const QString line = messageLine(history.at(i), scale);
+            if (!line.isEmpty()) lines.append(line);
+        }
+        if (lines.isEmpty()) return fail(QStringLiteral("没有可压缩的早期消息"));  // i18n-ignore
+        record = lines.join(QStringLiteral("\n\n"));
+        if (AgentContextBuilder::estimateTokens(record) <= limit) break;
+        record.clear();
+    }
+    if (record.isEmpty()) {
         return fail(QStringLiteral("早期对话记录放不进压缩请求的输入预算"));  // i18n-ignore
     }
 
@@ -360,6 +368,8 @@ Projection project(const QList<Agent::Message> &history, const State &state, int
             // 本轮首条用户消息的 modelContext 里有自动附上的 skill（#317）：跟着它走，否则
             // 一压缩模型就丢了手册，照着记忆乱做（#317 E7b 评测退步）。
             head.modelContext = history.at(currentUserAt).modelContext;
+            // 附件也跟着走：轮中压缩不能把本轮用户消息的截图与文本附件丢掉（#502-6）。
+            head.attachments = history.at(currentUserAt).attachments;
         }
         kept.prepend(head);
     }
@@ -374,7 +384,20 @@ Projection project(const QList<Agent::Message> &history, const State &state, int
         QList<QPair<QString, QString>> carried;
         for (qsizetype i = 0; i < start; ++i) collectSkillBlocks(history.at(i), &carried, &seen);
         QStringList texts;
-        for (const auto &block : carried) texts.append(block.second);
+        // 捡回的 skill 正文也要有上限（#502-6）：它原先不受任何预算约束，两份 9 KB 的手册就能
+        // 把输入预算整个吃掉。整块放进得下的先放；第一块放不下就截断；后面的块留给 skill.load 重载。
+        const int skillBudget = qMax(prefixBudget, budgetTokens / 2);
+        int carriedTokens = 0;
+        for (const auto &block : carried) {
+            const int cost = AgentContextBuilder::estimateTokens(block.second);
+            if (carriedTokens + cost <= skillBudget) {
+                texts.append(block.second);
+                carriedTokens += cost;
+                continue;
+            }
+            if (texts.isEmpty()) texts.append(clampToTokens(block.second, skillBudget));
+            break;
+        }
         if (!texts.isEmpty()) {
             const QString joined = texts.join(QStringLiteral("\n\n"));
             first.modelContext = first.modelContext.isEmpty()

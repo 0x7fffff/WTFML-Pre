@@ -35,8 +35,7 @@ struct Input {
     QStringList sealedCalls;
     QList<AgentRepairState::WriteRecord> writes;
     QList<AgentRepairState::ResolvedProject> resolvedProjects;
-    /// 本会话已经加载过的内置 skill id（#317 E1）：正文可能已经被摘要掉，写清「加载过什么、
-    /// 要细节再 skill.load」。
+    /// 本会话已经加载过的内置 skill id（#317 E1）：正文由压缩投影原样捡回，这里只写清加载过哪些。
     QStringList loadedSkills;
 };
 

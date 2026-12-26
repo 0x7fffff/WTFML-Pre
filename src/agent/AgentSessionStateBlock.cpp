@@ -69,9 +69,10 @@ QString renderWithLimits(const AgentSessionStateBlock::Input &input, int maxWrit
     lines.append(QStringLiteral("- plan: %1").arg(planLine(input)));
 
     // 只有加载过才出行：没加载过时不占行，前缀在两次压缩之间保持稳定（#317 E1）。
+    // 正文由压缩投影原样捡回（#502-6）：这里只说加载过哪些、还想要别的就 skill.load。
     if (!input.loadedSkills.isEmpty()) {
-        lines.append(QStringLiteral("- Loaded skills: %1 (details were compacted; reload with "
-                                    "skill.load if needed)")
+        lines.append(QStringLiteral("- Loaded skills: %1 (their text is carried into this hand-off; "
+                                    "load another one with skill.load)")
                          .arg(input.loadedSkills.join(QStringLiteral(", "))));
     }
 
