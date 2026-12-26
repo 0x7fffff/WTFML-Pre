@@ -861,10 +861,21 @@ void AgentWorkflow::recordResult(const Agent::ToolCall &call, const AgentToolRes
     // 失败之后事务已经回滚：这份计划写下的东西全部作废，回到 Collect 重新规划或单步做。
     // 不退出来的话，工作流一直停在 Failed，`repair.begin` / `loader.install` 这类写工具会
     // 被审批闸按「计划已停在这一步」一直拦着，模型只能反复交同一份计划。
-    if (m_stage == AgentWorkflowStage::Failed && result.status == AgentToolResult::Status::Ok &&
-        (internalTool == QStringLiteral("repair.finish") ||
-         internalTool == QStringLiteral("repair.recover")) &&
-        call.arguments.value(QStringLiteral("action")).toString() == QLatin1String("rollback")) {
+    //
+    // Auto-safe 自动回滚（D12）是同一件事的另一种走法：`repair.verify` 失败时事务工具自己把
+    // 事务回滚了，结果里带 `autoRollback.ok`。这条结果本身是失败（Error），阶段还没走到
+    // Failed，不认它的话工作流停在 Failed 并建议再调 `repair.finish` 回滚 —— 而事务早已结束。
+    const bool verifyAutoRolledBack =
+        internalTool == QStringLiteral("repair.verify") &&
+        result.data.value(QStringLiteral("autoRollback"))
+            .toObject()
+            .value(QStringLiteral("ok"))
+            .toBool(false);
+    if (verifyAutoRolledBack ||
+        (m_stage == AgentWorkflowStage::Failed && result.status == AgentToolResult::Status::Ok &&
+         (internalTool == QStringLiteral("repair.finish") ||
+          internalTool == QStringLiteral("repair.recover")) &&
+         call.arguments.value(QStringLiteral("action")).toString() == QLatin1String("rollback"))) {
         resetAfterRollback();
         return;
     }

@@ -194,16 +194,24 @@ private:
     void finishClosingRound(const Agent::ModelReply &reply);
     /// 这一发能不能并进「本批只读调用一张卡」：只读/联网读、不是底线清单、所在档位不禁止批量。
     static bool batchMergeableCall(const Agent::ToolCall &call);
-    /// 本批里排在当前这条之后、还能并进同一张卡的那几条（卡面上列出来）。
-    QJsonArray batchMergeablePeers() const;
+    /// 本批里除 @p currentSlot 之外还能并进同一张卡的那几条（卡面上列出来，按槽位升序去重）。
+    /// 覆盖尚未派发的槽位、已排队等审批的并发结果、以及仍在飞的并发只读调用。
+    QJsonArray batchMergeablePeers(int currentSlot) const;
+    /// 工具结果要一张审批卡时的统一出口：同步派发（`processToolCalls()`）、异步回来
+    /// （`onAsyncToolDone()`）与队列补弹（`showNextQueuedApproval()`）走同一套 ——
+    /// 本批已批准就直接放行，否则挂起并弹卡。
+    /// @return true = 这一发已经收尾（结果已记账或重新入在飞表）；false = 挂起等审批。
+    bool handleApprovalRequired(int slot, const Agent::ToolCall &call,
+                                const AgentToolResult &result);
     void processToolCalls();
     /// 这一发能不能和还在跑的那几发并发派发：只读/联网读、引擎按 call.id 记账、没超上限、
     /// 且与在飞/待写回的那几发不同参。写一类工具一律 false —— 那就是写操作前的串行屏障。
     bool canDispatchConcurrently(const Agent::ToolCall &call) const;
     /// 结果按槽位记账：前面还有槽位没回来时先存着，不直接写回历史。
     void deliverSlotResult(int slot, const AgentToolResult &result, bool recordForReuse = true);
-    /// 弹下一张排队的审批卡（并发时两发同时要审批，卡一次只弹一张）。
-    void showNextQueuedApproval();
+    /// 处理排队的审批卡：前一张并卡批准时自动放行队列里所有可合并只读调用。
+    /// @return true = 已弹出一张新审批卡并停在 AwaitingApproval；false = 队列已清空，可继续推进。
+    bool showNextQueuedApproval();
     /// 按槽位顺序把已经回来的结果写回历史（端点要求 tool 消息与调用同序）。
     void flushSlots();
     /// 整批收尾：清队列、算终止条件、起下一轮请求。
@@ -301,7 +309,7 @@ private:
     struct QueuedApproval {
         int slot = -1;
         Agent::ToolCall call;
-        QJsonObject request;
+        AgentToolResult result;
     };
     QList<QueuedApproval> m_queuedApprovals;
     /// 本批已经有一张卡盖住后续只读调用（用户批准后本批不再逐条弹卡）。

@@ -273,8 +273,9 @@ void runAgentAutoSafeTests() {
               "Auto-safe：工作区里的启动放行并记次数", QString::number(launches));
         check(decide(callFor(QStringLiteral("instance.testLaunch"),
                              {{QStringLiteral("repeat"), 2}})) ==
-                  AgentAutoSafe::Decision::RequireApproval,
-              "Auto-safe：目标是原实例的启动逐次确认", reason);
+                  AgentAutoSafe::Decision::Allow && launches == 2,
+              "#500：不带工作区的启动自己新建临时工作区，自动审批档放行并记次数",
+              QString::number(launches));
         check(decide(callFor(QStringLiteral("mods.bisect"),
                              {{QStringLiteral("workspaceId"), QStringLiteral("ws-1")}})) ==
                   AgentAutoSafe::Decision::Allow && launches > 0,

@@ -1068,11 +1068,23 @@ bool AgentLoop::batchMergeableCall(const Agent::ToolCall &call) {
     return !tier.batchForbidden && tier.tier != AgentApprovalPolicy::Tier::ExternalMcp;
 }
 
-QJsonArray AgentLoop::batchMergeablePeers() const {
+QJsonArray AgentLoop::batchMergeablePeers(int currentSlot) const {
+    QSet<int> slotsSeen;
+    const auto collect = [&](int slot) {
+        if (slot < 0 || slot >= m_toolQueue.size() || slot == currentSlot) return;
+        if (slotsSeen.contains(slot)) return;
+        if (!batchMergeableCall(m_toolQueue.at(slot))) return;
+        slotsSeen.insert(slot);
+    };
+    for (int index = m_nextToolCall; index < m_toolQueue.size(); ++index) collect(index);
+    for (const QueuedApproval &entry : m_queuedApprovals) collect(entry.slot);
+    for (auto it = m_inFlight.constBegin(); it != m_inFlight.constEnd(); ++it) collect(it.value());
+
+    QList<int> ordered = slotsSeen.values();
+    std::sort(ordered.begin(), ordered.end());
     QJsonArray peers;
-    for (qsizetype index = m_nextToolCall + 1; index < m_toolQueue.size(); ++index) {
-        const Agent::ToolCall &peer = m_toolQueue.at(index);
-        if (!batchMergeableCall(peer)) continue;
+    for (int slot : ordered) {
+        const Agent::ToolCall &peer = m_toolQueue.at(slot);
         const QString name = AgentToolRegistry::internalName(peer.name);
         peers.append(QJsonObject{{QStringLiteral("callId"), peer.id},
                                 {QStringLiteral("tool"), name},
@@ -1080,6 +1092,45 @@ QJsonArray AgentLoop::batchMergeablePeers() const {
                                  AgentToolRegistry::find(name).displayName}});
     }
     return peers;
+}
+
+bool AgentLoop::handleApprovalRequired(int slot, const Agent::ToolCall &call,
+                                       const AgentToolResult &result) {
+    const QString approvalId = result.approval.value(QStringLiteral("approvalId")).toString();
+    const bool mergeable =
+        result.approval.value(QStringLiteral("batchMergeable")).toBool() &&
+        !result.approval.value(QStringLiteral("requiresUserConfirm")).toBool() &&
+        !result.approval.value(QStringLiteral("budgetRequiresConfirm")).toBool() &&
+        batchMergeableCall(call);
+    if (mergeable && m_batchApproved && m_toolEngine != nullptr) {
+        // 本批的只读调用已经被上一张卡批准盖住：直接放行，不再弹第二张卡。
+        const AgentToolResult resolved = m_toolEngine->resolveApproval(approvalId, true);
+        emit batchApprovalApplied(call, approvalId);
+        if (resolved.status == AgentToolResult::Status::Pending) {
+            // 批准之后才开始真正的异步调用：记入在飞表，等 sink 回来再推进。
+            m_inFlight.insert(call.id, slot);
+            return true;
+        }
+        deliverSlotResult(slot, resolved);
+        return true;
+    }
+    m_pendingCall = call;
+    m_pendingSlot = slot;
+    m_approvalId = approvalId;
+    QJsonObject request = result.approval;
+    m_batchCardCovers = false;
+    if (mergeable) {
+        const QJsonArray peers = batchMergeablePeers(slot);
+        if (!peers.isEmpty()) {
+            m_batchCardCovers = true;
+            request.insert(QStringLiteral("batch"),
+                           QJsonObject{{QStringLiteral("count"), peers.size() + 1},
+                                       {QStringLiteral("peers"), peers}});
+        }
+    }
+    setState(State::AwaitingApproval);
+    emit approvalRequested(m_approvalId, call, request);
+    return false;
 }
 
 void AgentLoop::closePendingToolCalls(const QString &reason, const QString &interruptedId) {
@@ -1138,6 +1189,7 @@ void AgentLoop::processToolCalls() {
     while (m_nextToolCall < m_toolQueue.size()) {
         if (m_config.maxSessionToolCalls > 0 &&
             m_sessionToolCalls >= m_config.maxSessionToolCalls) {
+            if (!m_inFlight.isEmpty() && m_toolEngine != nullptr) m_toolEngine->cancelPending();
             Agent::Error error;
             error.kind = Agent::ErrorKind::ToolError;
             error.message = tr("本会话的工具调用已达上限（%1 次）。需要继续排查时开一个新会话。")
@@ -1219,42 +1271,9 @@ void AgentLoop::processToolCalls() {
             continue;
         }
         if (result.status == AgentToolResult::Status::ApprovalRequired) {
-            const QString approvalId = result.approval.value(QStringLiteral("approvalId")).toString();
-            const bool mergeable =
-                result.approval.value(QStringLiteral("batchMergeable")).toBool() &&
-                !result.approval.value(QStringLiteral("requiresUserConfirm")).toBool() &&
-                !result.approval.value(QStringLiteral("budgetRequiresConfirm")).toBool() &&
-                batchMergeableCall(call);
-            if (mergeable && m_batchApproved) {
-                // 本批的只读调用已经被上一张卡批准盖住：直接放行，不再弹第二张卡。
-                const AgentToolResult resolved = m_toolEngine->resolveApproval(approvalId, true);
-                emit batchApprovalApplied(call, approvalId);
-                ++m_nextToolCall;
-                if (resolved.status == AgentToolResult::Status::Pending) {
-                    m_inFlight.insert(call.id, slot);
-                    continue;
-                }
-                deliverSlotResult(slot, resolved);
-                continue;
-            }
-            m_pendingCall = call;
-            m_pendingSlot = slot;
-            m_approvalId = approvalId;
-            QJsonObject request = result.approval;
-            m_batchCardCovers = false;
-            if (mergeable) {
-                const QJsonArray peers = batchMergeablePeers();
-                if (!peers.isEmpty()) {
-                    m_batchCardCovers = true;
-                    request.insert(QStringLiteral("batch"),
-                                   QJsonObject{{QStringLiteral("count"), peers.size() + 1},
-                                               {QStringLiteral("peers"), peers}});
-                }
-            }
-            // 这一发已经派发过了：审批回来时不再推进 m_nextToolCall。
+            // 这一发已经派发过了：审批回来或已放行入在飞表时不再推进 m_nextToolCall。
             ++m_nextToolCall;
-            setState(State::AwaitingApproval);
-            emit approvalRequested(m_approvalId, call, request);
+            if (handleApprovalRequired(slot, call, result)) continue;
             return;
         }
         ++m_nextToolCall;
@@ -1562,10 +1581,7 @@ void AgentLoop::resolveSessionApproval() {
     } else {
         deliverSlotResult(slot, result);
     }
-    if (!m_queuedApprovals.isEmpty()) {
-        showNextQueuedApproval();
-        return;
-    }
+    if (showNextQueuedApproval()) return;
     processToolCalls();
 }
 
@@ -1588,23 +1604,18 @@ void AgentLoop::resolveApproval(bool approved) {
     } else {
         deliverSlotResult(slot, result);
     }
-    if (!m_queuedApprovals.isEmpty()) {
-        showNextQueuedApproval();
-        return;
-    }
+    if (showNextQueuedApproval()) return;
     processToolCalls();
 }
 
-void AgentLoop::showNextQueuedApproval() {
-    if (m_queuedApprovals.isEmpty() || m_toolEngine == nullptr) return;
-    const QueuedApproval next = m_queuedApprovals.takeFirst();
-    if (next.slot < 0 || next.slot >= m_toolQueue.size()) return;
-    m_pendingCall = next.call;
-    m_pendingSlot = next.slot;
-    m_approvalId = next.request.value(QStringLiteral("approvalId")).toString();
-    m_batchCardCovers = false;
-    setState(State::AwaitingApproval);
-    emit approvalRequested(m_approvalId, m_pendingCall, next.request);
+bool AgentLoop::showNextQueuedApproval() {
+    if (m_toolEngine == nullptr) return false;
+    while (!m_queuedApprovals.isEmpty()) {
+        const QueuedApproval next = m_queuedApprovals.takeFirst();
+        if (next.slot < 0 || next.slot >= m_toolQueue.size()) continue;
+        if (!handleApprovalRequired(next.slot, next.call, next.result)) return true;
+    }
+    return false;
 }
 
 void AgentLoop::invalidateRequest() {
@@ -1631,21 +1642,19 @@ void AgentLoop::onAsyncToolDone(const Agent::ToolCall &call, const AgentToolResu
     if (slot < 0 || slot >= m_toolQueue.size()) return;
     if (result.status == AgentToolResult::Status::ApprovalRequired) {
         // 异步工具也能在结果里要一次审批：先查一次在线列表、查回来再弹确认卡那一类
-        // （`play.install` 装 Fabric 时要先查 Fabric API 的默认版）。与同步那一趟同样处理。
+        // （`play.install` 装 Fabric 时要先查 Fabric API 的默认版）。与同步那一趟走同一个出口：
+        // 本批已被上一张合并卡盖住就直接放行，否则挂起并把本批还能并进同一张卡的那几条列上去。
         if (m_state == State::AwaitingApproval) {
-            // 卡上已经有一张：这一发先排队，批完前一张再弹（并发时两发同时要审批）。
+            // 卡上已经有一张：这一发先排队，批完前一张再按同一出口处理（已并卡批准时自动放行）。
             QueuedApproval queued;
             queued.slot = slot;
             queued.call = m_toolQueue.at(slot);
-            queued.request = result.approval;
+            queued.result = result;
             m_queuedApprovals.append(queued);
             return;
         }
-        m_pendingCall = m_toolQueue.at(slot);
-        m_pendingSlot = slot;
-        m_approvalId = result.approval.value(QStringLiteral("approvalId")).toString();
-        setState(State::AwaitingApproval);
-        emit approvalRequested(m_approvalId, m_pendingCall, result.approval);
+        if (!handleApprovalRequired(slot, m_toolQueue.at(slot), result)) return;
+        processToolCalls();
         return;
     }
     deliverSlotResult(slot, result);

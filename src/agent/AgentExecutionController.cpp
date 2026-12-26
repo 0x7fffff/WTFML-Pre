@@ -1062,11 +1062,20 @@ AgentToolResult AgentExecutionController::invokeRouted(const Agent::ToolCall &ca
 
     // 7. 写操作必须落到一个明确的工作区（事务开着的时候尤其如此）。
     //    这里看的是**解析后**的参数：`workspaceId` 可能来自上一步的 `$from` 引用。
+    //    只有确有活动事务或已批准计划时才硬拦（#500）；两者都没有时单步写按权限档走逐次确认。
     if (isWriteRisk(spec.risk) && m_workflow != nullptr && m_workflow->active()) {
         // 加载器三兄弟是受控的真实写入，不属于工作区那一类；统一入口只对绑定工作区的工具判。
         AgentApprovalPolicy::Context context;
         context.workflowActive = true;
         context.checkPreconditions = false;
+        // 活动事务现查（与第 2a-2 步同一个口径）：状态文件里那份 id 可能是自动回滚之后留下的旧值。
+        QString instanceId = m_workflow->instanceId();
+        if (instanceId.isEmpty()) instanceId = m_repairState.instanceId;
+        AgentRepairTransactionStore transactions;
+        AgentRepairTransactionRecord active;
+        context.hasActiveTransaction =
+            !instanceId.isEmpty() && transactions.activeForInstance(instanceId, &active, nullptr);
+        context.planApproved = m_workflow->planApproved();
         const AgentApprovalPolicy::Verdict verdict = AgentApprovalPolicy::decide(routed, context);
         if (verdict.action == AgentApprovalPolicy::Action::Block &&
             verdict.blockKind == AgentApprovalPolicy::BlockKind::Precondition) {

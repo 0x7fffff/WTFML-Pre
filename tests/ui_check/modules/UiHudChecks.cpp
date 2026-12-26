@@ -16,6 +16,7 @@
 #include <QCloseEvent>
 #include <QDesktopServices>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QEnterEvent>
 #include <QImage>
 #include <QJsonObject>
@@ -34,6 +35,7 @@
 #include <QScrollBar>
 #include <QTimer>
 #include <QVariantAnimation>
+#include <QWheelEvent>
 #include <functional>
 
 namespace {
@@ -1963,6 +1965,77 @@ int UiHudChecks(QApplication &app) {
         } else {
             check(false, "未配置：HUD 输入框找得到（#336 那几条的前提）");
         }
+    }
+
+    // ---- 回归：HUD 对话浮层在流式更新期间向上滚轮不回弹、不被拉回底部 ----
+    {
+        const bool prevAnim = Anim::enabled();
+        Anim::setEnabled(false);
+        HudWindow hud;
+        hud.setInstances(sampleInstances(1), QStringLiteral("inst-0"));
+        hud.setAgentConfigured(true);
+        placeDefault(hud);
+        hud.show();
+        pump();
+        HudConversation *conv = hud.conversation();
+        QScrollArea *scroll = conv != nullptr ? conv->scrollArea() : nullptr;
+        QScrollBar *bar = scroll != nullptr ? scroll->verticalScrollBar() : nullptr;
+        check(conv != nullptr && scroll != nullptr && bar != nullptr,
+              "HUD 滚动回归：找得到对话滚动区");
+        if (conv != nullptr && scroll != nullptr && bar != nullptr) {
+            const auto msg = [](const QString &id, bool user, const QString &content,
+                                AgentView::MessageStatus status) {
+                AgentView::Message m;
+                m.id = id;
+                m.user = user;
+                m.content = content;
+                m.status = status;
+                return m;
+            };
+            conv->beginTurn();
+            QString text;
+            for (int i = 0; i < 40; ++i) {
+                text += QStringLiteral("第 %1 行助手输出用于撑满 HUD 对话滚动区。\n").arg(i);
+            }
+            hud.setAgentStreaming(true);
+            hud.showAgentMessage(msg(QStringLiteral("hud-scroll-a"), false, text,
+                                     AgentView::MessageStatus::Streaming));
+            for (int i = 0; i < 20 && bar->maximum() <= 0; ++i) pump();
+            check(bar->maximum() > 0 && bar->value() == bar->maximum(),
+                  "HUD 滚动回归：长回复后可以滚动且贴在底部",
+                  QStringLiteral("%1/%2").arg(bar->value()).arg(bar->maximum()));
+
+            Anim::setEnabled(true);
+            QWidget *viewport = scroll->viewport();
+            const QPointF center(viewport->width() / 2.0, viewport->height() / 2.0);
+            const int startBottom = bar->maximum();
+            int lastValue = bar->value();
+            bool rebounded = false;
+            QWheelEvent wheelUp(center, viewport->mapToGlobal(center), QPoint(), QPoint(0, 120),
+                                Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QApplication::sendEvent(viewport, &wheelUp);
+            for (int step = 0; step < 10; ++step) {
+                text += QStringLiteral("流式新行 %1 用于验证上滚时不抢回底部。\n").arg(step);
+                hud.showAgentMessage(msg(QStringLiteral("hud-scroll-a"), false, text,
+                                         AgentView::MessageStatus::Streaming));
+                QElapsedTimer wait;
+                wait.start();
+                while (wait.elapsed() < 25) {
+                    QApplication::processEvents(QEventLoop::AllEvents, 5);
+                    const int v = bar->value();
+                    if (v > lastValue) rebounded = true;
+                    lastValue = v;
+                }
+            }
+            check(!rebounded && bar->value() < startBottom,
+                  "HUD 滚动回归：流式更新时向上滚轮单调上移不回弹",
+                  QStringLiteral("start=%1 final=%2 max=%3 rebounded=%4")
+                      .arg(startBottom)
+                      .arg(bar->value())
+                      .arg(bar->maximum())
+                      .arg(rebounded ? 1 : 0));
+        }
+        Anim::setEnabled(prevAnim);
     }
 
     // ---- 开发用样张：只在设了 WTFML_HUD_SHOT_DIR 时存图（不进断言路径、不进启动器）。浮层里只有用户一句和小方，深 / 浅各一张 ----

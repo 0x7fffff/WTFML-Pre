@@ -35,6 +35,7 @@
 #include <QSet>
 #include <QString>
 
+#include <atomic>
 #include <functional>
 #include <memory>
 
@@ -49,6 +50,7 @@ public:
     AgentModToolEngine(AgentLauncherHost *launcherHost, AgentModHost *modHost,
                        ContextProvider provider, QObject *dispatcher = nullptr,
                        AgentLaunchHost *launchHost = nullptr);
+    ~AgentModToolEngine() override;
 
     static QList<AgentToolSpec> specs();
     void setArtifactStore(AgentArtifactStore *store) { m_artifacts = store; }
@@ -281,16 +283,18 @@ private:
     AgentToolResult handleDependencyGraph(const Agent::ToolCall &call,
                                           const AgentToolContext &context);
     AgentToolResult handleListIssues(const Agent::ToolCall &call, const AgentToolContext &context);
-    void startInstall(const Pending &pending);
+    /// 放行之后真正开工的三条路（#498）：返回 Pending 或当场就有的终态 —— 已有作业在跑时
+    /// 直接回 `transaction_conflict`，不再假挂起等一个永远不会来的回调。
+    AgentToolResult startInstall(const Pending &pending);
     AgentToolResult versionPage(const Pending &pending, const QJsonArray &versions) const;
     /// `mods.listVersions`：异步拉平台版本列表（不含下载地址）。
     AgentToolResult startVersionList(const Pending &pending);
     /// `mods.projectInfo`：异步按项目号问平台的项目身份（标题、slug、支持的加载器与游戏版本）。
     AgentToolResult startProjectInfo(const Pending &pending);
-    void startRepairCore(const Pending &pending);
+    AgentToolResult startRepairCore(const Pending &pending);
     /// `instance.repairCore` 的审批请求（实现在 `AgentModToolEngineInstall.cpp`）。
     AgentToolResult requestRepairCore(const Agent::ToolCall &call, const AgentToolContext &context);
-    void startBisect(const Pending &pending);
+    AgentToolResult startBisect(const Pending &pending);
     void bisectNext();
     void onBisectLaunchDone(const AgentTestLaunchSummary &summary, const QString &problem);
     void finishBisect();
@@ -318,10 +322,15 @@ private:
     static QString listingFingerprint(const QList<AgentHostModEntry> &entries);
 
     void deliver(const Agent::ToolCall &call, const AgentToolResult &result);
+    /// 挂起结果里那句「正在…」；@p summary 为空时用默认那句。
+    static AgentToolResult pendingResult(const QString &summary);
     void finishWithError(Run run, Agent::ErrorKind kind, const QString &message,
                          const QString &errorCode = QString(),
                          const QJsonObject &extra = QJsonObject());
     void finishWithData(Run run, const QJsonObject &data, const QString &summary);
+    static void postGuarded(const QPointer<QObject> &dispatcher,
+                            const std::shared_ptr<std::atomic_bool> &alive,
+                            const std::function<void()> &work);
     void post(const std::function<void()> &work);
     bool runAlive(const Run &run) const;
     /// 起一个并发的只读任务：按 call.id 记账，别的只读任务照样能起；写任务在跑时由调用方先拒。
@@ -371,4 +380,7 @@ private:
     /// 并发的只读联网任务：call.id → generation。取消时整张清空，迟到的回调按 `runAlive` 丢弃。
     QHash<QString, int> m_readRuns;
     int m_readGeneration = 0;
+    /// 存活令牌（#498）：宿主回调是异步的，引擎在 `AgentController::shutdown()` 里被删掉之后
+    /// 晚到的回调靠它直接返回，不去碰已销毁的成员。
+    std::shared_ptr<std::atomic_bool> m_alive = std::make_shared<std::atomic_bool>(true);
 };

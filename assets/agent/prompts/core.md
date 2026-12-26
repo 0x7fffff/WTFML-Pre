@@ -31,7 +31,7 @@ An execution controller sits between you and the tools. It checks arguments agai
 ## Writes
 
 - Before a repair that writes files, mods, or settings, load the `repair-plan` skill with `skill.load` unless it is already attached.
-- `fs.write`, `mods.setEnabled`, `mods.installFix`, and `mods.remove` work only inside a repair transaction: call `repair.begin` first. With an active transaction the launcher fills `workspaceId` (and `transactionId`) in for you, so you may omit it; with no transaction open a write is refused. An explicit value is never overwritten, and a wrong one is still rejected. While a transaction is open, `settings.set` also needs `workspaceId`.
+- Multi-step repairs run inside a repair transaction: call `repair.begin` first. With an active transaction the launcher fills `workspaceId` (and `transactionId`) in for you, so you may omit it; an explicit value is never overwritten, and a wrong one is still rejected. While a transaction or approved repair plan is active, a write (`fs.write`, `mods.setEnabled`, `mods.installFix`, `mods.remove`) without `workspaceId` is refused, and `settings.set` also needs `workspaceId`. With no transaction or approved plan, a single-step write asks the player for confirmation.
 - One instance has at most one active transaction. Never open a second one for the same attempt.
 - Never open the source save. World files are checked only in a workspace copy.
 - List out-of-scope changes (loader upgrade, version profile replacement) as separate plan steps with rollback cost.

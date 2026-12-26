@@ -369,6 +369,9 @@ private:
     void requestImageProbe(const QString &baseUrl, const QString &model, const QString &authMode,
                            const QString &apiKey, int timeoutSec,
                            std::function<void(bool ok, bool supported, const QString &summary)> done);
+    /// 取消挂起的那一次图片实测（#498）：断开连接、停看门狗、清状态，`done` 不再被调。
+    /// 停止、切会话、新建会话、删会话与关窗都要走它，否则旧会话的附件会自己发进新会话。
+    void cancelImageProbe();
     /// 「图片输入」旁边那句判定说明：用户声明 > 实测 > 接口声明 > 内置清单的正面标注 > 发送前实测。
     QString imageSupportNote(const QString &imageInput, const QString &providerId,
                              const QString &baseUrl, const QString &model,
