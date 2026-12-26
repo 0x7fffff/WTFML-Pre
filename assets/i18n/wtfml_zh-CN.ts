@@ -2667,6 +2667,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>无法读取日志。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>日志结尾：%1（%2 行）</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2712,10 +2716,6 @@
         </message>
         <message>
             <source>没有崩溃报告，也没有可读的游戏日志。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>日志读不动。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3593,15 +3593,19 @@
     <context>
         <name>AgentLogIndex</name>
         <message>
+            <source>无法读取日志。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>日志文件不存在。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>搜索词不能为空。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>搜索词超过 %1 个字符。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>日志读不动。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3652,15 +3656,15 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>工具参数 JSON 无法解析（%1）。请输出合法的 JSON 对象后重试。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>工具调用已中断。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>本会话的工具调用已达上限（%1 次）。需要继续排查时开一个新会话。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>工具参数 JSON 无法解析：%1。请输出合法的 JSON 对象后重试。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -4099,6 +4103,14 @@
     </context>
     <context>
         <name>AgentModPlatform</name>
+        <message>
+            <source>无法连接 %1 的版本列表：%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 的版本列表返回 HTTP %2。</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>平台查询超过 %1 秒，已返回部分结果。</source>
             <translation type="unfinished"></translation>
@@ -5969,7 +5981,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>关联事务仍在提交或回滚，暂不删除会话：%1</source>
+            <source>关联事务 %1 仍在提交或回滚，暂不删除会话。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -25095,6 +25107,26 @@ SHA-256：%2
     </context>
     <context>
         <name>ModDeclarations</name>
+        <message>
+            <source>Quilt 的 %1 依赖版本不是字符串或数组</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Quilt 的 %1 有多个不同的版本范围</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>依赖块缺少 versionRange</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 的版本范围语法无效：%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 有多个不同的版本范围</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>Fabric 声明不是有效 JSON 对象</source>
             <translation type="unfinished"></translation>

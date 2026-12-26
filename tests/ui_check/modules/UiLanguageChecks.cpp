@@ -1,4 +1,6 @@
 #include "Support.hpp"
+#include "ArmorTrimPreview.hpp"
+#include "InstanceUpdateWizard.hpp"
 #include "OverlayHost.hpp"
 #include "PresetModReview.hpp"
 #include "PresetOptionCatalog.hpp"
@@ -6,6 +8,14 @@
 #include "TitleBar.hpp"
 #include "UiLanguage.hpp"
 #include "WorldSettingsPage.hpp"
+#include "controllers/ArmorTrimPreviewController.hpp"
+#include "controllers/DirectDownloadController.hpp"
+#include "controllers/DownloadCompletionController.hpp"
+#include "controllers/ResourceSearchController.hpp"
+#include "controllers/ServerVersionPicker.hpp"
+#include "controllers/UpdateCenterController.hpp"
+#include "net/ControlGet.hpp"
+#include "presets/PresetModInstaller.hpp"
 #include "settings/LauncherSettings.hpp"
 
 #include <QLocale>
@@ -169,6 +179,35 @@ int UiLanguageChecks(MainWindowUI &ui, QTabWidget *tabs) {
               "英文预设保留 Minecraft 配置值和按键标识");
         check(QCoreApplication::translate("PresetOptionCatalog", "高品质") == QStringLiteral("Fancy"),
               "英文预设翻译云效果选项");
+
+        // ---- 4a. 类自己的 tr() 用自己的上下文 ----
+        // 这几个类继承 QObject / QWidget / QWizard 却没有 Q_OBJECT：lupdate 把句子记在类名
+        // 上下文，运行时 tr() 却去查父类上下文，查不到就退回中文。逐类取一句现有源文核对。
+        check(UpdateCenterController::tr("此整合包含自定义启动配置") !=
+                  QStringLiteral("此整合包含自定义启动配置"),
+              "UpdateCenterController 用自己的上下文查译文");
+        check(ResourceSearchController::tr("下一页") != QStringLiteral("下一页"),
+              "ResourceSearchController 用自己的上下文查译文");
+        check(DownloadCompletionController::tr("整合包导入已由用户取消。") !=
+                  QStringLiteral("整合包导入已由用户取消。"),
+              "DownloadCompletionController 用自己的上下文查译文");
+        check(DirectDownloadController::tr("清空闲置续传缓存") != QStringLiteral("清空闲置续传缓存"),
+              "DirectDownloadController 用自己的上下文查译文");
+        check(ArmorTrimPreviewController::tr("已取消资源获取；未修改任何实例。") !=
+                  QStringLiteral("已取消资源获取；未修改任何实例。"),
+              "ArmorTrimPreviewController 用自己的上下文查译文");
+        check(ServerVersionPicker::tr("暂无可用版本") != QStringLiteral("暂无可用版本"),
+              "ServerVersionPicker 用自己的上下文查译文");
+        check(RequestBudget::ControlGet::tr("等待网络请求超时。") != QStringLiteral("等待网络请求超时。"),
+              "RequestBudget::ControlGet 用自己的上下文查译文");
+        check(Presets::PresetModInstaller::tr("实例或所选预设状态已变化，已停止后续部署；已写入项保留。") !=
+                  QStringLiteral("实例或所选预设状态已变化，已停止后续部署；已写入项保留。"),
+              "Presets::PresetModInstaller 用自己的上下文查译文");
+        check(ArmorTrimPreview::tr("载入游戏资源后显示纹饰预览") !=
+                  QStringLiteral("载入游戏资源后显示纹饰预览"),
+              "ArmorTrimPreview 用自己的上下文查译文");
+        check(InstanceUpdateWizard::tr("实例更新向导") != QStringLiteral("实例更新向导"),
+              "InstanceUpdateWizard 用自己的上下文查译文");
 
         WorldSettingsPage world;
         auto *difficulty = world.findChild<QComboBox *>(WorldSettingsPage::difficultyName());

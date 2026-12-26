@@ -598,7 +598,7 @@ bool AgentSessionStore::completeDeletion(const QString &sessionId, QString *prob
             record.state == QLatin1String("rolling_back")) {
             if (problem != nullptr) {
                 *problem = QCoreApplication::translate("AgentSessionStore",
-                                                       "关联事务仍在提交或回滚，暂不删除会话：%1")
+                                                       "关联事务 %1 仍在提交或回滚，暂不删除会话。")
                                .arg(record.id);
             }
             if (stageOut != nullptr) *stageOut = QStringLiteral("transactions");

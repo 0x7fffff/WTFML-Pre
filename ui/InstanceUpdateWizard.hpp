@@ -3,6 +3,7 @@
  * @brief 独立实例更新向导，固定导航并隔离控件滚轮。
  */
 #pragma once
+#include <QCoreApplication>
 #include <QWizard>
 #include <functional>
 
@@ -10,6 +11,7 @@ class OverlayHost;
 class ChromeStrip;
 class WindowChrome;
 class InstanceUpdateWizard final : public QWizard {
+    Q_DECLARE_TR_FUNCTIONS(InstanceUpdateWizard)
 public:
     InstanceUpdateWizard(QWidget *target, QWidget *mods, QWidget *confirmation,
                          QWidget *progress, QWidget *parent = nullptr,

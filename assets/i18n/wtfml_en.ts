@@ -2704,6 +2704,10 @@ This server runs with your Windows user privileges and can access local files an
             <translation>No readable logs/latest.log in the server folder.</translation>
         </message>
         <message>
+            <source>无法读取日志。</source>
+            <translation>Can't read the log.</translation>
+        </message>
+        <message>
             <source>日志结尾：%1（%2 行）</source>
             <translation>Log tail: %1 (%2 lines)</translation>
         </message>
@@ -2750,10 +2754,6 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>没有崩溃报告，也没有可读的游戏日志。</source>
             <translation>No crash reports or readable game logs found.</translation>
-        </message>
-        <message>
-            <source>日志读不动。</source>
-            <translation>Can't read log.</translation>
         </message>
         <message>
             <source>崩溃快照：%1，阶段 %2，命中 %3 条规则，嫌疑 %4 个</source>
@@ -3635,16 +3635,20 @@ Location: %4
     <context>
         <name>AgentLogIndex</name>
         <message>
+            <source>无法读取日志。</source>
+            <translation>Can't read the log.</translation>
+        </message>
+        <message>
+            <source>日志文件不存在。</source>
+            <translation>Log file doesn't exist.</translation>
+        </message>
+        <message>
             <source>搜索词不能为空。</source>
             <translation>Search query can't be empty.</translation>
         </message>
         <message>
             <source>搜索词超过 %1 个字符。</source>
             <translation>Search query exceeds %1 characters.</translation>
-        </message>
-        <message>
-            <source>日志读不动。</source>
-            <translation>Can't read log.</translation>
         </message>
         <message>
             <source>startLine 从 1 开始。</source>
@@ -3694,16 +3698,16 @@ Location: %4
             <translation>This turn has ended; the call wasn't executed.</translation>
         </message>
         <message>
+            <source>工具参数 JSON 无法解析（%1）。请输出合法的 JSON 对象后重试。</source>
+            <translation>Can't parse tool arguments JSON (%1). Output a valid JSON object, then try again.</translation>
+        </message>
+        <message>
             <source>工具调用已中断。</source>
             <translation>The tool call was interrupted.</translation>
         </message>
         <message>
             <source>本会话的工具调用已达上限（%1 次）。需要继续排查时开一个新会话。</source>
             <translation>This chat has reached its tool-call limit (%1). Start a new chat to keep troubleshooting.</translation>
-        </message>
-        <message>
-            <source>工具参数 JSON 无法解析：%1。请输出合法的 JSON 对象后重试。</source>
-            <translation>Can't parse tool arguments JSON: %1. Output a valid JSON object, then try again.</translation>
         </message>
         <message>
             <source>工具未注册。</source>
@@ -4141,6 +4145,14 @@ Location: %4
     </context>
     <context>
         <name>AgentModPlatform</name>
+        <message>
+            <source>无法连接 %1 的版本列表：%2</source>
+            <translation>Couldn't connect to the %1 version list: %2</translation>
+        </message>
+        <message>
+            <source>%1 的版本列表返回 HTTP %2。</source>
+            <translation>The %1 version list returned HTTP %2.</translation>
+        </message>
         <message>
             <source>平台查询超过 %1 秒，已返回部分结果。</source>
             <translation>Platform query exceeded %1 s; partial results returned.</translation>
@@ -6013,8 +6025,8 @@ Start a new chat for each separate problem.</translation>
             <translation>Chat isn't marked for deletion.</translation>
         </message>
         <message>
-            <source>关联事务仍在提交或回滚，暂不删除会话：%1</source>
-            <translation>A linked transaction is still committing or rolling back; chat wasn't deleted: %1</translation>
+            <source>关联事务 %1 仍在提交或回滚，暂不删除会话。</source>
+            <translation>Linked transaction %1 is still committing or rolling back; chat wasn't deleted.</translation>
         </message>
         <message>
             <source>正文删除失败：%1</source>
@@ -25596,6 +25608,26 @@ File ID: %1</translation>
     </context>
     <context>
         <name>ModDeclarations</name>
+        <message>
+            <source>Quilt 的 %1 依赖版本不是字符串或数组</source>
+            <translation>Quilt dependency version for %1 isn't a string or array</translation>
+        </message>
+        <message>
+            <source>Quilt 的 %1 有多个不同的版本范围</source>
+            <translation>Quilt dependency %1 has multiple different version ranges</translation>
+        </message>
+        <message>
+            <source>依赖块缺少 versionRange</source>
+            <translation>Dependency block is missing versionRange</translation>
+        </message>
+        <message>
+            <source>%1 的版本范围语法无效：%2</source>
+            <translation>Invalid version range syntax for %1: %2</translation>
+        </message>
+        <message>
+            <source>%1 有多个不同的版本范围</source>
+            <translation>%1 has multiple different version ranges</translation>
+        </message>
         <message>
             <source>Fabric 声明不是有效 JSON 对象</source>
             <translation>Fabric metadata isn't a valid JSON object</translation>

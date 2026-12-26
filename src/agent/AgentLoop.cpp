@@ -1127,7 +1127,7 @@ void AgentLoop::processToolCalls() {
             AgentToolResult parseFailed;
             parseFailed.status = AgentToolResult::Status::Error;
             parseFailed.summary =
-                tr("工具参数 JSON 无法解析：%1。请输出合法的 JSON 对象后重试。")
+                tr("工具参数 JSON 无法解析（%1）。请输出合法的 JSON 对象后重试。")
                     .arg(call.argumentsError);
             parseFailed.error.kind = Agent::ErrorKind::ToolError;
             parseFailed.error.message = parseFailed.summary;

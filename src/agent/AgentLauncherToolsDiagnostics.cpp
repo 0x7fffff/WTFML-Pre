@@ -473,7 +473,7 @@ AgentToolResult AgentLauncherTools::handleLogsTail(const Agent::ToolCall &call,
         }
         if (!readTailCapped(source->path, kSnapshotLogTailBytes, &text, nullptr, nullptr)) {
             return errorResult(Agent::ErrorKind::ToolError,
-                               QCoreApplication::translate("AgentLauncherTools", "日志读不动。"),
+                               QCoreApplication::translate("AgentLauncherTools", "无法读取日志。"),
                                QStringLiteral("not_found"));
         }
         text = lastLogLines(text, bounded).join(QLatin1Char('\n'));
@@ -869,7 +869,7 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
         const AgentHostLogSource &source = sources.constFirst();
         if (!readTailCapped(source.path, kSnapshotLogTailBytes, &text, &bytes, &truncated)) {
             return errorResult(Agent::ErrorKind::ToolError,
-                               QCoreApplication::translate("AgentLauncherTools", "日志读不动。"),
+                               QCoreApplication::translate("AgentLauncherTools", "无法读取日志。"),
                                QStringLiteral("not_found"));
         }
         label = source.label;
