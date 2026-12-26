@@ -749,9 +749,13 @@ void runAgentIntelligenceTests() {
         AgentModSolve::Candidate breaker = candidate(QStringLiteral("alias-breaker"),
                                                      QStringLiteral("1.0"));
         breaker.breaks = {QStringLiteral("shared-alias")};
-        aliasBreak.candidates = {breaker,
-                                 candidate(QStringLiteral("alias-provider"), QStringLiteral("1.1")),
-                                 candidate(QStringLiteral("alias-provider"), QStringLiteral("1.2"))};
+        AgentModSolve::Candidate provider11 =
+            candidate(QStringLiteral("alias-provider"), QStringLiteral("1.1"));
+        provider11.provides = {QStringLiteral("shared-alias")};
+        AgentModSolve::Candidate provider12 =
+            candidate(QStringLiteral("alias-provider"), QStringLiteral("1.2"));
+        provider12.provides = {QStringLiteral("shared-alias")};
+        aliasBreak.candidates = {breaker, provider11, provider12};
         const AgentModSolve::Solution aliasSolved = AgentModSolve::solve(aliasBreak);
         check(aliasSolved.solved &&
                   aliasSolved.disabledMods == QStringList{QStringLiteral("alias-provider")},
