@@ -18,6 +18,7 @@
 #include "AgentApprovalCard.hpp"
 #include "AgentSettingsPage.hpp"
 #include "AgentToolCard.hpp"
+#include "Animations.hpp"
 #include "agent/AgentProviderAdapters.hpp"
 #include "UiLanguage.hpp"
 #include "agent/AgentToolDetailText.hpp"
@@ -55,6 +56,7 @@
 #include <QTest>
 #include <QToolButton>
 #include <QUrl>
+#include <QWheelEvent>
 
 namespace {
 AgentView::Message messageFor(bool user, const QString &text, AgentView::MessageStatus status) {
@@ -1061,6 +1063,98 @@ int UiAgentCheck() {
             QApplication::processEvents();
             check(bar->value() == bar->maximum(), "智能体 UI：贴底后更新继续跟随",
                   QStringLiteral("%1/%2").arg(bar->value()).arg(bar->maximum()));
+
+            // 回归：开启 SmoothWheel 后，流式更新叠加向上滚轮不回弹、不中断缓动，且 8 px 内微小上滚同样脱粘。
+            {
+                const bool prevAnim = Anim::enabled();
+                Anim::setEnabled(true);
+                QWidget *viewport = scroll->viewport();
+                const QPointF center(viewport->width() / 2.0, viewport->height() / 2.0);
+                const auto sendWheel = [viewport, &center](const QPoint &pixelDelta,
+                                                           const QPoint &angleDelta) {
+                    QWheelEvent wheel(center, viewport->mapToGlobal(center), pixelDelta,
+                                      angleDelta, Qt::NoButton, Qt::NoModifier,
+                                      Qt::NoScrollPhase, false);
+                    QApplication::sendEvent(viewport, &wheel);
+                };
+                const auto pumpUntilGrown = [bar](int prevMax) {
+                    for (int i = 0; i < 40 && bar->maximum() <= prevMax; ++i) {
+                        QApplication::processEvents();
+                        QThread::msleep(5);
+                    }
+                    QApplication::processEvents();
+                };
+
+                // 1) 向上一格滚轮（SmoothWheel 异步缓动）+ 立即及缓动期间连续流式追加新段落。
+                const int startBottom = bar->maximum();
+                int lastValue = bar->value();
+                bool rebounded = false;
+                AgentView::Message streamingTail = follow;
+                sendWheel(QPoint(), QPoint(0, 120));
+                for (int step = 0; step < 10; ++step) {
+                    streamingTail.status = AgentView::MessageStatus::Streaming;
+                    streamingTail.content +=
+                        QStringLiteral("\n\n第 %1 段流式追加正文用来持续撑高对话流。").arg(step);
+                    page->upsertMessageBatched(streamingTail);
+                    QElapsedTimer wait;
+                    wait.start();
+                    while (wait.elapsed() < 25) {
+                        QApplication::processEvents(QEventLoop::AllEvents, 5);
+                        const int v = bar->value();
+                        if (v > lastValue) rebounded = true;
+                        lastValue = v;
+                    }
+                }
+                const int finalUp = bar->value();
+                check(!rebounded && finalUp < startBottom,
+                      "智能体 UI：流式更新时向上滚轮单调上移不回弹",
+                      QStringLiteral("start=%1 final=%2 max=%3 rebounded=%4")
+                          .arg(startBottom)
+                          .arg(finalUp)
+                          .arg(bar->maximum())
+                          .arg(rebounded ? 1 : 0));
+
+                // 2) 回到最底后，高分辨率小步进上滚（落在旧 8 px 容差内），流式长高也不拉回底部。
+                QApplication::sendEvent(viewport, &endKey);
+                QApplication::processEvents();
+                Anim::setEnabled(false);
+                const int beforeTiny = bar->value();
+                const int beforeTinyMax = bar->maximum();
+                sendWheel(QPoint(), QPoint(0, 8));
+                QApplication::processEvents();
+                const int afterTiny = bar->value();
+                streamingTail.status = AgentView::MessageStatus::Streaming;
+                streamingTail.content +=
+                    QStringLiteral("\n\n微小上滚后的追加段落 1\n\n微小上滚后的追加段落 2");
+                page->upsertMessage(streamingTail);
+                pumpUntilGrown(beforeTinyMax);
+                check(afterTiny < beforeTiny && afterTiny >= beforeTiny - 8 &&
+                          bar->maximum() > beforeTinyMax && bar->value() == afterTiny,
+                      "智能体 UI：8 px 容差内微小上滚也脱粘不被拉回底部",
+                      QStringLiteral("before=%1 afterTiny=%2 now=%3 max=%4/%5")
+                          .arg(beforeTiny)
+                          .arg(afterTiny)
+                          .arg(bar->value())
+                          .arg(beforeTinyMax)
+                          .arg(bar->maximum()));
+
+                // 3) 向下滚回底部后恢复贴底跟随。
+                sendWheel(QPoint(), QPoint(0, -120));
+                QApplication::processEvents();
+                const int beforeResumeMax = bar->maximum();
+                streamingTail.content +=
+                    QStringLiteral("\n\n滚回底部后的追加段落 1\n\n滚回底部后的追加段落 2");
+                page->upsertMessage(streamingTail);
+                pumpUntilGrown(beforeResumeMax);
+                check(bar->maximum() > beforeResumeMax && bar->value() == bar->maximum(),
+                      "智能体 UI：滚回底部后恢复贴底跟随",
+                      QStringLiteral("value=%1 max=%2/%3")
+                          .arg(bar->value())
+                          .arg(beforeResumeMax)
+                          .arg(bar->maximum()));
+
+                Anim::setEnabled(prevAnim);
+            }
             page->clearMessages();
             QApplication::processEvents();
         }
