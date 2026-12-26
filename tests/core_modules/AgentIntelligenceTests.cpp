@@ -736,6 +736,27 @@ void runAgentIntelligenceTests() {
                   !chained.selectedVersions.contains(QStringLiteral("provider")) &&
                   !chained.selectedVersions.contains(QStringLiteral("dependent")),
               "R9 求解：禁掉提供方与依赖它的模组后，它自己的声明不再核对", chained.explanation);
+
+        // 候选声明与已装模组提供的 provides 别名冲突，而提供方也有候选（排序靠后）且允许禁用：
+        // 前向检查要认得出所有提供方都还没定且可禁用，不能提前把唯一解剪掉。
+        AgentModSolve::Request aliasBreak;
+        aliasBreak.gameVersion = QStringLiteral("26.2");
+        aliasBreak.loader = QStringLiteral("fabric");
+        aliasBreak.installed = {installed(QStringLiteral("alias-provider"), QStringLiteral("1.0"),
+                                          QStringList{QStringLiteral("shared-alias")})};
+        aliasBreak.mayDisable = {QStringLiteral("alias-provider")};
+        aliasBreak.mustEnable = {QStringLiteral("alias-breaker")};
+        AgentModSolve::Candidate breaker = candidate(QStringLiteral("alias-breaker"),
+                                                     QStringLiteral("1.0"));
+        breaker.breaks = {QStringLiteral("shared-alias")};
+        aliasBreak.candidates = {breaker,
+                                 candidate(QStringLiteral("alias-provider"), QStringLiteral("1.1")),
+                                 candidate(QStringLiteral("alias-provider"), QStringLiteral("1.2"))};
+        const AgentModSolve::Solution aliasSolved = AgentModSolve::solve(aliasBreak);
+        check(aliasSolved.solved &&
+                  aliasSolved.disabledMods == QStringList{QStringLiteral("alias-provider")},
+              "R9 求解：冲突指向 provides 别名且提供方还没定并允许禁用时，前向检查放行并禁用提供方",
+              aliasSolved.explanation);
     }
 
     // ---------------------------------------------------------------- R9 求解：Maven 声明、只靠 provides 的文件、放过旧约束

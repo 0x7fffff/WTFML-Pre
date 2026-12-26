@@ -584,9 +584,19 @@ Solution solve(const Request &request) {
                 }
             }
             if (!ok) continue;
+            const auto breakDeferrable = [&](const QString &target) {
+                if (undecided(target) && disableable(target)) return true;
+                bool sawContributor = false;
+                for (const Contribution &entry : next.contributions) {
+                    if (entry.id != target) continue;
+                    sawContributor = true;
+                    if (!undecided(entry.owner) || !disableable(entry.owner)) return false;
+                }
+                return sawContributor;
+            };
             for (const QString &target : candidate.breaks) {
-                // 冲突按 id 判，换版本解不开；只有后面把它禁用才解得开，所以那种先放行。
-                if (undecided(target) && disableable(target)) continue;
+                // 冲突按 id 判，换版本解不开；只有所有提供方（本身或 provides 别名）都还没定且允许禁用时先放行。
+                if (breakDeferrable(target)) continue;
                 if (breaksViolated(next, target, QString(), nullptr)) {
                     ok = false;
                     break;
