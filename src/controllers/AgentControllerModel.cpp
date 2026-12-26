@@ -135,6 +135,16 @@ void AgentController::requestImageProbe(
     m_client->probeImageSupport(request);
 }
 
+void AgentController::cancelImageProbe() {
+    if (m_imageProbeWatchdog != nullptr) m_imageProbeWatchdog->stop();
+    if (m_imageProbeConnection) {
+        disconnect(m_imageProbeConnection);
+        m_imageProbeConnection = {};
+    }
+    m_imageProbeDone = nullptr;
+    m_imageProbePending = false;
+}
+
 void AgentController::onSettingsImageProbeRequested() {
     AgentSettingsPage *page = m_settingsPage;
     if (page == nullptr || m_imageProbePending) return;
@@ -320,6 +330,10 @@ void AgentController::openSettings() {
         m_settingsPage->setImageSupportNote(imageSupportNote(
             m_profile.imageInput, m_profile.providerId, m_profile.baseUrl, m_profile.model,
             m_profile.authMode));
+        // 复用窗口时这三项也按现在的设置重摆：漏掉的话页面显示的是上一次打开时的旧值。
+        m_settingsPage->setWebSearchEndpoint(AgentSettings::webSearchEndpoint());
+        m_settingsPage->setDiagnoseCommands(AgentSettings::diagnoseCommandsEnabled());
+        m_settingsPage->setRepairCases(AgentSettings::repairCasesEnabled());
         m_overlay->showPage(m_settingsPage, QCoreApplication::translate("AgentController", "API 与模型设置"));
         return;
     }

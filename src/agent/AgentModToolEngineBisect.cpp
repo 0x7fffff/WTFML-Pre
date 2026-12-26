@@ -64,15 +64,17 @@ bool copyTree(const QString &from, const QString &to, int *filesLeft, qint64 *by
 
 }  // namespace
 
-void AgentModToolEngine::startBisect(const Pending &pending) {
-    if (m_active) return;
+AgentToolResult AgentModToolEngine::startBisect(const Pending &pending) {
+    if (m_active) {
+        // #498：审批后目标已被别的作业占用 —— 直接报冲突，不再假挂起等一个永远不会来的回调。
+        return errorResult(Agent::ErrorKind::ToolError,
+                           QCoreApplication::translate("AgentModToolEngine", "已有一个模组任务在运行。"),
+                           QStringLiteral("transaction_conflict"));
+    }
     if (m_launchHost == nullptr) {
-        m_run.pending = pending;
-        m_active = true;
-        finishWithError(m_run, Agent::ErrorKind::ToolError,
-                        QCoreApplication::translate("AgentModToolEngine", "测试启动宿主未接入。"),  // i18n-ignore
-                        QStringLiteral("missing_required_context"));
-        return;
+        return errorResult(Agent::ErrorKind::ToolError,
+                           QCoreApplication::translate("AgentModToolEngine", "测试启动宿主未接入。"),  // i18n-ignore
+                           QStringLiteral("missing_required_context"));
     }
     m_active = true;
     m_generation += 1;
@@ -144,16 +146,22 @@ void AgentModToolEngine::startBisect(const Pending &pending) {
     if (snapshotOk && m_bisectState.optionsExisted &&
         !QFile::copy(m_bisectState.optionsPath,
                      m_bisectState.stagingDir + QStringLiteral("/options.txt"))) {
-        finishWithError(m_run, Agent::ErrorKind::ToolError,
-                        QCoreApplication::translate("AgentModToolEngine", "复制 options.txt 快照失败，未开始二分。"));  // i18n-ignore
-        return;
+        const Run run = m_run;
+        post([this, run] {
+            finishWithError(run, Agent::ErrorKind::ToolError,
+                            QCoreApplication::translate("AgentModToolEngine", "复制 options.txt 快照失败，未开始二分。"));  // i18n-ignore
+        });
+        return pendingResult(QCoreApplication::translate("AgentModToolEngine", "正在准备二分…"));
     }
     if (!snapshotOk) {
-        finishWithError(m_run, Agent::ErrorKind::ToolError,
-                        snapshotProblem.isEmpty()
-                            ? QCoreApplication::translate("AgentModToolEngine", "准备快照目录失败，未开始二分。")  // i18n-ignore
-                            : snapshotProblem);
-        return;
+        const Run run = m_run;
+        const QString err = snapshotProblem.isEmpty()
+                                ? QCoreApplication::translate("AgentModToolEngine", "准备快照目录失败，未开始二分。")  // i18n-ignore
+                                : snapshotProblem;
+        post([this, run, err] {
+            finishWithError(run, Agent::ErrorKind::ToolError, err);
+        });
+        return pendingResult(QCoreApplication::translate("AgentModToolEngine", "正在准备二分…"));
     }
 
     // 3) 规划器。
@@ -165,6 +173,7 @@ void AgentModToolEngine::startBisect(const Pending &pending) {
     options.prioritizedCandidates = pending.prioritizedCandidates;
     m_bisect = std::make_unique<AgentModBisect::Bisect>(mods, options);
     bisectNext();
+    return pendingResult(QCoreApplication::translate("AgentModToolEngine", "正在准备二分…"));
 }
 
 void AgentModToolEngine::clearBisectLogs() {
@@ -264,7 +273,8 @@ void AgentModToolEngine::bisectNext() {
     QString startProblem;
     const bool started = m_launchHost->startTestLaunch(
         m_run.pending.context.instanceId, m_run.pending.workspace.id, options,
-        [this, generation](const AgentTestLaunchSummary &summary) {
+        [this, generation, alive = m_alive](const AgentTestLaunchSummary &summary) {
+            if (!alive->load()) return;  // 引擎已随关窗销毁
             post([this, generation, summary] {
                 if (!m_active || generation != m_generation) return;
                 onBisectLaunchDone(summary, QString());
@@ -272,7 +282,12 @@ void AgentModToolEngine::bisectNext() {
         },
         &startProblem);
     if (!started) {
-        onBisectLaunchDone(AgentTestLaunchSummary{}, startProblem);
+        const int gen = generation;
+        const QString err = startProblem;
+        post([this, gen, err] {
+            if (!m_active || gen != m_generation) return;
+            onBisectLaunchDone(AgentTestLaunchSummary{}, err);
+        });
     }
 }
 
@@ -361,5 +376,6 @@ void AgentModToolEngine::finishBisect() {
             .arg(result.launches);
     m_bisect.reset();
     m_bisectState = BisectState{};
-    finishWithData(m_run, data, summary);
+    const Run run = m_run;
+    post([this, run, data, summary] { finishWithData(run, data, summary); });
 }

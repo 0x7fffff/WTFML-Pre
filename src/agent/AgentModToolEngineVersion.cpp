@@ -277,7 +277,9 @@ AgentToolResult AgentModToolEngine::startVersionList(const Pending &pending) {
     const bool started = m_modHost->listModVersions(
         instanceId, pending.projectId,
         pending.source.isEmpty() ? QStringLiteral("modrinth") : pending.source, 100,
-        [this, sink, run](const QJsonArray &versions, const QString &problem, int httpStatus) {
+        [this, sink, run, alive = m_alive](const QJsonArray &versions, const QString &problem,
+                                           int httpStatus) {
+            if (!alive->load()) return;  // 引擎已随关窗销毁
             if (!runAlive(run)) return;  // 已取消/换代：丢弃迟到的结果
             m_active = false;
             AgentToolResult out;
@@ -353,8 +355,9 @@ AgentToolResult AgentModToolEngine::startProjectInfo(const Pending &pending) {
         pending.context.instanceId,
         pending.source.isEmpty() ? QStringLiteral("modrinth") : pending.source,
         pending.projectIds,
-        [this, sink, run](const QList<AgentModCompat::ProjectInfo> &projects,
-                          const QString &problem) {
+        [this, sink, run, alive = m_alive](const QList<AgentModCompat::ProjectInfo> &projects,
+                                           const QString &problem) {
+            if (!alive->load()) return;  // 引擎已随关窗销毁
             if (!runAlive(run)) return;
             m_active = false;
             AgentToolResult out;
@@ -589,8 +592,9 @@ AgentToolResult AgentModToolEngine::startResolveProject(const Pending &pending) 
     if (pending.source == QStringLiteral("curseforge")) {
         const bool started = m_modHost->lookupCurseForgeModFile(
             instanceId, pending.resolvedFilePath,
-            [this, sink, run, buildResolvedOk, buildNotFound](
+            [this, sink, run, buildResolvedOk, buildNotFound, alive = m_alive](
                 const QList<AgentModCompat::PlatformEntry> &entries, const QString &cfProblem) {
+                if (!alive->load()) return;  // 引擎已随关窗销毁
                 if (!runAlive(run)) return;
                 m_active = false;
                 const AgentModCompat::PlatformEntry entry =
@@ -623,8 +627,9 @@ AgentToolResult AgentModToolEngine::startResolveProject(const Pending &pending) 
     const bool started = m_modHost->lookupModPlatform(
         instanceId, pending.target.gameVersion, pending.target.loaderVersion, pending.target.loader,
         QStringList{sha1},
-        [this, sink, run, instanceId, buildResolvedOk, buildNotFound](
+        [this, sink, run, instanceId, buildResolvedOk, buildNotFound, alive = m_alive](
             const QList<AgentModCompat::PlatformEntry> &entries, const QString &problem) {
+            if (!alive->load()) return;  // 引擎已随关窗销毁
             if (!runAlive(run)) return;
             const AgentModCompat::PlatformEntry entry =
                 entries.isEmpty() ? AgentModCompat::PlatformEntry{} : entries.constFirst();
@@ -636,9 +641,10 @@ AgentToolResult AgentModToolEngine::startResolveProject(const Pending &pending) 
                     QString cfStartProblem;
                     const bool cfStarted = m_modHost->lookupCurseForgeModFile(
                         instanceId, run.pending.resolvedFilePath,
-                        [this, sink, run, buildResolvedOk, buildNotFound](
+                        [this, sink, run, buildResolvedOk, buildNotFound, alive = m_alive](
                             const QList<AgentModCompat::PlatformEntry> &cfEntries,
                             const QString &cfProblem) {
+                            if (!alive->load()) return;  // 引擎已随关窗销毁
                             if (!runAlive(run)) return;
                             m_active = false;
                             const AgentModCompat::PlatformEntry cfEntry =
@@ -736,8 +742,9 @@ void AgentModToolEngine::querySetTargets(const Run &run, int index) {
     QString problem;
     const bool started = m_modHost->listModVersions(
         run.pending.context.instanceId, target.projectId, target.source, 100,
-        [this, run, index, target](const QJsonArray &versions,
-                                  const QString &problem, int httpStatus) {
+        [this, run, index, target, alive = m_alive](const QJsonArray &versions,
+                                                    const QString &problem, int httpStatus) {
+            if (!alive->load()) return;  // 引擎已随关窗销毁
             if (!runAlive(run) || !run.setCandidates) return;
             if (!problem.isEmpty() && versions.isEmpty()) {
                 const bool invalidProject = httpStatus == 404;

@@ -201,6 +201,10 @@ private:
     static bool batchMergeableCall(const Agent::ToolCall &call);
     /// 本批里排在当前这条之后、还能并进同一张卡的那几条（卡面上列出来）。
     QJsonArray batchMergeablePeers() const;
+    /// 工具结果要一张审批卡时的统一出口：同步派发（`processToolCalls()`）与异步回来
+    /// （`onAsyncToolDone()`）走同一套 —— 本批已批准就直接放行，否则挂起并弹卡。
+    /// @return true = 这一发已经收尾（结果已记账，调用方接着推进）；false = 挂起等审批或等异步结果。
+    bool handleApprovalRequired(const Agent::ToolCall &call, const AgentToolResult &result);
     void processToolCalls();
     void handleToolOutcome(const Agent::ToolCall &call, const AgentToolResult &result,
                            bool recordForReuse = true);

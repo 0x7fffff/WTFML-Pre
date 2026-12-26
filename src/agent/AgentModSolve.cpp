@@ -102,20 +102,55 @@ bool supportsLoader(const Candidate &candidate, const QString &loader) {
 
 namespace {
 
+/// 一个提供方登记的一条 (id, 版本)。换版本与禁用要按提供方**精确撤掉**它登记的那几条。
+struct Contribution {
+    QString owner;   ///< 提供方：已装模组的 mod id，或选中的变量键
+    QString id;      ///< 它提供的 id（自己的 mod id 或 provides 别名）
+    QString version; ///< 这个 id 的版本号；空 = 版本不知道
+};
+
 /// 搜索过程中的一个"已决定"。
 struct World {
     /// id → 各提供方给出的版本号（含 provides 与嵌套 id）；同一 id 可能由多个已装文件提供。
     QHash<QString, QStringList> present;
     QSet<QString> presentIds;   ///< 只要存在就算满足（不比较版本）
     QStringList disabled;
+    /// 每个提供方登记的那几条，按登记顺序留着。`present` / `presentIds` 是它的派生缓存：
+    /// 只往缓存里追加撤不掉 —— 旧版本会继续命中区间判定，禁用也解不开冲突。
+    QList<Contribution> contributions;
 };
 
-void addProvider(World *world, const QString &id, const QString &version) {
+/// 按 `contributions` 重算派生缓存。撤掉某个提供方之后走这里，顺序与登记顺序一致。
+void rebuild(World *world) {
+    world->present.clear();
+    world->presentIds.clear();
+    for (const Contribution &entry : world->contributions) {
+        world->presentIds.insert(entry.id);
+        if (entry.version.isEmpty()) continue;
+        QStringList &versions = world->present[entry.id];
+        if (!versions.contains(entry.version)) versions.append(entry.version);
+    }
+}
+
+void addProvider(World *world, const QString &owner, const QString &id, const QString &version) {
     if (id.isEmpty()) return;
+    world->contributions.append(Contribution{owner, id, version});
     world->presentIds.insert(id);
     if (version.isEmpty()) return;
     QStringList &versions = world->present[id];
     if (!versions.contains(version)) versions.append(version);
+}
+
+/// 撤掉某个提供方登记的全部 id（它自己的 id 与 provides 别名）。换版本与禁用都走这里。
+void removeProvider(World *world, const QString &owner) {
+    bool removed = false;
+    for (int i = world->contributions.size() - 1; i >= 0; --i) {
+        if (world->contributions.at(i).owner == owner) {
+            world->contributions.removeAt(i);
+            removed = true;
+        }
+    }
+    if (removed) rebuild(world);
 }
 
 bool idPresent(const World &world, const QString &id) {
@@ -259,9 +294,11 @@ void capture(Probe *probe, const AgentModSolve::Request &request, const QStringL
         }
     }
 
-    // 保持不动的那些也写进 selectedVersions：报告复算要用全量。
+    // 保持不动的那些也写进 selectedVersions：报告复算要用全量。被禁用的不进：
+    // 盘上已经没有那个文件了，报告里还留着它的版本会让复算以为它仍在启用集合里。
     for (const AgentModSolve::Installed &mod : request.installed) {
         if (!mod.enabled || mod.modId.isEmpty()) continue;
+        if (disables.contains(mod.modId)) continue;
         if (solution.selectedVersions.contains(mod.modId)) continue;
         if (!mod.version.isEmpty()) solution.selectedVersions.insert(mod.modId, mod.version);
     }
@@ -316,12 +353,12 @@ Solution solve(const Request &request) {
         }
         if (!mod.modId.isEmpty()) {
             installedIds.append(mod.modId);
-            addProvider(&fixed, mod.modId, mod.version);
+            addProvider(&fixed, mod.modId, mod.modId, mod.version);
         }
         // 只靠 provides / 嵌套 JAR 提供 id 的文件（读不出顶层 mod id 的库 JAR）也要登记，
         // 否则已装模组声明的那个 id 会被当成缺口；别名带版本号时同样参与区间判定。
         for (const QString &alias : mod.provides) {
-            addProvider(&fixed, alias, mod.providedVersions.value(alias.toLower()));
+            addProvider(&fixed, mod.modId, alias, mod.providedVersions.value(alias.toLower()));
         }
     }
 
@@ -417,6 +454,33 @@ Solution solve(const Request &request) {
         if (!byComponent.contains(id) || variables.contains(id) || idPresent(fixed, id)) continue;
         variables.append(id);
     }
+    // 候选声明与之冲突、又没有候选可换的已装模组：也进变量，否则 `mayDisable` 形同虚设 ——
+    // 候选的前向检查看到它还在世界里就把整条路拒掉，而它不在变量里就永远轮不到禁用。
+    {
+        QSet<QString> conflictIds;
+        for (auto it = byComponent.constBegin(); it != byComponent.constEnd(); ++it) {
+            for (const int index : it.value()) {
+                for (const QString &target : request.candidates.at(index).breaks) {
+                    if (!target.isEmpty()) conflictIds.insert(target);
+                }
+            }
+        }
+        if (!conflictIds.isEmpty()) {
+            for (const Installed &mod : request.installed) {
+                if (!mod.enabled || mod.modId.isEmpty()) continue;
+                if (!request.mayDisable.contains(mod.modId)) continue;
+                if (request.mustEnable.contains(mod.modId)) continue;
+                if (variables.contains(mod.modId)) continue;
+                bool conflicts = conflictIds.contains(mod.modId);
+                for (const QString &alias : mod.provides) {
+                    if (!conflictIds.contains(alias)) continue;
+                    conflicts = true;
+                    break;
+                }
+                if (conflicts) variables.append(mod.modId);
+            }
+        }
+    }
     if (!result.unsatisfiedConstraints.isEmpty() && variables.isEmpty()) {
         result.explanation = QCoreApplication::translate(
             "AgentModSolve", "没有可用方案：要求的模组本身在当前 Minecraft 版本与加载器下没有候选版本。");
@@ -432,9 +496,10 @@ Solution solve(const Request &request) {
         int cost = 0;
         QHash<QString, int> chosen;      // 变量 → 候选下标
         QStringList disables;
+        QStringList decided;             // 已经定下来的变量键（选了候选 / 保留原样 / 被禁用）
     };
     QList<Frame> stack;
-    stack.append(Frame{fixed, 0, {}, {}});
+    stack.append(Frame{fixed, 0, {}, {}, {}});
 
     std::function<void(int)> step = [&](int index) {
         if (probe.nodes >= probe.maxNodes) {
@@ -461,6 +526,8 @@ Solution solve(const Request &request) {
             QString constraintWhy;
             for (const Installed &mod : request.installed) {
                 if (!mod.enabled || mod.modId.isEmpty()) continue;
+                // 被禁用的模组自己不再声明约束：盘上已经没有那个文件了。
+                if (frame.disables.contains(mod.modId)) continue;
                 for (const Constraint &constraint : mod.depends) {
                     // 原本就不满足、且被 `ignoreInstalledViolations` 放过的约束不参与最终核对：
                     // 方案不负责修它，但也不能因为它把整份方案顶掉。
@@ -485,14 +552,31 @@ Solution solve(const Request &request) {
         // （第一次写这段时就是拿引用用到底，ctest 里表现为 core-agent 段错误）。
         const Frame frame = stack.last();
         const QList<int> options = byComponent.value(key);
+        // 还没定的变量：它后面可能换版本、也可能被禁用，现在拿世界里的旧状态判会把那条路堵死。
+        const auto undecided = [&](const QString &id) {
+            return variables.contains(id) && !frame.decided.contains(id);
+        };
+        const auto disableable = [&](const QString &id) {
+            return request.mayDisable.contains(id) && !request.mustEnable.contains(id);
+        };
+        if (options.isEmpty()) {
+            // 没有候选可挑的变量（冲突里被点名的已装模组）只能保留或禁用：保留不花代价。
+            Frame child = frame;
+            child.decided.append(key);
+            stack.append(child);
+            step(index + 1);
+            stack.removeLast();
+            if (probe.bestCost == 0) return;  // 已经最优（不可能更便宜）
+            if (probe.nodes >= probe.maxNodes) return;
+        }
         for (const int option : options) {
             const Candidate &candidate = request.candidates.at(option);
             // 前向检查：这个候选自己的 depends / breaks 现在能不能成立。
             World next = frame.world;
             bool ok = true;
             for (const QString &dep : candidate.depends) {
-                // 依赖也是变量时先不判（它还没定）；已经在世界里的才判。
-                if (variables.contains(dep) && !idPresent(next, dep)) continue;
+                // 依赖也是变量时先不判（它还没定）；已经定下来的才判。
+                if (undecided(dep)) continue;
                 if (!dependsSatisfied(next, dep, QString(),
                                       ModVersionDeclaration::Syntax::Semver, nullptr)) {
                     ok = false;
@@ -500,8 +584,19 @@ Solution solve(const Request &request) {
                 }
             }
             if (!ok) continue;
+            const auto breakDeferrable = [&](const QString &target) {
+                if (undecided(target) && disableable(target)) return true;
+                bool sawContributor = false;
+                for (const Contribution &entry : next.contributions) {
+                    if (entry.id != target) continue;
+                    sawContributor = true;
+                    if (!undecided(entry.owner) || !disableable(entry.owner)) return false;
+                }
+                return sawContributor;
+            };
             for (const QString &target : candidate.breaks) {
-                if (variables.contains(target) && !idPresent(next, target)) continue;
+                // 冲突按 id 判，换版本解不开；只有所有提供方（本身或 provides 别名）都还没定且允许禁用时先放行。
+                if (breakDeferrable(target)) continue;
                 if (breaksViolated(next, target, QString(), nullptr)) {
                     ok = false;
                     break;
@@ -525,13 +620,19 @@ Solution solve(const Request &request) {
             } else {
                 cost += 1;
             }
-            addProvider(&next, key, candidate.versionNumber);
-            for (const QString &alias : candidate.provides) addProvider(&next, alias, QString());
+            // 换版本 = **替换**：先撤掉已装那份（它自己的 id 与 provides 别名）再登记这一版。
+            // 只追加的话旧版本还留在区间判定里，过期的旧版本会继续命中约束。
+            removeProvider(&next, key);
+            addProvider(&next, key, key, candidate.versionNumber);
+            for (const QString &alias : candidate.provides) {
+                addProvider(&next, key, alias, QString());
+            }
 
             Frame child = frame;
             child.world = next;
             child.cost = cost;
             child.chosen.insert(key, option);
+            child.decided.append(key);
             stack.append(child);
             step(index + 1);
             stack.removeLast();
@@ -540,13 +641,13 @@ Solution solve(const Request &request) {
         }
 
         // 允许禁用：代价 100，只对 mayDisable 里的 id 开放，且每个变量最多禁一个。
-        if (request.mayDisable.contains(key) &&
-            !request.mustEnable.contains(key) &&
-            !frame.disables.contains(key)) {
+        if (disableable(key) && !frame.disables.contains(key)) {
             Frame child = frame;
             child.cost = frame.cost + 100;
             child.disables.append(key);
+            child.decided.append(key);
             // 禁用 = 从世界里拿掉它（它作为变量不再提供任何 id）。
+            removeProvider(&child.world, key);
             stack.append(child);
             step(index + 1);
             stack.removeLast();
