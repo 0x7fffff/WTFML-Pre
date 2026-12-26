@@ -2266,7 +2266,7 @@ void runAgentLoopTests() {
             if (message.role == Agent::Role::Tool) toolContent = message.content;
         }
         check(engine.lastCall.arguments.value(QStringLiteral("length")).toInt() ==
-                  AgentLoop::toolResultTokenCap(81920, 512),
+                  AgentLoop::toolResultCharCap(81920, 512),
               "#292-1 回读显式 length 超出预算时按当前预算分页");
         check(done && sunk.isEmpty() &&
                   toolContent.contains(QString(1000, QLatin1Char('x'))),
@@ -2303,7 +2303,7 @@ void runAgentLoopTests() {
         for (const Agent::Message &message : loop.history()) {
             if (message.role == Agent::Role::Tool) toolContent = message.content;
         }
-        const int expectedCap = AgentLoop::toolResultTokenCap(8192, 512);
+        const int expectedCap = AgentLoop::toolResultCharCap(8192, 512);
         const auto pointer = QJsonDocument::fromJson(toolContent.toUtf8()).object()
                                  .value(QStringLiteral("data")).toObject();
         check(done && sunk.size() == 1 &&
@@ -2765,6 +2765,80 @@ void runAgentLoopTests() {
                   lastPageFields.value(QStringLiteral("suggestedNext")).isNull(),
               "B2 null 的关键字段照留（没有下一页）",
               QStringLiteral("keyFields %1 格").arg(lastPageFields.size()));
+
+        // #502-5：指针统一保留预算、证据编号与错误码；`artifact.read` 的 length 按字符换算。
+        {
+            AgentToolResult budgeted;
+            budgeted.status = AgentToolResult::Status::Ok;
+            budgeted.summary = QStringLiteral("日志结尾");
+            budgeted.data = QJsonObject{
+                {QStringLiteral("budget"),
+                 QJsonObject{{QStringLiteral("tool"), QStringLiteral("logs.tail")},
+                             {QStringLiteral("used"), 3},
+                             {QStringLiteral("limit"), 6},
+                             {QStringLiteral("remaining"), 3}}},
+                {QStringLiteral("evidenceIds"), QJsonArray{QStringLiteral("E3")}},
+                {QStringLiteral("evidence"),
+                 QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("E1")}},
+                            QJsonObject{{QStringLiteral("id"), QStringLiteral("E2")}}}},
+                {QStringLiteral("blob"), QString(60000, QLatin1Char('x'))}};
+            const OversizeRun budgetRun = runOversizeTool(QStringLiteral("logs_tail"), budgeted);
+            const QJsonObject budgetPointer = pointerOf(budgetRun);
+            const QJsonArray ids = budgetPointer.value(QStringLiteral("evidenceIds")).toArray();
+            check(budgetRun.done && budgetRun.sunk.size() == 1 &&
+                      budgetPointer.value(QStringLiteral("budget")).toObject()
+                          .value(QStringLiteral("remaining")).toInt() == 3 &&
+                      ids.size() == 3 && ids.at(0).toString() == QStringLiteral("E3") &&
+                      ids.at(1).toString() == QStringLiteral("E1") &&
+                      ids.at(2).toString() == QStringLiteral("E2") &&
+                      !budgetPointer.contains(QStringLiteral("errorCode")),
+                  "#502-5 指针保留预算与证据编号（evidenceIds 与 evidence[].id 的并集）",
+                  QStringLiteral("ids=%1").arg(ids.size()));
+
+            AgentToolResult failed = budgeted;
+            failed.status = AgentToolResult::Status::Error;
+            failed.error.kind = Agent::ErrorKind::ToolError;
+            failed.error.message = QStringLiteral("读不到这份日志");
+            failed.data.insert(QStringLiteral("errorCode"), QStringLiteral("not_found"));
+            const OversizeRun failedRun = runOversizeTool(QStringLiteral("logs_tail"), failed);
+            check(failedRun.done &&
+                      pointerOf(failedRun).value(QStringLiteral("errorCode")).toString() ==
+                          QStringLiteral("not_found"),
+                  "#502-5 指针保留错误码");
+
+            // fs.read 的正文已经存成模型可读 artifact：不再裹第二层，指针直接指向那一份，
+            // sha256 / fileIdentityToken 带进关键字段。
+            AgentToolResult read;
+            read.status = AgentToolResult::Status::Ok;
+            read.summary = QStringLiteral("读取文本：config/a.toml");
+            read.data = QJsonObject{{QStringLiteral("path"), QStringLiteral("config/a.toml")},
+                                    {QStringLiteral("content"), QString(60000, QLatin1Char('y'))},
+                                    {QStringLiteral("modelArtifact"), QStringLiteral("inner-1")},
+                                    {QStringLiteral("sha256"), QString(64, QLatin1Char('a'))},
+                                    {QStringLiteral("fileIdentityToken"), QStringLiteral("tok-1")},
+                                    {QStringLiteral("truncated"), true}};
+            const OversizeRun readRun = runOversizeTool(QStringLiteral("fs_read"), read);
+            const QJsonObject readPointer = pointerOf(readRun);
+            const QJsonObject readFields = readPointer.value(QStringLiteral("keyFields")).toObject();
+            check(readRun.done && readRun.sunk.isEmpty() &&
+                      readPointer.value(QStringLiteral("artifactId")).toString() ==
+                          QStringLiteral("inner-1") &&
+                      readFields.value(QStringLiteral("sha256")).toString() ==
+                          QString(64, QLatin1Char('a')) &&
+                      readFields.value(QStringLiteral("fileIdentityToken")).toString() ==
+                          QStringLiteral("tok-1") &&
+                      readFields.value(QStringLiteral("modelArtifact")).toString() ==
+                          QStringLiteral("inner-1"),
+                  "#502-5 fs.read：不再二次包裹已有 artifact，关键字段带进指针",
+                  QStringLiteral("落盘 %1 次 / keyFields %2 格")
+                      .arg(readRun.sunk.size())
+                      .arg(readFields.size()));
+
+            check(AgentLoop::toolResultCharCap(8192, 512) ==
+                      AgentLoop::toolResultTokenCap(8192, 512) * 3,
+                  "#502-5 artifact.read 的 length 按字符换算（token 上限的 3 倍）",
+                  QString::number(AgentLoop::toolResultCharCap(8192, 512)));
+        }
     }
 
     // ---------- P0：argumentsError 不派发也不误命中 {} 缓存 ----------

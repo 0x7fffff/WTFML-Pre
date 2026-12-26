@@ -134,6 +134,11 @@ public:
     /// @param calibration 在线校准系数（≥1）：本机估算偏低时按它收紧上限。
     static int toolResultTokenCap(int contextWindow, int maxOutput, double calibration = 1.0);
 
+    /// 同一份上限换算成 `artifact.read` 的 `length` 单位（UTF-16 字符）：token 上限直接当字符数用，
+    /// 英文 / JSON 每页缩水 2.5–3 倍，翻页轮次跟着翻倍（#502-5）。按本机估算口径（ASCII 0.3
+    /// token / 字符）取 3 倍，并夹在存储层单次读取上限内。
+    static int toolResultCharCap(int contextWindow, int maxOutput, double calibration = 1.0);
+
     /// 工具结果超限时把整份内容存成模型可读 artifact，返回 artifactId（空 = 没存成）。
     using ResultArtifactSink = std::function<QString(const QString &toolName, const QString &content)>;
     void setResultArtifactSink(ResultArtifactSink sink);

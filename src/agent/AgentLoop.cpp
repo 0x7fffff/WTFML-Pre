@@ -37,6 +37,8 @@ bool canSendHistory(const QList<Agent::Message> &history, bool resumingToolRound
 constexpr int kKeyFieldArrayLimit = 3;
 /// 单格上限（字符）：关键字段只要一眼结论，超长的截断，细节仍在 artifact 里。
 constexpr int kKeyFieldMaxChars = 240;
+/// 指针里最多带几个证据编号：与状态块的 `kMaxEvidenceIds` 同一口径。
+constexpr int kPointerEvidenceLimit = 20;
 
 /// 标量原样收（字符串截到 `kKeyFieldMaxChars`）；对象与数组只在紧凑 JSON 不超上限时收，
 /// 超了整格丢掉 —— 指针不能自己长成第二份结果。
@@ -86,12 +88,13 @@ QStringList keyFieldPaths(const QString &internalToolName) {
     if (internalToolName == QStringLiteral("repair.verify")) {
         return {QStringLiteral("verification.milestoneReached"), QStringLiteral("exitCode"),
                 QStringLiteral("failureSummary"), QStringLiteral("targetSymptomResolved"),
-                QStringLiteral("verificationOverridable")};
+                QStringLiteral("verificationOverridable"), QStringLiteral("logArtifactId")};
     }
     if (internalToolName == QStringLiteral("instance.testLaunch")) {
         return {QStringLiteral("milestoneReached"), QStringLiteral("exitCode"),
                 QStringLiteral("failureSummary"), QStringLiteral("targetSymptomResolved"),
-                QStringLiteral("logArtifactId")};
+                QStringLiteral("logArtifactId"), QStringLiteral("crashDetected"),
+                QStringLiteral("milestone")};
     }
     if (internalToolName == QStringLiteral("mods.listVersions")) {
         return {QStringLiteral("total"), QStringLiteral("count"), QStringLiteral("nextCursor"),
@@ -99,19 +102,84 @@ QStringList keyFieldPaths(const QString &internalToolName) {
     }
     if (internalToolName == QStringLiteral("mods.analyzeCompatibility")) {
         return {QStringLiteral("issueTotal"), QStringLiteral("counts"), QStringLiteral("graphRef"),
-                QStringLiteral("nextOffset"), QStringLiteral("truncated")};
+                QStringLiteral("nextOffset"), QStringLiteral("truncated"),
+                QStringLiteral("filesArtifactId")};
     }
     if (internalToolName == QStringLiteral("logs.readRange")) {
         return {QStringLiteral("resolvedSource"), QStringLiteral("firstLine"),
                 QStringLiteral("lastLine"), QStringLiteral("truncatedBy"),
-                QStringLiteral("suggestedNext")};
+                QStringLiteral("suggestedNext"), QStringLiteral("nextStartLine"),
+                QStringLiteral("totalLines")};
     }
     if (internalToolName == QStringLiteral("logs.search")) {
         return {QStringLiteral("resolvedSource"), QStringLiteral("totalMatches"),
                 QStringLiteral("returned"), QStringLiteral("truncated"),
                 QStringLiteral("budgetExceeded")};
     }
+    // #502-5：下面这几个高频工具原先没登记，超限落盘后模型拿不到「文件对不对得上、崩溃在哪个
+    // 阶段、图和日志指向哪一份」这些一眼结论，只能再 artifact_search 往返一趟。
+    if (internalToolName == QStringLiteral("fs.read")) {
+        return {QStringLiteral("sha256"), QStringLiteral("fileIdentityToken"),
+                QStringLiteral("modelArtifact"), QStringLiteral("nextOffset"),
+                QStringLiteral("truncated"), QStringLiteral("size"),
+                QStringLiteral("bytesRead"), QStringLiteral("workspaceId")};
+    }
+    if (internalToolName == QStringLiteral("diagnostics.crashSnapshot")) {
+        return {QStringLiteral("crashDetected"), QStringLiteral("signature"),
+                QStringLiteral("crash.phase"), QStringLiteral("crash.exception"),
+                QStringLiteral("matchedRules"), QStringLiteral("suspects[].modId"),
+                QStringLiteral("matchesLockedInstance"), QStringLiteral("staleCrashReport"),
+                QStringLiteral("source.reportId"), QStringLiteral("suggestedAction"),
+                QStringLiteral("truncated")};
+    }
+    if (internalToolName == QStringLiteral("logs.tail")) {
+        return {QStringLiteral("resolvedSource"), QStringLiteral("lines"),
+                QStringLiteral("failureSummary"), QStringLiteral("failureSignals")};
+    }
+    if (internalToolName == QStringLiteral("mods.dependencyGraph")) {
+        return {QStringLiteral("graphRef"), QStringLiteral("nodeCount"), QStringLiteral("edgeCount"),
+                QStringLiteral("constraintsTruncated"), QStringLiteral("missingTruncated"),
+                QStringLiteral("artifactId"), QStringLiteral("truncated")};
+    }
+    if (internalToolName == QStringLiteral("mods.listIssues")) {
+        return {QStringLiteral("issueTotal"), QStringLiteral("nextOffset"), QStringLiteral("graphRef")};
+    }
+    if (internalToolName == QStringLiteral("mods.verifyFiles")) {
+        return {QStringLiteral("scanned"), QStringLiteral("hashed"), QStringLiteral("corrupt"),
+                QStringLiteral("unknown"), QStringLiteral("platformUnknown"),
+                QStringLiteral("truncated"), QStringLiteral("platform.complete")};
+    }
+    if (internalToolName == QStringLiteral("mods.resolveCompatibleSet")) {
+        return {QStringLiteral("solved"), QStringLiteral("exhausted"), QStringLiteral("explanation"),
+                QStringLiteral("verificationRequired"), QStringLiteral("candidateCount"),
+                QStringLiteral("errorCode")};
+    }
     return {};
+}
+
+/// 指针里统一保留的三样（#502-5）：预算、证据编号、错误码。超限结果整块换成指针时丢了这三样，
+/// 模型就不知道自己还能调几次、该引用哪个证据、这次到底错在哪一类。
+/// 证据编号取 `data.evidenceIds` 与 `data.evidence[].id` 的并集，最多带 @p limit 个。
+QJsonObject preservedPointerFields(const QJsonObject &data, int limit) {
+    QJsonObject preserved;
+    const QJsonValue budget = data.value(QStringLiteral("budget"));
+    if (!budget.isUndefined()) preserved.insert(QStringLiteral("budget"), fitKeyField(budget));
+    const QJsonValue errorCode = data.value(QStringLiteral("errorCode"));
+    if (!errorCode.isUndefined()) preserved.insert(QStringLiteral("errorCode"), fitKeyField(errorCode));
+    QStringList evidenceIds;
+    for (const QJsonValue &item : data.value(QStringLiteral("evidenceIds")).toArray()) {
+        const QString id = item.toString();
+        if (!id.isEmpty() && !evidenceIds.contains(id)) evidenceIds.append(id);
+    }
+    for (const QJsonValue &item : data.value(QStringLiteral("evidence")).toArray()) {
+        const QString id = item.toObject().value(QStringLiteral("id")).toString();
+        if (!id.isEmpty() && !evidenceIds.contains(id)) evidenceIds.append(id);
+    }
+    if (!evidenceIds.isEmpty()) {
+        preserved.insert(QStringLiteral("evidenceIds"),
+                         QJsonArray::fromStringList(evidenceIds.mid(0, limit)));
+    }
+    return preserved;
 }
 
 /// 结果 `data` 里这个工具声明的关键字段；取不到（字段不存在）的格子直接不写。
@@ -220,6 +288,12 @@ int AgentLoop::toolResultTokenCap(int contextWindow, int maxOutput, double calib
     const int budget = AgentContextBuilder::budgetFor(contextWindow, maxOutput);
     const int cap = qMin(budget, qBound(2000, budget / 8, 12000));
     return qMax(1, int(double(cap) / qMax(1.0, calibration)));
+}
+
+int AgentLoop::toolResultCharCap(int contextWindow, int maxOutput, double calibration) {
+    // `AgentArtifactStore::readModel()` 单次最多读 1 MB 字符。
+    constexpr int kStoreReadLimit = 1024 * 1024;
+    return qBound(1, toolResultTokenCap(contextWindow, maxOutput, calibration) * 3, kStoreReadLimit);
 }
 
 void AgentLoop::setResultArtifactSink(ResultArtifactSink sink) {
@@ -1184,9 +1258,9 @@ void AgentLoop::processToolCalls() {
         setState(State::ExecutingTool);
         Agent::ToolCall routed = call;
         if (AgentToolRegistry::internalName(call.name) == QStringLiteral("artifact.read")) {
-            const int cap = toolResultTokenCap(m_config.profile.contextWindow,
-                                               qMin(m_config.profile.maxOutput, outputHardCap()),
-                                               estimateCalibration());
+            const int cap = toolResultCharCap(m_config.profile.contextWindow,
+                                              qMin(m_config.profile.maxOutput, outputHardCap()),
+                                              estimateCalibration());
             const QString lengthKey = QStringLiteral("length");
             if (!call.arguments.contains(lengthKey) ||
                 (call.arguments.value(lengthKey).toInt() > cap &&
@@ -1365,7 +1439,13 @@ void AgentLoop::handleToolOutcome(const Agent::ToolCall &call, const AgentToolRe
             result.status == AgentToolResult::Status::Ok && result.error.isEmpty();
         QJsonObject pointer = reusableArtifact ? m_artifactPointers.value(fingerprint) : QJsonObject{};
         if (pointer.isEmpty()) {
-            const QString artifactId = m_resultArtifactSink(call.name, content);
+            // 结果里的正文已经存成模型可读 artifact（`fs.read` 的大文件）：不再把整份 JSON 再裹
+            // 一层，指针直接指向那一份（#502-5）。
+            const QString innerArtifact =
+                result.data.value(QStringLiteral("modelArtifact")).toString();
+            const QString artifactId = innerArtifact.isEmpty()
+                                           ? m_resultArtifactSink(call.name, content)
+                                           : innerArtifact;
             if (!artifactId.isEmpty()) {
                 pointer = {{QStringLiteral("artifactId"), artifactId},
                            {QStringLiteral("chars"), content.size()},
@@ -1375,13 +1455,22 @@ void AgentLoop::handleToolOutcome(const Agent::ToolCall &call, const AgentToolRe
         }
         if (!pointer.isEmpty()) {
             pointer.insert(QStringLiteral("tool"), QStringLiteral("artifact_read"));
-            pointer.insert(QStringLiteral("suggestedLength"), cap);
-            QString hint = QStringLiteral("结果超过单次上限，整份存成模型可读 artifact：可用 artifact_search 按关键词定位，或用 artifact_read 按 offset / length 分页读，每页 length 建议不超过 %1。").arg(cap);  // i18n-ignore
+            // `length` 的单位是字符：给模型的上限按字符算（#502-5）。
+            const int charCap = toolResultCharCap(m_config.profile.contextWindow,
+                                                  qMin(m_config.profile.maxOutput, outputHardCap()),
+                                                  estimateCalibration());
+            pointer.insert(QStringLiteral("suggestedLength"), charCap);
+            QString hint = QStringLiteral("结果超过单次上限，整份存成模型可读 artifact：可用 artifact_search 按关键词定位，或用 artifact_read 按 offset / length 分页读，每页 length 建议不超过 %1。").arg(charCap);  // i18n-ignore
             // 关键字段摆进指针：验证失败这类结果不用再 artifact_search 一趟就能判断下一步。
             const QJsonObject keyFields = keyFieldsFor(internalToolName, result.data);
             if (!keyFields.isEmpty()) {
                 pointer.insert(QStringLiteral("keyFields"), keyFields);
                 hint += QStringLiteral("keyFields 是这份结果的关键字段，先按它判断下一步，需要细节再回读。");  // i18n-ignore
+            }
+            // 预算、证据编号、错误码统一保留：丢了它们模型不知道自己还能调几次、该引用哪个证据。
+            const QJsonObject preserved = preservedPointerFields(result.data, kPointerEvidenceLimit);
+            for (auto it = preserved.constBegin(); it != preserved.constEnd(); ++it) {
+                if (!pointer.contains(it.key())) pointer.insert(it.key(), it.value());
             }
             pointer.insert(QStringLiteral("hint"), hint);
             body = QJsonObject{{QStringLiteral("ok"), result.status == AgentToolResult::Status::Ok},
