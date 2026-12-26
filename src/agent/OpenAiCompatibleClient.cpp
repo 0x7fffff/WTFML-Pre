@@ -509,11 +509,15 @@ bool hasCompleteJsonObject(const Agent::ToolCall &call) {
 /// `Retry-After` 响应头：秒数或 HTTP 日期；解析不出来返回 -1（#502-6）。429 / 503 给了退避
 /// 时间就按它等，不解析就只能在本地退避表里瞎猜。
 int retryAfterSeconds(const QByteArray &header) {
-    const QString text = QString::fromUtf8(header).trimmed();
+    QString text = QString::fromUtf8(header).trimmed();
     if (text.isEmpty()) return -1;
     bool ok = false;
     const int seconds = text.toInt(&ok);
     if (ok) return qMax(0, seconds);
+    // HTTP-date：Qt 的 RFC2822 解析只认数字时区偏移（`+0000`），`GMT` / `UTC` 这类命名时区先换掉。
+    static const QRegularExpression namedZone(QStringLiteral(R"(\s+(?:GMT|UTC|UT)\s*$)"),
+                                             QRegularExpression::CaseInsensitiveOption);
+    text.replace(namedZone, QStringLiteral(" +0000"));
     const QDateTime until = QDateTime::fromString(text, Qt::RFC2822Date);
     if (!until.isValid()) return -1;
     const qint64 delta = QDateTime::currentDateTimeUtc().secsTo(until.toUTC());
