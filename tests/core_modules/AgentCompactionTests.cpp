@@ -730,7 +730,7 @@ void runAgentCompactionTests() {
         bulky.append(msg(QStringLiteral("bulk-now"), Agent::Role::User, QStringLiteral("当前这一轮")));
         QString tightProblem;
         const auto tightened =
-            AgentContextCompactor::requestMessages(bulky, {}, 8, 4000, &tightProblem);
+            AgentContextCompactor::requestMessages(bulky, {}, bulky.size() - 1, 4000, &tightProblem);
         const int recordTokens = tightened.isEmpty()
                                      ? -1
                                      : AgentContextBuilder::estimateTokens(tightened.constFirst().content);
