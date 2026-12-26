@@ -709,6 +709,74 @@ void runAgentRepairTests() {
               "Auto-safe：结果里写事务已回滚");
     }
 
+    // ---------- #500：自动回滚期间取消不双发结果 ----------
+    {
+        AgentRepairTransactionRecord cancelRecord = record;
+        cancelRecord.id = AgentRepairTransactionStore::newId();
+        cancelRecord.workspaceId = QStringLiteral("ws-auto-cancel");
+        cancelRecord.state = QStringLiteral("ready");
+        cancelRecord.verification = {};
+        AgentRepairTransactionStore cancelStore;
+        check(cancelStore.create(cancelRecord, &problem), "#500：自动回滚取消夹具创建", problem);
+
+        FakeRepairHost cancelRepairHost;
+        FakeLaunchHost cancelLaunchHost;
+        AgentRepairToolEngine cancelEngine(&cancelRepairHost, &cancelLaunchHost,
+                                           [](QString *contextProblem) {
+                                               if (contextProblem != nullptr) contextProblem->clear();
+                                               return testContext();
+                                           });
+        AgentAutoSafe::Authorizer cancelSafe;
+        cancelSafe.enable(QStringLiteral("inst-1"), QStringLiteral("session-1"),
+                          QDateTime::currentDateTimeUtc());
+        cancelEngine.setAutoSafe(&cancelSafe);
+        int deliveries = 0;
+        AgentToolResult lastResult;
+        cancelEngine.setCompletionSink([&](const Agent::ToolCall &, const AgentToolResult &value) {
+            ++deliveries;
+            lastResult = value;
+        });
+        const AgentToolResult pending = cancelEngine.invoke(callFor(
+            QStringLiteral("repair.verify"),
+            QJsonObject{{QStringLiteral("transactionId"), cancelRecord.id}}));
+        check(pending.status == AgentToolResult::Status::Pending, "#500：验证进入等待");
+        AgentTestLaunchSummary failed;
+        failed.ok = false;
+        failed.problem = QStringLiteral("没有达到里程碑");
+        AgentTestLaunchRunResult crashed;
+        crashed.processStarted = true;
+        crashed.crashed = true;
+        failed.runs.append(crashed);
+        cancelLaunchHost.launchDone(failed);
+        check(cancelRepairHost.finishTransactionId == cancelRecord.id &&
+                  !cancelRepairHost.finishCommit,
+              "#500：验证失败自动请求回滚");
+        // 回滚在飞时用户取消：不能再对同一 toolCallId 补一条取消结果。
+        cancelEngine.cancelPending();
+        check(deliveries == 0, "#500：自动回滚期间取消不发第二个结果",
+              QString::number(deliveries));
+        // 回滚期间也不能再开第二个事务操作。
+        const AgentToolResult busy = cancelEngine.invoke(callFor(
+            QStringLiteral("repair.verify"),
+            QJsonObject{{QStringLiteral("transactionId"), cancelRecord.id}}));
+        check(busy.status == AgentToolResult::Status::Error &&
+                  busy.data.value(QStringLiteral("errorCode")).toString() ==
+                      QStringLiteral("transaction_conflict"),
+              "#500：自动回滚期间拒绝新的事务操作", busy.summary);
+        AgentRepairFinishResult rolledBack;
+        rolledBack.ok = true;
+        rolledBack.committed = false;
+        rolledBack.transactionId = cancelRecord.id;
+        cancelRepairHost.finishDone(rolledBack);
+        check(deliveries == 1 && lastResult.status == AgentToolResult::Status::Error &&
+                  lastResult.data.value(QStringLiteral("autoRollback"))
+                      .toObject()
+                      .value(QStringLiteral("ok"))
+                      .toBool(),
+              "#500：回滚收尾时交付唯一一条合并结果",
+              QStringLiteral("deliveries=%1").arg(deliveries));
+    }
+
     // ---------- 工具：repair.diff 外发策略（非严格自动、严格确认） ----------
     {
         AgentWorkspaceStore workspaces;

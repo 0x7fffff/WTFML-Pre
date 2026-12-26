@@ -98,8 +98,17 @@ void AgentController::loadInitialSession() {
     if (m_page != nullptr) m_page->setSessions(viewMetas(metas));
     // 启动后落在空白新对话（#10）：会话文件留到玩家真发第一句话时才建（`ensureBlankSession()`），
     // 旧会话都在左侧列表里。只有最近那条还有没收尾的修复事务时才打开它 —— 玩家得找得到正在修的东西。
-    const QString latest = metas.constFirst().id;
-    if (hasUnfinishedTransaction(m_repairState, m_transactions, latest)) {
+    // 列表把置顶会话排在最前，`constFirst()` 不一定是最近更新的那条：按 `updatedAt` 现算。
+    QString latest;
+    QDateTime latestAt;
+    for (const AgentSessionMeta &meta : metas) {
+        if (!hasUnfinishedTransaction(m_repairState, m_transactions, meta.id)) continue;
+        if (latest.isEmpty() || meta.updatedAt > latestAt) {
+            latest = meta.id;
+            latestAt = meta.updatedAt;
+        }
+    }
+    if (!latest.isEmpty()) {
         selectSession(latest);
         return;
     }
@@ -170,8 +179,9 @@ void AgentController::openSession(const QString &sessionId, bool resetHud) {
     }
     if (!m_session.pendingApproval.isEmpty()) {
         // 重启/切回后旧审批不能自动执行，只能作废并重新请求。
+        // 只是看一眼旧会话：作废过期审批不该把它顶到列表最上面（`keepUpdatedAt`）。
         m_session.pendingApproval = {};
-        m_store.save(m_session, false, nullptr);
+        m_store.save(m_session, false, nullptr, /*keepUpdatedAt=*/true);
         if (m_page != nullptr) {
             m_page->showNotice(QCoreApplication::translate("AgentController", "上次未完成的审批已作废；需要重新请求并确认。"));
         }
