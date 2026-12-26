@@ -180,6 +180,8 @@ private:
     void scrollToLatest();
     /// 只在用户本来就贴着底时才跟随（流式正文/工具卡/提示的自动更新走这一条）。
     void scrollToLatestIfSticky();
+    void scheduleScrollToBottom();
+    void jumpScrollToBottom();
     bool atBottom() const;
     void rebuildSessionRow(QListWidgetItem *item, const AgentView::SessionMeta &meta);
     void updateSendEnabled();
@@ -283,4 +285,7 @@ private:
     bool m_configured = false;
     /// 用户是不是贴着底：贴底时新内容跟随，上翻后不抢位置（Ctrl+End 或滚回底部恢复）。
     bool m_stickyBottom = true;
+    int m_lastScrollValue = 0;
+    bool m_programmaticScroll = false;
+    bool m_scrollToLatestQueued = false;
 };
