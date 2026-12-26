@@ -1983,6 +1983,15 @@ int UiHudChecks(QApplication &app) {
         check(conv != nullptr && scroll != nullptr && bar != nullptr,
               "HUD 滚动回归：找得到对话滚动区");
         if (conv != nullptr && scroll != nullptr && bar != nullptr) {
+            const auto msg = [](const QString &id, bool user, const QString &content,
+                                AgentView::MessageStatus status) {
+                AgentView::Message m;
+                m.id = id;
+                m.user = user;
+                m.content = content;
+                m.status = status;
+                return m;
+            };
             conv->beginTurn();
             QString text;
             for (int i = 0; i < 40; ++i) {
