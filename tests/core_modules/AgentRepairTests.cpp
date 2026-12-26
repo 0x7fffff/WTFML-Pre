@@ -13,6 +13,7 @@
 #include "agent/AgentSettings.hpp"
 #include "agent/AgentRepairHost.hpp"
 #include "agent/AgentRepairToolEngine.hpp"
+#include "agent/AgentRepairTransaction.hpp"
 #include "agent/AgentSkill.hpp"
 #include "agent/AgentTestLaunch.hpp"
 #include "agent/AgentWorkflow.hpp"
@@ -185,6 +186,53 @@ void runAgentRepairTests() {
     check(store.load(record.id, &loaded, &problem) &&
               !loaded.settings.contains(QStringLiteral("java.autoSelect")),
           "事务：被拒的设置没有进记录");
+
+    // ---------- 暂存设置盖到验证启动用的那份全局值上 ----------
+    {
+        EffectiveJavaSettings java;
+        java.xmx = 4096;
+        java.xms = 1024;
+        java.autoMemory = false;
+        java.javaPath = QStringLiteral("C:/java/bin/java.exe");
+        java.extraJvmArgs = QStringLiteral("-XX:+UseG1GC");
+        bool autoSelect = true;
+        const QJsonObject staged{
+            {QStringLiteral("memory.auto"),
+             QJsonObject{{QStringLiteral("old"), false}, {QStringLiteral("new"), true}}},
+            {QStringLiteral("memory.xmx"),
+             QJsonObject{{QStringLiteral("old"), 4096}, {QStringLiteral("new"), 8192}}},
+            {QStringLiteral("memory.xms"),
+             QJsonObject{{QStringLiteral("old"), 1024}, {QStringLiteral("new"), 2048}}},
+            {QStringLiteral("java.path"),
+             QJsonObject{{QStringLiteral("old"), QStringLiteral("C:/java/bin/java.exe")},
+                         {QStringLiteral("new"), QStringLiteral("D:/jdk21/bin/java.exe")}}},
+            {QStringLiteral("java.autoSelect"),
+             QJsonObject{{QStringLiteral("old"), true}, {QStringLiteral("new"), false}}},
+            {QStringLiteral("args.extraJvm"),
+             QJsonObject{{QStringLiteral("old"), QStringLiteral("-XX:+UseG1GC")},
+                         {QStringLiteral("new"), QStringLiteral("-XX:+UseZGC")}}},
+            {QStringLiteral("launch.wrapper"),
+             QJsonObject{{QStringLiteral("old"), QString()},
+                         {QStringLiteral("new"), QStringLiteral("prime-run")}}}};
+        const bool applied = applyStagedJavaSettings(staged, &java, &autoSelect);
+        check(applied && java.xmx == 8192 && java.xms == 2048 && java.autoMemory &&
+                  java.javaPath == QStringLiteral("D:/jdk21/bin/java.exe") &&
+                  java.extraJvmArgs == QStringLiteral("-XX:+UseZGC") && !autoSelect &&
+                  java.launchWrapper.isEmpty(),
+              "验证启动：事务暂存的内存 / Java / JVM 参数盖到全局那一层");
+
+        EffectiveJavaSettings untouched;
+        untouched.xmx = 4096;
+        bool keepSelect = true;
+        const bool none = applyStagedJavaSettings(
+            QJsonObject{{QStringLiteral("memory.xmx"),
+                         QJsonObject{{QStringLiteral("old"), 4096}}},
+                        {QStringLiteral("memory.auto"),
+                         QJsonObject{{QStringLiteral("new"), QStringLiteral("yes")}}}},
+            &untouched, &keepSelect);
+        check(!none && untouched.xmx == 4096 && !untouched.autoMemory && keepSelect,
+              "验证启动：缺 new 或类型不对的条目不盖");
+    }
 
     for (const QString &name : {QStringLiteral("repair.begin"), QStringLiteral("repair.diff"),
                                 QStringLiteral("repair.verify"), QStringLiteral("repair.finish"),

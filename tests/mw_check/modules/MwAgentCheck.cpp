@@ -1547,10 +1547,56 @@ int MwAgentChecks(QApplication &app) {
             profile, fake.lastRequest.messages, fake.lastRequest.systemPrompt, fake.lastRequest.tools);
         const auto firstMessages = first.value(QStringLiteral("messages")).toArray();
         const auto secondMessages = second.value(QStringLiteral("messages")).toArray();
-        check(!firstMessages.isEmpty() && secondMessages.size() > firstMessages.size() &&
-                  std::equal(firstMessages.cbegin(), firstMessages.cend(), secondMessages.cbegin()) &&
-                  first.value(QStringLiteral("tools")) == second.value(QStringLiteral("tools")),
-              "#163 工作流变化后，相邻请求的已有消息和工具定义保持稳定");
+        const bool grew = secondMessages.size() > firstMessages.size();
+        const bool prefixStable =
+            std::equal(firstMessages.cbegin(), firstMessages.cend(), secondMessages.cbegin());
+        const bool toolsStable =
+            first.value(QStringLiteral("tools")) == second.value(QStringLiteral("tools"));
+        // 失败时逐格报实测值：是哪一条消息被改写、还是工具定义变了，只看一句「不稳定」猜不出来。
+        int firstDiff = -1;
+        for (int i = 0; i < firstMessages.size() && i < secondMessages.size(); ++i) {
+            if (firstMessages.at(i) == secondMessages.at(i)) continue;
+            firstDiff = i;
+            break;
+        }
+        QString stabilityDetail =
+            QStringLiteral("first=%1 second=%2 prefix=%3 tools=%4 firstDiff=%5")
+                .arg(firstMessages.size())
+                .arg(secondMessages.size())
+                .arg(prefixStable)
+                .arg(toolsStable)
+                .arg(firstDiff);
+        if (firstDiff >= 0) {
+            stabilityDetail += QStringLiteral("\nfirst[%1]=%2\nsecond[%1]=%3")
+                                   .arg(firstDiff)
+                                   .arg(QString::fromUtf8(QJsonDocument(firstMessages.at(firstDiff).toObject())
+                                                              .toJson(QJsonDocument::Compact))
+                                            .left(400),
+                                        QString::fromUtf8(QJsonDocument(secondMessages.at(firstDiff).toObject())
+                                                              .toJson(QJsonDocument::Compact))
+                                            .left(400));
+        }
+        if (!toolsStable) {
+            const QJsonArray firstTools = first.value(QStringLiteral("tools")).toArray();
+            const QJsonArray secondTools = second.value(QStringLiteral("tools")).toArray();
+            stabilityDetail += QStringLiteral("\ntools first=%1 second=%2")
+                                   .arg(firstTools.size())
+                                   .arg(secondTools.size());
+            for (int i = 0; i < firstTools.size() && i < secondTools.size(); ++i) {
+                if (firstTools.at(i) == secondTools.at(i)) continue;
+                stabilityDetail += QStringLiteral("\ntool[%1] first=%2 second=%3")
+                                       .arg(i)
+                                       .arg(QString::fromUtf8(QJsonDocument(firstTools.at(i).toObject())
+                                                                  .toJson(QJsonDocument::Compact))
+                                                .left(240),
+                                            QString::fromUtf8(QJsonDocument(secondTools.at(i).toObject())
+                                                                  .toJson(QJsonDocument::Compact))
+                                                .left(240));
+                break;
+            }
+        }
+        check(!firstMessages.isEmpty() && grew && prefixStable && toolsStable,
+              "#163 工作流变化后，相邻请求的已有消息和工具定义保持稳定", stabilityDetail);
         const auto last = secondMessages.at(secondMessages.size() - 1).toObject()
                               .value(QStringLiteral("content")).toString();
         check(last.contains(QStringLiteral("\"stage\":\"report\"")),
@@ -3257,7 +3303,58 @@ int MwAgentChecks(QApplication &app) {
                   "R1 空差异的提交不改原实例");
         }
 
-        // (g) R2：450 个小文件全部进计划与备份；超过 512 MB 在计划阶段就报错、不弹确认。
+        // (g) 空文件与新建子目录：0 字节的新增文件、落在源实例还没有的子目录里的新增文件都要能提交。
+        //     以前 0 字节的 `write()` 返回 0 被当成失败、目录不存在时 QSaveFile 打不开，整批修复回滚。
+        {
+            CommitCase item;
+            item.instanceId = QStringLiteral("mw-commit-newdir");
+            item.sourceRoot = AppPaths::versionDir(item.instanceId);
+            QDir().mkpath(item.sourceRoot + QStringLiteral("/mods"));
+            check(writeBytes(item.sourceRoot + QStringLiteral("/mods/a.jar"), "OLD-A"),
+                  "R3：新目录夹具的原文件写好了");
+            AgentWorkspaceStore workspaces;
+            AgentWorkspaceRecord workspace;
+            workspace.id = AgentWorkspaceStore::newId();
+            workspace.sourceInstanceId = item.instanceId;
+            workspace.versionId = AgentWorkspaceStore::newVersionId(workspace.id);
+            workspace.rootPath = workspaces.workspaceRoot(workspace.id);
+            workspace.status = QStringLiteral("ready");
+            item.workspaceVersion =
+                workspace.rootPath + QStringLiteral("/versions/") + workspace.versionId;
+            // 工作区：原文件不动，新增一个 0 字节文件与一个落在新子目录里的文件。
+            check(writeBytes(item.workspaceVersion + QStringLiteral("/mods/a.jar"), "OLD-A") &&
+                      writeBytes(item.workspaceVersion + QStringLiteral("/mods/empty.jar"),
+                                 QByteArray()) &&
+                      writeBytes(item.workspaceVersion + QStringLiteral("/config/newmod/foo.toml"),
+                                 "NEW"),
+                  "R3：新目录夹具的工作区写好了");
+            AgentRepairTransactionRecord record;
+            record.id = AgentRepairTransactionStore::newId();
+            record.instanceId = item.instanceId;
+            record.workspaceId = workspace.id;
+            record.state = QStringLiteral("ready");
+            record.scopes = QStringList{QStringLiteral("mods"), QStringLiteral("config")};
+            record.baseline = AgentRepairTransactionStore::captureBaseline(
+                item.sourceRoot, record.scopes, nullptr);
+            AgentRepairTransactionStore store;
+            check(workspaces.create(workspace, nullptr) && store.create(record, nullptr) &&
+                      store.setVerification(record.id, QJsonObject{{QStringLiteral("ok"), true}},
+                                            nullptr),
+                  "R3：新目录夹具的事务建好了");
+            item.transactionId = record.id;
+            CommitRun run;
+            check(runCommit(item, &run), "R3：空文件与新目录的提交跑完了", run.problem);
+            check(run.result.ok && run.result.committed,
+                  "★★ R3 空文件与新建子目录的提交成功", run.result.problem);
+            check(QFileInfo(item.sourceRoot + QStringLiteral("/mods/empty.jar")).isFile() &&
+                      QFileInfo(item.sourceRoot + QStringLiteral("/mods/empty.jar")).size() == 0 &&
+                      readBytes(item.sourceRoot + QStringLiteral("/config/newmod/foo.toml")) ==
+                          "NEW" &&
+                      readBytes(item.sourceRoot + QStringLiteral("/mods/a.jar")) == "OLD-A",
+                  "★★ R3 提交把 0 字节文件与新子目录里的文件都落到原实例");
+        }
+
+        // (h) R2：450 个小文件全部进计划与备份；超过 512 MB 在计划阶段就报错、不弹确认。
         {
             const QString manyInstance = QStringLiteral("mw-backup-many");
             const QString configDir = AppPaths::versionDir(manyInstance) + QStringLiteral("/config");
@@ -3284,7 +3381,7 @@ int MwAgentChecks(QApplication &app) {
                   "★★ R2 450 个文件都进了备份", QString::number(manifest.files.size()));
         }
 
-        // (h) R2 超限：计划阶段就报错，工具层不弹确认卡，也没有备份目录。
+        // (i) R2 超限：计划阶段就报错，工具层不弹确认卡，也没有备份目录。
         {
             const QString hugeInstance = QStringLiteral("mw-backup-huge");
             const QString hugeDir = AppPaths::versionDir(hugeInstance) + QStringLiteral("/config");
