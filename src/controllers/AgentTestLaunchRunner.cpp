@@ -9,6 +9,7 @@
 
 #include "agent/AgentArtifactStore.hpp"
 #include "agent/AgentDiagnosticProjection.hpp"
+#include "agent/AgentRepairTransaction.hpp"
 
 #include "MainWindow.hpp"
 
@@ -670,7 +671,20 @@ bool AgentTestLaunchRunner::start(const QString &instanceId, const QString &work
     }
     const JavaSettingsOverride override =
         javaOverrideFromJson(m_owner->m_versionManager->versionMeta(instanceId));
-    m_javaSettings = resolveJavaSettings(m_owner->m_javaSettings->effective(), override);
+    // 事务里暂存的设置（`settings.set` 提交前只记 {old,new}，不改全局）要在这次验证里生效：
+    // 不盖的话验证仍拿旧的内存 / JVM 参数 / Java 路径启动，把本来有效的修复判成没修好。
+    // 盖在全局那一层再走与真启动相同的合成与内存重算，验证结果才等于提交后真启动的那一套。
+    EffectiveJavaSettings globalJava = m_owner->m_javaSettings->effective();
+    bool allowAutoSelect = true;
+    if (!workspaceId.isEmpty()) {
+        AgentRepairTransactionStore transactions;
+        AgentRepairTransactionRecord transaction;
+        if (transactions.loadByWorkspace(workspaceId, &transaction, nullptr) &&
+            transaction.active()) {
+            applyStagedJavaSettings(transaction.settings, &globalJava, &allowAutoSelect);
+        }
+    }
+    m_javaSettings = resolveJavaSettings(globalJava, override);
     m_owner->resolveMemoryForLaunch(instanceId, m_javaSettings, override);
     m_versionJvmArgs = m_owner->m_versionManager->versionJvmArgs(instanceId);
     if (unsafeJvmArgs()) {
@@ -777,7 +791,7 @@ bool AgentTestLaunchRunner::start(const QString &instanceId, const QString &work
         }
         if (cancelFlag->load()) return prepared;
         QString javaProblem;
-        if (!javaStore->ensureJavaForVersion(prepared.java, javaMajor, component, true,
+        if (!javaStore->ensureJavaForVersion(prepared.java, javaMajor, component, allowAutoSelect,
                                              &javaProblem, false, false, {}, cancelFlag.get())) {
             prepared.problem = javaProblem.isEmpty() ? QStringLiteral("找不到可用的 Java。")  // i18n-ignore
                                                      : javaProblem;

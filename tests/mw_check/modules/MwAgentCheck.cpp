@@ -3250,7 +3250,58 @@ int MwAgentChecks(QApplication &app) {
                   "R1 空差异的提交不改原实例");
         }
 
-        // (g) R2：450 个小文件全部进计划与备份；超过 512 MB 在计划阶段就报错、不弹确认。
+        // (g) 空文件与新建子目录：0 字节的新增文件、落在源实例还没有的子目录里的新增文件都要能提交。
+        //     以前 0 字节的 `write()` 返回 0 被当成失败、目录不存在时 QSaveFile 打不开，整批修复回滚。
+        {
+            CommitCase item;
+            item.instanceId = QStringLiteral("mw-commit-newdir");
+            item.sourceRoot = AppPaths::versionDir(item.instanceId);
+            QDir().mkpath(item.sourceRoot + QStringLiteral("/mods"));
+            check(writeBytes(item.sourceRoot + QStringLiteral("/mods/a.jar"), "OLD-A"),
+                  "R3：新目录夹具的原文件写好了");
+            AgentWorkspaceStore workspaces;
+            AgentWorkspaceRecord workspace;
+            workspace.id = AgentWorkspaceStore::newId();
+            workspace.sourceInstanceId = item.instanceId;
+            workspace.versionId = AgentWorkspaceStore::newVersionId(workspace.id);
+            workspace.rootPath = workspaces.workspaceRoot(workspace.id);
+            workspace.status = QStringLiteral("ready");
+            item.workspaceVersion =
+                workspace.rootPath + QStringLiteral("/versions/") + workspace.versionId;
+            // 工作区：原文件不动，新增一个 0 字节文件与一个落在新子目录里的文件。
+            check(writeBytes(item.workspaceVersion + QStringLiteral("/mods/a.jar"), "OLD-A") &&
+                      writeBytes(item.workspaceVersion + QStringLiteral("/mods/empty.jar"),
+                                 QByteArray()) &&
+                      writeBytes(item.workspaceVersion + QStringLiteral("/config/newmod/foo.toml"),
+                                 "NEW"),
+                  "R3：新目录夹具的工作区写好了");
+            AgentRepairTransactionRecord record;
+            record.id = AgentRepairTransactionStore::newId();
+            record.instanceId = item.instanceId;
+            record.workspaceId = workspace.id;
+            record.state = QStringLiteral("ready");
+            record.scopes = QStringList{QStringLiteral("mods"), QStringLiteral("config")};
+            record.baseline = AgentRepairTransactionStore::captureBaseline(
+                item.sourceRoot, record.scopes, nullptr);
+            AgentRepairTransactionStore store;
+            check(workspaces.create(workspace, nullptr) && store.create(record, nullptr) &&
+                      store.setVerification(record.id, QJsonObject{{QStringLiteral("ok"), true}},
+                                            nullptr),
+                  "R3：新目录夹具的事务建好了");
+            item.transactionId = record.id;
+            CommitRun run;
+            check(runCommit(item, &run), "R3：空文件与新目录的提交跑完了", run.problem);
+            check(run.result.ok && run.result.committed,
+                  "★★ R3 空文件与新建子目录的提交成功", run.result.problem);
+            check(QFileInfo(item.sourceRoot + QStringLiteral("/mods/empty.jar")).isFile() &&
+                      QFileInfo(item.sourceRoot + QStringLiteral("/mods/empty.jar")).size() == 0 &&
+                      readBytes(item.sourceRoot + QStringLiteral("/config/newmod/foo.toml")) ==
+                          "NEW" &&
+                      readBytes(item.sourceRoot + QStringLiteral("/mods/a.jar")) == "OLD-A",
+                  "★★ R3 提交把 0 字节文件与新子目录里的文件都落到原实例");
+        }
+
+        // (h) R2：450 个小文件全部进计划与备份；超过 512 MB 在计划阶段就报错、不弹确认。
         {
             const QString manyInstance = QStringLiteral("mw-backup-many");
             const QString configDir = AppPaths::versionDir(manyInstance) + QStringLiteral("/config");
@@ -3277,7 +3328,7 @@ int MwAgentChecks(QApplication &app) {
                   "★★ R2 450 个文件都进了备份", QString::number(manifest.files.size()));
         }
 
-        // (h) R2 超限：计划阶段就报错，工具层不弹确认卡，也没有备份目录。
+        // (i) R2 超限：计划阶段就报错，工具层不弹确认卡，也没有备份目录。
         {
             const QString hugeInstance = QStringLiteral("mw-backup-huge");
             const QString hugeDir = AppPaths::versionDir(hugeInstance) + QStringLiteral("/config");

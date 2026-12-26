@@ -331,7 +331,9 @@ void AgentModToolEngine::copyStagedIntoWorkspace(Run run) {
         const QFileInfoList entries =
             QDir(modsDir).entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
         for (const QFileInfo &entry : entries) {
-            if (entries.size() > kMaxModFiles) break;
+            // 上限看的是**已经收进来的名字数**：写成 `entries.size()` 的话，mods/ 超过上限的
+            // 整合包在第 0 次迭代就 break，返回空表 —— 后面整段防重与同 mod id 替换全失效。
+            if (names.size() >= kMaxModFiles) break;
             if (!isModArchiveName(entry.fileName())) continue;
             names.append(entry.fileName());
         }

@@ -678,6 +678,66 @@ void runAgentIntelligenceTests() {
               "R9：声明为空时不当作不支持");
     }
 
+    // ---------------------------------------------------------------- R9 求解：禁用真从世界里拿掉、换版本是替换
+    {
+        const ModVersionDeclaration::Syntax semver = ModVersionDeclaration::Syntax::Semver;
+
+        // 候选声明与已装模组冲突，而那个已装模组没有候选可换：得真能禁它才解得开。
+        AgentModSolve::Request disable;
+        disable.gameVersion = QStringLiteral("26.2");
+        disable.loader = QStringLiteral("fabric");
+        disable.installed = {installed(QStringLiteral("old-renderer"), QStringLiteral("1.0"))};
+        disable.mayDisable = {QStringLiteral("old-renderer")};
+        disable.mustEnable = {QStringLiteral("target")};
+        AgentModSolve::Candidate target = candidate(QStringLiteral("target"), QStringLiteral("2.0"));
+        target.breaks = {QStringLiteral("old-renderer")};
+        disable.candidates = {target};
+        const AgentModSolve::Solution disabled = AgentModSolve::solve(disable);
+        check(disabled.solved &&
+                  disabled.disabledMods == QStringList{QStringLiteral("old-renderer")},
+              "R9 求解：与没有候选可换的已装模组冲突时，禁用它才解得开", disabled.explanation);
+        check(!disabled.selectedVersions.contains(QStringLiteral("old-renderer")),
+              "R9 求解：被禁用的模组不进 selectedVersions");
+        AgentModSolve::Request keep = disable;
+        keep.mayDisable.clear();
+        const AgentModSolve::Solution kept = AgentModSolve::solve(keep);
+        check(!kept.solved, "R9 求解：不允许禁用时如实报无解", kept.explanation);
+
+        // 换版本是**替换**：旧版本不能继续留在区间判定里。
+        AgentModSolve::Request replace;
+        replace.gameVersion = QStringLiteral("26.2");
+        replace.loader = QStringLiteral("fabric");
+        AgentModSolve::Installed pinned = installed(QStringLiteral("needy"), QStringLiteral("1.0"));
+        pinned.depends.append({QStringLiteral("lib"), QStringLiteral("<2.0"), semver});
+        replace.installed = {installed(QStringLiteral("lib"), QStringLiteral("1.0")), pinned};
+        replace.candidates = {candidate(QStringLiteral("lib"), QStringLiteral("2.0"))};
+        const AgentModSolve::Solution replaced = AgentModSolve::solve(replace);
+        check(!replaced.solved,
+              "R9 求解：换成 2.0 后旧版本不再顶替区间判定，如实报无解", replaced.explanation);
+
+        // 被禁用的模组自己声明的依赖不再核对：它已经从盘上拿掉了。
+        AgentModSolve::Request chain;
+        chain.gameVersion = QStringLiteral("26.2");
+        chain.loader = QStringLiteral("fabric");
+        AgentModSolve::Installed provider = installed(QStringLiteral("provider"),
+                                                       QStringLiteral("1.0"),
+                                                       QStringList{QStringLiteral("shared-lib")});
+        AgentModSolve::Installed dependent = installed(QStringLiteral("dependent"),
+                                                       QStringLiteral("1.0"));
+        dependent.depends.append({QStringLiteral("shared-lib"), QStringLiteral("*"), semver});
+        chain.installed = {provider, dependent};
+        chain.mayDisable = {QStringLiteral("provider"), QStringLiteral("dependent")};
+        chain.mustEnable = {QStringLiteral("target2")};
+        AgentModSolve::Candidate target2 = candidate(QStringLiteral("target2"), QStringLiteral("1.0"));
+        target2.breaks = {QStringLiteral("provider"), QStringLiteral("dependent")};
+        chain.candidates = {target2};
+        const AgentModSolve::Solution chained = AgentModSolve::solve(chain);
+        check(chained.solved && chained.disabledMods.size() == 2 &&
+                  !chained.selectedVersions.contains(QStringLiteral("provider")) &&
+                  !chained.selectedVersions.contains(QStringLiteral("dependent")),
+              "R9 求解：禁掉提供方与依赖它的模组后，它自己的声明不再核对", chained.explanation);
+    }
+
     // ---------------------------------------------------------------- R9 求解：Maven 声明、只靠 provides 的文件、放过旧约束
     {
         const ModVersionDeclaration::Syntax maven = ModVersionDeclaration::Syntax::Maven;
