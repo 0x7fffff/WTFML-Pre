@@ -1541,10 +1541,63 @@ int MwAgentChecks(QApplication &app) {
             profile, fake.lastRequest.messages, fake.lastRequest.systemPrompt, fake.lastRequest.tools);
         const auto firstMessages = first.value(QStringLiteral("messages")).toArray();
         const auto secondMessages = second.value(QStringLiteral("messages")).toArray();
+        // 判据不变；失败时把差在哪一条说清楚（ASCII：CI 控制台按本地代码页解码，中文会变问号）。
+        const auto roleOf = [](const QJsonValue &message) {
+            return message.toObject().value(QStringLiteral("role")).toString();
+        };
+        const auto toolNames = [](const QJsonValue &tools) {
+            QStringList names;
+            for (const QJsonValue &tool : tools.toArray()) {
+                names.append(tool.toObject().value(QStringLiteral("function")).toObject()
+                                 .value(QStringLiteral("name")).toString());
+            }
+            return names;
+        };
+        QString unstable;
+        if (firstMessages.isEmpty()) {
+            unstable = QStringLiteral("first request has no messages");
+        } else if (secondMessages.size() <= firstMessages.size()) {
+            unstable = QStringLiteral("message count %1 -> %2 (first role=%3, second role=%4)")
+                           .arg(firstMessages.size())
+                           .arg(secondMessages.size())
+                           .arg(roleOf(firstMessages.at(0)), roleOf(secondMessages.at(0)));
+        } else {
+            for (qsizetype i = 0; i < firstMessages.size(); ++i) {
+                if (firstMessages.at(i) == secondMessages.at(i)) continue;
+                unstable = QStringLiteral("message %1 differs (role %2 -> %3, chars %4 -> %5)")
+                               .arg(i)
+                               .arg(roleOf(firstMessages.at(i)), roleOf(secondMessages.at(i)))
+                               .arg(QString::fromUtf8(QJsonDocument(firstMessages.at(i).toObject())
+                                                          .toJson(QJsonDocument::Compact))
+                                        .size())
+                               .arg(QString::fromUtf8(QJsonDocument(secondMessages.at(i).toObject())
+                                                          .toJson(QJsonDocument::Compact))
+                                        .size());
+                break;
+            }
+            if (unstable.isEmpty()) {
+                const QStringList firstTools = toolNames(first.value(QStringLiteral("tools")));
+                const QStringList secondTools = toolNames(second.value(QStringLiteral("tools")));
+                if (firstTools != secondTools) {
+                    QStringList added;
+                    for (const QString &name : secondTools) {
+                        if (!firstTools.contains(name)) added.append(name);
+                    }
+                    QStringList removed;
+                    for (const QString &name : firstTools) {
+                        if (!secondTools.contains(name)) removed.append(name);
+                    }
+                    unstable = QStringLiteral("tools differ: %1 -> %2 (added [%3], removed [%4])")
+                                   .arg(firstTools.size())
+                                   .arg(secondTools.size())
+                                   .arg(added.join(QLatin1Char(',')), removed.join(QLatin1Char(',')));
+                }
+            }
+        }
         check(!firstMessages.isEmpty() && secondMessages.size() > firstMessages.size() &&
                   std::equal(firstMessages.cbegin(), firstMessages.cend(), secondMessages.cbegin()) &&
                   first.value(QStringLiteral("tools")) == second.value(QStringLiteral("tools")),
-              "#163 工作流变化后，相邻请求的已有消息和工具定义保持稳定");
+              "#163 工作流变化后，相邻请求的已有消息和工具定义保持稳定", unstable);
         const auto last = secondMessages.at(secondMessages.size() - 1).toObject()
                               .value(QStringLiteral("content")).toString();
         check(last.contains(QStringLiteral("\"stage\":\"report\"")),
