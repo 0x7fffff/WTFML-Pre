@@ -8,7 +8,9 @@
 #include "agent/AgentSessionCrypto.hpp"
 #include "agent/AgentSessionStore.hpp"
 
+#include <QDateTime>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 
 void runAgentSessionCryptoTests() {
@@ -72,4 +74,44 @@ void runAgentSessionCryptoTests() {
     check(QFileInfo::exists(fixture.path() + "/sessions/" + second.meta.id + ".json") &&
               !QFileInfo::exists(fixture.path() + "/sessions/" + second.meta.id + ".enc"),
           "会话加密：关闭后恢复明文并删掉 .enc");
+
+    // #500：8 MB 上限按**明文**判（save 与 load 同一口径）。加密正文在盘上多出 magic 前缀与
+    // DPAPI 头，明文贴着上限的会话存得进去就得读得回来。
+    {
+        AgentSessionStore bigStore(fixture.path() + QStringLiteral("/big"));
+        AgentSession big;
+        check(bigStore.create(&big, &problem), "#500 会话加密：新建贴上限的会话", problem);
+        Agent::Message filler;
+        filler.id = QStringLiteral("m-big");
+        filler.role = Agent::Role::User;
+        filler.content = QStringLiteral("x");
+        filler.createdAt = QDateTime::currentDateTimeUtc();
+        big.messages = {filler};
+        check(bigStore.save(big, false, &problem), "#500 会话加密：量开销的会话可保存", problem);
+        // 先量出「单条消息的正文序列化开销」与 DPAPI 头开销，再把明文顶到上限以内半个开销处：
+        // 明文不超过上限（存得进去），盘上密文超过上限（旧口径会拒绝载入）。
+        const qint64 baseSize =
+            QFileInfo(fixture.path() + QStringLiteral("/big/sessions/") + big.meta.id +
+                      QStringLiteral(".json"))
+                .size();
+        const QByteArray probe = AgentSessionCrypto::encrypt(QByteArray(4096, 'x'));
+        const int overhead = qMax(1, int(probe.size()) - 4096);
+        const int limit = AgentSessionStore::maxBodyBytes();
+        const int contentLength = limit - int(baseSize) + 1 - overhead / 2;
+        filler.content = QString(contentLength, QLatin1Char('x'));
+        big.messages = {filler};
+        big.meta.encrypted = true;
+        check(bigStore.save(big, false, &problem), "#500 会话加密：明文贴着上限的会话可保存", problem);
+        const qint64 storedSize =
+            QFileInfo(fixture.path() + QStringLiteral("/big/sessions/") + big.meta.id +
+                      QStringLiteral(".enc"))
+                .size();
+        check(storedSize > limit, "#500 会话加密：盘上密文超过上限（旧口径会拒绝载入）",
+              QString::number(storedSize));
+        AgentSession back;
+        check(bigStore.load(big.meta.id, &back, &problem), "#500 会话加密：贴上限的会话可载入", problem);
+        check(back.messages.size() == 1 &&
+                  back.messages.constFirst().content.size() == contentLength,
+              "#500 会话加密：正文往返一致");
+    }
 }

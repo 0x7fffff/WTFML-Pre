@@ -476,6 +476,10 @@ The current account's sign-in credentials were kept.</translation>
             <translation>Instance: %1</translation>
         </message>
         <message>
+            <source>本批共 %1 条符合条件的可合并只读调用，批准后一起放行。</source>
+            <translation>Approving allows all %1 eligible read-only calls in this batch.</translation>
+        </message>
+        <message>
             <source>外发：%1</source>
             <translation>External transfer: %1</translation>
         </message>
