@@ -1526,6 +1526,12 @@ int MwAgentChecks(QApplication &app) {
     }
 
     {
+        // 这一段量的是「相邻两次请求的已有消息与工具定义保持稳定」，所以换一个不会触发压缩的
+        // 大窗口：这条会话带着文件缺失转发的全量正文与三份手册，默认窗口下每一轮都会压缩，
+        // 压缩会改写前缀并按当时状态重写状态块（紧随其后的 HUD 用例出于同一个理由换大窗口）。
+        AgentProviderProfile roomy163 = profile;
+        roomy163.contextWindow = 1048576;
+        controller->applyProfileForTest(roomy163, secret);
         controller->beginCrashIncidentForTest(QStringLiteral("mw-163|crash.txt"));
         controller->sendForTest(QStringLiteral("检查崩溃原因"));
         check(waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }),
@@ -1549,6 +1555,7 @@ int MwAgentChecks(QApplication &app) {
                               .value(QStringLiteral("content")).toString();
         check(last.contains(QStringLiteral("\"stage\":\"report\"")),
               "#163 新消息携带本轮工作流阶段", last);
+        controller->applyProfileForTest(profile, secret);
     }
 
     {
