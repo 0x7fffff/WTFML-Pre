@@ -413,6 +413,10 @@ private:
     /// 孤儿事务给模型的一行提示（别的会话留下的活动事务，或工作区登记已失效的那一个）；
     /// 固定英文，只进用户消息的 `modelContext`。没有就回空串。
     QString orphanTransactionNotice() const;
+    /// 锁定实例的一行概况（名称、MC 版本、加载器、Xmx、模组数），只进首条用户消息的
+    /// `modelContext`：省掉首轮那次只为拿版本与加载器的 `instance.context`（#499 第 4 项）。
+    /// 未锁实例、锁的是服务端、或读不到实例事实时回空串。
+    QString lockedInstanceSummary() const;
     /// 本处置的事务 {transactionId, workspaceId}：任务状态里那个 id，active 且实例对得上才回值。
     QPair<QString, QString> incidentTransaction() const;
     /// 压缩时刻注入摘要前缀的程序状态块（#300）：实例、事务、计划、写入流水、证据与封口签名。

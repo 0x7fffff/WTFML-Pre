@@ -2212,7 +2212,7 @@ void runAgentLauncherToolsTests() {
                           QStringLiteral("eof"),
                   "启动器工具：logs.readRange 的 maxChars 可以超过 4096，一次读完 100 行",
                   wideRange.summary);
-            // 默认值仍是 4096：不写 maxChars 时只给回预算内的那几行，并说清是预算卡住的。
+            // 默认预算是 16000（#499 第 4 项）：不写 maxChars 时仍按预算截断，并说清是预算卡住的。
             const AgentToolResult defaultBudget = tools.invoke(
                 callFor(QStringLiteral("logs.readRange"),
                         QJsonObject{{QStringLiteral("source"), QStringLiteral("shared")},
@@ -2226,7 +2226,7 @@ void runAgentLauncherToolsTests() {
                           .toObject()
                           .value(QStringLiteral("maxChars"))
                           .toInt() > 4096,
-                  "启动器工具：不写 maxChars 时按 4096 截断、标 char_budget 并给出更大的续读预算",
+                  "启动器工具：不写 maxChars 时按默认预算截断、标 char_budget 并给出更大的续读预算",
                   defaultBudget.summary);
 
             // logs.search：countOnly 只回命中总数；maxChars 收紧后超出部分只计数。

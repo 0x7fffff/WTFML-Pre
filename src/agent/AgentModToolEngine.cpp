@@ -366,8 +366,40 @@ void AgentModToolEngine::post(const std::function<void()> &work) {
     QMetaObject::invokeMethod(m_dispatcher.data(), work, Qt::QueuedConnection);
 }
 
+bool AgentModToolEngine::allowsConcurrentRead(const Agent::ToolCall &call) const {
+    // 只读联网查询按 call.id 记账，可以同批并发；安装、二分、核心修复共用 `m_active` 那个单槽，
+    // 不在这里面。写任务在跑时只读查询照旧被那道闸拒（#499 第 2 项）。
+    static const QStringList concurrentTools{
+        QStringLiteral("mods.listVersions"),          QStringLiteral("mods.projectInfo"),
+        QStringLiteral("mods.resolveProject"),        QStringLiteral("mods.resolveCompatibleSet"),
+        QStringLiteral("mods.analyzeCompatibility"),  QStringLiteral("mods.verifyFiles")};
+    return concurrentTools.contains(AgentToolRegistry::internalName(call.name));
+}
+
 bool AgentModToolEngine::runAlive(const Run &run) const {
+    if (run.concurrent) {
+        const auto it = m_readRuns.constFind(run.pending.call.id);
+        return it != m_readRuns.constEnd() && it.value() == run.generation;
+    }
     return m_active && run.generation == m_generation;
+}
+
+AgentModToolEngine::Run AgentModToolEngine::beginReadRun(const Pending &pending) {
+    Run run;
+    run.pending = pending;
+    run.concurrent = true;
+    run.generation = ++m_readGeneration;
+    m_readRuns.insert(pending.call.id, run.generation);
+    return run;
+}
+
+void AgentModToolEngine::endRun(const Run &run) {
+    if (!run.concurrent) {
+        m_active = false;
+        return;
+    }
+    const auto it = m_readRuns.constFind(run.pending.call.id);
+    if (it != m_readRuns.constEnd() && it.value() == run.generation) m_readRuns.remove(it.key());
 }
 
 void AgentModToolEngine::cleanupStaging(const QString &stagingDir) {
@@ -386,7 +418,7 @@ void AgentModToolEngine::deliver(const Agent::ToolCall &call, const AgentToolRes
 void AgentModToolEngine::finishWithData(Run run, const QJsonObject &data,
                                         const QString &summary) {
     if (!runAlive(run)) return;
-    m_active = false;
+    endRun(run);
     AgentToolResult result;
     result.status = AgentToolResult::Status::Ok;
     result.summary = summary;
@@ -399,7 +431,7 @@ void AgentModToolEngine::finishWithError(Run run, Agent::ErrorKind kind,
                                          const QJsonObject &extra) {
     cleanupStaging(run.stagingDir);
     if (!runAlive(run)) return;
-    m_active = false;
+    endRun(run);
     AgentToolResult result = errorResult(kind, message, errorCode);
     // 附加字段（比如“哪条路径要管理员”）不能丢：控制器靠它替用户去要权限。
     for (auto it = extra.begin(); it != extra.end(); ++it) result.data.insert(it.key(), it.value());
@@ -1314,6 +1346,8 @@ AgentToolResult AgentModToolEngine::resolveApproval(const QString &approvalId, b
 
 void AgentModToolEngine::cancelPending() {
     m_pending.clear();
+    // 并发的只读任务没有暂存目录要收：销账之后迟到的回调按 `runAlive` 丢弃。
+    m_readRuns.clear();
     const bool wasActive = m_active;
     const Agent::ToolCall call = m_run.pending.call;
     const bool wasBisect = m_bisect != nullptr;

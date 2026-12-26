@@ -239,6 +239,14 @@ void AgentController::proceedSend(const QString &trimmed, const QList<EncodedAtt
             "diagnostics.crashSnapshot.")
             .arg(unavailable.join(QStringLiteral(", ")));
     }
+    // 首轮带上锁定实例的概况（#499 第 4 项）：非崩溃提问的第一轮必跑一次 `instance.context`
+    // 才能拿到 MC 版本与加载器。只在本会话的第一条用户消息上给一次，读不到实例事实就不给。
+    if (m_session.messages.isEmpty()) {
+        const QString summary = lockedInstanceSummary();
+        if (!summary.isEmpty()) {
+            user.modelContext += QLatin1Char('\n') + summary;
+        }
+    }
     // 上一次处置还没收尾（重启过、或者用户隔了一会儿又说"继续"）：把已知状态带给模型，
     // 它就不必靠聊天记忆猜下一步，也不会把同一份证据重采一遍。这段只进 `modelContext`，
     // 用户气泡里看到的还是他自己写的那句话；发一次就清，之后的消息不再重复带（#221 第 4 项）。

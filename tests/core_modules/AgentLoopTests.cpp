@@ -563,6 +563,55 @@ QJsonObject pointerOf(const OversizeRun &run) {
         .value(QStringLiteral("data")).toObject();
 }
 
+/// 并发只读引擎（#499 第 2 项）：`fs.list` 立刻回 Pending 并声明可并发；`fs.write` 同步回结果。
+class ConcurrentFakeEngine : public AgentToolEngine {
+public:
+    QJsonArray schemas() const override {
+        return QJsonArray{
+            QJsonObject{{QStringLiteral("type"), QStringLiteral("function")},
+                        {QStringLiteral("function"),
+                         QJsonObject{{QStringLiteral("name"), QStringLiteral("fs_list")}}}},
+            QJsonObject{{QStringLiteral("type"), QStringLiteral("function")},
+                        {QStringLiteral("function"),
+                         QJsonObject{{QStringLiteral("name"), QStringLiteral("fs_write")}}}}};
+    }
+    AgentToolResult invoke(const Agent::ToolCall &call) override {
+        invoked.append(call.id);
+        if (AgentToolRegistry::internalName(call.name) == QStringLiteral("fs.write")) {
+            AgentToolResult written;
+            written.status = AgentToolResult::Status::Ok;
+            written.summary = QStringLiteral("已写入");
+            return written;
+        }
+        AgentToolResult pending;
+        pending.status = AgentToolResult::Status::Pending;
+        pending.summary = QStringLiteral("等异步结果");
+        return pending;
+    }
+    AgentToolResult resolveApproval(const QString &, bool) override { return {}; }
+    void cancelPending() override {}
+    bool handles(const QString &internalName) const override {
+        return internalName == QStringLiteral("fs.list") || internalName == QStringLiteral("fs.write");
+    }
+    void setCompletionSink(AgentToolSink sink) override { m_sink = std::move(sink); }
+    bool allowsConcurrentRead(const Agent::ToolCall &call) const override {
+        return AgentToolRegistry::internalName(call.name) == QStringLiteral("fs.list");
+    }
+    void deliver(const QString &callId) {
+        Agent::ToolCall call;
+        call.id = callId;
+        call.name = QStringLiteral("fs.list");
+        AgentToolResult result;
+        result.status = AgentToolResult::Status::Ok;
+        result.summary = QStringLiteral("异步完成");
+        result.data = QJsonObject{{QStringLiteral("entries"), 1}};
+        if (m_sink) m_sink(call, result);
+    }
+
+    QStringList invoked;
+    AgentToolSink m_sink;
+};
+
 }  // namespace
 
 void runAgentLoopTests() {
@@ -3009,6 +3058,66 @@ void runAgentLoopTests() {
                   "P2：引擎 allowsResultReuse()==false 时 Loop 不重复缓存同参只读调用",
                   QStringLiteral("invokes=%1 err=%2").arg(engine.invokeCount).arg(err));
         }
+    }
+
+    {
+        // #499 第 2 项：同一批里两条互不依赖的只读调用并发派发；结果乱序回来也按槽位顺序写回历史。
+        FakeModelClient client;
+        client.scriptedRounds.append(QList<Agent::ToolCall>{
+            {QStringLiteral("c-read-1"), QStringLiteral("fs.list"),
+             QJsonObject{{QStringLiteral("path"), QStringLiteral("a")}}},
+            {QStringLiteral("c-read-2"), QStringLiteral("fs.list"),
+             QJsonObject{{QStringLiteral("path"), QStringLiteral("b")}}}});
+        ConcurrentFakeEngine engine;
+        AgentLoop loop(&client);
+        loop.setToolEngine(&engine);
+        AgentLoop::Config config;
+        config.profile.baseUrl = QStringLiteral("https://api.example.com/v1");
+        config.profile.model = QStringLiteral("m");
+        config.apiKey = QStringLiteral("k");
+        loop.setConfig(config);
+        loop.setHistory({user(QStringLiteral("并发只读"))});
+        loop.start();
+        check(waitFor([&] { return engine.invoked.size() == 2; }),
+              "并发只读：两条只读调用在第一条结果回来之前都已派发",
+              engine.invoked.join(QLatin1Char(',')));
+        engine.deliver(QStringLiteral("c-read-2"));
+        engine.deliver(QStringLiteral("c-read-1"));
+        check(waitFor([&] { return loop.state() == AgentLoop::State::Completed; }),
+              "并发只读：两条结果都回来后这一轮完成");
+        QStringList order;
+        for (const Agent::Message &message : loop.history()) {
+            if (message.role == Agent::Role::Tool) order.append(message.toolCallId);
+        }
+        check(order == QStringList{QStringLiteral("c-read-1"), QStringLiteral("c-read-2")},
+              "并发只读：结果乱序回来也按调用顺序写回历史", order.join(QLatin1Char(',')));
+    }
+    {
+        // 写操作前的串行屏障：只读调用还在飞时，后面的写调用不派发。
+        FakeModelClient client;
+        client.scriptedRounds.append(QList<Agent::ToolCall>{
+            {QStringLiteral("w-read"), QStringLiteral("fs.list"),
+             QJsonObject{{QStringLiteral("path"), QStringLiteral("a")}}},
+            {QStringLiteral("w-write"), QStringLiteral("fs.write"),
+             QJsonObject{{QStringLiteral("path"), QStringLiteral("b")}}}});
+        ConcurrentFakeEngine engine;
+        AgentLoop loop(&client);
+        loop.setToolEngine(&engine);
+        AgentLoop::Config config;
+        config.profile.baseUrl = QStringLiteral("https://api.example.com/v1");
+        config.profile.model = QStringLiteral("m");
+        config.apiKey = QStringLiteral("k");
+        loop.setConfig(config);
+        loop.setHistory({user(QStringLiteral("写屏障"))});
+        loop.start();
+        check(waitFor([&] { return engine.invoked.size() == 1; }) &&
+                  !engine.invoked.contains(QStringLiteral("w-write")),
+              "写屏障：只读调用还在飞时写调用不派发", engine.invoked.join(QLatin1Char(',')));
+        engine.deliver(QStringLiteral("w-read"));
+        check(waitFor([&] { return engine.invoked.contains(QStringLiteral("w-write")); }),
+              "写屏障：只读结果回来之后才派发写调用", engine.invoked.join(QLatin1Char(',')));
+        check(waitFor([&] { return loop.state() == AgentLoop::State::Completed; }),
+              "写屏障：这一轮完成");
     }
 }
 

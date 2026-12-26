@@ -120,7 +120,7 @@ bool compareDeclaredVersion(const QString &left, const QString &right, int *cmpO
 }  // namespace
 
 void AgentModToolEngine::startInstall(const Pending &pending) {
-    if (m_active) {
+    if (m_active || !m_readRuns.isEmpty()) {
         return;  // 审批后目标已被别的作业占用：不交付（调用方已收到 Pending 之外的结果）
     }
     Run run;
@@ -675,7 +675,7 @@ void AgentModToolEngine::copyStagedIntoWorkspace(Run run) {
 }
 
 void AgentModToolEngine::startRepairCore(const Pending &pending) {
-    if (m_active) return;
+    if (m_active || !m_readRuns.isEmpty()) return;
     Run run;
     run.pending = pending;
     run.generation = ++m_generation;

@@ -453,7 +453,8 @@ bool AgentWorkflow::validateSteps(const QList<AgentPlanStep> &steps,
                        "{\"$from\":\"step:%5.result.data.transactionId\"}（workspaceId 同理）。")
                 .arg(label, problem)
                 .arg(beginAt + 1)
-                .arg(AgentToolRegistry::wireName(QStringLiteral("repair.begin")))
+                // 计划里写的是内部名（点号）：这里给点号名，别把线上名混进来（#499 第 5 项）。
+                .arg(QStringLiteral("repair.begin"))
                 .arg(beginAt);
         };
         // 前置 repair.begin 存在时，workspaceId / transactionId 可以在执行期按活动事务自动注入，

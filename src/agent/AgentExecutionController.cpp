@@ -1626,6 +1626,10 @@ bool AgentExecutionController::committing() const {
     return m_inner != nullptr && m_inner->committing();
 }
 
+bool AgentExecutionController::allowsConcurrentRead(const Agent::ToolCall &call) const {
+    return m_inner != nullptr && m_inner->allowsConcurrentRead(call);
+}
+
 void AgentExecutionController::setCompletionSink(AgentToolSink sink) {
     if (m_inner == nullptr) return;
     m_inner->setCompletionSink([this, sink](const Agent::ToolCall &call,

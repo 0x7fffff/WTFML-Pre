@@ -46,6 +46,8 @@ public:
     void cancelPending() override;
     bool handles(const QString &internalName) const override;
     void setCompletionSink(AgentToolSink sink) override { m_sink = std::move(sink); }
+    /// 在飞的异步调用按 call.id 记账（`m_async`），只读调用之间可以并发（#499 第 2 项）。
+    bool allowsConcurrentRead(const Agent::ToolCall &call) const override;
 
     void setStrictEgress(bool strict) { m_strictEgress = strict; }
     void setHost(AgentLauncherHost *host) { m_host = host; }

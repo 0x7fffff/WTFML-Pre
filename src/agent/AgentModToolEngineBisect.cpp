@@ -65,7 +65,7 @@ bool copyTree(const QString &from, const QString &to, int *filesLeft, qint64 *by
 }  // namespace
 
 void AgentModToolEngine::startBisect(const Pending &pending) {
-    if (m_active) return;
+    if (m_active || !m_readRuns.isEmpty()) return;
     if (m_launchHost == nullptr) {
         m_run.pending = pending;
         m_active = true;
