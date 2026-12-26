@@ -135,6 +135,16 @@ void AgentController::requestImageProbe(
     m_client->probeImageSupport(request);
 }
 
+void AgentController::cancelImageProbe() {
+    if (m_imageProbeWatchdog != nullptr) m_imageProbeWatchdog->stop();
+    if (m_imageProbeConnection) {
+        disconnect(m_imageProbeConnection);
+        m_imageProbeConnection = {};
+    }
+    m_imageProbeDone = nullptr;
+    m_imageProbePending = false;
+}
+
 void AgentController::onSettingsImageProbeRequested() {
     AgentSettingsPage *page = m_settingsPage;
     if (page == nullptr || m_imageProbePending) return;

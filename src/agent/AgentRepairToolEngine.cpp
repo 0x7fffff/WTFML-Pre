@@ -212,6 +212,10 @@ AgentRepairToolEngine::AgentRepairToolEngine(AgentRepairHost *repairHost,
                                              ContextProvider provider)
     : m_repairHost(repairHost), m_launchHost(launchHost), m_provider(std::move(provider)) {}
 
+AgentRepairToolEngine::~AgentRepairToolEngine() { m_alive->store(false); }
+
+bool AgentRepairToolEngine::committing() const { return m_committing; }
+
 void AgentRepairToolEngine::setHosts(AgentRepairHost *repairHost, AgentLaunchHost *launchHost) {
     m_repairHost = repairHost;
     m_launchHost = launchHost;
@@ -347,6 +351,8 @@ AgentToolResult AgentRepairToolEngine::errorResult(Agent::ErrorKind kind,
 void AgentRepairToolEngine::deliver(const Agent::ToolCall &call, const AgentToolResult &result) {
     m_active = false;
     m_activeCall = {};
+    m_committing = false;
+    m_beginActive = false;
     m_autoRollbackActive = false;
     m_autoRollbackBase = {};
     m_autoRollbackCall = {};
@@ -723,8 +729,9 @@ AgentToolResult AgentRepairToolEngine::handleVerify(const Agent::ToolCall &call,
     }
     const bool started = m_launchHost->startTestLaunch(
         record.instanceId, record.workspaceId, options,
-        [this, activeCall, transactionId, keepWorkspaceOnFailure, workspaceModsDir, symptomKey](
-            const AgentTestLaunchSummary &summary) {
+        [this, activeCall, transactionId, keepWorkspaceOnFailure, workspaceModsDir, symptomKey,
+         alive = m_alive](const AgentTestLaunchSummary &summary) {
+            if (!alive->load()) return;  // 引擎已随关窗销毁
             if (!m_active) return;
             QJsonObject fullVerification =
                 AgentTestLaunchToolEngine::summaryJson(summary, symptomKey);
@@ -904,7 +911,8 @@ AgentToolResult AgentRepairToolEngine::handleVerify(const Agent::ToolCall &call,
                     QString rollbackProblem;
                     const bool started = m_repairHost->finishTransaction(
                         transactionId, false,
-                        [this](const AgentRepairFinishResult &finish) {
+                        [this, alive = m_alive](const AgentRepairFinishResult &finish) {
+                            if (!alive->load()) return;  // 引擎已随关窗销毁
                             AgentToolResult merged = m_autoRollbackBase;
                             merged.data.insert(
                                 QStringLiteral("autoRollback"),
@@ -1047,7 +1055,9 @@ AgentToolResult AgentRepairToolEngine::handleFinish(const Agent::ToolCall &call,
     const QString transactionId = record.id;
     const bool started = m_repairHost->finishTransaction(
         transactionId, false,
-        [this, activeCall, transactionId](const AgentRepairFinishResult &finish) {
+        [this, activeCall, transactionId, alive = m_alive](
+            const AgentRepairFinishResult &finish) {
+            if (!alive->load()) return;  // 引擎已随关窗销毁
             if (!m_active) return;
             AgentToolResult result;
             result.status = finish.ok ? AgentToolResult::Status::Ok : AgentToolResult::Status::Error;
@@ -1164,7 +1174,9 @@ AgentToolResult AgentRepairToolEngine::handleRecover(const Agent::ToolCall &call
     const QString transactionId = record.id;
     const bool started = m_repairHost->finishTransaction(
         transactionId, false,
-        [this, activeCall, transactionId](const AgentRepairFinishResult &finish) {
+        [this, activeCall, transactionId, alive = m_alive](
+            const AgentRepairFinishResult &finish) {
+            if (!alive->load()) return;  // 引擎已随关窗销毁
             if (!m_active) return;
             AgentToolResult result;
             result.status = finish.ok ? AgentToolResult::Status::Ok
@@ -1284,10 +1296,14 @@ AgentToolResult AgentRepairToolEngine::resolveApproval(const QString &approvalId
         budget.userConfirmed = pending.requiresBudgetConfirm;
         budget.sessionId = pending.context.sessionId;
         budget.sessionTitle = pending.context.sessionTitle;
+        // 先记下「后台正在建工作区」：取消时靠它通知宿主撤掉这一趟拷贝。
+        m_beginActive = true;
         const bool started = m_repairHost->beginTransaction(
             pending.context.instanceId, pending.scopes, budget,
             [this, activeCall, symptomKey, sessionId = pending.context.sessionId,
-             sessionTitle = pending.context.sessionTitle](const AgentRepairBeginResult &begin) {
+             sessionTitle = pending.context.sessionTitle,
+             alive = m_alive](const AgentRepairBeginResult &begin) {
+                if (!alive->load()) return;  // 引擎已随关窗销毁
                 if (!m_active) return;
                 if (!begin.transactionId.isEmpty()) {
                     // 会话写进事务记录（失败/取消的事务也绑会话，删会话时一并清理）：
@@ -1332,6 +1348,7 @@ AgentToolResult AgentRepairToolEngine::resolveApproval(const QString &approvalId
         if (!started) {
             m_active = false;
             m_activeCall = {};
+            m_beginActive = false;
             return errorResult(Agent::ErrorKind::ToolError,
                                problem.isEmpty() ? QStringLiteral("事务没有开始。") : problem,  // i18n-ignore
                                QStringLiteral("missing_required_context"));
@@ -1363,10 +1380,13 @@ AgentToolResult AgentRepairToolEngine::resolveApproval(const QString &approvalId
         m_store.save(stamped, nullptr);
     };
     if (nonFatalCommit) setAllowNonFatal(true);
+    // 提交一旦开始就在写原实例：置上 committing()，停止/删会话/关窗都拒在这一段之外（#498）。
+    m_committing = true;
     const bool started = m_repairHost->finishTransaction(
         transactionId, true,
-        [this, activeCall, transactionId, nonFatalCommit, setAllowNonFatal](
-            const AgentRepairFinishResult &finish) {
+        [this, activeCall, transactionId, nonFatalCommit, setAllowNonFatal,
+         alive = m_alive](const AgentRepairFinishResult &finish) {
+            if (!alive->load()) return;  // 引擎已随关窗销毁
             if (!m_active) return;
             if (nonFatalCommit) {
                 // 事后可查：这次提交是带非致命信号放行的，信号明细原样留在 verification 里。
@@ -1420,6 +1440,7 @@ AgentToolResult AgentRepairToolEngine::resolveApproval(const QString &approvalId
     if (!started) {
         m_active = false;
         m_activeCall = {};
+        m_committing = false;
         if (nonFatalCommit) setAllowNonFatal(false);
         return errorResult(Agent::ErrorKind::ToolError,
                            problem.isEmpty() ? QStringLiteral("事务提交没有开始。") : problem,  // i18n-ignore
@@ -1490,13 +1511,20 @@ void AgentRepairToolEngine::recordCaseFor(const QString &transactionId, bool ver
 
 void AgentRepairToolEngine::cancelPending() {
     m_pending.clear();
+    // 提交正在写原实例：拒绝取消，等提交落定后照常交结果（#498）。强杀会留下半份事务。
     // 自动回滚在飞：验证结果与回滚结果已经并成一条，回滚收尾时交付一次（`deliver()`）。
     // 这时再发一条取消就是同一 toolCallId 的第二个结果，模型与账本各记一次。
     // 宿主那边的回滚停不下来，这里只把待审批的卡清掉。
-    if (m_autoRollbackActive) return;
+    if (m_committing || m_autoRollbackActive) return;
     const Agent::ToolCall call = m_activeCall;
+    const bool wasActive = m_active;
+    const bool beginInFlight = m_beginActive;
     m_active = false;
     m_activeCall = {};
+    m_beginActive = false;
+    // 后台还在复制工作区/记基线：通知宿主撤掉这一趟，否则它收尾时会把事务记成 ready，
+    // 盘上留下一个没人管的孤儿事务。
+    if (wasActive && beginInFlight && m_repairHost != nullptr) m_repairHost->cancelBegin();
     if (m_sink && !call.name.isEmpty()) {
         AgentToolResult result = errorResult(Agent::ErrorKind::Cancelled,
                                              QStringLiteral("这次事务操作已取消。"));  // i18n-ignore
