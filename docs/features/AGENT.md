@@ -351,6 +351,8 @@ assistant 的终稿在 `AgentLoop::messageAdded` 就写进会话（带 `tool_cal
 
 MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，结果通过 `AgentToolSink` 回来，Loop 保持"执行中"继续等，不阻塞 UI、不开嵌套事件循环；取消或换代后迟到的结果丢弃。
 
+`backup.create`、`backup.restore`、`loader.listVersions`、`loader.inspect`、`loader.install` 同样走异步入口（宿主立即返回，结果经回调回主线程）。宿主当场就有答案（缓存命中、已经装过同一版本）时工具照旧同步交回最终结果。
+
 自动审批与完全访问档自动放行的异步修复步骤同样等待完成结果，再绑定事务工作区或推进计划。
 
 ### 8.6 任务中心（#130）
@@ -362,7 +364,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 - 弹确认才记：`fs.write`、`mods.setEnabled`、`mods.remove`、`settings.set`。权限档自动放行不弹确认时，不另记。
 - 计划任务：`workflow.submitPlan` 获批时建「智能体修复计划：实例」，详情是目标，步骤是计划步骤（理由截 60 字，空理由用工具名）；计划内的步骤（含自动放行的）只推进这一项，不另记。同一回合 `workflow.amendPlan` 或新的 `workflow.submitPlan` 获批时在原行上替换步骤、详情回到计划目标，任务号（TaskId）不变，不新建一行。计划卡被拒：已有的那一行收成「计划已作废。」，首次提交被拒时本来就没有行。
 - 状态：等确认 → 等待用户「等待确认」；执行 → 进行中；某一步失败 → 整行不立即终态，当前步骤标失败并保留该步原因、行继续；回合 `Completed` 或 `turnFailed` 时若工作流仍为 `Failed` → 才把这一行判失败一次，`turnFailed` 的回合错误一并计入，`errorSummary` 汇总本任务全部失败原因（同一句只记一次）；失败之后没改计划、改走 `workflow.reportBlocked` → `workflow.finish`（`status` = `needs_user`）收尾的，这一行不算成功，仍判失败并保留全部原因；改计划获批清掉「未恢复失败」，那之后做完才算成功；只上报受阻、回合就结束 → 等待用户「等待在会话中继续」；拒绝某一步 → 已取消「已拒绝第 N 步，计划未继续。」；拒绝快写 → 已取消「已拒绝，未修改任何内容。」；停止 → 已取消；离开智能体页或在 HUD 与完整界面之间切换不打断正在运行的回合；`workflow.finish` → 已完成；换会话 → 已取消「计划已作废。」。
-- 任务中心「取消」：停掉当前回复；计划任务另把工作流标为失败（「已在任务中心取消。」）。`repair.finish` 写回期间不能取消。不回滚未提交的修复事务，详情写「修复事务未提交，原实例未改动。」。
+- 任务中心「取消」：停掉当前回复；计划任务另把工作流标为失败（「已在任务中心取消。」）。`repair.finish` 只在**提交真正写回实例文件**的那一段不能取消（引擎的 `committing()` 现答）；停在审批卡上、回滚、验证与建工作区期间都能取消，提交期间点「停止」与删会话会被拒绝并说明原因。不回滚未提交的修复事务，详情写「修复事务未提交，原实例未改动。」。
 - 「查看会话」：切到智能体页并打开发起它的会话；会话已删除时提示「会话不存在」。任务号 → 会话号只记在内存里，重启后历史任务不带这颗按钮。
 - `instance.repairCore` 不另记：和实例页「补全文件」走同一条忙态（任务中心「校验并补全 实例」、实例标为占用），结束不弹「检查完成」框，结果由工具卡说明。
 - `play.install` 不另记：安装本身是下载队列里的普通任务。
@@ -469,7 +471,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 | 工具 | 关键上限 / 行为 |
 | --- | --- |
 | `instance.list` | 默认只给总数；`detail=full` 列名称/版本/加载器并逐次确认 |
-| `instance.context` | 锁定实例元数据；未锁定回 `needsInstanceLock` |
+| `instance.context` | 锁定实例元数据；未锁定回 `needsInstanceLock`。`running` 是游戏进程此刻真的在跑（`LauncherManager::isVersionRunning()`），`installing` 是这个实例正被复制/安装/还原，两格分开给 |
 | `diagnostics.startup` | `StartupDiagnosis::analyze()` + 字段投影；空结论报错。加载器 profile 缺声明/缺文件时增加 `startup-profile` 问题 finding |
 | `diagnostics.crash` | 最近异常退出事实 + 规则提示；正常退出报错。退出码带 `exitCodeKnown`：已知时照常写退出码，未知时不写成「退出码 0」 |
 | `logs.tail` | ≤500 行（默认 120），读盘 ≤256 KB；`source` 选日志来源键（默认 `auto`，顺序 `instance` → `instance-debug` → `shared` → `launcher`），结果带 `resolvedSource` 与 `availableSources`；路径换 `<path>`；另带 `failureSummary` / `failureSignals`（致命）与 `nonFatalSignals`（authlib 401/403、DNS 与连接超时、模组更新检查失败、`Can't ping` 这类环境噪音），与崩溃快照、验证结果同一份分类 |
@@ -481,7 +483,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 | `crash.readFull` | 读整份报告（≤8 MB）；只回分段目录与每段摘要，原文脱敏后进 artifact；输出 ≤24 KB |
 | `mods.analyzeCompatibility` | 读每个 JAR 的本地声明对照实例：加载器不匹配、版本不兼容、缺前置、重复、损坏（可选/软依赖与错误加载器的内部 id 不计入缺前置，平台没问成时不逐文件报未知）；`offline=false` 时经确认后把 SHA-1 发给 Modrinth 补平台结论。`issues` 按严重度排序去重后只回前 20 条，同时给 `issueTotal`（去重后总数）与 `nextOffset`（还有下一页时为 20，否则 `null`），其余用 `mods.listIssues` 翻页取。完整文件清单写入逐项成行的标准 JSON 数组 artifact（`filesArtifactId`，兼容 JSON 解析并便于 `artifact.search` 按行检索），每条带 `enabled` 与 `declaredVersion`（JAR 里声明的版本号，文件名里的版本号经常是旧的），顶层另给 `enabledCount` / `disabledCount`，禁用文件不参与依赖判定（重复 mod 只算 `warning`）。真有依赖解不开时才读声明里的嵌套 JAR（`jars[].file`）：整批只起一个进程、嵌套条目全在内存里开，单个外层包最多 128 个、深度 2，结果按外层 SHA-1 缓存（缓存 schema 2，旧的那份只解前 8 个、一律作废）。版本区间按声明条目的语法判，三套语法共用 `ModVersionDeclaration` 一份比较器：`mods.toml` / `neoforge.mods.toml` 走 Maven（裸版本号是「推荐版本」，不限制版本，只有 `[a,b]` 这种集合才限制），Fabric / Quilt 走 Fabric 扩展 semver（含尾部 `-` 的空预发布下界，`^` 不看零主版本例外），其余走 semver 习惯；构建元数据（`+…`）按 SemVer §10 不参与优先级，`6.3.3+72073ef09e` 满足 `>=6.3.3`；预发布低于同数字段的正式版，边界比不出大小时仍保守判未知，不当成不兼容。平台要求的必需前置按项目号对已装清单，项目号对不上时再按那个项目可能对应的 mod id（slug 与标题归一化）对一遍**已启用文件提供的 id**（自己的 + `provides` + 嵌套 JAR），对得上就算已满足；停用文件提供的 id 不算 |
 | `mods.verifyFiles` | 逐个检查 `mods/` 下 JAR 的 zip 结构、大小、SHA-1；`platform=true` 时经同一份确认按哈希找回候选 |
-| `instance.integrity` | 8 秒预算，超时回部分结果；只给分组计数；额外返回 `profile {ok, unknown, issues[]}`，摘要写出缺声明/缺文件数量；`profile.unknown=true` 且 `ok=true`（这一趟推不出可核对的坐标）时额外给 `profileNote`，说明 `ok` 只表示没发现问题、不表示核对过 |
+| `instance.integrity` | 8 秒预算，超时回部分结果并带 `truncated: true`（`checked` 只数真正核对过的那些，摘要写明「超过时间预算，只核对了前 N 个文件」）；只给分组计数；额外返回 `profile {ok, unknown, issues[]}`，摘要写出缺声明/缺文件数量；`profile.unknown=true` 且 `ok=true`（这一趟推不出可核对的坐标）时额外给 `profileNote`，说明 `ok` 只表示没发现问题、不表示核对过 |
 | `instance.classpath` | 只读：检查这个实例启动时真正会放进 classpath 的条目（客户端 jar / 库 / 兄弟 jar），给 `missing`（不在盘上的相对路径）、`missingCount`、`checked` 与按类别汇总的 `kindCounts`；默认 `detail=summary` 在 `missingCount == 0` 时省略 `entries` 并置 `entriesOmitted: true`，有缺失或显式传 `detail=full` 时返回逐条 `entries`（`kind` / `label` / `exists`）。判据与启动同源（`LauncherManager::classpathEntries()`，库走 `LibraryRules::libraryAllowed` + `artifactFor().hasPath()`，含只有 `name`、没有下载地址的那一类）；路径一律相对游戏根，不给盘符。宿主不支持时回 `unsupported_operation` |
 | `mods.list` | 默认给启用/停用数；`detail=full` 列文件名并逐次确认，≤2000 |
 | `settings.get` | 白名单键的非路径字段（`java.path` 只写不读） |
@@ -669,9 +671,9 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 
 | 工具 | 风险/审批 | 说明 |
 | --- | --- | --- |
-| `loader.listVersions` | 只读（元数据） | 指定 Minecraft 版本可装的加载器版本（新到旧）+ 稳定档标记；走 `VersionManager::requestLoaderVersions` 的同一份列表与镜像规则（NeoForge 无条件同时问镜像，Forge 在选了镜像源时同时问镜像）。宿主等待事件循环 ≥35 秒，同 `(gameVersion, loaderKind)` 的成功列表短缓存 60 秒并复用在飞请求；超时回 `timeout`、网络失败回 `network_error`，均可重试 |
+| `loader.listVersions` | 只读（元数据） | 指定 Minecraft 版本可装的加载器版本（新到旧）+ 稳定档标记；走 `VersionManager::requestLoaderVersions` 的同一份列表与镜像规则（NeoForge 无条件同时问镜像，Forge 在选了镜像源时同时问镜像）。宿主异步等回复（35 秒看门狗，不开嵌套事件循环），同 `(gameVersion, loaderKind)` 的成功列表短缓存 60 秒并复用在飞请求；超时回 `timeout`、网络失败回 `network_error`，均可重试 |
 | `loader.inspect` | 只读（元数据） | 先回实例识别字段（`instanceId` / `minecraftVersion` / `minecraftVersionSource` / `loader`），再对比当前版本与可装列表：`available` / `candidateCount` / `currentLoaderVersion` / `isNewer`（`isNewerKnown` 为假表示两个版本不在同一张表里、比不了）/ `canInstall` / `requiredCapability`。加载器类型按显式参数 → 实例事实 → 展示字段 → `wtfml.meta` 依次识别，扁平 Forge 实例按版本 json 的 `libraries` 认成 Forge，目标版本来自 Forge 列表而不是 Fabric。`canInstall` 按真实条件算：会话只读或宿主没接上时为 false 并给 `requiredCapability=loader.install`；目标版本不在可用列表里时也为 false 并写明原因；可写且版本在列表里时为 true，`note` 给出 `loader.install` → `loader.attach` → `loader.verify` 的下一步（扁平 Forge 建议用 `loader.install` 补自包含 profile）。可传 `minecraftVersion` 显式指定要查的版本；版本认不出或来源冲突时回 `available=false` 与原因 |
-| `loader.install` | 写（`逐项确认`/`自动审批` 计划外确认，计划内由已批准计划覆盖；`完全访问` 自动并生成带「撤销安装」按钮的「已自动执行」卡） | 把指定版本装成**独立的**版本目录（`versions/<loaderId>/`），**不碰任何实例**；钉死的版本号不查可用列表（那份列表要联网，拉不到不再整条失败；版本号先按路径段规矩过一遍），装完核对目录。安装器 Java 由宿主按启动器设置/本机已发现的运行时自动解析后传给安装器，不要求 `javaPath` 参数；失败原因脱敏且不返回本机 Java 路径。两种合法形态都算装好：继承型薄壳 json（带 `inheritsFrom`）与**扁平自包含目录**（没有 `inheritsFrom`，自带客户端 jar、完整 `libraries`、`mainClass` 与 `clientVersion` —— 本程序安装器装出来的就是这一种）。扁平目录额外核对客户端 jar、加载器坐标与 `clientVersion`；结果里同时报 `installedLoaderId` 与同值的 `loaderId`（计划引用哪个字段都能解析）、`layout`（`flat` / `inherited`），`nextStep` 写清 `loader.attach` 与「同版本 attach 是空操作，要重建档案得装不同版本再 attach」。其它核对失败时，只有安装前目标不存在、安装回报的 id 与目标一致、游戏根目录未变，才尝试清理本次创建的派生版本目录。清理要求目录及元数据无链接、json 的 id 与目录名一致，且目录里没有 `mods/` `saves/` `config/` `logs/` `crash-reports/` 任一个（那是玩家已经在用的实例目录）。共享库和资源继续保留，清理成功在结果中给出 `removedVersionDir`。 |
+| `loader.install` | 写（`逐项确认`/`自动审批` 计划外确认，计划内由已批准计划覆盖；`完全访问` 自动并生成带「撤销安装」按钮的「已自动执行」卡） | 把指定版本装成**独立的**版本目录（`versions/<loaderId>/`），**不碰任何实例**；钉死的版本号不查可用列表（那份列表要联网，拉不到不再整条失败；版本号先按路径段规矩过一遍），装完核对目录。安装器 Java 由宿主按启动器设置/本机已发现的运行时自动解析后传给安装器，不要求 `javaPath` 参数；失败原因脱敏且不返回本机 Java 路径。两种合法形态都算装好：继承型薄壳 json（带 `inheritsFrom`）与**扁平自包含目录**（没有 `inheritsFrom`，自带客户端 jar、完整 `libraries`、`mainClass` 与 `clientVersion` —— 本程序安装器装出来的就是这一种）。扁平目录额外核对客户端 jar、加载器坐标与 `clientVersion`；结果里同时报 `installedLoaderId` 与同值的 `loaderId`（计划引用哪个字段都能解析）、`layout`（`flat` / `inherited`），`nextStep` 写清 `loader.attach` 与「同版本 attach 是空操作，要重建档案得装不同版本再 attach」。其它核对失败时，只有安装前目标不存在、安装回报的 id 与目标一致、游戏根目录未变，才尝试清理本次创建的派生版本目录。清理要求目录及元数据无链接、json 的 id 与目录名一致，且目录里没有 `mods/` `saves/` `config/` `logs/` `crash-reports/` 任一个（那是玩家已经在用的实例目录）。共享库和资源继续保留，清理成功在结果中给出 `removedVersionDir`。宿主已有安装或下载在进行、或已有一次加载器安装在飞时当场拒绝，不等终态信号；终态信号按这一发要装的目录名认（算不出来时退到「版本管理器已不在装加载器」），无关的并发下载不会误收尾。 |
 | `loader.attach` | 写（`逐项确认`/`自动审批` 计划外确认，计划内由已批准计划覆盖；`完全访问` 自动并生成带「还原」按钮的「已自动执行」卡） | 先存可校验快照（版本 json、`wtfml.meta`、必要时客户端 jar），再原子落盘。实例与目标加载器目录的版本 json 都走 `InstanceFiles::jsonPath()` 解析，不按 `<id>.json` 硬拼。扁平实例（目标或实例自己有一边没有 `inheritsFrom`）走**整份换核心**：以目标加载器目录的 json 为新底座，`id` 改成实例名、去掉 `inheritsFrom`，旧 `libraries` / `mainClass` / `arguments.jvm` / `arguments.game` 一律不保留（只往扁平 json 里写 `inheritsFrom` 会被合并规则的「子赢」反盖回旧加载器坐标），源实例里非核心的自定义字段与 `arguments.default-user-jvm` 原样保留；随后同步 `wtfml.meta` 的 `loaderName` / `loaderVersion` / `realVersion`（`instanceId` 等其它字段保留），客户端 jar 与目标不一致时先存 pre-image 再原子替换，最后让宿主丢掉该版本的 json / meta 缓存。两边都是继承型薄壳 json 时只改 `inheritsFrom`。目标目录的 `clientVersion` 与实例当前的 Minecraft 版本不一致时拒绝（只切加载器，不换游戏版本）。写后回读核对；只有实例侧 `jsonExists` 为真、目标档案解析可用且已是目标加载器类型 + 版本时才幂等回 `changed=false`，档案缺失则照常写回（`changed=true`）。结果带解析后的 `jsonPath`，改名遗留、不被解析到的另一份版本 json 保留并列进 `preservedJsonPaths` |
 | `loader.verify` | 只读 | 实例挂在哪（`layout`：`inherited` / `flat` / `vanilla`）、加载器目录在不在或扁平目录自带加载器（`loaderAvailable`）、与期望版本是否一致（`matches`）。宿主按 `InstanceFiles::jsonPath()` 读版本 json 并回 `relativeJsonPath`；实例版本 json 缺失时 `layout=vanilla`、`loaderAvailable=false`。扁平实例按版本 json 的 `libraries` 认加载器类型与版本，不因 `wtfml.meta` 缺那两格就报“没有可用的加载器目录”。`matches` 只在 `loaderAvailable` 为真时才可能为真；摘要区分「档案在但版本不符」「档案缺失」「原版」 |
 | `loader.rollback` | 写（`逐项确认`/`自动审批` 计划外确认，计划内由已批准计划覆盖；`完全访问` 自动并生成带「还原」按钮的「已自动执行」卡） | 写前同样对当前那几份文件存一份快照，再把记录里的每一份（版本 json、`wtfml.meta`、客户端 jar）还原成切换之前；幂等，支持从「已自动执行」卡撤销回滚 |
