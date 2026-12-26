@@ -1167,6 +1167,14 @@ Retry later, or set "Image input" to "Supported" in API and model settings.</tra
             <translation>New chat</translation>
         </message>
         <message>
+            <source>已取消图片输入实测，附件仍保留在输入框。</source>
+            <translation>Image input test canceled; attachments are still in the input box.</translation>
+        </message>
+        <message>
+            <source>文件正在提交，无法安全停止；提交结束后会照常给出结果。</source>
+            <translation>Files are being committed, so this can't be stopped safely. The result will appear once the commit finishes.</translation>
+        </message>
+        <message>
             <source>已停止生成，已保留收到的部分。</source>
             <translation>Generation stopped; partial reply kept.</translation>
         </message>
@@ -2217,10 +2225,6 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Missing mod file path.</translation>
         </message>
         <message>
-            <source>上一次地址解析尚未结束。</source>
-            <translation>Previous URL lookup is still running.</translation>
-        </message>
-        <message>
             <source>实例的 Minecraft 版本来源互相矛盾，已停止解析下载地址。</source>
             <translation>The instance's Minecraft version sources conflict, so download URLs weren't resolved.</translation>
         </message>
@@ -2333,12 +2337,28 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Minecraft version or loader version is empty.</translation>
         </message>
         <message>
+            <source>已有安装或下载正在进行，请等结束后再试。</source>
+            <translation>An installation or download is already in progress. Wait for it to finish and try again.</translation>
+        </message>
+        <message>
+            <source>已有一次加载器安装正在进行。</source>
+            <translation>A loader installation is already in progress.</translation>
+        </message>
+        <message>
             <source>已尝试本机检测到的 Java 与启动器管理的 Java %1 运行时，但未能启动安装器：%2</source>
             <translation>Tried the Java detected on this PC and the launcher-managed Java %1 runtime, but the installer couldn't start: %2</translation>
         </message>
         <message>
             <source>加载器安装没有回报终态（可能已中断）。</source>
             <translation>The loader install never reported a final state (it may have been interrupted).</translation>
+        </message>
+        <message>
+            <source>加载器安装没能开始（版本管理器正忙，或这种加载器暂不支持）。</source>
+            <translation>Couldn't start the loader installation (the version manager is busy, or this loader isn't supported).</translation>
+        </message>
+        <message>
+            <source>此宿主只提供异步的加载器版本列表入口。</source>
+            <translation>This host only provides the loader version list asynchronously.</translation>
         </message>
         <message>
             <source>无法识别加载器类型：%1。</source>
@@ -2355,10 +2375,6 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>获取加载器版本列表超时（35 秒）。</source>
             <translation>Fetching the loader version list timed out (35 seconds).</translation>
-        </message>
-        <message>
-            <source>获取加载器版本列表失败。</source>
-            <translation>Couldn't fetch the loader version list.</translation>
         </message>
         <message>
             <source>实例目录不存在。</source>
@@ -2636,8 +2652,12 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Open launcher page</translation>
         </message>
         <message>
-            <source>本次资源操作已取消。</source>
-            <translation>This resource operation was canceled.</translation>
+            <source>操作没有开始。</source>
+            <translation>The operation didn't start.</translation>
+        </message>
+        <message>
+            <source>本次操作已取消。</source>
+            <translation>Operation canceled.</translation>
         </message>
         <message>
             <source>本会话内不再询问。</source>
@@ -2904,8 +2924,16 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Couldn't write %1: %2</translation>
         </message>
         <message>
+            <source>正在获取加载器版本列表…</source>
+            <translation>Getting loader versions…</translation>
+        </message>
+        <message>
             <source>实例不存在，或无法读取其版本信息。</source>
             <translation>The instance doesn't exist, or its version info can't be read.</translation>
+        </message>
+        <message>
+            <source>正在比对加载器版本…</source>
+            <translation>Comparing loader versions…</translation>
         </message>
         <message>
             <source> 扁平 Forge 实例：loader.install 可安装加载器并补齐自包含 profile。</source>
@@ -3306,12 +3334,20 @@ Location: %4
             <translation>Deleted from workspace: %1 (original instance untouched until committed)</translation>
         </message>
         <message>
+            <source>正在创建备份…</source>
+            <translation>Creating backup…</translation>
+        </message>
+        <message>
             <source>备份完成：%1（%2 个文件）</source>
             <translation>Backup complete: %1 (%2 files)</translation>
         </message>
         <message>
             <source>以下文件未能读取，未进入备份：%1</source>
             <translation>These files couldn't be read and aren't in the backup: %1</translation>
+        </message>
+        <message>
+            <source>正在还原备份…</source>
+            <translation>Restoring backup…</translation>
         </message>
         <message>
             <source>已恢复备份 %1（恢复前快照 %2）</source>
@@ -3348,6 +3384,10 @@ Location: %4
         <message>
             <source>loader.attach（同版本 attach 是空操作；要重建档案得装不同版本再 attach）</source>
             <translation>loader.attach (attaching the same version is a no-op; to rebuild the profile, install a different version and attach it)</translation>
+        </message>
+        <message>
+            <source>正在安装加载器…</source>
+            <translation>Installing loader…</translation>
         </message>
         <message>
             <source>已经恢复过了（状态一致，无需再改）。</source>
@@ -4346,6 +4386,10 @@ Location: %4
         <message>
             <source>求解兼容版本集</source>
             <translation>Solve compatible version set</translation>
+        </message>
+        <message>
+            <source>正在处理…</source>
+            <translation>Processing…</translation>
         </message>
         <message>
             <source>source 只收 modrinth 或 curseforge。</source>
@@ -39953,6 +39997,10 @@ Back up the instance first. Continue anyway?</translation>
         <message>
             <source>；加载器 profile 缺 %1 项声明、%2 个文件</source>
             <translation>; the loader profile is missing declarations: %1, files: %2</translation>
+        </message>
+        <message>
+            <source>；超过时间预算，只核对了前 %1 个文件</source>
+            <translation>; time limit reached, only the first %1 files were checked</translation>
         </message>
         <message>
             <source>资源对象 %1</source>

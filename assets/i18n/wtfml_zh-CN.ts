@@ -1147,6 +1147,14 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>已取消图片输入实测，附件仍保留在输入框。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>文件正在提交，无法安全停止；提交结束后会照常给出结果。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>已停止生成，已保留收到的部分。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2180,10 +2188,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>上一次地址解析尚未结束。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>实例的 Minecraft 版本来源互相矛盾，已停止解析下载地址。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -2296,11 +2300,27 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>已有安装或下载正在进行，请等结束后再试。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已有一次加载器安装正在进行。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>已尝试本机检测到的 Java 与启动器管理的 Java %1 运行时，但未能启动安装器：%2</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>加载器安装没有回报终态（可能已中断）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>加载器安装没能开始（版本管理器正忙，或这种加载器暂不支持）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>此宿主只提供异步的加载器版本列表入口。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2317,10 +2337,6 @@
         </message>
         <message>
             <source>获取加载器版本列表超时（35 秒）。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>获取加载器版本列表失败。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2599,7 +2615,11 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>本次资源操作已取消。</source>
+            <source>操作没有开始。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>本次操作已取消。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2867,7 +2887,15 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>正在获取加载器版本列表…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>实例不存在，或无法读取其版本信息。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在比对加载器版本…</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3264,11 +3292,19 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>正在创建备份…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>备份完成：%1（%2 个文件）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>以下文件未能读取，未进入备份：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在还原备份…</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3305,6 +3341,10 @@
         </message>
         <message>
             <source>loader.attach（同版本 attach 是空操作；要重建档案得装不同版本再 attach）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在安装加载器…</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -4303,6 +4343,10 @@
         </message>
         <message>
             <source>求解兼容版本集</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在处理…</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -39292,6 +39336,10 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>；加载器 profile 缺 %1 项声明、%2 个文件</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>；超过时间预算，只核对了前 %1 个文件</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
