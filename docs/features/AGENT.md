@@ -158,7 +158,7 @@ agent/
 
 ### 6.2 元数据与消息
 
-消息状态 `complete/streaming/interrupted/error/tool_pending/awaiting_approval`；审批只存请求、不存「已批准」，重启后作废。完全访问档自动执行的记录存进正文 `autoExecuted`（含 `call.id`、工具与摘要、还原句柄、还原状态与消息锚点 `afterMessageId`），重开会话时插回对应工具卡之后。正文 8 MB / 2000 条上限。正文的 `summary` 存摘要压缩状态（`schema=1`，见 §7.3），与完整消息一起留给重启后继续使用。
+消息状态 `complete/streaming/interrupted/error/tool_pending/awaiting_approval`；审批只存请求、不存「已批准」，重启后作废；重开旧会话时作废过期审批不刷新它的 `updatedAt`（不把它顶到列表最上面）。完全访问档自动执行的记录存进正文 `autoExecuted`（含 `call.id`、工具与摘要、还原句柄、还原状态与消息锚点 `afterMessageId`），重开会话时插回对应工具卡之后。正文 8 MB / 2000 条上限，上限按明文计（加密会话的 `.enc` 在盘上多出 DPAPI 头，存与载用同一口径）。正文的 `summary` 存摘要压缩状态（`schema=1`，见 §7.3），与完整消息一起留给重启后继续使用。
 
 会话元数据带 `unfinished`：这一轮收尾时还有没提交也没回滚的事务就置 true，会话列表在标题前画一颗警示点、悬停提示写「还有没提交或回滚的修复事务」；事务收尾后的下一轮结束时回 false。
 
@@ -393,7 +393,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 
 审批由全局设置 `Agent/PermissionMode` 控制，分三档：`ask`（逐项确认）、`auto`（自动审批，默认）、`full`（完全访问），在智能体页输入框底部工具条选择。策略判断在 `AgentApprovalPolicy::decide()` 中按以下顺序生效：
 
-1. **硬阻断（三档均拒绝）**：D11 外发硬阻断（凭据与二进制）、`fs.write` 路径带 `..` 越界、计划失败态下的非 `play.*` 写操作、修复事务进行中不带 `workspaceId` 的直写原实例以及 `backup.restore` / `instance.repairCore`、关闭「允许诊断命令」时的 `command.diagnose`。
+1. **硬阻断（三档均拒绝）**：D11 外发硬阻断（凭据与二进制）、`fs.write` 路径带 `..` 越界、计划失败态下的非 `play.*` 写操作、确有活动修复事务或已批准修复计划时不带 `workspaceId` 的直写原实例（`fs.write`/`mods.setEnabled`/`mods.installFix`/`mods.remove`）以及 `backup.restore` / `instance.repairCore`、关闭「允许诊断命令」时的 `command.diagnose`。没有活动事务也没有获批计划时，单步写不再硬拦，按权限档走逐次确认。
 2. **底线 6 项（三档均逐次确认，计划批准不覆盖）**：
    - `saves/` 下的 `fs.write`
    - `instance.repairCore`
@@ -409,6 +409,8 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 | 本地只读与启动已有实例 | `diagnostics.*`、`logs.*`、`instance.context`、`java.list`、`skill.load`、`play.instances`/`gameVersions`/`loaderVersions`、`play.launch` | 自动 | 自动 | 自动 |
 | 平台查询 | `resources.search`、`mods.listVersions`/`resolveProject`/`resolveCompatibleSet`、联网 `analyzeCompatibility`/`verifyFiles`、`play.searchModpacks`/`modpackVersions` | 询问（可「本会话允许平台查询」，同一会话同一实例不再逐次） | 自动 | 自动 |
 | 事务工作区修改、测试启动、开事务与建备份 | 同事务工作区内的 `fs.write`/`mods.setEnabled`/`mods.remove`/`mods.installFix`/`settings.set`/`instance.testLaunch`/`mods.bisect`、`repair.begin`、`backup.create` | 询问 | 自动 | 自动 |
+| 临时隔离的测试启动 | 不带 `workspaceId` 的 `instance.testLaunch`（工具自己新建临时工作区，原实例一个字节不改） | 询问 | 自动（计启动次数） | 自动（计启动次数） |
+| 启动器设置与 Java 选择 | 非底线键的 `settings.set`、`java.select` | 询问 | 询问 | 自动（产出「已自动执行」卡） |
 | 计划提交与修改 | `workflow.submitPlan`、`workflow.amendPlan` | 询问 | 询问 | 自动 |
 | 提交修复与有备份/独立目录的真实写 | 非计划覆盖的 `repair.finish(commit)`、`resources.install`、`play.install`、`loader.install`/`attach`/`rollback` | 询问 | 询问 | 自动（产出「已自动执行」卡） |
 | 联网读写 | `web.search`、`web.fetch` | 询问（按 host 本会话放行） | 询问（按 host 本会话放行） | 自动 |
@@ -416,7 +418,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 | 底线 6 项 | 见上 | 询问 | 询问 | 询问 |
 
 - **严格外发（D11）与权限档正交**：打开严格外发时，外发类确认在三档都回到逐次确认（含自动审批与完全访问档下的读取、平台查询与联网），平台查询与 `web.*` 的「本会话放行」按钮隐藏且旧放行失效。智能体页输入框底部工具条在严格外发开着时亮一颗「严格外发已开」胶囊（点它直接关掉严格模式），权限档胶囊的悬停说明里也带一句；审批卡上写明逐次确认的原因（`autoSafeReason`），会话日志的 `approval requested … reason=` 同样记这一句。
-- **同一批只读调用一张卡**：模型一批 `tool_calls` 里的只读调用（本地只读、平台查询、联网）并成一张卡，卡上写「本批共 N 条只读调用，批准后一起放行」；批准后本批剩下的只读调用直接放行，会话日志逐条记 `approval batch-auto … source=batch-card`。严格外发、底线清单与不可批量放行的档位（外部 MCP、真实写入、共享库写入、资源安装）不并卡，卡上也不出这一行。
+- **同一批只读调用一张卡**：模型一批 `tool_calls` 里的只读调用（本地只读、平台查询、联网）并成一张卡，卡上写「本批共 N 条符合条件的可合并只读调用，批准后一起放行」；批准后本批剩下的只读调用直接放行，会话日志逐条记 `approval batch-auto … source=batch-card`。同步派发与异步回来要审批的那一发走同一个出口：异步只读工具同样享受本批批准、卡上也列出后面还能并进来的那几条。卡上的条数按「本批里符合并卡条件的只读调用」算；策略已自动放行的调用不会弹卡，也计在这个数里。严格外发、底线清单与不可批量放行的档位（外部 MCP、真实写入、共享库写入、资源安装）不并卡，卡上也不出这一行。
 - **切档重算挂起的审批卡**：在卡还挂着时切权限档或关掉严格外发，当前这张卡按新档位重算一次；新档位允许就直接放行（走与用户点「允许」同一条路），仍需确认就原样留着。
 - **「已自动执行」卡与撤销**：在「完全访问」档下，上述自动执行的写/安装操作执行前先落盘备份或快照，并产出一条 `AutoExecutedRecord` 存进会话正文 `autoExecuted`。界面在对应工具卡后渲染只读「已自动执行」卡（HUD 显示时同步给出一行提示），按还原类型提供操作按钮：
   - `BackupRestore`（`repair.finish commit`、`resources.install`）：按钮「还原」，按 `backupId` 恢复写前备份。
@@ -655,10 +657,10 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 | 项 | 行为 |
 | --- | --- |
 | 启用条件 | 权限档为 `auto`（自动审批）或 `full`（完全访问）时常开；切到 `ask`（逐项确认）时关闭 |
-| 范围 | 放行四类：同一事务工作区里的 `fs.write`、`mods.setEnabled`、`mods.remove`、`mods.installFix`、带 `workspaceId` 的 `settings.set`（底线清单里的键除外）；工作区内的 `instance.testLaunch` 与 `mods.bisect`（计启动次数）；`repair.begin`；`backup.create`。其余写操作按权限档判定（见 §9.2） |
+| 范围 | 放行四类：同一事务工作区里的 `fs.write`、`mods.setEnabled`、`mods.remove`、`mods.installFix`、带 `workspaceId` 的 `settings.set`（底线清单里的键除外）；工作区内的 `instance.testLaunch` 与 `mods.bisect`（计启动次数）；`repair.begin`；`backup.create`。不带 `workspaceId` 的 `instance.testLaunch` 在「自动审批」与「完全访问」档同样放行并计启动次数：它自己新建一份临时工作区，不碰原实例。其余写操作按权限档判定（见 §9.2） |
 | 时效 | 不设时长与启动次数上限，启动次数只进审计 |
 | 硬禁止 | `fs.write` 路径带 `..`（越出工作区）。底线 6 项由 `AgentApprovalPolicy::alwaysConfirm()` 在前段直接判成逐次确认 |
-| 自动回滚 | `repair.verify` 失败时事务工具自动调 `repair.finish(rollback)`，把回滚结果并进验证结果。显式传 `keepWorkspaceOnFailure: true` 时跳过自动回滚，事务落 `failed` 并保留工作区，之后仍可用 `repair.finish(rollback)` 收敛；默认行为不变 |
+| 自动回滚 | `repair.verify` 失败时事务工具自动调 `repair.finish(rollback)`，把回滚结果并进验证结果（`autoRollback.ok`）。工作流认这一条：事务已回滚就回到 `Collect`，不再停在 `Failed` 建议再调 `repair.finish`。回滚在飞时取消不会再对同一 `toolCallId` 补一条取消结果，回滚收尾时交付唯一一条合并结果。显式传 `keepWorkspaceOnFailure: true` 时跳过自动回滚，事务落 `failed` 并保留工作区，之后仍可用 `repair.finish(rollback)` 收敛；默认行为不变 |
 | 绑定与失效 | `AgentCompositeToolEngine` 在**每次**工具调用前调 `Authorizer::revalidate()` 复核会话与实例，切会话/换实例/关窗清状态；关窗时停测试进程。事务结束只清事务绑定，下一个 `repair.begin` 换绑新事务 |
 | 审计 | 事务结束写 `agent/transactions/<id>/audit.json`：实例、事务、实际操作（覆盖计划内与自动放行的 `repair.begin` / 事务内写入 / `repair.verify` / 启动工具终态，不提前记 `pending`）、启动次数（含 `repair.verify` / `instance.testLaunch` / `mods.bisect`）、验证（剥离 `logTail` 与 `evidence`）、最终状态、回滚结果；同时挂进 `repair.finish` 的结果数据 |
 
