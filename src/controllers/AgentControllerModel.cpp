@@ -320,6 +320,10 @@ void AgentController::openSettings() {
         m_settingsPage->setImageSupportNote(imageSupportNote(
             m_profile.imageInput, m_profile.providerId, m_profile.baseUrl, m_profile.model,
             m_profile.authMode));
+        // 复用窗口时这三项也按现在的设置重摆：漏掉的话页面显示的是上一次打开时的旧值。
+        m_settingsPage->setWebSearchEndpoint(AgentSettings::webSearchEndpoint());
+        m_settingsPage->setDiagnoseCommands(AgentSettings::diagnoseCommandsEnabled());
+        m_settingsPage->setRepairCases(AgentSettings::repairCasesEnabled());
         m_overlay->showPage(m_settingsPage, QCoreApplication::translate("AgentController", "API 与模型设置"));
         return;
     }

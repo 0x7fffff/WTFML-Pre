@@ -90,6 +90,8 @@ private:
     AgentRepairTransactionStore m_store;
     QHash<QString, Pending> m_pending;
     bool m_active = false;
+    /// Auto-safe 自动回滚在飞（D12）：回滚收尾前 `cancelPending()` 不再对同一 toolCallId 补发结果。
+    bool m_autoRollbackActive = false;
     const AgentAutoSafe::Authorizer *m_autoSafe = nullptr;
     Agent::ToolCall m_activeCall;
     Agent::ToolCall m_autoRollbackCall;

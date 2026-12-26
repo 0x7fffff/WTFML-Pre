@@ -374,6 +374,65 @@ public:
     AgentToolSink m_sink;
 };
 
+/// #500：`fs.list` 同步要一张可并卡的审批；`fs.read` 先回 Pending、回来再要一张可并卡的审批。
+class AsyncBatchEngine : public AgentToolEngine {
+public:
+    QJsonArray schemas() const override {
+        return QJsonArray{
+            QJsonObject{{QStringLiteral("type"), QStringLiteral("function")},
+                        {QStringLiteral("function"),
+                         QJsonObject{{QStringLiteral("name"), QStringLiteral("fs_list")}}}},
+            QJsonObject{{QStringLiteral("type"), QStringLiteral("function")},
+                        {QStringLiteral("function"),
+                         QJsonObject{{QStringLiteral("name"), QStringLiteral("fs_read")}}}}};
+    }
+    AgentToolResult invoke(const Agent::ToolCall &call) override {
+        ++invokeCount;
+        const QString internal = AgentToolRegistry::internalName(call.name);
+        if (internal == QStringLiteral("fs.read")) {
+            asyncCall = call;
+            AgentToolResult result;
+            result.status = AgentToolResult::Status::Pending;
+            result.summary = QStringLiteral("等异步结果");
+            return result;
+        }
+        AgentToolResult result;
+        result.status = AgentToolResult::Status::ApprovalRequired;
+        result.summary = QStringLiteral("需要审批");
+        result.approval = QJsonObject{{QStringLiteral("approvalId"), QStringLiteral("a-") + call.id},
+                                      {QStringLiteral("tool"), call.name},
+                                      {QStringLiteral("batchMergeable"), true}};
+        return result;
+    }
+    AgentToolResult resolveApproval(const QString &, bool approved) override {
+        ++resolvedCount;
+        AgentToolResult result;
+        result.status = approved ? AgentToolResult::Status::Ok : AgentToolResult::Status::Error;
+        result.summary = QStringLiteral("已放行");
+        return result;
+    }
+    void cancelPending() override {}
+    bool handles(const QString &internalName) const override {
+        return internalName == QStringLiteral("fs.list") || internalName == QStringLiteral("fs.read");
+    }
+    void setCompletionSink(AgentToolSink sink) override { m_sink = std::move(sink); }
+    /// 异步那一发回来要一次审批（可并卡）。
+    void deliverApproval() {
+        AgentToolResult result;
+        result.status = AgentToolResult::Status::ApprovalRequired;
+        result.summary = QStringLiteral("需要审批");
+        result.approval = QJsonObject{{QStringLiteral("approvalId"), QStringLiteral("a-async")},
+                                      {QStringLiteral("tool"), asyncCall.name},
+                                      {QStringLiteral("batchMergeable"), true}};
+        if (m_sink) m_sink(asyncCall, result);
+    }
+
+    int invokeCount = 0;
+    int resolvedCount = 0;
+    Agent::ToolCall asyncCall;
+    AgentToolSink m_sink;
+};
+
 class CountingEngine : public AgentToolEngine {
 public:
     QJsonArray schemas() const override {
@@ -1592,6 +1651,108 @@ void runAgentLoopTests() {
         check(waitFor([&] { return loop.state() == AgentLoop::State::Completed; }) &&
                   engine.resolvedCount == 1,
               "Loop 异步审批：批准之后这一轮完成");
+    }
+    {
+        // #500：同一批里先弹的那张合并卡批准之后，异步回来又要审批的那一发直接放行，不再弹第二张卡。
+        FakeModelClient client;
+        Agent::ToolCall listCall;
+        listCall.id = QStringLiteral("call-list");
+        listCall.name = QStringLiteral("fs.list");
+        listCall.arguments = QJsonObject{{QStringLiteral("path"), QStringLiteral("mods")}};
+        Agent::ToolCall readCall;
+        readCall.id = QStringLiteral("call-read");
+        readCall.name = QStringLiteral("fs.read");
+        readCall.arguments = QJsonObject{{QStringLiteral("path"), QStringLiteral("config/a.toml")}};
+        client.scriptedRounds = {{listCall, readCall}};
+        AsyncBatchEngine engine;
+        AgentLoop loop(&client);
+        loop.setToolEngine(&engine);
+        AgentLoop::Config config;
+        config.profile.baseUrl = QStringLiteral("https://api.example.com/v1");
+        config.profile.model = QStringLiteral("m");
+        config.apiKey = QStringLiteral("k");
+        loop.setConfig(config);
+        loop.setHistory({user(QStringLiteral("查目录并读配置"))});
+        int cards = 0;
+        int batchCount = 0;
+        int batchApplied = 0;
+        QObject::connect(&loop, &AgentLoop::approvalRequested, &loop,
+                         [&](const QString &, const Agent::ToolCall &, const QJsonObject &request) {
+                             ++cards;
+                             batchCount = request.value(QStringLiteral("batch"))
+                                              .toObject()
+                                              .value(QStringLiteral("count"))
+                                              .toInt(0);
+                         });
+        QObject::connect(&loop, &AgentLoop::batchApprovalApplied, &loop,
+                         [&](const Agent::ToolCall &, const QString &) { ++batchApplied; });
+        loop.start();
+        check(waitFor([&] { return loop.state() == AgentLoop::State::AwaitingApproval; }),
+              "#500 异步合并：同步那一发先弹卡");
+        check(cards == 1 && batchCount == 2, "#500 异步合并：卡上写明本批共 2 条",
+              QStringLiteral("cards=%1 batch=%2").arg(cards).arg(batchCount));
+        loop.resolveApproval(true);
+        check(waitFor([&] {
+                  return loop.state() == AgentLoop::State::ExecutingTool &&
+                         engine.asyncCall.id == readCall.id;
+              }),
+              "#500 异步合并：批准后异步那一发进入等待");
+        engine.deliverApproval();
+        check(waitFor([&] { return loop.state() == AgentLoop::State::Completed; }),
+              "#500 异步合并：异步那一发放行后这一轮跑完");
+        check(cards == 1 && engine.resolvedCount == 2 && batchApplied == 1,
+              "#500 异步合并：异步要审批的那一发由本批批准覆盖，不再弹卡",
+              QStringLiteral("cards=%1 resolved=%2 applied=%3")
+                  .arg(cards).arg(engine.resolvedCount).arg(batchApplied));
+    }
+    {
+        // #500：异步那一发回来要审批时，本批后面还能并进同一张卡的那几条照样列在卡上。
+        FakeModelClient client;
+        Agent::ToolCall readCall;
+        readCall.id = QStringLiteral("call-read");
+        readCall.name = QStringLiteral("fs.read");
+        readCall.arguments = QJsonObject{{QStringLiteral("path"), QStringLiteral("config/a.toml")}};
+        Agent::ToolCall listCall;
+        listCall.id = QStringLiteral("call-list");
+        listCall.name = QStringLiteral("fs.list");
+        listCall.arguments = QJsonObject{{QStringLiteral("path"), QStringLiteral("mods")}};
+        client.scriptedRounds = {{readCall, listCall}};
+        AsyncBatchEngine engine;
+        AgentLoop loop(&client);
+        loop.setToolEngine(&engine);
+        AgentLoop::Config config;
+        config.profile.baseUrl = QStringLiteral("https://api.example.com/v1");
+        config.profile.model = QStringLiteral("m");
+        config.apiKey = QStringLiteral("k");
+        loop.setConfig(config);
+        loop.setHistory({user(QStringLiteral("读配置并查目录"))});
+        int cards = 0;
+        int batchCount = 0;
+        QStringList peerIds;
+        QObject::connect(&loop, &AgentLoop::approvalRequested, &loop,
+                         [&](const QString &, const Agent::ToolCall &, const QJsonObject &request) {
+                             ++cards;
+                             const QJsonObject batch = request.value(QStringLiteral("batch")).toObject();
+                             batchCount = batch.value(QStringLiteral("count")).toInt(0);
+                             for (const QJsonValue &peer : batch.value(QStringLiteral("peers")).toArray()) {
+                                 peerIds.append(peer.toObject().value(QStringLiteral("callId")).toString());
+                             }
+                         });
+        loop.start();
+        check(waitFor([&] { return loop.state() == AgentLoop::State::ExecutingTool; }),
+              "#500 异步并卡：先等异步结果");
+        engine.deliverApproval();
+        check(waitFor([&] { return loop.state() == AgentLoop::State::AwaitingApproval; }),
+              "#500 异步并卡：异步结果要审批时弹卡");
+        check(cards == 1 && batchCount == 2 && peerIds.contains(listCall.id),
+              "#500 异步并卡：卡上列出本批后面的可合并调用",
+              QStringLiteral("cards=%1 batch=%2 peers=%3")
+                  .arg(cards).arg(batchCount).arg(peerIds.join(QLatin1Char(','))));
+        loop.resolveApproval(true);
+        check(waitFor([&] { return loop.state() == AgentLoop::State::Completed; }) &&
+                  cards == 1 && engine.resolvedCount == 2,
+              "#500 异步并卡：批准后本批剩下的只读调用直接放行",
+              QStringLiteral("cards=%1 resolved=%2").arg(cards).arg(engine.resolvedCount));
     }
     {
         FakeModelClient client;

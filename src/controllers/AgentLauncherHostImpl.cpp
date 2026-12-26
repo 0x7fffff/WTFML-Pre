@@ -1279,8 +1279,12 @@ bool AgentLauncherHostImpl::applySetting(const QString &key, const QJsonValue &v
         m_owner->m_javaSettings->setAutoMemory(value.toBool());
     } else if (key == QStringLiteral("memory.xmx")) {
         m_owner->m_javaSettings->setXmx(value.toInt());
+        // setXmx()/setXms()/setExtraJvmArgs() 只改内存成员，不落盘；这里不补一句 save()，
+        // 智能体调过的内存与 JVM 参数重启启动器后就静默丢回去了。
+        m_owner->m_javaSettings->save();
     } else if (key == QStringLiteral("memory.xms")) {
         m_owner->m_javaSettings->setXms(value.toInt());
+        m_owner->m_javaSettings->save();
     } else if (key == QStringLiteral("java.autoSelect")) {
         m_owner->m_javaSettings->setAutoSelectJava(value.toBool());
         m_owner->m_javaSettings->save();
@@ -1289,6 +1293,7 @@ bool AgentLauncherHostImpl::applySetting(const QString &key, const QJsonValue &v
         m_owner->m_javaSettings->save();
     } else if (key == QStringLiteral("args.extraJvm")) {
         m_owner->m_javaSettings->setExtraJvmArgs(value.toString());
+        m_owner->m_javaSettings->save();
     } else if (key == QStringLiteral("launch.wrapper")) {
         m_owner->m_settings->setLaunchWrapper(value.toString());
     } else if (key == QStringLiteral("launch.afterLaunch")) {

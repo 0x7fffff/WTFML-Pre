@@ -462,7 +462,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>本批共 %1 条只读调用，批准后一起放行。</source>
+            <source>本批共 %1 条符合条件的可合并只读调用，批准后一起放行。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
