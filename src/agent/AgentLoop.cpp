@@ -513,6 +513,8 @@ void AgentLoop::startCompaction() {
     request.sendTemperature = m_config.profile.sendTemperature;
     request.sendToolChoice = false;
     request.streamUsageUnsupported = m_config.profile.streamUsageUnsupported;
+    // 压缩请求不带思考强度：摘要只是机械转写，按用户档位再推理一遍只是白花 token。
+    request.reasoningEffort.clear();
     request.purpose = QStringLiteral("compaction");
     m_compactionStart = start;
     m_pendingStateBlock = stateBlock;
@@ -663,6 +665,7 @@ void AgentLoop::beginRequest(bool isRetry) {
     request.maxTokensField = m_config.profile.maxTokensField;
     request.systemRole = m_config.profile.systemRole;
     request.reasoningEcho = m_config.profile.reasoningEcho;
+    request.reasoningEffort = m_config.profile.reasoningEffort;
     request.sendTemperature = m_config.profile.sendTemperature;
     request.sendToolChoice = m_config.profile.sendToolChoice;
     request.tools = tools;
@@ -997,6 +1000,7 @@ void AgentLoop::startClosingRound(const Agent::Error &error) {
     request.maxTokensField = m_config.profile.maxTokensField;
     request.systemRole = m_config.profile.systemRole;
     request.reasoningEcho = m_config.profile.reasoningEcho;
+    request.reasoningEffort = m_config.profile.reasoningEffort;
     request.sendTemperature = m_config.profile.sendTemperature;
     // 空工具表：收尾轮不给工具，模型只能写字。
     request.tools = {};

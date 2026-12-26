@@ -888,6 +888,7 @@ void runAgentLoopTests() {
         config.profile.maxOutput = 200;
         config.apiKey = QStringLiteral("k");
         config.sessionId = QStringLiteral("session-state-block");
+        config.profile.reasoningEffort = QStringLiteral("high");
         loop.setConfig(config);
         loop.setRetryDelaysForTest({0, 0});
         const QString stateBlock =
@@ -919,6 +920,9 @@ void runAgentLoopTests() {
             check(chat.messages.constFirst().content.startsWith(stateBlock) &&
                       loop.compaction().stateBlock == stateBlock && providerCalls == 1,
                   "★ Loop：压缩后的请求以状态块开头，状态块只取一次并存进摘要状态");
+            check(compaction.reasoningEffort.isEmpty() &&
+                      chat.reasoningEffort == QStringLiteral("high"),
+                  "#502 思考强度：对话请求带上配置档位，压缩请求不发");
             check(compaction.maxOutput == config.profile.maxOutput,
                   "★ Loop：压缩请求遵守配置的输出上限",
                   QString::number(compaction.maxOutput));
@@ -1355,6 +1359,7 @@ void runAgentLoopTests() {
         config.profile.baseUrl = QStringLiteral("https://api.example.com/v1");
         config.profile.model = QStringLiteral("m");
         config.apiKey = QStringLiteral("k");
+        config.profile.reasoningEffort = QStringLiteral("low");
         config.maxSessionToolCalls = 1;
         loop.setConfig(config);
         loop.setHistory({user(QStringLiteral("查一下目录"))});
@@ -1393,6 +1398,8 @@ void runAgentLoopTests() {
                   client.requests.constLast().tools.isEmpty() &&
                   !client.requests.constLast().sendToolChoice,
               "Loop 会话上限：收尾请求不带工具表");
+        check(client.requests.constLast().reasoningEffort == QStringLiteral("low"),
+              "#502 思考强度：收尾轮同样带上配置档位");
         // 超限时模型刚发来的那几条 tool_calls 必须逐条补上 tool 消息：
         // 只清掉 assistant 的 toolCalls 会留下一串没有 response 的 id，
         // 下一次发消息会被服务端整轮拒绕。

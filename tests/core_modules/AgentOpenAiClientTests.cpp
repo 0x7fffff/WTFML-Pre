@@ -163,6 +163,7 @@ void runAgentOpenAiClientTests() {
     request.purpose = QStringLiteral("compaction");
     request.stream = false;
     request.reasoningEcho = QStringLiteral("send-back");
+    request.reasoningEffort = QStringLiteral("medium");
     request.messages.first().modelContext = QStringLiteral("Workflow state: collect");
     Agent::Message assistant;
     assistant.role = Agent::Role::Assistant;
@@ -185,6 +186,8 @@ void runAgentOpenAiClientTests() {
     check(jsonRequest.value(QStringLiteral("stream")).isBool() && !jsonRequest.value(QStringLiteral("stream")).toBool() &&
               jsonMessages.at(2).toObject().value(QStringLiteral("reasoning_content")).toString() == assistant.reasoning,
           "#163 实际 API 请求按配置发送非流式与历史推理");
+    check(jsonRequest.value(QStringLiteral("reasoning_effort")).toString() == QStringLiteral("medium"),
+          "#502 思考强度随请求下发到线上负载");
 
     prepareResponse("200 OK", "text/event-stream",
         "data: {\"choices\":[{\"delta\":{\"content\":\"ready\"},\"finish_reason\":\"stop\"}],\"usage\":null}\n\n"

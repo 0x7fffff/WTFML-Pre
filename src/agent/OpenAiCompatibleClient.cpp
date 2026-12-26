@@ -557,6 +557,7 @@ void OpenAiCompatibleClient::begin(const Agent::ModelRequest &request, bool conn
         profile.maxTokensField = request.maxTokensField;
         profile.systemRole = request.systemRole;
         profile.reasoningEcho = request.reasoningEcho;
+        profile.reasoningEffort = request.reasoningEffort;
         profile.sendTemperature = request.sendTemperature;
         profile.sendToolChoice = request.sendToolChoice;
         profile.streamUsageUnsupported = request.streamUsageUnsupported;
