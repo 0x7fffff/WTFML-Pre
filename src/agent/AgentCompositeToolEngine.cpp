@@ -241,6 +241,12 @@ bool AgentCompositeToolEngine::allowsResultReuse(const Agent::ToolCall &call) co
            !m_workflow->stepAllows(AgentToolRegistry::internalName(call.name));
 }
 
+bool AgentCompositeToolEngine::allowsConcurrentRead(const Agent::ToolCall &call) const {
+    // 分派到哪个子引擎就问哪个：单槽引擎（模组引擎的写任务 / 二分）自己回 false。
+    const AgentToolEngine *engine = findEngine(AgentToolRegistry::internalName(call.name));
+    return engine != nullptr && engine->allowsConcurrentRead(call);
+}
+
 QJsonArray AgentCompositeToolEngine::engineSchemas() const {
     QJsonArray result;
     for (const AgentToolEngine *engine : m_engines) {

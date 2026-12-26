@@ -65,8 +65,8 @@ bool copyTree(const QString &from, const QString &to, int *filesLeft, qint64 *by
 }  // namespace
 
 AgentToolResult AgentModToolEngine::startBisect(const Pending &pending) {
-    if (m_active) {
-        // #498：审批后目标已被别的作业占用 —— 直接报冲突，不再假挂起等一个永远不会来的回调。
+    if (m_active || !m_readRuns.isEmpty()) {
+        // #498/#499：审批后目标已被别的作业或只读联网任务占用 —— 直接报冲突，不再假挂起。
         return errorResult(Agent::ErrorKind::ToolError,
                            QCoreApplication::translate("AgentModToolEngine", "已有一个模组任务在运行。"),
                            QStringLiteral("transaction_conflict"));

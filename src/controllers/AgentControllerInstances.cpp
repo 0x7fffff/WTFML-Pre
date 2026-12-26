@@ -184,7 +184,8 @@ bool AgentController::askAboutUpgradeFailure(const QString &context, const QStri
     }
     lockInstanceForHandoff(findInstance(instanceId, false));
     startIncident(AgentRepairState::Reason::kUserNewProblem);
-    m_pendingAttachSkills << QStringLiteral("mod-maintenance") << QStringLiteral("repair-plan");
+    m_pendingAttachSkills << QStringLiteral("mod-maintenance") << QStringLiteral("upgrade")
+                          << QStringLiteral("repair-plan");
     flushSave(true);
     refreshSessions();
     refreshChipBar();
@@ -585,4 +586,40 @@ QString AgentController::orphanTransactionNotice() const {
                : QStringLiteral("Open transaction from an earlier session: %1 (%2). "
                                 "Call repair.recover to roll it back or adopt it.")
                      .arg(record.id, detail);
+}
+
+QString AgentController::lockedInstanceSummary() const {
+    const QString instanceId = lockedClientId();
+    if (instanceId.isEmpty() || m_launcherHost == nullptr) return {};
+    AgentDiagnosticProjection::InstanceFacts facts;
+    QString problem;
+    // 读不到实例事实就不给这一行：一份全 0 的摘要会被读成「没装模组」。
+    if (!m_launcherHost->instanceFacts(instanceId, &facts, &problem)) return {};
+    QStringList parts;
+    if (!facts.instanceName.isEmpty()) {
+        parts.append(QStringLiteral("name=%1").arg(facts.instanceName));
+    }
+    parts.append(QStringLiteral("minecraft=%1")
+                     .arg(facts.minecraftVersion.isEmpty() ? QStringLiteral("unknown")
+                                                           : facts.minecraftVersion));
+    parts.append(facts.loaderName.isEmpty()
+                     ? QStringLiteral("loader=vanilla-or-unknown")
+                     : QStringLiteral("loader=%1 %2").arg(facts.loaderName, facts.loaderVersion));
+    if (facts.xmxMb > 0) {
+        parts.append(QStringLiteral("Xmx=%1 MB (%2)")
+                         .arg(facts.xmxMb)
+                         .arg(facts.autoMemory ? QStringLiteral("auto")
+                                               : QStringLiteral("manual")));
+    }
+    parts.append(QStringLiteral("mods=%1 enabled, %2 disabled")
+                     .arg(facts.modCount)
+                     .arg(facts.disabledModCount));
+    if (facts.requiredJavaMajor > 0) {
+        parts.append(QStringLiteral("requiredJava=%1").arg(facts.requiredJavaMajor));
+    }
+    if (facts.usedJavaMajor > 0) {
+        parts.append(QStringLiteral("javaInUse=%1").arg(facts.usedJavaMajor));
+    }
+    // 固定英文、不走翻译：这一行只进 `modelContext`，不进用户气泡（同 `orphanTransactionNotice`）。
+    return QStringLiteral("Locked instance: %1.").arg(parts.join(QStringLiteral(", ")));
 }
