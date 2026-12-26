@@ -463,7 +463,11 @@ void AgentLoop::startCompaction() {
     const int budget = AgentContextBuilder::budgetFor(window, maxOutput);
     const double calibration = estimateCalibration();
     const int transcriptBudget = int(double(budget) / calibration);
-    const QString stateBlock = m_stateBlockProvider ? m_stateBlockProvider() : QString();
+    // 状态块最多占前缀预算的一半：剩下的一半留给交接摘要与最近原话（#502-2）。
+    const int prefixBudget =
+        qMax(1, transcriptBudget * AgentContextCompactor::recentUserPercent() / 100);
+    const QString stateBlock =
+        m_stateBlockProvider ? m_stateBlockProvider(qMax(64, prefixBudget / 2)) : QString();
     qsizetype start = 0;
     QList<Agent::Message> ask;
     if (problem.isEmpty()) {

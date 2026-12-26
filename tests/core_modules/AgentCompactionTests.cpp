@@ -642,5 +642,50 @@ void runAgentCompactionTests() {
               "#389 压缩：转录里出现图片与文本附件的元数据", problem.isEmpty() ? record : problem);
     }
 
+    {
+        // #502-2：状态块自己就占满前缀预算时，摘要不能被压成一个省略号。
+        AgentContextCompactor::State state;
+        state.summary = QString(600, QChar(u'文'));
+        state.coveredThroughId = QStringLiteral("u0");
+        state.stateBlock = QString(3000, QLatin1Char('s'));
+        const QList<Agent::Message> squeezed{
+            msg(QStringLiteral("u0"), Agent::Role::User, QStringLiteral("较早原话")),
+            msg(QStringLiteral("a2"), Agent::Role::Assistant, QStringLiteral("答")),
+            msg(QStringLiteral("u2"), Agent::Role::User, QStringLiteral("当前问题")),
+        };
+        const auto squeezedProjection = AgentContextCompactor::project(squeezed, state, 4000);
+        const QString squeezedHead =
+            squeezedProjection.messages.isEmpty() ? QString()
+                                                  : squeezedProjection.messages.constFirst().content;
+        check(squeezedProjection.problem.isEmpty() && squeezedHead.startsWith(state.stateBlock) &&
+                  squeezedHead.contains(state.summary.left(120)),
+              "#502-2 压缩：状态块占满前缀预算时交接摘要仍按保底保留",
+              QStringLiteral("摘要保留 %1 字")
+                  .arg(squeezedHead.count(QChar(u'文'))));
+
+        // 状态块自己按 token 上限出：超了就对半砍各段条数，头几行照旧。
+        AgentSessionStateBlock::Input busy;
+        busy.instanceId = QStringLiteral("inst-1");
+        busy.instanceName = QStringLiteral("整合包");
+        for (int i = 0; i < 40; ++i) {
+            AgentRepairState::WriteRecord write;
+            write.tool = QStringLiteral("mods.installFix");
+            write.paths = {QStringLiteral("mods/some-mod-%1.jar").arg(i)};
+            write.transactionId = QStringLiteral("tx-1");
+            busy.writes.append(write);
+            busy.sealedCalls.append(QStringLiteral("mods.installFix {\"projectId\":\"p%1\"}").arg(i));
+        }
+        const QString fullBlock = AgentSessionStateBlock::render(busy);
+        const QString fitted = AgentSessionStateBlock::render(busy, 200);
+        check(AgentContextBuilder::estimateTokens(fullBlock) > 200 &&
+                  AgentContextBuilder::estimateTokens(fitted) <= 200 &&
+                  fitted.contains(QStringLiteral("- locked instance: 整合包 (inst-1)")) &&
+                  fitted.contains(QStringLiteral("earlier writes not listed")),
+              "#502-2 状态块：超 token 上限时对半砍条数，实例行与未列出的条数照旧",
+              QStringLiteral("%1 -> %2 token")
+                  .arg(AgentContextBuilder::estimateTokens(fullBlock))
+                  .arg(AgentContextBuilder::estimateTokens(fitted)));
+    }
+
     runCompactionKeepsSkillsTests();
 }

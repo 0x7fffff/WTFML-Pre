@@ -41,6 +41,8 @@ struct Input {
 };
 
 /// 状态块正文。@p input 里什么都没有时也照出（各行写 `none`）：格式固定，前缀才稳定。
-QString render(const Input &input);
+/// @param maxTokens > 0 时把各段条数对半砍到估算 token 不超它为止（#502-2）：状态块占满前缀
+/// 预算会把交接摘要挤成一个省略号。0 = 不限，按各段默认条数出。
+QString render(const Input &input, int maxTokens = 0);
 
 }  // namespace AgentSessionStateBlock

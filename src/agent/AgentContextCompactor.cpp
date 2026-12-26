@@ -25,6 +25,10 @@ constexpr int kTriggerPercent = 85;
 constexpr int kRecentUserPercent = 10;
 /// 压缩请求的对话记录最多占输入预算的多少：其余留给输出与摘要。
 constexpr int kTranscriptPercent = 90;
+/// 交接摘要的保底预算（token）：状态块和标签把前缀预算占满时，摘要至少还要留这么多，
+/// 否则整份交接摘要被压成一个省略号（#502-2）。前缀因此可以越过 10% 这一档 —— 它是软约定，
+/// 真正拦输入的是 `AgentContextBuilder::build()` 的预算判断。
+constexpr int kSummaryFloorTokens = 600;
 
 /// 压缩请求里各类消息保留多少字符：只要结论与证据 id，不要整段日志原文。
 constexpr int kUserChars = 1500;
@@ -298,12 +302,13 @@ Projection project(const QList<Agent::Message> &history, const State &state, int
         "Summary of the earlier conversation (original messages were compacted):\n%1");  // i18n-ignore
     // 标签和正文之间的空行也算前缀的 token，先扣掉再压摘要。
     const int labelTokens = AgentContextBuilder::estimateTokens(summaryTemplate.arg(QString()));
-    // 状态块不截断：它先占额度，摘要与最近原话只能用剩下的。
+    // 状态块不截断：它先占额度，摘要与最近原话只能用剩下的；摘要自己另有保底（#502-2）。
     QString prefixText;
     if (!state.stateBlock.isEmpty()) prefixText = state.stateBlock + QStringLiteral("\n\n");
     int used = AgentContextBuilder::estimateTokens(prefixText);
+    const int summaryFloor = qMin(kSummaryFloorTokens, qMax(1, prefixBudget - labelTokens - 2));
     prefixText += summaryTemplate.arg(clampToTokens(
-        state.summary, qMax(1, prefixBudget - used - labelTokens - 2)));
+        state.summary, qMax(summaryFloor, prefixBudget - used - labelTokens - 2)));
     used = AgentContextBuilder::estimateTokens(prefixText);
 
     // 窗口从 assistant 开始（一轮中途压缩）时，摘要后补一条用户消息，固定带覆盖点之前的最后一条

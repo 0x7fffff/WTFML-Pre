@@ -232,7 +232,9 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
     };
     m_loop->setToolEngine(m_execution);
     // 压缩那一刻由控制器现算一份程序状态块（#300）：工具层与事务记录都在它手里。
-    m_loop->setStateBlockProvider([this] { return stateBlockForCompaction(); });
+    m_loop->setStateBlockProvider([this](int maxTokens) {
+        return stateBlockForCompaction(maxTokens);
+    });
     m_saveTimer = new QTimer(this);
     m_saveTimer->setSingleShot(true);
     m_saveTimer->setInterval(2000);

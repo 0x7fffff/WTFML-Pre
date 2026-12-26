@@ -416,7 +416,8 @@ private:
     /// 本处置的事务 {transactionId, workspaceId}：任务状态里那个 id，active 且实例对得上才回值。
     QPair<QString, QString> incidentTransaction() const;
     /// 压缩时刻注入摘要前缀的程序状态块（#300）：实例、事务、计划、写入流水、证据与封口签名。
-    QString stateBlockForCompaction() const;
+    /// @param maxTokens 给这份状态块的 token 上限（0 = 不限）；超了就对半砍各段条数。
+    QString stateBlockForCompaction(int maxTokens = 0) const;
     /// 状态落盘：加密会话去掉证据摘要原文。
     void saveRepairState(const AgentRepairState::State &state);
     void refreshChipBar();

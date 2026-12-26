@@ -86,7 +86,8 @@ public:
     AgentContextCompactor::State compaction() const { return m_compaction; }
     /// 压缩时刻的程序状态块（#300）：控制器从会话锁、事务、计划、写入流水与封口签名现算一份。
     /// 压缩那一刻取一次、存进摘要状态，之后两次压缩之间不再变（保住前缀缓存）。
-    using StateBlockProvider = std::function<QString()>;
+    /// 形参是给这份状态块的 token 上限（0 = 不限）。
+    using StateBlockProvider = std::function<QString(int maxTokens)>;
     void setStateBlockProvider(StateBlockProvider provider) {
         m_stateBlockProvider = std::move(provider);
     }

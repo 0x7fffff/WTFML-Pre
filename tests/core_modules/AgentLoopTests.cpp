@@ -895,7 +895,7 @@ void runAgentLoopTests() {
             QStringLiteral("Machine state:\n- locked instance: 整合包 (inst-1)\n"
                            "- files written in this session: resources.install | mods/a.jar");
         int providerCalls = 0;
-        loop.setStateBlockProvider([&] {
+        loop.setStateBlockProvider([&](int) {
             ++providerCalls;
             return stateBlock;
         });
