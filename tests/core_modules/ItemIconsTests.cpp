@@ -395,6 +395,48 @@ QMap<QString, QByteArray> itemsJarEntries() {
             {"type":"minecraft:model","model":"minecraft:block/bed_head"},
             {"type":"minecraft:special","base":"minecraft:item/shield",
              "model":{"type":"minecraft:shield"}}]}})");
+    // 子模型的 transformation 只能算一次：`[0,0,0.5]` 是挪半格（8 个模型单位），
+    // 写成两遍就成了挪一整格 —— 拿「把平移直接写进 elements 坐标」的单层模型对账。
+    entries.insert(
+        QStringLiteral("assets/minecraft/models/block/shift_source.json"),
+        R"({"parent":"minecraft:block/block","textures":{"all":"minecraft:block/bed_a"},"elements":[
+           {"from":[0,0,0],"to":[8,8,8],"faces":{
+             "down":{"texture":"#all","uv":[0,0,16,16]},"up":{"texture":"#all","uv":[0,0,16,16]},
+             "north":{"texture":"#all","uv":[0,0,16,16]},"south":{"texture":"#all","uv":[0,0,16,16]},
+             "west":{"texture":"#all","uv":[0,0,16,16]},"east":{"texture":"#all","uv":[0,0,16,16]}}}]})");
+    entries.insert(
+        QStringLiteral("assets/minecraft/models/block/shift_combined.json"),
+        R"({"parent":"minecraft:block/block","textures":{"all":"minecraft:block/bed_a"},"elements":[
+           {"from":[0,0,0],"to":[8,8,8],"faces":{
+             "down":{"texture":"#all","uv":[0,0,16,16]},"up":{"texture":"#all","uv":[0,0,16,16]},
+             "north":{"texture":"#all","uv":[0,0,16,16]},"south":{"texture":"#all","uv":[0,0,16,16]},
+             "west":{"texture":"#all","uv":[0,0,16,16]},"east":{"texture":"#all","uv":[0,0,16,16]}}},
+           {"from":[0,0,8],"to":[8,8,16],"faces":{
+             "down":{"texture":"#all","uv":[0,0,16,16]},"up":{"texture":"#all","uv":[0,0,16,16]},
+             "north":{"texture":"#all","uv":[0,0,16,16]},"south":{"texture":"#all","uv":[0,0,16,16]},
+             "west":{"texture":"#all","uv":[0,0,16,16]},"east":{"texture":"#all","uv":[0,0,16,16]}}}]})");
+    entries.insert(
+        QStringLiteral("assets/minecraft/items/cmp_single.json"),
+        R"({"model":{"type":"minecraft:model","model":"minecraft:block/shift_combined"}})");
+    entries.insert(
+        QStringLiteral("assets/minecraft/items/cmp_composite.json"),
+        R"({"model":{"type":"minecraft:composite","models":[
+            {"type":"minecraft:model","model":"minecraft:block/shift_source"},
+            {"type":"minecraft:model","model":"minecraft:block/shift_source",
+             "transformation":{"left_rotation":[0,0,0,1],"right_rotation":[0,0,0,1],
+                               "scale":[1,1,1],"translation":[0,0,0.5]}}]}})");
+    // 嵌套 composite：外层 0.25 格 + 内层 0.25 格 = 0.5 格，和上面那张单层写法一样。
+    entries.insert(
+        QStringLiteral("assets/minecraft/items/cmp_nested.json"),
+        R"({"model":{"type":"minecraft:composite","models":[
+            {"type":"minecraft:model","model":"minecraft:block/shift_source"},
+            {"type":"minecraft:composite",
+             "transformation":{"left_rotation":[0,0,0,1],"right_rotation":[0,0,0,1],
+                               "scale":[1,1,1],"translation":[0,0,0.25]},
+             "models":[
+               {"type":"minecraft:model","model":"minecraft:block/shift_source",
+                "transformation":{"left_rotation":[0,0,0,1],"right_rotation":[0,0,0,1],
+                                  "scale":[1,1,1],"translation":[0,0,0.25]}}]}]}})");
     return entries;
 }
 
@@ -645,6 +687,27 @@ void runItemIconsTests(const QString &sandbox) {
               "composite：写成 16 个数的矩阵和写成四件套的结果一样");
         check(!single.contains(QStringLiteral("minecraft:bed_broken")),
               "composite：有一条画不出来（special）就整个物品不画，不画一半");
+    }
+
+    // ---- composite 的 transformation 只算一次：和把平移写进坐标的单层模型逐像素对账 ----
+    {
+        const auto icons = ItemIcons::render(
+            {oldJar, itemsJar},
+            {QStringLiteral("minecraft:cmp_single"), QStringLiteral("minecraft:cmp_composite"),
+             QStringLiteral("minecraft:cmp_nested")},
+            64);
+        const QImage expected = icons.value(QStringLiteral("minecraft:cmp_single"));
+        const QImage composite = icons.value(QStringLiteral("minecraft:cmp_composite"));
+        const QImage nested = icons.value(QStringLiteral("minecraft:cmp_nested"));
+        check(!expected.isNull(), "composite 平移：单层写法画出来了（当参照）");
+        check(!composite.isNull() && composite == expected,
+              "composite：带平移的子模型只挪一次（与把平移写进 elements 的单层模型逐像素相同）",
+              QStringLiteral("opaque=%1 参照=%2")
+                  .arg(countOpaque(composite))
+                  .arg(countOpaque(expected)));
+        check(!nested.isNull() && nested == expected,
+              "composite：嵌套 composite 的两层平移相加（与单层写法逐像素相同）",
+              QStringLiteral("opaque=%1 参照=%2").arg(countOpaque(nested)).arg(countOpaque(expected)));
     }
 
     // ---- 箱子：1.21.4 的 special 与 1.20.1 的 builtin/entity 两条路都画得出来 ----

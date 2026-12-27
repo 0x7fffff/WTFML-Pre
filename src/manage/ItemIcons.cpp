@@ -706,11 +706,17 @@ struct ItemPlan {
 /// 把 `items` 定义里的模型树摊开：`composite` 有几个子模型就出几条，别的类型只出一条
 /// （有 `fallback` 先走 `fallback`，其余按字段名顺序找第一个）。`special` 里只认箱子，
 /// 别的（床、盾、旗帜、头颅）返回 false —— composite 里有一条画不出来，整件物品就不画。
+///
+/// NOTE: 每个节点自己的 `transformation` **只在进这个函数时算一次**（`own`），往下传的是
+/// 已经算好的累计值：`composite` 循环里再解析一遍子节点的 `transformation`，子节点如果是
+/// `minecraft:model`，那份变换就会被叠两次（26.2 的床尾本来挪 1 格，画成了 2 格）。
 bool collectItemModels(const QJsonObject &node, const ModelTransform &inherited, ItemPlan *plan,
                        int depth) {
     if (node.isEmpty() || depth > 16) {
         return false;
     }
+    const ModelTransform own =
+        composeTransform(inherited, parseTransform(node.value(QStringLiteral("transformation"))));
     const QString type = node.value(QStringLiteral("type")).toString();
     if (type == QLatin1String("minecraft:model")) {
         const QString model = node.value(QStringLiteral("model")).toString();
@@ -718,8 +724,7 @@ bool collectItemModels(const QJsonObject &node, const ModelTransform &inherited,
             return false;
         }
         plan->modelIds.append(model);
-        plan->transforms.append(
-            composeTransform(inherited, parseTransform(node.value(QStringLiteral("transformation")))));
+        plan->transforms.append(own);
         if (!plan->haveTints) {
             plan->tints = parseTints(node.value(QStringLiteral("tints")).toArray());
             plan->haveTints = true;
@@ -733,10 +738,7 @@ bool collectItemModels(const QJsonObject &node, const ModelTransform &inherited,
         }
         const int before = plan->modelIds.size();
         for (const QJsonValue &child : models) {
-            const QJsonObject childObject = child.toObject();
-            const ModelTransform childTransform = composeTransform(
-                inherited, parseTransform(childObject.value(QStringLiteral("transformation"))));
-            if (!collectItemModels(childObject, childTransform, plan, depth + 1)) {
+            if (!collectItemModels(child.toObject(), own, plan, depth + 1)) {
                 plan->modelIds.resize(before);  // 一条画不出来就整件不画
                 plan->transforms.resize(before);
                 return false;
@@ -762,8 +764,7 @@ bool collectItemModels(const QJsonObject &node, const ModelTransform &inherited,
         return true;
     }
     if (node.value(QStringLiteral("fallback")).isObject() &&
-        collectItemModels(node.value(QStringLiteral("fallback")).toObject(), inherited, plan,
-                          depth + 1)) {
+        collectItemModels(node.value(QStringLiteral("fallback")).toObject(), own, plan, depth + 1)) {
         return true;
     }
     for (auto it = node.begin(); it != node.end(); ++it) {
@@ -771,13 +772,13 @@ bool collectItemModels(const QJsonObject &node, const ModelTransform &inherited,
             continue;
         }
         if (it.value().isObject()) {
-            if (collectItemModels(it.value().toObject(), inherited, plan, depth + 1)) {
+            if (collectItemModels(it.value().toObject(), own, plan, depth + 1)) {
                 return true;
             }
         } else if (it.value().isArray()) {
             const QJsonArray array = it.value().toArray();
             for (const QJsonValue &value : array) {
-                if (value.isObject() && collectItemModels(value.toObject(), inherited, plan, depth + 1)) {
+                if (value.isObject() && collectItemModels(value.toObject(), own, plan, depth + 1)) {
                     return true;
                 }
             }
