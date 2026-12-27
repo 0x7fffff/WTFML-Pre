@@ -339,6 +339,12 @@ QList<SessionRecord> loadSessionRecords() {
 
 bool saveSessionRecords(const QList<SessionRecord> &records) {
     const QString path = AppPaths::gameSessionRecordsPath();
+    // 写启动器目录里的账要先过目录锁（见 docs/features/DIRECTORY_SESSION_LOCK.md 第 5 节）：
+    // 另一份启动器持着这把锁时不能改这份文件 —— 两边各读各写会把对方的记录盖掉。
+    QString lockProblem;
+    if (!WriteDirectoryGuard::acquire(path, &lockProblem)) {
+        return false;
+    }
     const QFileInfo info(path);
     if (!info.absoluteDir().exists() && !QDir().mkpath(info.absolutePath())) {
         return false;
@@ -1919,7 +1925,9 @@ int LauncherManager::adoptRecordedSessions() {
             continue;  // 进程没了、进程号被复用、或者根本不是当初那个程序：这条记录当场作废
         }
         kept.append(record);
-        if (QDir::cleanPath(record.gameDir) != gameDir) {
+        // 同一个目录在盘上有大小写两种写法（用户自己加的那一条、盘符大小写），Windows 认的是
+        // 同一条路径 —— 按大小写不敏感比，和 FolderManager 判"是不是同一个文件夹"用同一把尺。
+        if (QDir::cleanPath(record.gameDir).compare(gameDir, Qt::CaseInsensitive) != 0) {
             CloseHandle(verified.handle);  // 别的游戏目录起的：账留着，等用户切过去再接
             continue;
         }

@@ -745,8 +745,18 @@ void GameSessionController::stopGameSession(int sessionId) {
     m_userStoppedSessions.insert(sessionId);
     if (!m_launcherManager->stopGame(sessionId)) {
         m_userStoppedSessions.remove(sessionId);
-        // 上面那一问期间它退出了（游戏自己崩了/被别处停了）。
-        m_host.log(tr("「%1」已结束。").arg(titledName));
+        // 停不掉分两种：上面那一问期间它退出了（游戏自己崩了/被别处停了）；或者这一份是
+        // 接回来的、句柄没要到终止权 —— 进程还活着、那一行也还在，照实说，别报成"已结束"。
+        bool stillRunning = false;
+        const QList<LauncherManager::GameSession> games = m_launcherManager->runningGames();
+        for (const LauncherManager::GameSession &other : games) {
+            if (other.sessionId == sessionId) {
+                stillRunning = true;
+                break;
+            }
+        }
+        m_host.log(stillRunning ? tr("无法结束「%1」：没有结束该进程的权限。").arg(titledName)
+                                : tr("「%1」已结束。").arg(titledName));
         return;
     }
     m_host.log(tr("已停止「%1」。").arg(titledName));
