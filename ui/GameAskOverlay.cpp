@@ -2,7 +2,7 @@
 
 #include "AgentMarkdown.hpp"
 #include "Animations.hpp"
-#include "BrandMark.hpp"
+#include "HudMascot.hpp"
 #include "HudWindow.hpp"
 #include "Theme.hpp"
 
@@ -30,12 +30,12 @@ constexpr qreal kBaseHeight = 1440.0;  // 尺寸按这个画面高度给
 constexpr qreal kBodyPx = 19.0;
 constexpr qreal kBodyMinPx = 13.0;
 constexpr qreal kTile = 48.0;
-constexpr qreal kTileRadius = 14.0;
-constexpr qreal kHalo = 6.0;           // 小方窗口四周的余量，画边光和角标
+constexpr qreal kOutline = 0.45;       // 小方身体外的深色细边（未放大时的宽度），在天空、草地前都分得出
+constexpr qreal kHalo = 6.0;           // 小方窗口四周的余量，留给跳起、影子和角标
 constexpr qreal kCardWidth = 420.0;
 constexpr qreal kMaxWidthShare = 0.45;
 constexpr qreal kMaxBottomShare = 0.62;
-constexpr qreal kIdleOpacity = 0.55;
+constexpr qreal kIdleOpacity = 0.75;
 constexpr int kFlipMs = 240;
 constexpr int kMorphMs = 420;
 constexpr int kChoiceMs = 1200;        // 一格多种可选：每种停多久
@@ -63,24 +63,10 @@ QColor alpha(QColor color, qreal a) {
     return color;
 }
 
-/// 静态的 W：变形途中用（小方里那枚是 `LaunchMark`）。
-void paintMark(QPainter &p, const QRectF &box) {
-    static const QPainterPath glyph = BrandMark::pathFromSvg(QStringLiteral(":/assets/app/wtfml.svg"));
-    const QRectF from = glyph.boundingRect();
-    if (from.isEmpty()) return;
-    const qreal k = std::min(box.width() / from.width(), box.height() / from.height());
-    const Theme::Tokens t = Theme::tokens();
-    const QPair<QColor, QColor> stops = BrandMark::stops();
-    QLinearGradient ink(0, from.top(), 0, from.bottom());
-    ink.setColorAt(0, BrandMark::ensureGraphicContrast(stops.first, t.text, {t.page}));
-    ink.setColorAt(1, BrandMark::ensureGraphicContrast(stops.second, t.text, {t.page}));
-    p.save();
-    p.translate(box.center());
-    p.scale(k, k);
-    p.translate(-from.center());
-    p.fillPath(glyph, ink);
-    p.restore();
-}
+/// 小方在游戏里放大几倍：身体约占那块方形的 0.83，跳起来与影子落在窗口余量里。
+qreal mascotScale(qreal tile) { return tile / 18.0; }
+/// 32 × 20 的框摆在哪：身体对准 @p tile 的正中。
+QPointF mascotAt(const QRectF &tile) { return tile.center() - HudMascot::bodyRect().center() * mascotScale(tile.width()); }
 
 }  // namespace
 
@@ -109,14 +95,18 @@ public:
         makePassive(this);
         setCursor(Qt::PointingHandCursor);
         setAttribute(Qt::WA_Hover, true);
-        m_mark = new LaunchMark(this);
-        m_mark->finish(true);
+        m_think.setObjectName(QStringLiteral("gameAskThink"));
+        m_think.setStartValue(0.0);
+        m_think.setEndValue(qreal(HudMascot::kCycleMs));
+        m_think.setDuration(HudMascot::kCycleMs);
+        m_think.setLoopCount(-1);
         m_pulse.setStartValue(0.0);
         m_pulse.setKeyValueAt(0.5, 1.0);
         m_pulse.setEndValue(0.0);
         m_pulse.setDuration(1600);
         m_pulse.setLoopCount(-1);
-        connect(&m_pulse, &QVariantAnimation::valueChanged, this, [this] { update(); });
+        for (QVariantAnimation *run : {&m_think, &m_pulse})
+            connect(run, &QVariantAnimation::valueChanged, this, [this] { update(); });
         m_fade.setTargetObject(this);
         m_fade.setPropertyName("windowOpacity");
         m_fade.setDuration(180);
@@ -126,9 +116,7 @@ public:
     void setMood(GameAskView::Mood mood) {
         if (m_mood != mood) {
             m_mood = mood;
-            if (mood == GameAskView::Mood::Thinking) m_mark->startWriting();
-            else m_mark->finish(mood != GameAskView::Mood::Failed);
-            mood == GameAskView::Mood::Confirm ? m_pulse.start() : m_pulse.stop();
+            syncMotion();
             update();
         }
         syncOpacity(true);
@@ -137,8 +125,6 @@ public:
         m_unit = u;
         const int halo = qRound(kHalo * u);
         setGeometry(tile.adjusted(-halo, -halo, halo, halo));
-        const int inset = halo + qRound(9 * u);
-        m_mark->setGeometry(rect().adjusted(inset, inset, -inset, -inset));
     }
     QRect tileRect() const {
         const int halo = qRound(kHalo * m_unit);
@@ -162,30 +148,35 @@ public:
 
 protected:
     void paintEvent(QPaintEvent *) override {
+        using Mood = GameAskView::Mood;
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing, true);
         const qreal halo = qRound(kHalo * m_unit);
         const QRectF r = QRectF(rect()).adjusted(halo, halo, -halo, -halo);
-        const qreal radius = kTileRadius * m_unit;
-        HudWindow::paintGlass(p, r.adjusted(0.5, 0.5, -0.5, -0.5), radius);
-        if (m_mood != GameAskView::Mood::Failed && m_mood != GameAskView::Mood::Confirm) return;
-        const Theme::Tokens t = Theme::tokens();
-        const bool failed = m_mood == GameAskView::Mood::Failed;
-        const QColor tone = failed ? t.danger : t.warn;
-        const qreal beat = failed ? 0.0 : m_pulse.currentValue().toReal();
-        if (!failed) {  // 边光一呼一吸，不出窗口余量
-            p.setPen(QPen(alpha(tone, 0.14 + 0.26 * beat), halo * 0.9));
-            p.setBrush(Qt::NoBrush);
-            p.drawRoundedRect(r.adjusted(-halo * 0.4, -halo * 0.4, halo * 0.4, halo * 0.4), radius + 2, radius + 2);
-        }
-        p.setPen(QPen(tone, std::max(1.5, 2.0 * m_unit)));
-        p.setBrush(Qt::NoBrush);
-        p.drawRoundedRect(r.adjusted(1, 1, -1, -1), radius - 1, radius - 1);
-        const qreal dot = std::max(4.0, 5.5 * m_unit);
-        const QPointF at(r.right() - dot * 0.55, r.top() + dot * 0.55);
+        p.fillRect(r, QColor(0, 0, 0, 1));  // 整块方形都点得中：全透明的像素会漏给游戏
+        const qreal scale = mascotScale(r.width());
+        const bool failed = m_mood == Mood::Failed, confirm = m_mood == Mood::Confirm;
+        HudMascot::paint(p, mascotAt(r), scale, m_mood == Mood::Thinking ? m_think.currentValue().toReal() : 0.0,
+                         failed    ? HudMascot::Face::Sad
+                         : confirm ? HudMascot::Face::Alert
+                                   : HudMascot::Face::Plain,
+                         kOutline);
+        if (!failed && !confirm) return;
+        // 角标：等确认时一胀一缩
+        const Theme::Tokens t = Theme::tokens(QStringLiteral("dark"));
+        const qreal dot = std::max(4.0, 5.5 * m_unit) * (confirm ? 1.0 + 0.22 * m_pulse.currentValue().toReal() : 1.0);
+        const QRectF body(HudMascot::bodyRect().topLeft() * scale + mascotAt(r), HudMascot::bodyRect().size() * scale);
         p.setPen(QPen(t.page, std::max(1.2, 1.8 * m_unit)));
-        p.setBrush(tone);
-        p.drawEllipse(at, dot, dot);
+        p.setBrush(failed ? t.danger : t.warn);
+        p.drawEllipse(body.topRight() + QPointF(-1.0, 1.0) * m_unit, dot, dot);
+    }
+    void showEvent(QShowEvent *event) override {
+        QWidget::showEvent(event);
+        syncMotion();
+    }
+    void hideEvent(QHideEvent *event) override {
+        QWidget::hideEvent(event);
+        syncMotion();
     }
     void enterEvent(QEnterEvent *) override { syncOpacity(true); }
     void leaveEvent(QEvent *) override { syncOpacity(true); }
@@ -212,9 +203,20 @@ protected:
     }
 
 private:
+    /// 动画只在看得见、又用得上的时候跑。
+    void syncMotion() {
+        const auto run = [this](QVariantAnimation &animation, GameAskView::Mood mood) {
+            const bool on = isVisible() && Anim::enabled() && m_mood == mood;
+            if (on && animation.state() != QAbstractAnimation::Running) animation.start();
+            else if (!on) animation.stop();
+        };
+        run(m_think, GameAskView::Mood::Thinking);
+        run(m_pulse, GameAskView::Mood::Confirm);
+    }
+
     GameAskOverlay *m_owner;
-    LaunchMark *m_mark = nullptr;
-    QVariantAnimation m_pulse;
+    QVariantAnimation m_think{this};
+    QVariantAnimation m_pulse{this};
     QPropertyAnimation m_fade;
     GameAskView::Mood m_mood = GameAskView::Mood::Idle;
     qreal m_unit = 1.0;
@@ -712,7 +714,9 @@ private:
         // ---- 页码 ----
         p.setFont(small);
         p.setPen(m_t.secondary);
-        const QString page = QStringLiteral("%1 / %2").arg(view.page + 1).arg(view.pages);
+        const QString page = view.pages > 0
+                                 ? QStringLiteral("%1 / %2").arg(view.page + 1).arg(view.pages)
+                                 : QCoreApplication::translate("GameAskOverlay", "第 %1 步").arg(view.page + 1);
         p.drawText(QPointF(left, y + fm.ascent()), page);
         if (view.writing) {
             const QString writing = QCoreApplication::translate("GameAskOverlay", "正在写…");
@@ -854,19 +858,23 @@ private:
 void GameAskOverlay::paintMorph(QPainter &p, const QRectF &capsule, const QRectF &mark, const QRectF &tile,
                                 const QPixmap &shot, qreal t) {
     p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform, true);
-    // 两拍：先往 W 那一端收拢，再带着 W 走到小方的位置（重叠一段，不停顿）。
+    // 先往 W 那一端收拢，再走到小方的位置（重叠一段，不停顿）；路上换成小方的身体，到了再睁眼。
     const qreal shrink = eased(t / 0.62, QEasingCurve::InOutCubic);
     const qreal travel = eased((t - 0.18) / 0.82, QEasingCurve::InOutCubic);
-    const QPointF center(mix(mark.center().x(), tile.center().x(), travel),
-                         mix(mark.center().y(), tile.center().y(), travel));
-    const QRectF face(QPointF(center.x() - mix(mark.center().x() - capsule.left(), tile.width() / 2, shrink),
-                              center.y() - mix(capsule.height(), tile.height(), shrink) / 2),
-                      QPointF(center.x() + mix(capsule.right() - mark.center().x(), tile.width() / 2, shrink),
-                              center.y() + mix(capsule.height(), tile.height(), shrink) / 2));
-    const qreal radius = mix(capsule.height() / 2, kTileRadius * tile.width() / kTile, shrink);
-    HudWindow::paintGlass(p, face.adjusted(0.5, 0.5, -0.5, -0.5), radius);
+    const qreal scale = mascotScale(tile.width());
+    const QPointF at = mascotAt(tile);
+    const QRectF body(at + HudMascot::bodyRect().topLeft() * scale, HudMascot::bodyRect().size() * scale);
+    const QPointF center(mix(mark.center().x(), body.center().x(), travel),
+                         mix(mark.center().y(), body.center().y(), travel));
+    const QRectF face(QPointF(center.x() - mix(mark.center().x() - capsule.left(), body.width() / 2, shrink),
+                              center.y() - mix(capsule.height(), body.height(), shrink) / 2),
+                      QPointF(center.x() + mix(capsule.right() - mark.center().x(), body.width() / 2, shrink),
+                              center.y() + mix(capsule.height(), body.height(), shrink) / 2));
+    const qreal radius = mix(capsule.height() / 2, HudMascot::kRadius * scale, shrink);
+    const qreal turned = eased((t - 0.28) / 0.34, QEasingCurve::InOutCubic);
+    if (turned < 1.0) HudWindow::paintGlass(p, face.adjusted(0.5, 0.5, -0.5, -0.5), radius);
     const qreal content = std::clamp(1.0 - t / 0.34, 0.0, 1.0);
-    if (content > 0 && !shot.isNull()) {  // 胶囊里的东西先淡掉
+    if (content > 0 && !shot.isNull()) {  // 胶囊里的东西（连同 W）先淡掉
         QPainterPath clip;
         clip.addRoundedRect(face, radius, radius);
         p.save();
@@ -875,10 +883,25 @@ void GameAskOverlay::paintMorph(QPainter &p, const QRectF &capsule, const QRectF
         p.drawPixmap(QPointF(center.x() - (mark.center().x() - capsule.left()), center.y() - capsule.height() / 2), shot);
         p.restore();
     }
-    const qreal side = mix(mark.width(), tile.width() * 30.0 / kTile, shrink);
-    p.setOpacity(1.0 - content);
-    paintMark(p, QRectF(center.x() - side / 2, center.y() - side / 2, side, side));
+    if (turned <= 0.0) return;
+    const qreal open = eased((t - 0.80) / 0.20);
+    HudMascot::paintShadow(p, at, scale, open);
+    // 身体是几层叠出来的：先画成一整块再淡入，不然半透明时里面的层次会透出来。
+    const qreal dpr = p.device()->devicePixelRatioF();
+    const QRect room = face.toAlignedRect().adjusted(-3, -3, 3, 3);
+    QPixmap whole((QSizeF(room.size()) * dpr).toSize());
+    whole.setDevicePixelRatio(dpr);
+    whole.fill(Qt::transparent);
+    {
+        QPainter layer(&whole);
+        layer.setRenderHint(QPainter::Antialiasing, true);
+        layer.translate(-room.topLeft());
+        HudMascot::paintBody(layer, face, radius, kOutline * scale);
+    }
+    p.setOpacity(turned);
+    p.drawPixmap(room.topLeft(), whole);
     p.setOpacity(1.0);
+    if (t > 0.62) HudMascot::paintEyes(p, at + face.center() - body.center(), scale, open);
 }
 
 // ---------------------------------------------------------------------------

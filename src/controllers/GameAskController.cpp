@@ -385,7 +385,9 @@ GameAskView GameAskController::viewOf(const Session &session) const {
         else if (deck.ready()) {
             const AgentAnswerStep step = deck.current();
             const QString title = step.title.isEmpty() ? step.body.section(QLatin1Char('\n'), 0, 0) : step.title;
-            view.line = QStringLiteral("%1 / %2　%3").arg(deck.index() + 1).arg(deck.count()).arg(title);  // i18n-ignore
+            view.line = deck.growing()
+                            ? tr("第 %1 步　%2").arg(deck.index() + 1).arg(title)
+                            : QStringLiteral("%1 / %2　%3").arg(deck.index() + 1).arg(deck.count()).arg(title);  // i18n-ignore
         } else if (running) {
             view.line = !m_tool.isEmpty() ? m_tool : m_text.isEmpty() ? tr("正在思考…") : tr("正在写第 1 步…");
         }
@@ -396,7 +398,7 @@ GameAskView GameAskController::viewOf(const Session &session) const {
     view.card = true;
     view.answer = deck.answer();
     view.page = deck.index();
-    view.pages = deck.count();
+    view.pages = deck.growing() ? 0 : deck.count();
     view.writing = !step.complete;
     view.summary = deck.summary();
     view.title = step.title;

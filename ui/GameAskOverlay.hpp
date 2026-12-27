@@ -4,8 +4,8 @@
  *
  * 只是视图：显示什么由 `GameAskView` 给，点了什么以信号交出去，接线在 `src/controllers/GameAskController`。
  *
- * - **小方**：胶囊收成的一块圆角方块，底色和 W 与 HUD 胶囊同一套。平时半透明；思考时 W 流墨；
- *   出错时 W 转灰、红边；等确认时黄边轻轻脉动。可拖动，位置按游戏画面的比例记（`tileRatio`）。
+ * - **小方**：HUD 对话里「模型在忙」的那只（`HudMascot`），放大。平时睁眼不动、压低不透明度；思考时跑那一周动作；
+ *   出错、等确认换眼神并加一个角标。可拖动，位置按游戏画面的比例记（`tileRatio`）。
  * - **卡片**：固定用深色底（雪地、天空、夜里都压得住），一次一步。旁边只有一行字时是同一块面收短。
  *   窗口取卡片能占到的整条区域，面在里面变形；没画到的像素点得穿。
  * - 两块窗口都不接受焦点、显示时不激活：全屏的游戏一失去焦点就会最小化。
@@ -51,7 +51,7 @@ struct GameAskView {
     bool card = false;    ///< 摊开一步
     int answer = 0;       ///< 第几份答案（只用来定翻页往哪边滑）
     int page = 0;         ///< 从 0 数
-    int pages = 0;
+    int pages = 0;        ///< 总步数；答案还没写完、定不下来时是 0
     bool writing = false; ///< 这一步还没写完
     QString summary, title, body, source;
     QList<GameAskRecipe> recipes;

@@ -20,4 +20,5 @@ set(WTFML_UI_PAGE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/HudWindow.cpp
     ${CMAKE_CURRENT_LIST_DIR}/GameAskOverlay.cpp
     ${CMAKE_CURRENT_LIST_DIR}/HudConversation.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/HudMascot.cpp
 )

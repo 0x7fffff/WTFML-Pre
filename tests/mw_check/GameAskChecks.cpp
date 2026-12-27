@@ -22,6 +22,7 @@
 
 #include <QLineEdit>
 #include <QTcpSocket>
+#include <QVariantAnimation>
 
 namespace {
 
@@ -194,6 +195,20 @@ void runGameAskChecks(MainWindow &window) {
     mod.ask(QStringLiteral("信标怎么做"));
     check(waitUntil([&] { return model->starts == startsBefore + 1; }) && view().mood == Mood::Thinking && !view().line.isEmpty(),
           "游戏内提问：提问后小方转为思考，旁边一行状态", view().line);
+    auto *think = overlay->tileWindow()->findChild<QVariantAnimation *>(QStringLiteral("gameAskThink"));
+    check(think != nullptr && (think->state() == QAbstractAnimation::Running) == Anim::enabled(), "游戏内提问：思考时小方在动");
+    if (think != nullptr) {
+        bool clipped = false;
+        for (const int ms : {60, 370, 690, 1200}) {  // 压扁、跳到最高、落地、抬眼
+            think->setCurrentTime(ms);
+            const QImage tile = overlay->tileWindow()->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+            for (int i = 0; i < tile.width(); ++i)
+                clipped = clipped || qAlpha(tile.pixel(i, 0)) || qAlpha(tile.pixel(i, tile.height() - 1));
+            for (int i = 0; i < tile.height(); ++i)
+                clipped = clipped || qAlpha(tile.pixel(0, i)) || qAlpha(tile.pixel(tile.width() - 1, i));
+        }
+        check(!clipped, "游戏内提问：小方跳起来不被窗口边裁掉");
+    }
     model->say(QStringLiteral("先凑材料再合成。\n\n### 准备材料\n玻璃、黑曜石、下界之星。"));
     pause(200);
     check(!view().card, "游戏内提问：第 1 步没写完不出卡片");
@@ -203,12 +218,20 @@ void runGameAskChecks(MainWindow &window) {
           "游戏内提问：第 1 步写完就显示，不等全部写完", view().title);
     check(view().prevKey == QStringLiteral(";") && view().nextKey == QStringLiteral("'"), "游戏内提问：按钮上是游戏报来的键名");
     mod.press("next");
-    check(waitUntil([&] { return view().page == 1; }) && view().writing && view().summary.isEmpty(),
-          "游戏内提问：下一步没写完也翻得过去，写着正在写");
+    check(waitUntil([&] { return view().page == 1; }) && view().writing && view().summary.isEmpty() && view().pages == 0,
+          "游戏内提问：下一步没写完也翻得过去，写着正在写，总步数先不给");
+    mod.press("prev");
+    mod.press("prev");
+    check(waitUntil([&] { return !view().card; }) && view().line == QStringLiteral("第 1 步　准备材料"),
+          "游戏内提问：没写完就收成一行，也不写总步数", view().line);
+    mod.press("next");
+    mod.press("next");
+    check(waitUntil([&] { return view().page == 1; }), "游戏内提问：重新打开后接着往后翻");
     model->say(QStringLiteral("，玻璃围一圈。\n[[recipe:minecraft:beacon]]\n\n### 放好信标\n搭一层铁块底座。\n\n来源：游戏内配方"));
     model->finish();
     check(waitUntil([&] { return view().mood == Mood::Idle; }) && view().pages == 3 && !view().writing,
           "游戏内提问：写完后小方回到平时", QString::number(view().pages));
+    check(think != nullptr && think->state() == QAbstractAnimation::Stopped, "游戏内提问：不在思考时小方不动");
 
     // ---- 合成表 ----
     check(waitUntil([&] { return !mod.queries.isEmpty(); }) &&
