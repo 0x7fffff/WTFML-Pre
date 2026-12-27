@@ -43,6 +43,7 @@
 | [AGENT_AUTONOMY.md](dev/AGENT_AUTONOMY.md) | 智能体自主修复（Stage 5）开发记录：S5.0–S5.7 已完成，代码位置、数据目录、未做项与复跑命令；现行行为见 [AGENT](features/AGENT.md) |
 | [COMMENT_STYLE.md](dev/COMMENT_STYLE.md) | 注释规范：写“为什么/约束”、不写“做了什么”；文件头、行内、类注释、TODO/FIXME/NOTE、正反例 |
 | [TESTING.md](dev/TESTING.md) | 测试怎么跑：`tools/test.ps1` 14 个套件、`ctest --preset`、CI 分片、超时与环境变量、模块与夹具边界、新增用例约定、Agent 套件、未覆盖项；日常看效果用 `tools/dev-build.ps1` / `tools/dev-run.ps1` |
+| [COMPANION_MOD.md](dev/COMPANION_MOD.md) | 游戏内提问的客户端模组：重编、目录结构、启动器怎么带上、通信约定 v1、加一个版本 |
 | [I18N.md](dev/I18N.md) | 界面英文：翻译文件与构建管线、怎么刷新 .ts、不翻标记、守卫 `tools/check-i18n.ps1`、测试为什么钉 zh_CN |
 | [UI_COPY.md](dev/UI_COPY.md) | 界面文案规范：口吻与原则、按钮/标题/说明/错误/空状态/占位/悬停的写法、中英术语对照表 |
 | [MCMOD_MAPPING.md](dev/MCMOD_MAPPING.md) | 模组中文名映射表的清单、离线缓存、低频联网和字段核对 |
