@@ -67,6 +67,8 @@ void QtAgentWebTransport::send(const AgentHttpRequest &request, ResponseCallback
     if (!request.hostHeader.isEmpty()) {
         networkRequest.setRawHeader("Host", request.hostHeader.toUtf8());
         networkRequest.setPeerVerifyName(request.peerVerifyName);
+        // HTTP/2 的 `:authority` 取自网址（这里是 IP），上面那条 Host 头不起作用，服务器会拒绝。
+        networkRequest.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     }
     networkRequest.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                                QNetworkRequest::ManualRedirectPolicy);
