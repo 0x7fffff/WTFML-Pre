@@ -296,6 +296,9 @@ struct ModelRequest {
     QString maxTokensField = QStringLiteral("max_tokens");
     QString systemRole = QStringLiteral("system");
     QString reasoningEcho = QStringLiteral("display-only");
+    /// 思考强度（`low` / `medium` / `high`；空或 `off` = 不发 `reasoning_effort`）。
+    /// 摘要压缩请求不带：交接摘要只是机械转写，不值得按用户的思考档位再花一遍。
+    QString reasoningEffort;
     bool sendTemperature = true;
     bool sendToolChoice = true;
     QString profileId;

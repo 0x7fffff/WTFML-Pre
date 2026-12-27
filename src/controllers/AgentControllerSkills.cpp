@@ -223,7 +223,7 @@ QPair<QString, QString> AgentController::incidentTransaction() const {
     return {m_execution->repairState().transactionId, ws};
 }
 
-QString AgentController::stateBlockForCompaction() const {
+QString AgentController::stateBlockForCompaction(int maxTokens) const {
     AgentSessionStateBlock::Input input;
     const AgentInstanceLock &lock = m_session.meta.instanceLock;
     input.instanceId = lock.id;
@@ -240,10 +240,10 @@ QString AgentController::stateBlockForCompaction() const {
         input.writes = state.writes;
         input.resolvedProjects = state.resolvedProjects;
         input.loadedSkills = state.loadedSkills;
-        input.evidenceIds = m_execution->evidenceIds();
+        input.evidenceIds = m_execution->knownEvidenceIds();
         input.sealedCalls = m_execution->sealedSignatures();
     }
-    return AgentSessionStateBlock::render(input);
+    return AgentSessionStateBlock::render(input, maxTokens);
 }
 
 void AgentController::startIncident(const char *reason, const QString &crashKey) {

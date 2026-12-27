@@ -86,7 +86,8 @@ public:
     AgentContextCompactor::State compaction() const { return m_compaction; }
     /// 压缩时刻的程序状态块（#300）：控制器从会话锁、事务、计划、写入流水与封口签名现算一份。
     /// 压缩那一刻取一次、存进摘要状态，之后两次压缩之间不再变（保住前缀缓存）。
-    using StateBlockProvider = std::function<QString()>;
+    /// 形参是给这份状态块的 token 上限（0 = 不限）。
+    using StateBlockProvider = std::function<QString(int maxTokens)>;
     void setStateBlockProvider(StateBlockProvider provider) {
         m_stateBlockProvider = std::move(provider);
     }
@@ -137,6 +138,11 @@ public:
     /// @param calibration 在线校准系数（≥1）：本机估算偏低时按它收紧上限。
     static int toolResultTokenCap(int contextWindow, int maxOutput, double calibration = 1.0);
 
+    /// 同一份上限换算成 `artifact.read` 的 `length` 单位（UTF-16 字符）：token 上限直接当字符数用，
+    /// 英文 / JSON 每页缩水 2.5–3 倍，翻页轮次跟着翻倍（#502-5）。按本机估算口径（ASCII 0.3
+    /// token / 字符）取 3 倍，并夹在存储层单次读取上限内。
+    static int toolResultCharCap(int contextWindow, int maxOutput, double calibration = 1.0);
+
     /// 工具结果超限时把整份内容存成模型可读 artifact，返回 artifactId（空 = 没存成）。
     using ResultArtifactSink = std::function<QString(const QString &toolName, const QString &content)>;
     void setResultArtifactSink(ResultArtifactSink sink);
@@ -181,6 +187,9 @@ private:
     void handleFailed(const QString &requestId, const Agent::Error &error);
     void deliverFailure(const Agent::Error &error);
     void appendAssistantToHistory();
+    /// #389：把 @p context 里各条消息的附件解析成请求里那一份（图片 = data URL，文本 = 正文）。
+    /// `context` 已是副本，不改 `m_history`；读不到的留空，请求构造时降级成占位文本。
+    void resolveAttachments(QList<Agent::Message> *context) const;
     /// 给这一条 assistant 里还没回结果的 `tool_calls` 逐条补一条 tool 消息。
     ///
     /// 为什么一定要补：OpenAI 兼容端点要求 `tool_calls` 的每个 id 都有对应的 tool 消息，
@@ -250,6 +259,8 @@ private:
     QString m_compactRequestId;
     /// 本次压缩定稿的状态块：压缩请求里带一份，摘要生效后拼在摘要前面。
     QString m_pendingStateBlock;
+    /// 本次压缩定下的前缀预算（token）：随摘要状态一起存，两次压缩之间不再变（#502-4）。
+    int m_pendingPrefixBudget = 0;
     qsizetype m_compactionStart = 0;
     int m_overflowCompactions = 0;
     QMap<QStringList, QStringList> m_toolInventories;

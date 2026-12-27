@@ -114,6 +114,9 @@ public:
 
     /// 给界面/报告用：这一轮已经拿到的证据 id，与每次操作的账。
     QStringList evidenceIds() const;
+    /// 本会话认得的全部证据 id（控制器账本 ∪ 工作流 ∪ 持久化处置状态，去重保序）。
+    /// 压缩状态块用它：重启后内存账本是空的，只看 `evidenceIds()` 会把已采证据报成 `none`（#502-6）。
+    QStringList knownEvidenceIds() const;
     /// #317 E3：把 skill 正文并进这条用户消息的 `modelContext`，按 `loadedSkills` 去重并记账。
     /// 用户消息在控制器里拼，状态在这层，所以入口放这里；@return 本次真的附上的 id。
     QStringList attachSkillsToUserMessage(Agent::Message *message, const QStringList &ids);
@@ -222,8 +225,6 @@ private:
     int usedFor(const QString &internal) const;
     /// 记一次用量（按工具落在"按状态"或"按故障事件"那一份上）。
     void countUse(const QString &internal);
-    /// 本会话认得的全部证据 id（控制器账本 ∪ 工作流 ∪ 持久化处置状态，去重保序）。
-    QStringList knownEvidenceIds() const;
     /// 把 `m_workflow` 的计划同步进 `m_repairState.plan`；有变化才回调落盘（#209 B2-2）。
     void syncPlanRecord();
 

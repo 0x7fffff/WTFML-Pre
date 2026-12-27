@@ -178,9 +178,10 @@ public:
                                               const QJsonObject &arguments);
 
     /// 发给模型的那一份 schema（#317 工具定义压缩）：去掉只用于本地校验的长度与下限约束
-    /// （`maxLength` / `minLength`、值为 0 或 1 的 `minimum`、值为 1 的 `minItems`）。
-    /// 长度上限的数字改写进该字段的 `description`（≤ 2000 的才写）：本地校验照旧按完整 schema
-    /// 拒收，模型看不到上限就只能盲撞，撞上才知道。
+    /// （`maxLength` / `minLength`、值为 0 或 1 的 `minimum`、值为 1 的 `minItems`），以及
+    /// 对模型没有信息量的 `additionalProperties: false` 与空 `required: []`（#502-4）。
+    /// 长度上限的数字用最短的括号短语补进该字段的 `description`（≤ 2000 的才写）：本地校验照旧按
+    /// 完整 schema 拒收，模型看不到上限就只能盲撞，撞上才知道。
     /// 本地校验一律用完整 schema（`validateArguments`），不受这里影响。
     static QJsonObject modelSchema(const QJsonObject &schema);
 };

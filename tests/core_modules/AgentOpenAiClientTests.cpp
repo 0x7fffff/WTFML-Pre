@@ -163,6 +163,7 @@ void runAgentOpenAiClientTests() {
     request.purpose = QStringLiteral("compaction");
     request.stream = false;
     request.reasoningEcho = QStringLiteral("send-back");
+    request.reasoningEffort = QStringLiteral("medium");
     request.messages.first().modelContext = QStringLiteral("Workflow state: collect");
     Agent::Message assistant;
     assistant.role = Agent::Role::Assistant;
@@ -185,6 +186,8 @@ void runAgentOpenAiClientTests() {
     check(jsonRequest.value(QStringLiteral("stream")).isBool() && !jsonRequest.value(QStringLiteral("stream")).toBool() &&
               jsonMessages.at(2).toObject().value(QStringLiteral("reasoning_content")).toString() == assistant.reasoning,
           "#163 实际 API 请求按配置发送非流式与历史推理");
+    check(jsonRequest.value(QStringLiteral("reasoning_effort")).toString() == QStringLiteral("medium"),
+          "#502 思考强度随请求下发到线上负载");
 
     prepareResponse("200 OK", "text/event-stream",
         "data: {\"choices\":[{\"delta\":{\"content\":\"ready\"},\"finish_reason\":\"stop\"}],\"usage\":null}\n\n"
@@ -206,9 +209,18 @@ void runAgentOpenAiClientTests() {
     auto sseMessages = sseRequest.value(QStringLiteral("messages")).toArray();
     const bool grewByOne = sseMessages.size() == jsonMessages.size() + 1 && !jsonMessages.isEmpty();
     if (grewByOne) sseMessages.removeLast();
-    check(grewByOne && sseMessages == jsonMessages &&
+    // #502-6：send-back 只回传当前工具循环里的推理；这一条 assistant 已经在最后一条用户消息之前，
+    // 它的 reasoning_content 不再发出去。
+    QJsonArray earlierEcho = jsonMessages;
+    if (earlierEcho.size() > 2) {
+        QJsonObject earlier = earlierEcho.at(2).toObject();
+        earlier.remove(QStringLiteral("reasoning_content"));
+        earlierEcho.replace(2, earlier);
+    }
+    check(grewByOne && sseMessages == earlierEcho &&
+              !sseMessages.at(2).toObject().contains(QStringLiteral("reasoning_content")) &&
               sseRequest.value(QStringLiteral("tools")) == jsonRequest.value(QStringLiteral("tools")),
-          "#163 实际 API 请求保留已有消息和工具定义");
+          "#163 实际 API 请求保留已有消息和工具定义（历史轮推理不再回传）");
 
     const auto runChat = [&](const QString &id) {
         request.requestId = id;
@@ -584,6 +596,56 @@ void runAgentOpenAiClientTests() {
     check(failures == 1 && captured.kind == Agent::ErrorKind::Protocol && records.size() == 1 &&
               wireRequests.size() == 1,
           "#207 SSE 解析失败后中止只交付一次协议错误和用量记录");
+
+    // ---------- #502-3：error: null 不算错误；HTTP 200 的 JSON 体不再被 SSE 解析吞掉 ----------
+    queuedResponses.clear();
+    request.stream = true;
+    prepareResponse("200 OK", "text/event-stream",
+        "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}],\"error\":null}\n\n"
+        "data: {\"choices\":[{\"delta\":{\"content\":\"!\"},\"finish_reason\":\"stop\"}],\"error\":null}\n\n"
+        "data: [DONE]\n\n");
+    runChat(QStringLiteral("req-error-null"));
+    check(successes == 1 && failures == 0,
+          "#502-3 流式分片里的 error: null 不算协议错误",
+          Agent::errorKey(captured.kind) + QStringLiteral(" / ") + captured.message);
+
+    prepareResponse("200 OK", "application/json",
+        R"({"error":{"message":"This model's maximum context length is 8192 tokens. Please reduce the length of the messages."}})");
+    runChat(QStringLiteral("req-json-error-body"));
+    check(failures == 1 && captured.kind == Agent::ErrorKind::ContextOverflow,
+          "#502-3 流式请求收到 HTTP 200 的 JSON 错误体时按错误体分类，不再报空响应",
+          Agent::errorKey(captured.kind) + QStringLiteral(" / ") + captured.message);
+
+    prepareResponse("200 OK", "application/json",
+        R"({"choices":[{"message":{"content":"non-stream reply"},"finish_reason":"stop"}]})");
+    runChat(QStringLiteral("req-json-body"));
+    check(successes == 1 && failures == 0,
+          "#502-3 流式请求收到 HTTP 200 的非流式补全时照常交付正文",
+          Agent::errorKey(captured.kind) + QStringLiteral(" / ") + captured.message);
+
+    prepareResponse("200 OK", "text/event-stream",
+        "data: {\"error\":{\"message\":\"Rate limit reached, please try again later.\"}}\n\n");
+    runChat(QStringLiteral("req-sse-error-object"));
+    check(failures == 1 && captured.kind == Agent::ErrorKind::RateLimited && captured.retryable,
+          "#502-3 SSE 里的真实 error 对象按错误体分类并可重试",
+          Agent::errorKey(captured.kind) + QStringLiteral(" / ") + captured.message);
+
+    // ---------- #502-6：解析 Retry-After 退避时间 ----------
+    const QByteArray retryBody = R"({"error":{"message":"slow down"}})";
+    response = "HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\nRetry-After: 3\r\n"
+               "Connection: close\r\nContent-Length: " + QByteArray::number(retryBody.size()) +
+               "\r\n\r\n" + retryBody;
+    runChat(QStringLiteral("req-retry-after-seconds"));
+    check(failures == 1 && captured.kind == Agent::ErrorKind::RateLimited &&
+              captured.retryAfterSec == 3,
+          "#502-6 解析 Retry-After 秒数", QString::number(captured.retryAfterSec));
+    response = "HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\n"
+               "Retry-After: Wed, 21 Oct 2015 07:28:00 GMT\r\nConnection: close\r\nContent-Length: " +
+               QByteArray::number(retryBody.size()) + "\r\n\r\n" + retryBody;
+    runChat(QStringLiteral("req-retry-after-date"));
+    check(failures == 1 && captured.retryAfterSec == 0,
+          "#502-6 解析 Retry-After 的 HTTP 日期（已过期按 0 算）",
+          QString::number(captured.retryAfterSec));
 
     request.baseUrl = QStringLiteral("http://api.example.com/v1");
     runChat(QStringLiteral("req-invalid-settings"));
@@ -1130,5 +1192,55 @@ void runAgentOpenAiClientTests() {
                   !badArgs.message.toolCalls.first().argumentsError.isEmpty() &&
                   badArgs.message.toolCalls.first().rawArguments.contains(QStringLiteral("cut")),
               "P0：损坏的 arguments JSON 保留 parseError 与 rawArguments", describeReply(badArgs));
+
+        // 5. SSE 分片拆在 `data: ` 与 `{...}` 之间时，不在流中途误切到非流式 JSON 路径。
+        QTcpServer splitServer;
+        check(splitServer.listen(QHostAddress::LocalHost, 0), "客户端：SSE 拆包假服务器启动");
+        const QByteArray part1 = "data: ";
+        const QByteArray part2 =
+            "{\"choices\":[{\"delta\":{\"content\":\"split-ok\"},\"finish_reason\":\"stop\"}]}\n\n"
+            "data: [DONE]\n\n";
+        QObject::connect(&splitServer, &QTcpServer::newConnection, &splitServer, [&] {
+            QTcpSocket *socket = splitServer.nextPendingConnection();
+            if (socket == nullptr) return;
+            QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            QObject::connect(socket, &QTcpSocket::readyRead, socket,
+                             [socket, part1, part2, data = QByteArray(), responded = false]() mutable {
+                if (responded) return;
+                data.append(socket->readAll());
+                const qsizetype headerEnd = data.indexOf("\r\n\r\n");
+                if (headerEnd < 0) return;
+                int contentLength = 0;
+                for (const QByteArray &line : data.left(headerEnd).split('\n')) {
+                    if (line.toLower().startsWith("content-length:")) {
+                        contentLength = line.mid(15).trimmed().toInt();
+                    }
+                }
+                if (data.size() < headerEnd + 4 + contentLength) return;
+                responded = true;
+                const QByteArray header =
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n"
+                    "Content-Length: " + QByteArray::number(part1.size() + part2.size()) + "\r\n\r\n";
+                socket->write(header + part1);
+                socket->flush();
+                QTimer::singleShot(30, socket, [socket, part2] {
+                    socket->write(part2);
+                    socket->flush();
+                    socket->disconnectFromHost();
+                });
+            });
+        });
+        const QString savedBaseUrl = request.baseUrl;
+        request.baseUrl = QStringLiteral("http://127.0.0.1:%1").arg(splitServer.serverPort());
+        request.stream = true;
+        const Agent::ModelReply splitSse = runReply(QStringLiteral("req-sse-split-sniff"));
+        request.baseUrl = savedBaseUrl;
+        check(localSuccesses == 1 && failures == 0 &&
+                  splitSse.message.content == QStringLiteral("split-ok"),
+              "#502-3 SSE 分片拆在 data: 与 { 之间时仍按流式完成",
+              QStringLiteral("ok=%1 fail=%2 content=%3 err=%4")
+                  .arg(localSuccesses)
+                  .arg(failures)
+                  .arg(splitSse.message.content, captured.message));
     }
 }

@@ -73,6 +73,7 @@ public:
                 reply.message.role = Agent::Role::Assistant;
                 reply.message.content = compactionReplyText;
                 reply.message.status = Agent::MessageStatus::Complete;
+                reply.finishReason = compactionFinishReason;
                 emit finished(request.requestId, reply);
             });
             return;
@@ -175,6 +176,12 @@ public:
             reply.usage = Agent::Usage{reportedPromptTokens, 2, usageEstimated};
             if (!finishReasons.isEmpty()) reply.finishReason = finishReasons.takeFirst();
             if (!reasoningTexts.isEmpty()) reply.message.reasoning = reasoningTexts.takeFirst();
+            if (!replyTexts.isEmpty()) {
+                // 按剧本给正文：截断重发两次拿到的长短不一时用（#502-6）。
+                const QString scripted = replyTexts.takeFirst();
+                reply.message.content = scripted;
+                emit textDelta(request.requestId, scripted);
+            }
             emit finished(request.requestId, reply);
         });
     }
@@ -205,6 +212,10 @@ public:
     QStringList nextToolNames;
     /// 每次文本回复带的推理文本，按顺序消耗（#292-3：截断保留推理）。
     QStringList reasoningTexts;
+    /// 每次文本回复的正文，按顺序消耗；空 = 默认「你好」（#502-6：两次截断比长短）。
+    QStringList replyTexts;
+    /// 压缩请求回复的 `finish_reason`（空 = 不带）。
+    QString compactionFinishReason;
     /// 工具轮收尾前先流出一段正文与推理（#292-3/4：截断重发时要留住首次已收到的内容）。
     bool toolRoundPartialDeltas = false;
     bool repeatArguments = false;
@@ -996,13 +1007,14 @@ void runAgentLoopTests() {
         config.profile.maxOutput = 200;
         config.apiKey = QStringLiteral("k");
         config.sessionId = QStringLiteral("session-state-block");
+        config.profile.reasoningEffort = QStringLiteral("high");
         loop.setConfig(config);
         loop.setRetryDelaysForTest({0, 0});
         const QString stateBlock =
             QStringLiteral("Machine state:\n- locked instance: 整合包 (inst-1)\n"
                            "- files written in this session: resources.install | mods/a.jar");
         int providerCalls = 0;
-        loop.setStateBlockProvider([&] {
+        loop.setStateBlockProvider([&](int) {
             ++providerCalls;
             return stateBlock;
         });
@@ -1027,6 +1039,9 @@ void runAgentLoopTests() {
             check(chat.messages.constFirst().content.startsWith(stateBlock) &&
                       loop.compaction().stateBlock == stateBlock && providerCalls == 1,
                   "★ Loop：压缩后的请求以状态块开头，状态块只取一次并存进摘要状态");
+            check(compaction.reasoningEffort.isEmpty() &&
+                      chat.reasoningEffort == QStringLiteral("high"),
+                  "#502 思考强度：对话请求带上配置档位，压缩请求不发");
             check(compaction.maxOutput == config.profile.maxOutput,
                   "★ Loop：压缩请求遵守配置的输出上限",
                   QString::number(compaction.maxOutput));
@@ -1448,9 +1463,18 @@ void runAgentLoopTests() {
         loop.setHistory({user(QStringLiteral("查一下目录"))});
         loop.start();
         waitFor([&] { return loop.state() == AgentLoop::State::AwaitingApproval; });
+        Agent::Message finishedOnCancel;
+        QObject::connect(&loop, &AgentLoop::turnFinished, &loop,
+                         [&](const Agent::Message &message) { finishedOnCancel = message; });
         loop.cancel();
         check(loop.state() == AgentLoop::State::Cancelled && engine.cancelled,
               "Loop 工具：待审批时取消会清空 pending，不执行");
+        // #502-6：待审批阶段取消时，上一步已完成的 assistant 不改标成中断。
+        check(finishedOnCancel.status == Agent::MessageStatus::Complete &&
+                  loop.history().size() >= 2 &&
+                  loop.history().at(1).status == Agent::MessageStatus::Complete,
+              "#502-6 取消：待审批阶段不把已完成的 assistant 改标成中断",
+              Agent::statusKey(finishedOnCancel.status));
     }
     {
         // 单会话工具调用总数（设计 40）：跨回合累计，超过就不再执行工具。
@@ -1463,6 +1487,7 @@ void runAgentLoopTests() {
         config.profile.baseUrl = QStringLiteral("https://api.example.com/v1");
         config.profile.model = QStringLiteral("m");
         config.apiKey = QStringLiteral("k");
+        config.profile.reasoningEffort = QStringLiteral("low");
         config.maxSessionToolCalls = 1;
         loop.setConfig(config);
         loop.setHistory({user(QStringLiteral("查一下目录"))});
@@ -1501,6 +1526,8 @@ void runAgentLoopTests() {
                   client.requests.constLast().tools.isEmpty() &&
                   !client.requests.constLast().sendToolChoice,
               "Loop 会话上限：收尾请求不带工具表");
+        check(client.requests.constLast().reasoningEffort == QStringLiteral("low"),
+              "#502 思考强度：收尾轮同样带上配置档位");
         // 超限时模型刚发来的那几条 tool_calls 必须逐条补上 tool 消息：
         // 只清掉 assistant 的 toolCalls 会留下一串没有 response 的 id，
         // 下一次发消息会被服务端整轮拒绕。
@@ -1942,6 +1969,71 @@ void runAgentLoopTests() {
                   engine.invokeCount == 0 && loop.history().constLast().role == Agent::Role::Tool,
               "#288 装不下就不重发：截断的工具调用不执行，只提示",
               QString("%1 次请求 / 工具执行 %2 次").arg(client.requests.size()).arg(engine.invokeCount));
+    }
+    {
+        // #502-6：二次截断时保留更长的那一份 —— 重发（上限翻倍）拿到的更长就不被第一次覆盖。
+        const auto runTruncatedTwice = [](const QString &first, const QString &second) {
+            FakeModelClient client;
+            client.finishReasons = {QStringLiteral("length"), QStringLiteral("length")};
+            client.replyTexts = {first, second};
+            AgentLoop loop(&client);
+            AgentLoop::Config config;
+            config.profile.baseUrl = QStringLiteral("https://api.example.com/v1");
+            config.profile.model = QStringLiteral("m");
+            config.profile.contextWindow = 8192;
+            config.profile.maxOutput = 512;
+            config.declaredMaxOutput = 1024;
+            config.apiKey = QStringLiteral("k");
+            loop.setConfig(config);
+            loop.setRetryDelaysForTest({0, 0});
+            loop.setHistory({user(QStringLiteral("写一份长报告"))});
+            loop.start();
+            const bool done = waitFor([&] { return loop.state() == AgentLoop::State::Completed; });
+            return QPair<bool, QString>{done && client.requests.size() == 2,
+                                        loop.history().constLast().content};
+        };
+        const auto longer = runTruncatedTwice(QString(10, QLatin1Char('a')),
+                                              QString(200, QLatin1Char('b')));
+        check(longer.first && longer.second == QString(200, QLatin1Char('b')),
+              "#502-6 二次截断：重发拿到的更长时保留重发那份",
+              QStringLiteral("%1 字符").arg(longer.second.size()));
+        const auto shorter = runTruncatedTwice(QString(200, QLatin1Char('a')),
+                                               QString(10, QLatin1Char('b')));
+        check(shorter.first && shorter.second == QString(200, QLatin1Char('a')),
+              "#502-6 二次截断：重发拿到的更短时保留第一次那份",
+              QStringLiteral("%1 字符").arg(shorter.second.size()));
+    }
+    {
+        // #502-6：压缩摘要被单次输出上限截断时不再采用，直接报出来。
+        FakeModelClient client;
+        client.compactionFinishReason = QStringLiteral("length");
+        AgentLoop loop(&client);
+        AgentLoop::Config config;
+        config.profile.baseUrl = QStringLiteral("https://api.example.com/v1");
+        config.profile.model = QStringLiteral("m");
+        config.profile.contextWindow = 1712;
+        config.profile.maxOutput = 200;
+        config.apiKey = QStringLiteral("k");
+        config.sessionId = QStringLiteral("compaction-truncated");
+        loop.setConfig(config);
+        loop.setRetryDelaysForTest({0, 0});
+        QList<Agent::Message> history;
+        for (int i = 0; i < 5; ++i) {
+            Agent::Message message = user(QString(i == 4 ? 600 : 115, QChar(u'文')));
+            message.id = QStringLiteral("ct-%1").arg(i);
+            message.role = i % 2 == 0 ? Agent::Role::User : Agent::Role::Assistant;
+            history.append(message);
+        }
+        loop.setHistory(history);
+        Agent::Error failure;
+        QObject::connect(&loop, &AgentLoop::turnFailed, &loop,
+                         [&](const Agent::Error &error) { failure = error; });
+        loop.start();
+        check(waitFor([&] { return loop.state() == AgentLoop::State::Failed; }) &&
+                  failure.kind == Agent::ErrorKind::ContextOverflow &&
+                  !loop.compaction().valid() && client.requests.size() == 1,
+              "#502-6 压缩：摘要被输出上限截断时不采用，直接报出",
+              Agent::errorKey(failure.kind) + QStringLiteral(" / ") + failure.message);
     }
     {
         // #288 工具结果超过单次上限：整份落成模型可读 artifact，上下文里只留摘要与引用；
@@ -2469,7 +2561,7 @@ void runAgentLoopTests() {
             if (message.role == Agent::Role::Tool) toolContent = message.content;
         }
         check(engine.lastCall.arguments.value(QStringLiteral("length")).toInt() ==
-                  AgentLoop::toolResultTokenCap(81920, 512),
+                  AgentLoop::toolResultCharCap(81920, 512),
               "#292-1 回读显式 length 超出预算时按当前预算分页");
         check(done && sunk.isEmpty() &&
                   toolContent.contains(QString(1000, QLatin1Char('x'))),
@@ -2506,7 +2598,7 @@ void runAgentLoopTests() {
         for (const Agent::Message &message : loop.history()) {
             if (message.role == Agent::Role::Tool) toolContent = message.content;
         }
-        const int expectedCap = AgentLoop::toolResultTokenCap(8192, 512);
+        const int expectedCap = AgentLoop::toolResultCharCap(8192, 512);
         const auto pointer = QJsonDocument::fromJson(toolContent.toUtf8()).object()
                                  .value(QStringLiteral("data")).toObject();
         check(done && sunk.size() == 1 &&
@@ -2968,6 +3060,80 @@ void runAgentLoopTests() {
                   lastPageFields.value(QStringLiteral("suggestedNext")).isNull(),
               "B2 null 的关键字段照留（没有下一页）",
               QStringLiteral("keyFields %1 格").arg(lastPageFields.size()));
+
+        // #502-5：指针统一保留预算、证据编号与错误码；`artifact.read` 的 length 按字符换算。
+        {
+            AgentToolResult budgeted;
+            budgeted.status = AgentToolResult::Status::Ok;
+            budgeted.summary = QStringLiteral("日志结尾");
+            budgeted.data = QJsonObject{
+                {QStringLiteral("budget"),
+                 QJsonObject{{QStringLiteral("tool"), QStringLiteral("logs.tail")},
+                             {QStringLiteral("used"), 3},
+                             {QStringLiteral("limit"), 6},
+                             {QStringLiteral("remaining"), 3}}},
+                {QStringLiteral("evidenceIds"), QJsonArray{QStringLiteral("E3")}},
+                {QStringLiteral("evidence"),
+                 QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("E1")}},
+                            QJsonObject{{QStringLiteral("id"), QStringLiteral("E2")}}}},
+                {QStringLiteral("blob"), QString(60000, QLatin1Char('x'))}};
+            const OversizeRun budgetRun = runOversizeTool(QStringLiteral("logs_tail"), budgeted);
+            const QJsonObject budgetPointer = pointerOf(budgetRun);
+            const QJsonArray ids = budgetPointer.value(QStringLiteral("evidenceIds")).toArray();
+            check(budgetRun.done && budgetRun.sunk.size() == 1 &&
+                      budgetPointer.value(QStringLiteral("budget")).toObject()
+                          .value(QStringLiteral("remaining")).toInt() == 3 &&
+                      ids.size() == 3 && ids.at(0).toString() == QStringLiteral("E3") &&
+                      ids.at(1).toString() == QStringLiteral("E1") &&
+                      ids.at(2).toString() == QStringLiteral("E2") &&
+                      !budgetPointer.contains(QStringLiteral("errorCode")),
+                  "#502-5 指针保留预算与证据编号（evidenceIds 与 evidence[].id 的并集）",
+                  QStringLiteral("ids=%1").arg(ids.size()));
+
+            AgentToolResult failed = budgeted;
+            failed.status = AgentToolResult::Status::Error;
+            failed.error.kind = Agent::ErrorKind::ToolError;
+            failed.error.message = QStringLiteral("读不到这份日志");
+            failed.data.insert(QStringLiteral("errorCode"), QStringLiteral("not_found"));
+            const OversizeRun failedRun = runOversizeTool(QStringLiteral("logs_tail"), failed);
+            check(failedRun.done &&
+                      pointerOf(failedRun).value(QStringLiteral("errorCode")).toString() ==
+                          QStringLiteral("not_found"),
+                  "#502-5 指针保留错误码");
+
+            // fs.read 的正文已经存成模型可读 artifact：不再裹第二层，指针直接指向那一份，
+            // sha256 / fileIdentityToken 带进关键字段。
+            AgentToolResult read;
+            read.status = AgentToolResult::Status::Ok;
+            read.summary = QStringLiteral("读取文本：config/a.toml");
+            read.data = QJsonObject{{QStringLiteral("path"), QStringLiteral("config/a.toml")},
+                                    {QStringLiteral("content"), QString(60000, QLatin1Char('y'))},
+                                    {QStringLiteral("modelArtifact"), QStringLiteral("inner-1")},
+                                    {QStringLiteral("sha256"), QString(64, QLatin1Char('a'))},
+                                    {QStringLiteral("fileIdentityToken"), QStringLiteral("tok-1")},
+                                    {QStringLiteral("truncated"), true}};
+            const OversizeRun readRun = runOversizeTool(QStringLiteral("fs_read"), read);
+            const QJsonObject readPointer = pointerOf(readRun);
+            const QJsonObject readFields = readPointer.value(QStringLiteral("keyFields")).toObject();
+            check(readRun.done && readRun.sunk.isEmpty() &&
+                      readPointer.value(QStringLiteral("artifactId")).toString() ==
+                          QStringLiteral("inner-1") &&
+                      readFields.value(QStringLiteral("sha256")).toString() ==
+                          QString(64, QLatin1Char('a')) &&
+                      readFields.value(QStringLiteral("fileIdentityToken")).toString() ==
+                          QStringLiteral("tok-1") &&
+                      readFields.value(QStringLiteral("modelArtifact")).toString() ==
+                          QStringLiteral("inner-1"),
+                  "#502-5 fs.read：不再二次包裹已有 artifact，关键字段带进指针",
+                  QStringLiteral("落盘 %1 次 / keyFields %2 格")
+                      .arg(readRun.sunk.size())
+                      .arg(readFields.size()));
+
+            check(AgentLoop::toolResultCharCap(8192, 512) ==
+                      AgentLoop::toolResultTokenCap(8192, 512) * 3,
+                  "#502-5 artifact.read 的 length 按字符换算（token 上限的 3 倍）",
+                  QString::number(AgentLoop::toolResultCharCap(8192, 512)));
+        }
     }
 
     // ---------- P0：argumentsError 不派发也不误命中 {} 缓存 ----------

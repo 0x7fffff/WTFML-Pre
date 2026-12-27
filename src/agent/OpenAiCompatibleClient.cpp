@@ -11,6 +11,7 @@
 #include "AgentSseParser.hpp"
 
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -505,6 +506,69 @@ bool hasCompleteJsonObject(const Agent::ToolCall &call) {
     return err.error == QJsonParseError::NoError && doc.isObject();
 }
 
+/// `Retry-After` 响应头：秒数或 HTTP 日期；解析不出来返回 -1（#502-6）。429 / 503 给了退避
+/// 时间就按它等，不解析就只能在本地退避表里瞎猜。
+int retryAfterSeconds(const QByteArray &header) {
+    QString text = QString::fromUtf8(header).trimmed();
+    if (text.isEmpty()) return -1;
+    bool ok = false;
+    const int seconds = text.toInt(&ok);
+    if (ok) return qMax(0, seconds);
+    // HTTP-date：Qt 的 RFC2822 解析只认数字时区偏移（`+0000`），`GMT` / `UTC` 这类命名时区先换掉。
+    static const QRegularExpression namedZone(QStringLiteral(R"(\s+(?:GMT|UTC|UT)\s*$)"),
+                                             QRegularExpression::CaseInsensitiveOption);
+    text.replace(namedZone, QStringLiteral(" +0000"));
+    const QDateTime until = QDateTime::fromString(text, Qt::RFC2822Date);
+    if (!until.isValid()) return -1;
+    const qint64 delta = QDateTime::currentDateTimeUtc().secsTo(until.toUTC());
+    return int(qBound<qint64>(qint64(0), delta, qint64(24 * 3600)));
+}
+
+/// 响应体里那个 `error` 是不是真的错误。`null`、空串都算没有：LiteLLM / vLLM / Go 结构体
+/// 没加 omitempty 的兼容层会在正常分片里带 `"error": null`（#502-3）。
+bool hasErrorBody(const QJsonObject &object) {
+    const QJsonValue value = object.value(QStringLiteral("error"));
+    if (value.isUndefined() || value.isNull()) return false;
+    if (value.isString() && value.toString().trimmed().isEmpty()) return false;
+    return true;
+}
+
+/// 错误体文本说的是额度 / 配额用完。
+bool bodySaysQuota(const QString &summary) {
+    return summary.contains(QLatin1String("quota"), Qt::CaseInsensitive) ||
+           summary.contains(QStringLiteral("余额"), Qt::CaseInsensitive) ||  // i18n-ignore
+           summary.contains(QStringLiteral("配额"), Qt::CaseInsensitive);  // i18n-ignore
+}
+
+/// 错误体文本说的是输入超了上下文：只匹配明确指输入上下文的措辞，避免把 max_tokens /
+/// completion token limit 等输出上限错误误判为 ContextOverflow。
+bool bodySaysOverflow(const QString &summary) {
+    const QString lower = summary.toLower();
+    return lower.contains(QLatin1String("context length")) ||
+           lower.contains(QLatin1String("context window")) ||
+           lower.contains(QLatin1String("context size")) ||
+           lower.contains(QLatin1String("context_length_exceeded")) ||
+           lower.contains(QLatin1String("maximum context")) ||
+           lower.contains(QLatin1String("prompt is too long")) ||
+           lower.contains(QLatin1String("input is too long")) ||
+           lower.contains(QLatin1String("input token count exceeds")) ||
+           lower.contains(QLatin1String("exceeds the available context")) ||
+           lower.contains(QLatin1String("reduce the length of the messages")) ||
+           lower.contains(QLatin1String("reduce the length of the input")) ||
+           (summary.contains(QStringLiteral("上下文")) &&  // i18n-ignore
+            (summary.contains(QStringLiteral("超出")) ||  // i18n-ignore
+             summary.contains(QStringLiteral("超长")) ||  // i18n-ignore
+             summary.contains(QStringLiteral("过长"))));  // i18n-ignore
+}
+
+/// 错误体文本说的是被限流（HTTP 200 的错误体里常见）。
+bool bodySaysRateLimit(const QString &summary) {
+    const QString lower = summary.toLower();
+    return lower.contains(QLatin1String("rate limit")) ||
+           lower.contains(QLatin1String("rate_limit")) ||
+           lower.contains(QLatin1String("too many requests"));
+}
+
 }  // namespace
 
 OpenAiCompatibleClient::OpenAiCompatibleClient(QObject *parent)
@@ -557,6 +621,7 @@ void OpenAiCompatibleClient::begin(const Agent::ModelRequest &request, bool conn
         profile.maxTokensField = request.maxTokensField;
         profile.systemRole = request.systemRole;
         profile.reasoningEcho = request.reasoningEcho;
+        profile.reasoningEffort = request.reasoningEffort;
         profile.sendTemperature = request.sendTemperature;
         profile.sendToolChoice = request.sendToolChoice;
         profile.streamUsageUnsupported = request.streamUsageUnsupported;
@@ -641,6 +706,7 @@ void OpenAiCompatibleClient::begin(const Agent::ModelRequest &request, bool conn
 }
 
 void OpenAiCompatibleClient::sendAttempt(const QString &requestId, ActiveRequest &request) {
+    request.streamSniffed = false;
     const QByteArray body = request.isConnectionTest ? QByteArray()
                            : QJsonDocument(request.payload).toJson(QJsonDocument::Compact);
     request.timer.start();
@@ -882,6 +948,27 @@ void OpenAiCompatibleClient::feedReply(const QString &requestId, QNetworkReply *
         request->buffer.append(chunk);
         return;
     }
+    if (request->parser != nullptr && !request->streamSniffed) {
+        // 流式请求却收到 JSON 体（HTTP 200 的 application/json：非流式补全或错误体）：SSE 解析器
+        // 会把没有 `data:` 前缀的行全丢掉，最后只剩一句「空响应」，真实错误与分类都没了（#502-3）。
+        // 只在首个非空分片嗅探一次，避免 SSE 被拆在 `data: ` 与 `{...}` 之间时中途误切。
+        const QByteArray probe = (request->buffer + chunk).trimmed();
+        if (probe.isEmpty()) {
+            request->buffer.append(chunk);
+            return;
+        }
+        request->streamSniffed = true;
+        const QString contentType = reply->header(QNetworkRequest::ContentTypeHeader).toString();
+        const bool jsonType = contentType.contains(QLatin1String("json"), Qt::CaseInsensitive) &&
+                              !contentType.contains(QLatin1String("event-stream"), Qt::CaseInsensitive);
+        const bool looksSse = probe.startsWith("data:") || probe.startsWith("event:") ||
+                              probe.startsWith(':');
+        if (!looksSse && (probe.startsWith('{') || jsonType)) {
+            request->parser.reset();
+            request->buffer.append(chunk);
+            return;
+        }
+    }
     if (!request->buffer.isEmpty()) {
         request->buffer.append(chunk);
         chunk = std::exchange(request->buffer, {});
@@ -929,11 +1016,8 @@ void OpenAiCompatibleClient::processStreamJson(const QString &requestId, ActiveR
     const QJsonObject object = document.object();
     collectReportedUsage(request->reportedUsage, object);
     collectResponseModel(request, object);
-    if (object.contains(QStringLiteral("error"))) {
-        Agent::Error error;
-        error.kind = Agent::ErrorKind::Protocol;
-        error.message = bodySummary(data);
-        failRequest(requestId, error);
+    if (hasErrorBody(object)) {
+        failRequest(requestId, classifyErrorBody(data));
         return;
     }
     const QJsonArray choices = object.value(QStringLiteral("choices")).toArray();
@@ -1010,11 +1094,8 @@ void OpenAiCompatibleClient::processNonStreamBody(const QString &requestId, Acti
     const QJsonObject object = document.object();
     collectReportedUsage(request->reportedUsage, object);
     collectResponseModel(request, object);
-    if (object.contains(QStringLiteral("error"))) {
-        Agent::Error error;
-        error.kind = Agent::ErrorKind::Protocol;
-        error.message = bodySummary(body);
-        failRequest(requestId, error);
+    if (hasErrorBody(object)) {
+        failRequest(requestId, classifyErrorBody(body));
         return;
     }
     const QJsonArray choices = object.value(QStringLiteral("choices")).toArray();
@@ -1164,9 +1245,12 @@ void OpenAiCompatibleClient::finishReply(const QString &requestId, QNetworkReply
         // （中文报错、只回一句 `Invalid request`、FastAPI 的 422），识别不到就等于
         // 每条消息都失败。所以：只要请求带了该选项、又是 400/422，就去掉重试一次；
         // 重试成功才把「不支持」记住，重试仍失败就报重试那次的错误，什么都不记。
-        const bool streamUsageCulprit = request->payload.contains(QStringLiteral("stream_options")) &&
-                                        !request->retriedWithoutStreamUsage &&
-                                        (status == 400 || status == 422);
+        // 例外：错误体已经明说输入超长（#502-6）—— 去掉用量选项重试也还是超长，白发一次超大
+        // 请求，而且重试「成功」了还会把用量统计永久关掉。
+        const bool streamUsageCulprit =
+            request->payload.contains(QStringLiteral("stream_options")) &&
+            !request->retriedWithoutStreamUsage && (status == 400 || status == 422) &&
+            classifyHttpStatus(status, body).kind != Agent::ErrorKind::ContextOverflow;
         if (streamUsageCulprit) {
             // 能解析时按范围记（模型级 / 端点级）；解析不出按端点级处理。
             const StreamUsageRejection parsed = streamUsageRejection(body);
@@ -1188,7 +1272,9 @@ void OpenAiCompatibleClient::finishReply(const QString &requestId, QNetworkReply
             sendAttempt(requestId, *request);
             return;
         }
-        failRequest(requestId, classifyHttpStatus(status, body));
+        Agent::Error error = classifyHttpStatus(status, body);
+        error.retryAfterSec = retryAfterSeconds(reply->rawHeader("Retry-After"));
+        failRequest(requestId, error);
         return;
     }
     if (request->parser != nullptr && status >= 200 && status < 300 && !request->streamDone) {
@@ -1350,9 +1436,7 @@ Agent::Error OpenAiCompatibleClient::classifyHttpStatus(int status, const QByteA
         return error;
     }
     const QString summary = bodySummary(body);
-    if (status == 402 || summary.contains(QLatin1String("quota"), Qt::CaseInsensitive) ||
-        summary.contains(QStringLiteral("余额"), Qt::CaseInsensitive) ||  // i18n-ignore
-        summary.contains(QStringLiteral("配额"), Qt::CaseInsensitive)) {  // i18n-ignore
+    if (status == 402 || bodySaysQuota(summary)) {
         error.kind = Agent::ErrorKind::Quota;
         error.message = summary.isEmpty() ? tr("额度或配额不足。") : summary;
         return error;
@@ -1370,29 +1454,38 @@ Agent::Error OpenAiCompatibleClient::classifyHttpStatus(int status, const QByteA
     }
     // 上下文超长：只匹配明确指输入上下文的措辞，避免把 max_tokens / completion token limit
     // 等输出上限错误误判为 ContextOverflow。
-    const QString lower = summary.toLower();
-    const bool overflow =
-        lower.contains(QLatin1String("context length")) ||
-        lower.contains(QLatin1String("context window")) ||
-        lower.contains(QLatin1String("context size")) ||
-        lower.contains(QLatin1String("context_length_exceeded")) ||
-        lower.contains(QLatin1String("maximum context")) ||
-        lower.contains(QLatin1String("prompt is too long")) ||
-        lower.contains(QLatin1String("input is too long")) ||
-        lower.contains(QLatin1String("input token count exceeds")) ||
-        lower.contains(QLatin1String("exceeds the available context")) ||
-        lower.contains(QLatin1String("reduce the length of the messages")) ||
-        lower.contains(QLatin1String("reduce the length of the input")) ||
-        (summary.contains(QStringLiteral("上下文")) &&  // i18n-ignore
-         (summary.contains(QStringLiteral("超出")) ||  // i18n-ignore
-          summary.contains(QStringLiteral("超长")) ||  // i18n-ignore
-          summary.contains(QStringLiteral("过长"))));  // i18n-ignore
-    if (overflow) {
+    if (bodySaysOverflow(summary)) {
         error.kind = Agent::ErrorKind::ContextOverflow;
         error.message = summary.isEmpty() ? tr("输入超出模型上下文上限。") : summary;
         return error;
     }
     error.kind = Agent::ErrorKind::Protocol;
     error.message = summary.isEmpty() ? tr("模型服务返回 HTTP %1。").arg(status) : summary;
+    return error;
+}
+
+Agent::Error OpenAiCompatibleClient::classifyErrorBody(const QByteArray &body) const {
+    // HTTP 200 里的错误体（流式分片里的 `error` 对象、JSON 错误响应）：按错误体文本分类，
+    // 不再一律报不可重试的 Protocol（#502-3）。
+    Agent::Error error;
+    const QString summary = bodySummary(body);
+    if (bodySaysQuota(summary)) {
+        error.kind = Agent::ErrorKind::Quota;
+        error.message = summary.isEmpty() ? tr("额度或配额不足。") : summary;
+        return error;
+    }
+    if (bodySaysOverflow(summary)) {
+        error.kind = Agent::ErrorKind::ContextOverflow;
+        error.message = summary.isEmpty() ? tr("输入超出模型上下文上限。") : summary;
+        return error;
+    }
+    if (bodySaysRateLimit(summary)) {
+        error.kind = Agent::ErrorKind::RateLimited;
+        error.message = summary.isEmpty() ? tr("请求被限流。") : summary;
+        error.retryable = true;
+        return error;
+    }
+    error.kind = Agent::ErrorKind::Protocol;
+    error.message = summary.isEmpty() ? tr("模型服务返回了错误。") : summary;
     return error;
 }

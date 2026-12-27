@@ -138,7 +138,15 @@ QJsonArray buildMessages(const AgentProviderProfile &profile, const QList<Agent:
         result.append(QJsonObject{{QStringLiteral("role"), profile.systemRole},
                                   {QStringLiteral("content"), systemPrompt}});
     }
+    // send-back 只回传当前工具循环里的推理（#502-6）：历史轮的 `reasoning_content` 再发一遍
+    // 只是白占输入，还把早先已经作废的思路喂回模型。最后一条用户消息之后的 assistant 才算当前循环。
+    qsizetype lastUserIndex = -1;
+    for (qsizetype i = 0; i < messages.size(); ++i) {
+        if (messages.at(i).role == Agent::Role::User) lastUserIndex = i;
+    }
+    qsizetype index = -1;
     for (const Agent::Message &message : messages) {
+        ++index;
         switch (message.role) {
         case Agent::Role::System:
             break;  // 本地 system 说明不发给模型
@@ -187,7 +195,7 @@ QJsonArray buildMessages(const AgentProviderProfile &profile, const QList<Agent:
         case Agent::Role::Assistant: {
             QJsonObject object{{QStringLiteral("role"), QStringLiteral("assistant")},
                                {QStringLiteral("content"), message.content}};
-            if (profile.reasoningEcho == QLatin1String("send-back") &&
+            if (profile.reasoningEcho == QLatin1String("send-back") && index > lastUserIndex &&
                 !message.reasoning.isEmpty()) {
                 object.insert(QStringLiteral("reasoning_content"), message.reasoning);
             }
