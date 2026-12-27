@@ -679,6 +679,63 @@ void ResourceStore::fetchCurseForgeVersion(const QString &requestKey, const QStr
     m_replies.insert(requestKey, job);
 }
 
+void ResourceStore::fetchCurseForgeServerPack(const QString &requestKey, const QString &projectId,
+                                              const QString &fileId) {
+    const QString what = QCoreApplication::translate("ResourceStore", "读取服务端包文件");
+    const ResourceCatalog::FileEntry noFile;
+    // 两个号都是要拼进地址里的：不是正整数的十进制串就当场回失败，一个字节都不发。
+    const auto isIdentifier = [](const QString &text) {
+        bool valid = false;
+        const qint64 id = text.toLongLong(&valid);
+        return valid && id > 0 && id <= 9007199254740991LL && QString::number(id) == text;
+    };
+    if (!isIdentifier(projectId) || !isIdentifier(fileId)) {
+        emit curseForgeServerPackFinished(requestKey, projectId, fileId, noFile,
+            QCoreApplication::translate("ResourceStore", "CurseForge 项目或文件 ID 无效。"));
+        return;
+    }
+    delete m_replies.take(requestKey);
+    const QString url = ResourceCatalog::curseForgeFileUrl(projectId, fileId, curseForgeApiBase());
+    const QUrl requestUrl(url);
+    startResourceGet(
+        requestKey, resourceRequest(url, apiKeyHeaders(m_curseForgeApiKey)),
+        [this, requestKey, projectId, fileId, what, requestUrl, noFile](QNetworkReply *reply,
+                                                                       const QString &jobError) {
+            logRequestFailure(requestUrl, reply, jobError);
+            if (reply == nullptr) {
+                emit curseForgeServerPackFinished(requestKey, projectId, fileId, noFile,
+                                                  unansweredText(what, jobError));
+                return;
+            }
+            const int status = statusOf(reply);
+            const QByteArray body = reply->readAll();
+            if (status == HttpClient::kStatusTooManyRequests) {
+                emit curseForgeServerPackFinished(requestKey, projectId, fileId, noFile,
+                                                  HttpClient::throttledText(what));
+                return;
+            }
+            if (!okStatus(status)) {
+                emit curseForgeServerPackFinished(requestKey, projectId, fileId, noFile,
+                    failureText(reply, body, what, ResourceCatalog::Source::CurseForge,
+                                !m_curseForgeApiKey.isEmpty()));
+                return;
+            }
+            const ResourceCatalog::CurseForgeFileInfo info =
+                ResourceCatalog::parseCurseForgeFileInfo(body);
+            if (!info.ok) {
+                emit curseForgeServerPackFinished(requestKey, projectId, fileId, noFile, info.problem);
+                return;
+            }
+            // 回信里的身份和问的对不上 ⇒ 当失败（和 fetchCurseForgeVersion 那边同一条规矩）。
+            if (info.projectId != projectId || info.fileId != fileId) {
+                emit curseForgeServerPackFinished(requestKey, projectId, fileId, noFile,
+                    QCoreApplication::translate("ResourceStore", "服务端包响应与请求的文件不一致。"));
+                return;
+            }
+            emit curseForgeServerPackFinished(requestKey, projectId, fileId, info.file, QString());
+        });
+}
+
 bool ResourceStore::parseVersionsReply(const QString &requestKey, ResourceCatalog::Source source,
                                        QNetworkReply *reply, const QString &jobError,
                                        QList<ResourceCatalog::VersionEntry> *out) {

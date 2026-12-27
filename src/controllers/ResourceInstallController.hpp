@@ -100,6 +100,21 @@ public:
                                           const QString &confirmedName, const QString &iconId,
                                           QString *problem);
 
+    /// 下载页「整合包」详情页上某一版的**服务端包**（CurseForge 的 "Server Packs"）。
+    ///
+    /// 形状和整合包那一单一样（问名字 → 入队 → 下完接着干），只是下完不是导入成实例、
+    /// 而是解压成 `<数据目录>/servers` 底下的一台服务端（`MainWindow::installServerPackArchive()`）。
+    ///
+    /// @param file 服务端包那个文件。地址为空时（平台明确标记不可用）**当场弹那句话**、什么都不排。
+    void installServerPack(const QString &displayTitle, const ResourceCatalog::VersionEntry &version,
+                           const ResourceCatalog::FileEntry &file);
+
+    /// 上面那一条问完名字之后的那一半（不弹任何框）。失败时 @p problem 写一句给用户看的原因。
+    Tasks::TaskId installServerPackConfirmed(const QString &displayTitle,
+                                             const ResourceCatalog::VersionEntry &version,
+                                             const ResourceCatalog::FileEntry &file,
+                                             const QString &confirmedServerName, QString *problem);
+
     struct SourceModUpdates {
         ResourceCatalog::Source source = ResourceCatalog::Source::Modrinth;
         QList<ModDependencies::UpdatedVersionPair> pairs;

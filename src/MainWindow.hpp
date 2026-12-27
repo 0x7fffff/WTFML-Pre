@@ -1497,6 +1497,24 @@ private:
                                 ResourceCatalog::VersionEntry version,
                                 ResourceCatalog::Source source, const QString &projectIconId = {});
 
+    /// 下载页「整合包」详情页上某一版的**服务端包**（CurseForge 的 "Server Packs"）：
+    /// 问名字 → 入队下载 → 下完解压成 `<数据目录>/servers` 底下的一台服务端。
+    ///
+    /// 薄壳：问名字、入队、登记那一单全在 `ResourceInstallController`（见那边头文件）；
+    /// 下完之后的解压与核对在 `installServerPackArchive()`。
+    /// @param version 这一版（拼 label 用它的版本号；服务端包自己的文件号在 `serverPack` 里）。
+    /// @param file 服务端包那个文件（地址 / 文件名 / sha1 / 大小）。
+    void installModpackServerPack(const QString &displayTitle,
+                                  const ResourceCatalog::VersionEntry &version,
+                                  const ResourceCatalog::FileEntry &file);
+    /// 服务端包已经下到缓存里：建目录、**后台**解压、核对启动入口，收尾任务中心那一项。
+    ///
+    /// @param gameRoot 开始下载那一刻的游戏目录；换了就不解压（和整合包那一单同一条规矩）。
+    /// @param task 任务中心里那一项（无效号 = 没有那一项，照样做完，只是不记账）。
+    void installServerPackArchive(const QString &archivePath, const QString &serverName,
+                                  const QString &packTitle, const QString &gameRoot,
+                                  Tasks::TaskId task);
+
     // ---------- 资源详情页----------
     //
     // 下载页选中一个模组后进入一整页详情：上方写模组图像、名字、来源，并有转到
@@ -2985,6 +3003,19 @@ private:
         QString packTitle;
     };
     QHash<QString, PendingModpackImport> m_pendingModpackImports;
+    /// 下载页「整合包」详情页上某一版的**服务端包**下回来落在哪 —— 下完之后要接着解压成
+    /// 一台服务端（`installServerPackArchive()`）。
+    ///
+    /// 和上面那张表同一条规矩：键是**那一单的 label**，只活一次（成功那一支才 `take()`），
+    /// 失败时留着（点「重试」重下回来还认得），用户主动取消时清掉。
+    struct PendingServerPackInstall {
+        QString path;       ///< 缓存里那个 .zip 的绝对路径
+        QString serverName; ///< 用户确认的服务端名字（解压那一刻洗成目录名并去重）
+        Tasks::TaskId taskId = Tasks::invalidTaskId();
+        QString gameRoot;
+        QString packTitle;
+    };
+    QHash<QString, PendingServerPackInstall> m_pendingServerPackInstalls;
     QSet<QString> m_oneClickModpackIds;
     /// 树上每一个资源**完整**的那一条（按 `Hit::iconCacheId()` 存，也就是条目上
     /// `resourceIconIdRole()` 里那串）。
