@@ -3,9 +3,11 @@ package wtfml.companion;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.SharedConstants;
@@ -81,7 +83,7 @@ final class Version {
 		return false;
 	}
 
-	/** 从游戏和模组自带的数据里补配方。要解析一千多个文件，放后台线程；每次连服读一次。 */
+	/** 从游戏和模组自带的数据里补配方，接在已有的后面，产物已经有了的跳过。要解析一千多个文件，放后台线程；每次连服读一次。 */
 	static CompletableFuture<Void> addDefaults(Minecraft minecraft, Item item, boolean use, int limit, JsonArray found) {
 		RegistryAccess registries = minecraft.level.registryAccess(); // 换服、换世界会换一份，换维度不会
 		ContextMap context = SlotDisplayContext.fromLevel(minecraft.level);
@@ -90,9 +92,23 @@ final class Version {
 			defaults = CompletableFuture.supplyAsync(() -> loadDefaults(registries), Util.backgroundExecutor());
 		}
 		return defaults.thenAcceptAsync(recipes -> {
-			addRecipes(recipes, item, use, limit, registries, context, found);
-			found.forEach(recipe -> recipe.getAsJsonObject().addProperty("source", "default"));
+			// 服务器发来的配方没有 id，只能比产物。只和它们比，默认配方里熔炉、高炉出同一样东西的都留着
+			Set<String> known = new HashSet<>();
+			found.forEach(recipe -> known.add(product(recipe.getAsJsonObject())));
+			JsonArray extra = new JsonArray();
+			addRecipes(recipes, item, use, Integer.MAX_VALUE, registries, context, extra);
+			for (var recipe : extra) {
+				String product = product(recipe.getAsJsonObject());
+				if (found.size() >= limit) return;
+				if (product != null && known.contains(product)) continue;
+				recipe.getAsJsonObject().addProperty("source", "default");
+				found.add(recipe);
+			}
 		}, minecraft);
+	}
+
+	private static String product(JsonObject recipe) {
+		return recipe.has("result") ? recipe.getAsJsonObject("result").get("id").getAsString() : null;
 	}
 
 	private static List<RecipeHolder<?>> loadDefaults(RegistryAccess registries) {
