@@ -135,10 +135,22 @@ public:
     static QString agentJarPath();
 
     /**
+     * @brief 盘上那份 agent JAR 哈希对不对得上（**不联网**）。
+     * @return JAR 的绝对路径；没有 / 改过 / 下了一半都返回空串。
+     *
+     * NOTE: 刷新失败时用它把 agent 参数装回来（见 AuthManager::refreshAuthlibSession()）——
+     * 那条路不许再发请求。
+     */
+    static QString localAgentJar();
+
+    /**
      * @brief 拿到可用的 agent JAR：盘上那份哈希对就直接用，否则从上游固定版本下载。
      * @return JAR 的绝对路径；失败返回空串并写原因。
+     * @param failure 失败分类：下载不下来（连不上、超时、HTTP 非 200）算 Network，
+     * 校验和 / 写盘这类算 Other。
      */
-    static QString ensureAgentJar(QNetworkAccessManager *manager, QString *error = nullptr);
+    static QString ensureAgentJar(QNetworkAccessManager *manager, QString *error = nullptr,
+                                  Failure *failure = nullptr);
 
     /// 拼 `-javaagent:<jar>=<apiRoot>`。`-Dauthlibinjector.yggdrasil.prefetched` 不用：
     /// 那需要把整份元数据塞进命令行，而 agent 自己会按这个地址取，少一处会过期的副本。

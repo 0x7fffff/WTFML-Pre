@@ -67,6 +67,9 @@ static constexpr int kSlowDownStepMs = 5000;
 // 连续几次网络错误就放弃：3 次以内退避重试，第 4 次仍失败就发 loginFailed()
 // （见 retryDeviceCodePoll()）。
 static constexpr int kMaxPollRetries = 3;
+// 登录链每一发最多发几次。瞬时失败（单点超时、连接被掐）不该让整趟刷新失败：
+// 每一发各自 15 秒（HttpClient::sendWithRetries），真连不上时最坏 45 秒后照样失败。
+static constexpr int kAuthRequestAttempts = 3;
 // NOTE: 值和 LauncherManager 的 kDefaultPlayerName 一致。那边用它兜底（调用方没给名字时），
 // 这里是没有账户时的"名字"。两处都写死同一个字面量是因为它们各有各的来路，
 // 谁都不该 include 对方 —— 改的时候一起改。
@@ -148,17 +151,22 @@ HttpResult sendJson(QNetworkAccessManager *manager, const QUrl &url, bool post,
     // 哪天有人只改了一处，登录链和皮肤接口的超时就会悄悄不一样，而这是
     // 只有网络慢的时候才看得出来、看出来了也未必查得到的那种差别。
     SecretRedactor::remember(QString::fromUtf8(bearer));
-    auto result = HttpClient::send(manager, url, post ? HttpClient::Verb::Post : HttpClient::Verb::Get,
-                            body, contentType, bearer, HttpClient::kDefaultTimeoutMs);
+    auto result = HttpClient::sendWithRetries(
+        manager, url, post ? HttpClient::Verb::Post : HttpClient::Verb::Get, body, contentType,
+        bearer, HttpClient::kDefaultTimeoutMs, kAuthRequestAttempts);
     // Register newly issued Microsoft/Xbox/Minecraft tokens before any later error/log path.
     SecretRedactor::rememberCredentialFields(result.json);
     return result;
 }
 
 /// 失败时那句"…失败：<为什么>"。有网络层的错就说网络层的，否则说 HTTP 状态码。
-QString httpFailureText(const HttpResult &result, const QString &what) {
+QString httpFailureText(const HttpResult &result, const QString &what, const QUrl &url) {
     if (!result.networkError.isEmpty()) {
-        return QObject::tr("%1：%2").arg(what, SecretRedactor::redact(result.networkError));
+        // Qt 那句英文原文只进日志；端给用户的是「卡在哪台机器、接下来查什么」
+        // （见 HttpClient::networkFailureText）。
+        const QString tag = QStringLiteral("网络层失败：");  // i18n-ignore
+        qWarning().noquote() << what << tag << SecretRedactor::redact(result.networkError);
+        return HttpClient::networkFailureText(result, url, what);
     }
 
     // 429：限流。**必须**在下面那条通用分支之前拦下 —— 通用分支认的正是正文里那个
@@ -187,10 +195,10 @@ QString httpFailureText(const HttpResult &result, const QString &what) {
 /// 里面还有 trace id 之类的东西。
 /// 正文怎么翻在 AuthManager::oauthErrorText() 里（纯函数，验证工程钉得住）；这里只管
 /// 从响应正文里把两个字段取出来，以及"这压根不是 OAuth 的失败正文"那条分支。
-QString oauthFailureText(const HttpResult &result, const QString &what) {
+QString oauthFailureText(const HttpResult &result, const QString &what, const QUrl &url) {
     const QString code = result.json.value("error").toString();
     if (code.isEmpty()) {
-        return httpFailureText(result, what);
+        return httpFailureText(result, what, url);
     }
     return AuthManager::oauthErrorText(code,
                                       SecretRedactor::redact(result.json.value("error_description").toString()), what);
@@ -278,7 +286,8 @@ bool AuthManager::loginMicrosoft() {
         return false;
     }
     if (!result.ok()) {
-        const QString failure = oauthFailureText(result, tr("获取微软登录代码失败"));
+        const QString failure =
+            oauthFailureText(result, tr("获取微软登录代码失败"), QUrl(effectiveOAuthDeviceCodeUrl()));
         resetLoginAttempt();
         emit loginFailed(failure);
         return false;
@@ -601,11 +610,19 @@ void AuthManager::finishLoginFailure(const QString &failureMessage) {
 }
 
 QString AuthManager::loadSavedToken(QString *errorMessage) {
-    const auto fail = [errorMessage](const QString &message) {
+    // 刷新失败时的两条路：盘上那份还能用就**沿用它**（不降级成离线），否则按失败交回。
+    // 原因照样写进 errorMessage，调用方拿得到；usedExistingToken() 让界面能补一句提示。
+    const auto reuseOrFail = [this, errorMessage](const QString &failure) {
         if (errorMessage != nullptr) {
-            *errorMessage = message;
+            *errorMessage = failure;
         }
-        return QString();
+        if (!canReuseStoredSession()) {
+            return QString();
+        }
+        m_usedExistingToken = true;
+        const QString tag = QStringLiteral("刷新失败，沿用现有登录：");  // i18n-ignore
+        qWarning().noquote() << tag << failure;
+        return m_accessToken;
     };
 
     // 统一按 6 小时窗口：盘上令牌剩余有效期 >= 6 小时才直接用，不足 6 小时或已过期就刷新。
@@ -616,7 +633,7 @@ QString AuthManager::loadSavedToken(QString *errorMessage) {
     if (m_accountKind == AccountKind::Authlib) {
         QString failure;
         if (!refreshAuthlibSession(&failure)) {
-            return fail(failure);
+            return reuseOrFail(failure);
         }
         return m_accessToken;
     }
@@ -627,9 +644,25 @@ QString AuthManager::loadSavedToken(QString *errorMessage) {
 
     QString failure;
     if (!refreshMinecraftToken(&failure)) {
-        return fail(failure);
+        return reuseOrFail(failure);
     }
     return m_accessToken;
+}
+
+/// 刷新失败时能不能沿用盘上那份会话。
+///
+/// 只有**网络类**失败才谈得上沿用：凭据失效（ReloginRequired）意味着盘上那份已经不能用了。
+/// 微软账号看令牌还剩多少秒（还剩就用，过期了就没得用）；第三方账号没有可信的到期时刻，
+/// 看的是 agent 那一发参数在不在 —— 刷新失败时它会按盘上那份 jar 装回来
+/// （见 refreshAuthlibSession()），不在就说明这台机器上根本没有可用的 agent。
+bool AuthManager::canReuseStoredSession() const {
+    if (m_lastRefreshFailureKind != RefreshFailureKind::Network || m_accessToken.isEmpty()) {
+        return false;
+    }
+    if (m_accountKind == AccountKind::Authlib) {
+        return !m_authlibAgentArgs.isEmpty();
+    }
+    return tokenSecondsLeft() > 0;
 }
 
 AuthManager::RefreshFailureKind AuthManager::classifyRefreshFailure(
@@ -712,9 +745,22 @@ bool AuthManager::refreshMinecraftToken(QString *errorMessage) {
     QString microsoftToken;
     QString failure;
     RefreshFailureKind failureKind = RefreshFailureKind::Other;
-    if (!requestMicrosoftTokenRefresh(refreshToken, &microsoftToken, &failure, refreshUuid,
-                                      &failureKind) ||
-        !runMinecraftChain(microsoftToken, &failure, refreshUuid, &failureKind)) {
+    const bool refreshed = requestMicrosoftTokenRefresh(refreshToken, &microsoftToken, &failure,
+                                                        refreshUuid, &failureKind);
+    const bool chained =
+        refreshed && runMinecraftChain(microsoftToken, &failure, refreshUuid, &failureKind);
+    if (refreshed && !chained) {
+        // 微软那一份已经换新（refresh_token 可能跟着轮换），链却没走完：把新的收进账号列表。
+        // 不收的话列表里留着的是**旧的那张**，切走再切回时它会复活 —— 而微软已经把它作废了，
+        // 下一次刷新就是 invalid_grant，账号被永久标成「需要重新登录」。
+        if (refreshUuid.isEmpty() || AccountStore::activeUuid() == refreshUuid) {
+            QString captureError;
+            if (!AccountStore::captureActive(&captureError)) {
+                qWarning().noquote() << "刷新失败，没能把新的微软令牌写回账号列表：" << captureError;  // i18n-ignore
+            }
+        }
+    }
+    if (!chained) {
         m_lastRefreshFailureKind = failureKind;
         if (failureKind == RefreshFailureKind::ReloginRequired) {
             const QString targetUuid = !refreshUuid.isEmpty() ? refreshUuid : m_uuid;
@@ -755,6 +801,7 @@ bool AuthManager::refreshMinecraftToken(QString *errorMessage) {
 
 void AuthManager::reloadStoredAccount() {
     m_lastRefreshFailureKind = RefreshFailureKind::None;
+    m_usedExistingToken = false;
     // 换账号之后 agent 那一发要重新准备（它跟着旧账号的 apiRoot）；下一次拿令牌时重算。
     m_authlibAgentArgs.clear();
     // applyMinecraftTokenData() 认不下来（凭据缺字段）时**什么都不改** —— 那是"没读到"
@@ -787,6 +834,7 @@ void AuthManager::setOfflinePlayer(const QString &name) {
     m_authlibServerUrl.clear();
     m_authlibAgentArgs.clear();
     m_lastRefreshFailureKind = RefreshFailureKind::None;
+    m_usedExistingToken = false;
     m_needsRelogin = false;
 }
 
@@ -954,7 +1002,8 @@ bool AuthManager::requestMicrosoftTokenRefresh(const QString &refreshToken, QStr
                  body.query(QUrl::FullyEncoded).toUtf8(), "application/x-www-form-urlencoded",
                  QByteArray());
     if (!result.ok()) {
-        *errorMessage = oauthFailureText(result, tr("刷新微软令牌失败"));
+        *errorMessage =
+            oauthFailureText(result, tr("刷新微软令牌失败"), QUrl(effectiveOAuthTokenUrl()));
         if (failureKind) {
             *failureKind = classifyRefreshFailure(
                 result.status, result.networkError,
@@ -1054,7 +1103,8 @@ bool AuthManager::requestXboxLiveToken(const QString &microsoftAccessToken, QStr
                  QByteArray());
 
     if (!result.ok()) {
-        *errorMessage = httpFailureText(result, tr("Xbox Live 认证失败"));
+        *errorMessage =
+            httpFailureText(result, tr("Xbox Live 认证失败"), QUrl(effectiveXboxLiveAuthUrl()));
         if (failureKind) {
             *failureKind = classifyRefreshFailure(result.status, result.networkError);
         }
@@ -1093,7 +1143,8 @@ bool AuthManager::requestXstsToken(const QString &xblToken, QString *xstsToken, 
         const qint64 xerr =
             result.json.value(QStringLiteral("XErr")).toVariant().toLongLong();
         *errorMessage = xerr != 0 ? xstsErrorMessage(xerr)
-                                  : httpFailureText(result, tr("XSTS 授权失败"));
+                                  : httpFailureText(result, tr("XSTS 授权失败"),
+                                                    QUrl(effectiveXstsAuthUrl()));
         if (failureKind) {
             *failureKind = xerr != 0 ? RefreshFailureKind::Other
                                      : classifyRefreshFailure(result.status, result.networkError);
@@ -1132,8 +1183,9 @@ bool AuthManager::requestMinecraftToken(const QString &userHash, const QString &
         // 别只回一句"HTTP 403"。
         const QString hint =
             appRegistrationHint(result.json.value(QStringLiteral("errorMessage")).toString());
-        *errorMessage =
-            hint.isEmpty() ? httpFailureText(result, tr("登录 Minecraft 服务失败")) : hint;
+        *errorMessage = hint.isEmpty() ? httpFailureText(result, tr("登录 Minecraft 服务失败"),
+                                                        QUrl(effectiveMinecraftLoginUrl()))
+                                       : hint;
         if (failureKind) {
             *failureKind = !hint.isEmpty()
                                ? RefreshFailureKind::Other
@@ -1165,7 +1217,8 @@ bool AuthManager::fetchPlayerProfile(const QString &mcToken, QString *name, QStr
         return false;
     }
     if (!result.ok()) {
-        *errorMessage = httpFailureText(result, tr("读取游戏档案失败"));
+        *errorMessage = httpFailureText(result, tr("读取游戏档案失败"),
+                                        QUrl(effectiveMinecraftProfileUrl()));
         if (failureKind) {
             *failureKind = classifyRefreshFailure(result.status, result.networkError);
         }
@@ -1226,6 +1279,7 @@ bool AuthManager::storeMinecraftTokenData(const QString &mcToken, int expiresIn,
     }
     m_needsRelogin = false;
     m_lastRefreshFailureKind = RefreshFailureKind::None;
+    m_usedExistingToken = false;
     persistNeedsRelogin(uuid, false);
     return true;
 }
@@ -1362,6 +1416,19 @@ bool AuthManager::refreshAuthlibSession(QString *errorMessage) {
         return fail(tr("第三方账号的登录信息不完整，请重新登录。"));
     }
 
+    // 网络类失败时把 agent 参数按**盘上那份 jar** 装回来（不联网，见 AuthlibClient::localAgentJar()）。
+    // loadSavedToken() 开头会清空它，失败路径不装回来的话第三方账号就没有「沿用现有凭据」
+    // 这条退路 —— 游戏起来也没有 -javaagent，等于白起。
+    const auto keepAgentForReuse = [this, &stored] {
+        if (m_lastRefreshFailureKind != RefreshFailureKind::Network) {
+            return;
+        }
+        const QString jar = AuthlibClient::localAgentJar();
+        if (!jar.isEmpty()) {
+            m_authlibAgentArgs = QStringList{AuthlibClient::agentArgument(jar, stored.apiRoot)};
+        }
+    };
+
     // 1) 每次都重验一遍服务器。元数据可能变化，不能只相信登录那一刻的结果。
     AuthlibServer server;
     AuthlibClient::Failure kind = AuthlibClient::Failure::None;
@@ -1371,6 +1438,7 @@ bool AuthManager::refreshAuthlibSession(QString *errorMessage) {
         m_lastRefreshFailureKind = kind == AuthlibClient::Failure::Network
                                        ? RefreshFailureKind::Network
                                        : RefreshFailureKind::Other;
+        keepAgentForReuse();
         return fail(error);
     }
     m_authlibServerName = server.serverName;
@@ -1382,6 +1450,7 @@ bool AuthManager::refreshAuthlibSession(QString *errorMessage) {
         m_lastRefreshFailureKind = kind == AuthlibClient::Failure::Network
                                        ? RefreshFailureKind::Network
                                        : RefreshFailureKind::Other;
+        keepAgentForReuse();
         return fail(error);
     }
     if (!valid) {
@@ -1390,6 +1459,7 @@ bool AuthManager::refreshAuthlibSession(QString *errorMessage) {
         if (!AuthlibClient::refresh(m_networkManager, server, session, &next, &error, &refreshFailure)) {
             if (refreshFailure == AuthlibClient::Failure::Network) {
                 m_lastRefreshFailureKind = RefreshFailureKind::Network;
+                keepAgentForReuse();
             } else {
                 m_lastRefreshFailureKind = RefreshFailureKind::ReloginRequired;
                 markRelogin(session.uuid);
@@ -1414,8 +1484,13 @@ bool AuthManager::refreshAuthlibSession(QString *errorMessage) {
     }
 
     // 3) agent：启动那一步要用，在这里准备好。下不下来就停在启动之前，别起一半再报。
-    if (!prepareAuthlibAgent(server, &error)) {
-        m_lastRefreshFailureKind = RefreshFailureKind::Other;
+    AuthlibClient::Failure agentFailure = AuthlibClient::Failure::None;
+    if (!prepareAuthlibAgent(server, &error, &agentFailure)) {
+        // 下载不下来是网络类（可重试、可用现有凭据），不是「去登录」那一句能解决的。
+        m_lastRefreshFailureKind = agentFailure == AuthlibClient::Failure::Network
+                                       ? RefreshFailureKind::Network
+                                       : RefreshFailureKind::Other;
+        keepAgentForReuse();
         return fail(error);
     }
 
@@ -1435,8 +1510,9 @@ bool AuthManager::resolveAuthlibServer(const QString &serverInput, AuthlibServer
     return AuthlibClient::resolveServer(m_networkManager, serverInput, out, errorMessage, failure);
 }
 
-bool AuthManager::prepareAuthlibAgent(const AuthlibServer &server, QString *errorMessage) {
-    const QString jar = AuthlibClient::ensureAgentJar(m_networkManager, errorMessage);
+bool AuthManager::prepareAuthlibAgent(const AuthlibServer &server, QString *errorMessage,
+                                      AuthlibClient::Failure *failure) {
+    const QString jar = AuthlibClient::ensureAgentJar(m_networkManager, errorMessage, failure);
     if (jar.isEmpty()) {
         m_authlibAgentArgs.clear();
         return false;

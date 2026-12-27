@@ -1946,7 +1946,8 @@ void runBottomBarPanelTests() {
             PromptAnswerer answerer({2});
             answerer.start();
             QMetaObject::invokeMethod(&w, "onStartButtonClicked", Qt::DirectConnection);
-            pumpUntil([&] { return !answerer.answered.isEmpty(); }, 5000);
+            // 刷新那一段现在会重试（每一发最多 3 次、中间退避），断网时要一秒多才弹框。
+            pumpUntil([&] { return !answerer.answered.isEmpty(); }, 15000);
             answerer.stop();
             check(!answerer.answered.isEmpty() &&
                       answerer.answered.at(0).title == QStringLiteral("无法刷新登录凭据") &&
@@ -1974,7 +1975,8 @@ void runBottomBarPanelTests() {
             PromptAnswerer answerer({0, 1, 0});
             answerer.start();
             QMetaObject::invokeMethod(&w, "onStartButtonClicked", Qt::DirectConnection);
-            pumpUntil([&] { return answerer.answered.size() >= 3; }, 5000);
+            // 两趟刷新各要重试一遍（见上面 3a），给够时间。
+            pumpUntil([&] { return answerer.answered.size() >= 3; }, 20000);
             answerer.stop();
             check(answerer.answered.size() >= 3 &&
                       answerer.answered.at(0).title == QStringLiteral("无法刷新登录凭据") &&

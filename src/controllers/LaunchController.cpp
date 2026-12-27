@@ -525,6 +525,7 @@ void LaunchController::onStartButtonClicked() {
 
     QString token;
     bool offlineFallbackLaunch = false;
+    bool reusedExistingToken = false;
     if (!offlineMode) {
         for (;;) {
             if (shouldStop()) {
@@ -541,6 +542,18 @@ void LaunchController::onStartButtonClicked() {
                 return;
             }
             if (!token.isEmpty()) {
+                // 刷新失败但盘上那份还够用（AuthManager 沿用了它）：照常启动，只写一行。
+                if (m_owner->m_authManager->usedExistingToken()) {
+                    reusedExistingToken = true;
+                    const QString reason = tokenError.isEmpty() ? tr("网络连接失败") : tokenError;
+                    const int left = m_owner->m_authManager->tokenSecondsLeft();
+                    m_owner->appendLog(left > 0
+                                           ? LaunchController::tr("无法刷新登录凭据（%1），已沿用现有登录（剩余约 %2 分钟）。")
+                                                 .arg(reason)
+                                                 .arg(qMax(1, left / 60))
+                                           : LaunchController::tr("无法刷新登录凭据（%1），已沿用现有登录。")
+                                                 .arg(reason));
+                }
                 break;
             }
 
@@ -630,7 +643,8 @@ void LaunchController::onStartButtonClicked() {
 
     m_owner->m_activityCenter->tasks()->setStepState(launchTask, 0, Tasks::TaskStepState::Done,
         offlineMode ? tr("离线账号，无需联网登录")
-                    : (offlineFallbackLaunch ? tr("离线游玩（使用本地档案）") : QString()));
+                    : (offlineFallbackLaunch ? tr("离线游玩（使用本地档案）")
+                                             : (reusedExistingToken ? tr("沿用现有登录（未刷新）") : QString())));
     m_owner->m_activityCenter->tasks()->setStepState(launchTask, 1, Tasks::TaskStepState::Running);
     // version.json 要提前取：natives 的准备和启动前检查都依赖它
     const QJsonObject versionJson = m_owner->m_versionManager->runtimeVersionJson(versionId);

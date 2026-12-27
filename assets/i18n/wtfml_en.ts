@@ -8797,8 +8797,8 @@ Sign in with an account that owns the game and has a profile.</translation>
             <translation>The auth server didn't provide a signing public key and can't be used.</translation>
         </message>
         <message>
-            <source>连不上认证服务器：%1</source>
-            <translation>Can't connect to the auth server: %1</translation>
+            <source>连不上认证服务器</source>
+            <translation>Can't connect to the auth server</translation>
         </message>
         <message>
             <source>认证服务器地址跳转次数过多，已停止。</source>
@@ -8849,8 +8849,8 @@ Sign in with an account that owns the game and has a profile.</translation>
             <translation>Couldn't download authlib-injector: redirected to a non-HTTPS address.</translation>
         </message>
         <message>
-            <source>下载 authlib-injector 失败：%1</source>
-            <translation>Couldn't download authlib-injector: %1</translation>
+            <source>下载 authlib-injector 失败</source>
+            <translation>Couldn't download authlib-injector</translation>
         </message>
         <message>
             <source>下载 authlib-injector 失败（HTTP %1）。</source>
@@ -13142,6 +13142,55 @@ Restore defaults?</translation>
         <message>
             <source>晚上好</source>
             <translation>Good evening</translation>
+        </message>
+    </context>
+    <context>
+        <name>HttpClient</name>
+        <message>
+            <source>%1：%2</source>
+            <translation>%1: %2</translation>
+        </message>
+        <message>
+            <source>连接超时</source>
+            <translation>Connection timed out</translation>
+        </message>
+        <message>
+            <source>找不到服务器（域名解析失败）</source>
+            <translation>Server not found (DNS lookup failed)</translation>
+        </message>
+        <message>
+            <source>服务器拒绝连接</source>
+            <translation>Connection refused by the server</translation>
+        </message>
+        <message>
+            <source>连接被对方关闭</source>
+            <translation>Connection closed by the remote side</translation>
+        </message>
+        <message>
+            <source>代理不可用</source>
+            <translation>Proxy unavailable</translation>
+        </message>
+        <message>
+            <source>TLS 握手失败</source>
+            <translation>TLS handshake failed</translation>
+        </message>
+        <message>
+            <source>网络暂时不可用</source>
+            <translation>Network temporarily unavailable</translation>
+        </message>
+        <message>
+            <source>网络连接失败</source>
+            <translation>Couldn't connect to the network</translation>
+        </message>
+        <message>
+            <source>（%1）</source>
+            <translation> (%1)</translation>
+        </message>
+        <message>
+            <source>%1：%2%3。
+请检查网络连接或代理设置（设置 → 下载 → 代理）后重试。</source>
+            <translation>%1: %2%3.
+Check your network connection or proxy settings (Settings → Download → Proxy), then try again.</translation>
         </message>
     </context>
     <context>
@@ -19126,6 +19175,14 @@ Re-import the modpack with the same instance name to resume downloading.</transl
             <translation>Don't ask again</translation>
         </message>
         <message>
+            <source>无法刷新登录凭据（%1），已沿用现有登录（剩余约 %2 分钟）。</source>
+            <translation>Couldn't refresh sign-in credentials (%1). Kept the current sign-in (about %2 min left).</translation>
+        </message>
+        <message>
+            <source>无法刷新登录凭据（%1），已沿用现有登录。</source>
+            <translation>Couldn't refresh sign-in credentials (%1). Kept the current sign-in.</translation>
+        </message>
+        <message>
             <source>无法刷新登录凭据</source>
             <translation>Couldn't refresh sign-in credentials</translation>
         </message>
@@ -19160,6 +19217,10 @@ Re-import the modpack with the same instance name to resume downloading.</transl
         <message>
             <source>离线游玩（使用本地档案）</source>
             <translation>Play offline (local profile)</translation>
+        </message>
+        <message>
+            <source>沿用现有登录（未刷新）</source>
+            <translation>Kept current sign-in (not refreshed)</translation>
         </message>
         <message>
             <source>找不到版本 %1 的 version.json</source>
@@ -21562,6 +21623,14 @@ The rollback point is kept so you can retry.</translation>
         <message>
             <source>正在获取披风列表…</source>
             <translation>Fetching cape list…</translation>
+        </message>
+        <message>
+            <source>登录凭据已失效，请重新登录微软账号。</source>
+            <translation>Sign-in credentials are no longer valid. Sign in to your Microsoft account again.</translation>
+        </message>
+        <message>
+            <source>网络连接失败，无法刷新登录凭据：%1</source>
+            <translation>Network problem; couldn't refresh sign-in credentials: %1</translation>
         </message>
         <message>
             <source>正在校验认证服务器…</source>
