@@ -22,6 +22,7 @@
 #include "agent/AgentProviderAdapters.hpp"
 #include "UiLanguage.hpp"
 #include "agent/AgentToolDetailText.hpp"
+#include "InkProbe.hpp"
 #include "SettingsPageParts.hpp"
 #include "Theme.hpp"
 #include "ToggleSwitch.hpp"
@@ -2941,6 +2942,52 @@ int UiAgentCheck() {
                   "工具卡：rawDetail 为空时不显示「原始数据」按钮");
         }
         darkHost.hide();
+
+        // 设置页三行提示：出错是危险色、测通是成功色、平常是次级墨色；一开始就露着，换主题后各自跟着变。
+        {
+            AgentSettingsPage inkPage;
+            inkPage.show();
+            const auto theme = [](const char *id) {
+                Theme::setSpec(Theme::presetSpec(QString::fromLatin1(id)));
+                Theme::apply(*qApp);
+                QApplication::processEvents();
+            };
+            const auto ink = [&inkPage](const char *name, const QColor &want, const QString &what) {
+                QApplication::processEvents();
+                auto *label = inkPage.findChild<QLabel *>(QString::fromLatin1(name));
+                const QColor got = inkOf(label);
+                check(label->isVisible() && sameColor(got, want), QStringLiteral("提示字色：") + what,
+                      rgbText(got) + QStringLiteral(" 应为 ") + rgbText(want));
+            };
+            const char *notes[] = {"agentSettingsStatus", "agentModelListNote", "agentTestResultLabel"};
+            const QString text = QStringLiteral("尚未填写搜索服务密钥。");
+            for (const auto &[from, to] : {std::pair{"dark", "emerald"}, std::pair{"emerald", "dark"}}) {
+                const QString tag = QStringLiteral("（%1）").arg(QLatin1String(from));
+                theme(from);
+                inkPage.setStatus(text);
+                inkPage.setModelsNote(text);
+                ink(notes[0], Theme::tokens().secondary, QStringLiteral("状态平常是次级墨色") + tag);
+                ink(notes[1], Theme::tokens().secondary, QStringLiteral("模型列表平常是次级墨色") + tag);
+                inkPage.setStatus(text, true);
+                inkPage.setModelsNote(text, true);
+                inkPage.setTestResult(text, false);
+                for (const char *name : notes)
+                    ink(name, Theme::dangerColor(qApp->palette()), QLatin1String(name) + QStringLiteral(" 出错是危险色") + tag);
+                theme(to);
+                for (const char *name : notes)
+                    ink(name, Theme::dangerColor(qApp->palette()),
+                        QLatin1String(name) + QStringLiteral(" 换主题后仍是危险色") + tag);
+                inkPage.setTestResult(text, true);
+                ink(notes[2], Theme::okColor(qApp->palette()), QStringLiteral("测通是成功色") + tag);
+                inkPage.setStatus(text);
+                inkPage.setModelsNote(text);
+                ink(notes[0], Theme::tokens().secondary, QStringLiteral("状态恢复成次级墨色") + tag);
+                ink(notes[1], Theme::tokens().secondary, QStringLiteral("模型列表恢复成次级墨色") + tag);
+                theme(from);
+                ink(notes[0], Theme::tokens().secondary, QStringLiteral("恢复后再换主题，仍是次级墨色") + tag);
+                ink(notes[2], Theme::okColor(qApp->palette()), QStringLiteral("成功色换主题后仍对") + tag);
+            }
+        }
 
         Theme::setSpec(previousSpec);
         Theme::apply(*qApp);

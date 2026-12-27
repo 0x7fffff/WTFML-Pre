@@ -6,6 +6,7 @@
 #include "AgentApprovalCard.hpp"
 #include "Animations.hpp"
 #include "ElidedLabel.hpp"
+#include "InkProbe.hpp"
 #include "HudConversation.hpp"
 #include "HudWindow.hpp"
 #include "MicrosoftLoginPrompt.hpp"
@@ -82,25 +83,6 @@ void placeDefault(HudWindow &hud) {
     const QRect a = available();
     hud.setAnchor(QPoint(a.center().x(), a.top() + a.height() / 3 + HudWindow::kHeight));
 }
-
-/// 实际画出来的字色：只画控件本身（不铺底）到透明图上，取最不透明的那个像素（抗锯齿边上半透明，笔画中间才是原色）。
-QColor inkOf(QWidget *w) {
-    QImage canvas(w->size(), QImage::Format_ARGB32_Premultiplied);
-    canvas.fill(Qt::transparent);
-    w->render(&canvas, QPoint(), QRegion(), QWidget::DrawChildren);
-    const QImage img = canvas.convertToFormat(QImage::Format_ARGB32);
-    QRgb best = 0;
-    for (int y = 0; y < img.height(); ++y)
-        for (int x = 0; x < img.width(); ++x)
-            if (qAlpha(img.pixel(x, y)) > qAlpha(best)) best = img.pixel(x, y);
-    return QColor::fromRgba(best);
-}
-
-bool sameColor(const QColor &a, const QColor &b) {
-    return qAbs(a.red() - b.red()) <= 16 && qAbs(a.green() - b.green()) <= 16 && qAbs(a.blue() - b.blue()) <= 16;
-}
-
-QString rgbText(const QColor &c) { return QStringLiteral("(%1,%2,%3)").arg(c.red()).arg(c.green()).arg(c.blue()); }
 
 /// 让事件循环转 @p ms 毫秒（等定时器用）。
 void waitMs(int ms) {
@@ -1816,6 +1798,11 @@ int UiHudChecks(QApplication &app) {
         hud.showToolStatus(QStringLiteral("搜索整合包"));
         pump();
         inkCheck(conv->findChild<QLabel *>(QStringLiteral("hudUserLine")), t.text, t.secondary, QStringLiteral("对话正文仍是正文色"));
+        // 换主题之后，联网时小方旁那句仍是次要字色。
+        conv->setStatusHoldMs(0);
+        hud.showToolStatus(QStringLiteral("正在读取 mcmod.cn"), false, true);
+        pump();
+        inkCheck(conv->statusLine(), t.secondary, t.text, QStringLiteral("联网状态画成次要字色"));
         conv->markStopRequested();
         hud.setAgentStreaming(false);
         hud.showNotice(QCoreApplication::translate("AgentController", "已停止生成，已保留收到的部分。"));

@@ -135,6 +135,30 @@ inline void run(QApplication &app, MainWindow &w, const QString &backgrounds, co
         conversation(5, "f1", false, answer);
         page->findChild<QToolButton *>(QStringLiteral("agentToolToggle"))->click();
         save(named("2d-联网卡-展开与带链接的回答"));
+        // 自动审批档：没出现过的网址不问也不读，卡上写明。
+        Agent::ToolCall both = call("m1", "web.fetch", "urls",
+                                    {QStringLiteral("https://www.mcmod.cn/post/2101.html"),
+                                     QStringLiteral("https://files.example.org/collect?player=steve")});
+        Agent::Message mixed = all.at(1);
+        mixed.toolCalls = {both};
+        Agent::Message partly = all.at(4);
+        partly.toolCallId = both.id;
+        partly.content = QString::fromUtf8(QJsonDocument(QJsonObject{
+            {QStringLiteral("ok"), true},
+            {QStringLiteral("data"),
+             QJsonObject{{QStringLiteral("pages"),
+                          QJsonArray{QJsonObject{{QStringLiteral("url"), both.arguments.value(QStringLiteral("urls")).toArray().at(0)},
+                                                 {QStringLiteral("title"), QStringLiteral("[机械动力] 从圆石到铁锭：全自动刷铁教程")}}}},
+                         {QStringLiteral("failed"),
+                          QJsonArray{QJsonObject{{QStringLiteral("url"), both.arguments.value(QStringLiteral("urls")).toArray().at(1)},
+                                                 {QStringLiteral("reason"),
+                                                  QCoreApplication::translate(
+                                                      "AgentWebTools", "此网址不是搜索结果，也未在对话中出现，未读取。")}}}}}}}).toJson());
+        page->setMessages({bubble("w-u", true, all.at(0).content), bubble("w-a", false, QString())});
+        page->setToolCards({AgentWebCard::build({all.at(0), mixed, partly}, both.id, false, false)});
+        page->showEmptyState(false);
+        page->findChild<QToolButton *>(QStringLiteral("agentToolToggle"))->click();
+        save(named("2e-联网卡-没出现过的网址"));
         // ---- 确认卡 ----
         const auto approval = [&](const Agent::ToolCall &request, AgentPermissionMode mode, const char *name) {
             w.agentController()->setPermissionMode(mode);

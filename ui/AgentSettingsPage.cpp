@@ -4,7 +4,7 @@
  */
 
 #include "AgentSettingsPage.hpp"
-#include <QCoreApplication>
+#include <QApplication>
 #include "InputSizing.hpp"
 
 #include "AgentProviderCatalog.hpp"
@@ -55,6 +55,31 @@ QLabel *captionLabel(QWidget *parent, const QString &name) {
     label->setFont(font);
     label->setProperty(Theme::textRolePropertyName().toUtf8().constData(), Theme::secondaryTextRoleValue());
     return label;
+}
+
+enum class Tone { Plain, Ok, Error };
+
+/// 提示行的字色：平常是次级墨色（走样式表），成功、出错另写调色板。换主题时照当前这一档重算。
+void applyTone(QLabel *label, Tone tone) {
+    if (tone == Tone::Plain) {
+        // 上一句写死的颜色先清掉，再挂回角色；本来就是次级墨色时不能清，那是样式表算好的。
+        if (label->property(Theme::textRolePropertyName().toUtf8().constData()).isNull()) label->setPalette(QPalette());
+        Theme::setTextRole(label, Theme::secondaryTextRoleValue());
+        return;
+    }
+    Theme::setTextRole(label, QString());
+    QPalette pal = label->palette();
+    pal.setColor(QPalette::WindowText, tone == Tone::Ok ? Theme::okColor(qApp->palette()) : Theme::dangerColor(qApp->palette()));
+    label->setPalette(pal);
+}
+
+/// 会变色的提示行：换主题时按 `noteTone` 重算。
+void setTone(QLabel *label, Tone tone) {
+    if (!label->property("noteTone").isValid()) {
+        Theme::follow(label, [label] { applyTone(label, Tone(label->property("noteTone").toInt())); });
+    }
+    label->setProperty("noteTone", int(tone));
+    applyTone(label, tone);
 }
 
 /// 已存密钥那一行的说明：存在哪、谁能读。
@@ -272,7 +297,7 @@ AgentSettingsPage::AgentSettingsPage(QWidget *parent) : QDialog(parent) {
     m_webService->setMaxVisibleItems(16);
     row(web, QCoreApplication::translate("AgentSettingsPage", "搜索服务"), m_webService, Placement::Column,
         QCoreApplication::translate("AgentSettingsPage",
-                                    "智能体联网查找资料时使用。「自动」无需密钥，一个服务不可用时改用另一个。"));
+                                    "联网查找资料时使用。「自动」无需密钥，服务不可用时自动更换。"));
     m_webSecret = new AgentSecretEdit(content);
     m_webSecret->lineEdit()->setObjectName(QStringLiteral("agentWebKeyEdit"));
     m_webSecret->revealButton()->setObjectName(QStringLiteral("agentWebKeyRevealButton"));
@@ -907,32 +932,19 @@ void AgentSettingsPage::setModelsError(const QString &reason) {
 
 void AgentSettingsPage::setModelsNote(const QString &text, bool error) {
     m_modelNote->setText(text);
-    // 和 setStatus 一样：出错时去掉次级墨色角色，否则样式表盖过危险色，错误看着像普通说明。
-    QPalette pal = palette();
-    if (error) pal.setColor(QPalette::WindowText, Theme::dangerColor(palette()));
-    m_modelNote->setPalette(pal);
-    m_modelNote->setProperty(Theme::textRolePropertyName().toUtf8().constData(),
-                             error ? QVariant() : QVariant(Theme::secondaryTextRoleValue()));
+    setTone(m_modelNote, error ? Tone::Error : Tone::Plain);
     m_modelNote->setVisible(!text.isEmpty());
 }
 
 void AgentSettingsPage::setStatus(const QString &text, bool error) {
     m_status->setText(text);
-    // 出错用主题危险色（原先写死的 #b3261e 在深色底上几乎看不见）；平常是次级说明字。
-    QPalette pal = palette();
-    if (error) pal.setColor(QPalette::WindowText, Theme::dangerColor(palette()));
-    m_status->setPalette(pal);
-    m_status->setProperty(Theme::textRolePropertyName().toUtf8().constData(),
-                          error ? QVariant() : QVariant(Theme::secondaryTextRoleValue()));
+    setTone(m_status, error ? Tone::Error : Tone::Plain);
     m_status->setVisible(!text.isEmpty());
 }
 
 void AgentSettingsPage::setTestResult(const QString &text, bool ok) {
     m_testResult->setText(text);
-    QPalette pal = palette();
-    pal.setColor(QPalette::WindowText, ok ? Theme::okColor(palette()) : Theme::dangerColor(palette()));
-    m_testResult->setPalette(pal);
-    m_testResult->setProperty(Theme::textRolePropertyName().toUtf8().constData(), QVariant());
+    setTone(m_testResult, ok ? Tone::Ok : Tone::Error);
     m_testResult->setVisible(!text.isEmpty());
 }
 

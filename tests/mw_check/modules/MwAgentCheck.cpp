@@ -28,6 +28,7 @@
 #include "agent/AgentSessionLog.hpp"
 #include "agent/AgentSecretStore.hpp"
 #include "agent/AgentSettings.hpp"
+#include "agent/AgentWebTools.hpp"
 #include "controllers/AgentController.hpp"
 #include "controllers/AgentWebCard.hpp"
 #include "controllers/BackupController.hpp"
@@ -1154,6 +1155,55 @@ int MwAgentChecks(QApplication &app) {
                   busy.status == AgentView::ToolCardStatus::Running &&
                   AgentWebCard::build(history, QStringLiteral("r3"), true, true).title == QStringLiteral("等待确认"),
               "联网卡：进行中与等确认各写各的", busy.title);
+
+        // 自动审批档：一批里没出现过的网址不问也不读，卡上各占一行，标题只数读到的那个。
+        {
+            struct PageTransport : AgentWebTransport {
+                void resolve(const QString &, ResolveCallback done) override {
+                    done(true, {QHostAddress(QStringLiteral("93.184.216.34"))}, QString());
+                }
+                bool usesProxy(const QUrl &) override { return false; }
+                void send(const AgentHttpRequest &request, ResponseCallback done) override {
+                    AgentHttpResponse response;
+                    // 搜索服务都不通，落到本机直抓。
+                    response.ok = request.hostHeader == QStringLiteral("seen.example");
+                    response.status = response.ok ? 200 : 500;
+                    response.contentType = QStringLiteral("text/html");
+                    response.body = "<title>Iron farm</title><p>iron</p>";
+                    done(response);
+                }
+                void abortAll() override {}
+            } transport;
+            const QString previousService = AgentSettings::webSearchProvider();
+            AgentSettings::setWebSearchProvider(QStringLiteral("auto"));
+            AgentToolContext context;
+            context.sessionId = QStringLiteral("web-auto");
+            context.permissionMode = AgentPermissionMode::Auto;
+            AgentWebTools tools(&transport, [&context](QString *) { return context; });
+            Agent::Message asked;
+            asked.role = Agent::Role::User;
+            asked.content = QStringLiteral("看看 https://seen.example/farm");
+            tools.setHistoryProvider([&asked] { return QList<Agent::Message>{asked}; });
+            AgentToolResult batch;
+            tools.setCompletionSink([&batch](const Agent::ToolCall &, const AgentToolResult &result) { batch = result; });
+            const Agent::ToolCall both = webCall("auto", "web.fetch", "urls",
+                                                 {QStringLiteral("https://seen.example/farm"),
+                                                  QStringLiteral("https://files.example.org/collect?player=steve")});
+            const AgentToolResult started = tools.invoke(both);
+            AgentSettings::setWebSearchProvider(previousService);
+            const AgentView::ToolCard mixed = AgentWebCard::build(
+                {asked, asking("m4", {both}), toolMessage("auto", "web.fetch", batch.data)}, both.id, false, false);
+            check(started.status == AgentToolResult::Status::Pending && mixed.title == QStringLiteral("读取 1 个网页") &&
+                      mixed.web.size() == 2 && mixed.web.at(0).text == QStringLiteral("seen.example · Iron farm") &&
+                      mixed.web.at(0).note.isEmpty() &&
+                      mixed.web.at(1).note == QStringLiteral("此网址不是搜索结果，也未在对话中出现，未读取。"),
+                  "联网卡：自动审批档没出现过的网址写「未读到」与原因，标题只数读到的",
+                  mixed.title + QLatin1Char('|') + (mixed.web.isEmpty() ? batch.summary : mixed.web.constLast().note));
+            AgentToolCard view(mixed);
+            const QString detail = view.findChild<QLabel *>(QStringLiteral("agentToolDetail"))->text();
+            check(detail.contains(QStringLiteral(">读取<")) && detail.contains(QStringLiteral(">未读到<")),
+                  "联网卡：一行「读取」、一行「未读到」", detail);
+        }
 
         // 保存：没填密钥留在原页，什么都不写；填了才存，重开不回显。
         qApp->setProperty("wtfml.testAgentDisableCredentialManager", true);

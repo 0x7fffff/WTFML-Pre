@@ -19,7 +19,6 @@
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QScrollBar>
-#include <QStyle>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QVariantAnimation>
@@ -78,11 +77,7 @@ private:
 /// 工具行画成了正文色。最可能的来路是换主题时 Theme::repolishWidgets 对每个控件 polish，QStyleSheetStyle
 /// 先把第一次 polish 时存下的调色板还原回去，而这几行第一次 polish 早于 restyle() 着色。
 void markSecondary(QLabel *label, bool on) {
-    const QByteArray role = Theme::textRolePropertyName().toUtf8();
-    if (label->property(role.constData()).isValid() == on) return;
-    label->setProperty(role.constData(), on ? QVariant(Theme::secondaryTextRoleValue()) : QVariant());
-    label->style()->unpolish(label);  // 属性变了要重算样式表
-    label->style()->polish(label);
+    Theme::setTextRole(label, on ? Theme::secondaryTextRoleValue() : QString());
 }
 
 /// 收尾行：Failed 垫一层淡危险色，Cancelled 不垫。
@@ -309,7 +304,7 @@ HudConversation::HudConversation(QWidget *parent) : QWidget(parent) {
         }
     });
 
-    for (QLabel *label : {m_progressStep, m_endText, m_loginText}) markSecondary(label, true);
+    for (QLabel *label : {m_progressStep, m_endText, m_loginText, static_cast<QLabel *>(m_statusLine)}) markSecondary(label, true);
     Theme::follow(this, [this]() { restyle(); });
     restyle();
 }

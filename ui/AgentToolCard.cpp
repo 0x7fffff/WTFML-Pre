@@ -37,7 +37,7 @@ QString webDetailHtml(const QList<AgentView::WebStep> &steps) {
                                           : AgentToolCard::tr("读取");
         QString body = step.text.toHtmlEscaped();
         if (!step.url.isEmpty()) body = QStringLiteral("<a href=\"%1\">%2</a>").arg(step.url.toHtmlEscaped(), body);
-        if (!step.note.isEmpty()) body += QStringLiteral("<br/>") + tinted(step.note, t.secondary);
+        if (!step.note.isEmpty()) body += QStringLiteral("<p style=\"margin:2px 0 0 0\">%1</p>").arg(tinted(step.note, t.secondary));
         html += QStringLiteral("<tr><td style=\"white-space:nowrap; padding:2px 14px 2px 0\">%1</td>"
                                "<td style=\"padding:2px 0\">%2</td></tr>")
                     .arg(tinted(label, unread ? Theme::textTone(t.warnInk, t.warn) : t.secondary), body);
