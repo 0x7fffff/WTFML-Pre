@@ -151,7 +151,11 @@ bool listen(const QStringList &roots, std::function<void(const QString &file)> o
                         return;
                     }
                     const QJsonObject frame = doc.object();
-                    if (frame.value(QStringLiteral("action")).toString() != QLatin1String(kShowAction)) return;
+                    if (frame.value(QStringLiteral("action")).toString() != QLatin1String(kShowAction)) {
+                        // 认不出的动作：不答话、立刻掐掉，对方那一头照旧走拒开提示。
+                        if (guard) guard->abort();
+                        return;
+                    }
                     const QString file = frame.value(QStringLiteral("file")).toString();
                     // 摆窗口这件事排到下一轮事件循环：别在对方的读事件里直接开窗。
                     QTimer::singleShot(0, QCoreApplication::instance(), [onShow, file] { onShow(file); });
