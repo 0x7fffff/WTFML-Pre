@@ -284,16 +284,29 @@ void checkRequests() {
         const QJsonObject readBody = bodyObject(readKeyed);
         check(readBody.value(QStringLiteral("urls")).toArray().size() == 1,
               "Exa 带密钥读网页：urls");
-        check(readBody.value(QStringLiteral("text"))
-                      .toObject()
-                      .value(QStringLiteral("maxCharacters"))
-                      .toInt() == 8000,
-              "Exa 带密钥读网页：每页 maxCharacters=8000");
+        check(!readBody.contains(QStringLiteral("text")),
+              "Exa 带密钥读网页：goal 非空时不再要 text");
         check(readBody.value(QStringLiteral("highlights"))
                       .toObject()
                       .value(QStringLiteral("query"))
                       .toString() == QStringLiteral("找版本号"),
               "Exa 带密钥读网页：goal 进 highlights.query");
+        check(readBody.value(QStringLiteral("highlights"))
+                      .toObject()
+                      .value(QStringLiteral("maxCharacters"))
+                      .toInt() == 8000,
+              "Exa 带密钥读网页：每页 maxCharacters=8000");
+        const Request readNoGoal = readRequest(
+            QStringLiteral("exa"), QStringList{QStringLiteral("https://example.com/a")},
+            QString(), kKey);
+        const QJsonObject noGoalBody = bodyObject(readNoGoal);
+        check(!noGoalBody.contains(QStringLiteral("highlights")),
+              "Exa 带密钥读网页：goal 为空时不要 highlights");
+        check(noGoalBody.value(QStringLiteral("text"))
+                      .toObject()
+                      .value(QStringLiteral("maxCharacters"))
+                      .toInt() == 8000,
+              "Exa 带密钥读网页：goal 为空时要 text 且每页 8000 字");
     }
 
     // Parallel：多搜索词、免密钥 MCP / 带密钥 REST、读网页不开 full_content。
@@ -341,8 +354,28 @@ void checkRequests() {
         check(body.value(QStringLiteral("advanced_settings"))
                       .toObject()
                       .value(QStringLiteral("max_results"))
+                      .toInt() == 10,
+              "Parallel 带密钥：两个搜索词要 10 条");
+        const Request oneQuery = searchRequest(QStringLiteral("parallel"),
+                                               QStringList{QStringLiteral("minecraft")},
+                                               QString(), kKey);
+        check(bodyObject(oneQuery)
+                      .value(QStringLiteral("advanced_settings"))
+                      .toObject()
+                      .value(QStringLiteral("max_results"))
                       .toInt() == 5,
-              "Parallel 带密钥：advanced_settings.max_results=5");
+              "Parallel 带密钥：一个搜索词要 5 条");
+        const Request threeQueries =
+            searchRequest(QStringLiteral("parallel"),
+                          QStringList{QStringLiteral("a"), QStringLiteral("b"),
+                                      QStringLiteral("c")},
+                          QString(), kKey);
+        check(bodyObject(threeQueries)
+                      .value(QStringLiteral("advanced_settings"))
+                      .toObject()
+                      .value(QStringLiteral("max_results"))
+                      .toInt() == 10,
+              "Parallel 带密钥：三个搜索词最多 10 条");
 
         const Request readKeyless = readRequest(QStringLiteral("parallel"),
                                                 QStringList{QStringLiteral("https://example.com/a")},
@@ -860,6 +893,116 @@ void checkParsing() {
               "Exa 读网页：续读提示标 truncated");
     }
 
+    // q06 真实返回裁短：网页正文自己也有 --- 分隔线，不能当成新结果。
+    {
+        const QString q06Text = QString::fromUtf8(R"text(Title: Distant Horizons shader compatibility info
+URL: https://gist.github.com/Steveplays28/52db568f297ded527da56dbe6deeec0e
+Published: N/A
+Author: N/A
+Highlights:
+ - `v1`/Legacy Iris + DH shader compat requires a version below `v8.2.0`
+
+---
+
+Title: Assistance installing DH to a modpack please!
+URL: https://www.answeroverflow.com/m/1356309056687571174
+Published: N/A
+Author: N/A
+Highlights:
+Server: Distant Horizons | Channel: #help-me | Posted: Mar 31, 2025
+
+---
+
+## Question
+
+Hiya, I'm currently trying to install DH to the "BigChadGuys Plus (Non Cobblemon)" modpack for 1.20.1.
+
+---
+
+## Solution ✓
+
+Update Iris to version `1.7.5`
+)text");
+        const SearchReply reply = parseSearch(QStringLiteral("exa"), false, 200, mcpSse(q06Text));
+        check(reply.status == Status::Ok && reply.hits.size() == 2,
+              "Exa 真实 q06：正文里的分隔线不切碎结果", QString::number(reply.hits.size()));
+        if (reply.hits.size() == 2) {
+            check(reply.hits.at(1).title ==
+                      QString::fromUtf8("Assistance installing DH to a modpack please!"),
+                  "Exa 真实 q06：第二条标题", reply.hits.at(1).title);
+            check(reply.hits.at(1).text.contains(QStringLiteral("## Question")) &&
+                      reply.hits.at(1).text.contains(QStringLiteral("## Solution")),
+                  "Exa 真实 q06：分隔线后面的正文还在", reply.hits.at(1).text);
+        }
+    }
+    // w3 真实返回裁短：读网页正文里的分隔线不能变成第二个空网址的 Page。
+    {
+        const QString w3Text = QString::fromUtf8(R"text(# FabricMC/fabric-api
+URL: https://github.com/FabricMC/fabric
+
+# FabricMC/fabric-api
+
+Essential hooks for modding with Fabric.
+
+- Stars: 3238
+- Forks: 589
+
+---
+
+## README
+
+# Fabric API
+
+Essential hooks for modding with Fabric.
+)text");
+        const ReadReply reply = parseRead(QStringLiteral("exa"), false, 200, mcpSse(w3Text));
+        check(reply.status == Status::Ok && reply.pages.size() == 1,
+              "Exa 真实 w3：正文里的分隔线不切碎页面", QString::number(reply.pages.size()));
+        if (reply.pages.size() == 1) {
+            check(reply.pages.at(0).url == QStringLiteral("https://github.com/FabricMC/fabric"),
+                  "Exa 真实 w3：网址还在", reply.pages.at(0).url);
+            check(reply.pages.at(0).text.contains(QStringLiteral("## README")) &&
+                      reply.pages.at(0).text.contains(QStringLiteral("# Fabric API")),
+                  "Exa 真实 w3：分隔线后面的正文还在", reply.pages.at(0).text);
+        }
+        const ReadReply noUrl = parseRead(
+            QStringLiteral("exa"), false, 200,
+            mcpSse(QString::fromUtf8(R"text(# 没有网址的块
+
+只有正文。
+)text")));
+        check(noUrl.pages.isEmpty() ||
+                  std::none_of(noUrl.pages.cbegin(), noUrl.pages.cend(),
+                               [](const Page &page) { return page.url.isEmpty(); }),
+              "Exa MCP 读网页：Page 网址不为空",
+              QString::number(noUrl.pages.size()));
+    }
+    // Exa 没查到结果：服务正常、空列表（按 exa-mcp-server 的原文）。
+    {
+        const SearchReply noResults =
+            parseSearch(QStringLiteral("exa"), false, 200,
+                        mcpSse(QStringLiteral("No search results found. Please try a different "
+                                              "query.")));
+        check(noResults.status == Status::Ok && noResults.hits.isEmpty(),
+              "Exa 免密钥：没有结果算 Ok 加空列表");
+        const SearchReply noResultsWithNote =
+            parseSearch(QStringLiteral("exa"), false, 200,
+                        mcpSse(QStringLiteral("Note: site restriction removed\n\nNo search results "
+                                              "found. Please try a different query.")));
+        check(noResultsWithNote.status == Status::Ok && noResultsWithNote.hits.isEmpty(),
+              "Exa 免密钥：带 Notice 的没有结果也算 Ok 加空列表");
+        const SearchReply keyedNoResults =
+            parseSearch(QStringLiteral("exa"), true, 200,
+                        QByteArrayLiteral("{\"requestId\":\"r\",\"results\":[]}"));
+        check(keyedNoResults.status == Status::Ok && keyedNoResults.hits.isEmpty(),
+              "Exa 带密钥：results 为空算 Ok 加空列表");
+        const ReadReply readNoContent =
+            parseRead(QStringLiteral("exa"), false, 200,
+                      mcpSse(QStringLiteral("No content found for the provided URL(s).")));
+        check(readNoContent.status == Status::Ok && readNoContent.pages.isEmpty(),
+              "Exa 免密钥读网页：没有内容算 Ok 加空列表");
+    }
+
     // Parallel 免密钥（真实返回裁短）和带密钥（官方示例）
     {
         const QByteArray body = mcpSse(parallelRealSearchText());
@@ -943,9 +1086,7 @@ void checkParsing() {
         const SearchReply mcpRejected =
             parseSearch(QStringLiteral("firecrawl"), false, 200, firecrawlRealMcpRejected());
         check(mcpRejected.status == Status::Unavailable,
-              "Firecrawl 真实拒绝（MCP isError，HTTP 200）：Unavailable");
-        check(mcpRejected.detail.contains(QStringLiteral("Anonymous keyless access")),
-              "Firecrawl MCP isError：detail 带原因", mcpRejected.detail);
+              "Firecrawl：只走 REST，MCP 拒绝样本不是 JSON，按 Unavailable");
     }
 
     // Tavily
@@ -1207,6 +1348,29 @@ void checkParsing() {
         const SearchReply reply = parseSearch(QStringLiteral("tavily"), true, 200, body);
         check(reply.status == Status::Ok && reply.hits.size() == 5,
               "解析：每家每次搜索最多 5 条", QString::number(reply.hits.size()));
+
+        QJsonArray parallelResults;
+        for (int i = 0; i < 12; ++i) {
+            parallelResults.append(QJsonObject{
+                {QStringLiteral("title"), QStringLiteral("p%1").arg(i)},
+                {QStringLiteral("url"), QStringLiteral("https://example.com/p%1").arg(i)},
+                {QStringLiteral("excerpts"), QJsonArray{QStringLiteral("excerpt")}}});
+        }
+        const QJsonObject parallelDocument{{QStringLiteral("search_id"), QStringLiteral("s1")},
+                                           {QStringLiteral("results"), parallelResults}};
+        const SearchReply keyed =
+            parseSearch(QStringLiteral("parallel"), true, 200,
+                        QJsonDocument(parallelDocument).toJson(QJsonDocument::Compact));
+        check(keyed.status == Status::Ok && keyed.hits.size() == 10,
+              "解析：Parallel 多搜索词最多留 10 条（带密钥 REST）",
+              QString::number(keyed.hits.size()));
+        const SearchReply keyless =
+            parseSearch(QStringLiteral("parallel"), false, 200,
+                        mcpSse(QString::fromUtf8(
+                            QJsonDocument(parallelDocument).toJson(QJsonDocument::Compact))));
+        check(keyless.status == Status::Ok && keyless.hits.size() == 10,
+              "解析：Parallel 多搜索词最多留 10 条（免密钥 MCP）",
+              QString::number(keyless.hits.size()));
     }
 }
 
@@ -1229,8 +1393,13 @@ void checkFailures() {
             check(search.status == Status::BadKey,
                   provider.id + QStringLiteral("：401 带密钥是 BadKey"));
             const ReadReply read = parseRead(provider.id, withKey, 401, errorBody);
-            check(read.status == Status::BadKey,
-                  provider.id + QStringLiteral("：读网页 401 带密钥是 BadKey"));
+            if (provider.canRead) {
+                check(read.status == Status::BadKey,
+                      provider.id + QStringLiteral("：读网页 401 带密钥是 BadKey"));
+            } else {
+                check(read.status == Status::Unavailable,
+                      provider.id + QStringLiteral("：没有读网页接口时不看 HTTP 状态"));
+            }
         } else {
             const SearchReply search = parseSearch(provider.id, false, 403, errorBody);
             check(search.status == Status::BadKey ||
@@ -1253,8 +1422,14 @@ void checkFailures() {
               provider.id + QStringLiteral("：429 是 Limited"));
         check(parseSearch(provider.id, canHaveKey, 402, QByteArray()).status == Status::Limited,
               provider.id + QStringLiteral("：402 是 Limited"));
-        check(parseRead(provider.id, canHaveKey, 429, QByteArray()).status == Status::Limited,
-              provider.id + QStringLiteral("：读网页 429 是 Limited"));
+        if (provider.canRead) {
+            check(parseRead(provider.id, canHaveKey, 429, QByteArray()).status == Status::Limited,
+                  provider.id + QStringLiteral("：读网页 429 是 Limited"));
+        } else {
+            check(parseRead(provider.id, canHaveKey, 429, QByteArray()).status ==
+                      Status::Unavailable,
+                  provider.id + QStringLiteral("：没有读网页接口时 parseRead 恒 Unavailable"));
+        }
         // 500 / 空串 → Unavailable
         check(parseSearch(provider.id, canHaveKey, 500,
                           QByteArrayLiteral("{\"error\":{\"message\":\"boom\"}}"))
@@ -1268,6 +1443,9 @@ void checkFailures() {
             check(parseRead(provider.id, canHaveKey, 200, QByteArray()).status ==
                       Status::Unavailable,
                   provider.id + QStringLiteral("：没有读网页接口时 parseRead 不返回 Ok"));
+            check(parseRead(provider.id, canHaveKey, 500, QByteArray()).status ==
+                      Status::Unavailable,
+                  provider.id + QStringLiteral("：没有读网页接口时 500 仍是 Unavailable"));
         }
     }
 
@@ -1552,6 +1730,17 @@ void runAgentWebSearchTests() {
         for (const Provider &provider : list) {
             if (provider.id != QStringLiteral("parallel")) {
                 check(!provider.multiQuery, provider.id + QStringLiteral("：不支持多搜索词"));
+            }
+        }
+        check(find(QStringLiteral("exa")).multiRead &&
+                  find(QStringLiteral("parallel")).multiRead &&
+                  find(QStringLiteral("tavily")).multiRead,
+              "服务表：Exa、Parallel、Tavily 能一次读多个网址");
+        for (const Provider &provider : list) {
+            if (provider.id != QStringLiteral("exa") &&
+                provider.id != QStringLiteral("parallel") &&
+                provider.id != QStringLiteral("tavily")) {
+                check(!provider.multiRead, provider.id + QStringLiteral("：一次只能读一个网址"));
             }
         }
         check(find(QStringLiteral("parallel")).unreadableHosts ==

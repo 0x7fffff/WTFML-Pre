@@ -34,6 +34,7 @@
 namespace {
 
 constexpr int kResultsPerSearch = 5;
+constexpr int kMultiQueryResults = 10;
 constexpr int kDetailLimit = 200;
 constexpr int kExaMaxCharacters = 8000;
 constexpr int kExaObjectiveLimit = 4096;
@@ -478,8 +479,9 @@ QString joinStrings(const QJsonValue &value, const QString &separator = QStringL
 }
 
 bool appendHit(QList<AgentWebSearch::Hit> *hits, const QString &title, const QString &urlRaw,
-               const QString &text, const QJsonValue &dateValue, const QString &siteName) {
-    if (hits->size() >= kResultsPerSearch) return false;
+               const QString &text, const QJsonValue &dateValue, const QString &siteName,
+               qsizetype limit) {
+    if (hits->size() >= limit) return false;
     QString host;
     const QString url = normalizeHttpUrl(urlRaw, &host);
     if (url.isEmpty()) return false;
@@ -613,7 +615,9 @@ bool extractMcpText(const QByteArray &body, QString *textOut, bool *isError, QSt
     return true;
 }
 
-/// Exa 的 MCP 文本是 "Title:/URL:/Published:/Highlights:" 或 "# 标题\nURL:..." 的人读格式，用 "\n---\n" 分块。
+/// Exa 的 MCP 文本是 "Title:/URL:/Published:/Highlights:" 或 "# 标题\nURL:..." 的人读格式。
+/// 正文自己也可能有 `---` 分隔线，所以只有当分隔线后紧跟着下一条的开头
+/// （搜索是 `Title:` 后跟 `URL:`，读网页是 `# 标题` 后跟 `URL:`）时才切新块。
 struct ExaBlock {
     QString title;
     QString url;
@@ -621,52 +625,81 @@ struct ExaBlock {
     QString body;
 };
 
+bool exaBlockStartsAfter(const QStringList &lines, qsizetype separatorIndex) {
+    qsizetype index = separatorIndex + 1;
+    while (index < lines.size() && lines.at(index).trimmed().isEmpty()) ++index;
+    if (index >= lines.size()) return false;
+    const QString head = lines.at(index).trimmed();
+    if (!head.startsWith(QStringLiteral("Title:")) &&
+        !head.startsWith(QStringLiteral("# "))) {
+        return false;
+    }
+    qsizetype next = index + 1;
+    while (next < lines.size() && lines.at(next).trimmed().isEmpty()) ++next;
+    return next < lines.size() && lines.at(next).trimmed().startsWith(QStringLiteral("URL:"));
+}
+
+ExaBlock parseExaBlock(const QStringList &lines) {
+    ExaBlock block;
+    QStringList bodyLines;
+    bool inBody = false;
+    for (const QString &line : lines) {
+        const QString trimmed = line.trimmed();
+        if (!inBody) {
+            if (trimmed.startsWith(QStringLiteral("Title:"))) {
+                block.title = trimmed.mid(6).trimmed();
+                continue;
+            }
+            if (trimmed.startsWith(QStringLiteral("URL:"))) {
+                block.url = trimmed.mid(4).trimmed();
+                continue;
+            }
+            if (trimmed.startsWith(QStringLiteral("Published:"))) {
+                block.published = trimmed.mid(10).trimmed();
+                continue;
+            }
+            if (trimmed.startsWith(QStringLiteral("Author:"))) continue;
+            if (trimmed.startsWith(QStringLiteral("# ")) && block.title.isEmpty()) {
+                block.title = trimmed.mid(2).trimmed();
+                continue;
+            }
+            if (trimmed == QStringLiteral("Highlights:") ||
+                trimmed == QStringLiteral("Content:") || trimmed == QStringLiteral("Text:")) {
+                inBody = true;
+                continue;
+            }
+            if (trimmed.isEmpty()) {
+                if (!block.url.isEmpty() || !block.title.isEmpty()) inBody = true;
+                continue;
+            }
+            inBody = true;
+        }
+        bodyLines.append(line);
+    }
+    block.body = bodyLines.join(QLatin1Char('\n')).trimmed();
+    return block;
+}
+
 QList<ExaBlock> splitExaBlocks(const QString &text) {
     QList<ExaBlock> blocks;
-    const QStringList rawBlocks = text.split(QStringLiteral("\n---\n"));
-    for (const QString &raw : rawBlocks) {
-        const QStringList lines = raw.split(QLatin1Char('\n'));
-        ExaBlock block;
-        QStringList bodyLines;
-        bool inBody = false;
-        for (const QString &line : lines) {
-            const QString trimmed = line.trimmed();
-            if (!inBody) {
-                if (trimmed.startsWith(QStringLiteral("Title:"))) {
-                    block.title = trimmed.mid(6).trimmed();
-                    continue;
-                }
-                if (trimmed.startsWith(QStringLiteral("URL:"))) {
-                    block.url = trimmed.mid(4).trimmed();
-                    continue;
-                }
-                if (trimmed.startsWith(QStringLiteral("Published:"))) {
-                    block.published = trimmed.mid(10).trimmed();
-                    continue;
-                }
-                if (trimmed.startsWith(QStringLiteral("Author:"))) continue;
-                if (trimmed.startsWith(QStringLiteral("# ")) && block.title.isEmpty()) {
-                    block.title = trimmed.mid(2).trimmed();
-                    continue;
-                }
-                if (trimmed == QStringLiteral("Highlights:") ||
-                    trimmed == QStringLiteral("Content:") || trimmed == QStringLiteral("Text:")) {
-                    inBody = true;
-                    continue;
-                }
-                if (trimmed.isEmpty()) {
-                    if (!block.url.isEmpty() || !block.title.isEmpty()) inBody = true;
-                    continue;
-                }
-                inBody = true;
-            }
-            bodyLines.append(line);
-        }
-        block.body = bodyLines.join(QLatin1Char('\n')).trimmed();
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    QStringList current;
+    auto flush = [&]() {
+        if (current.isEmpty()) return;
+        const ExaBlock block = parseExaBlock(current);
         if (!block.url.isEmpty() || !block.title.isEmpty() || !block.body.isEmpty()) {
             blocks.append(block);
         }
+        current.clear();
+    };
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        if (lines.at(i).trimmed() == QStringLiteral("---") && exaBlockStartsAfter(lines, i)) {
+            flush();
+            continue;
+        }
+        current.append(lines.at(i));
     }
+    flush();
     return blocks;
 }
 
@@ -676,7 +709,8 @@ QList<AgentWebSearch::Hit> hitsFromExaBlocks(const QString &text) {
         if (hits.size() >= kResultsPerSearch) break;
         QJsonValue dateValue;
         if (!block.published.isEmpty()) dateValue = QJsonValue(block.published);
-        appendHit(&hits, block.title, block.url, block.body, dateValue, QString());
+        appendHit(&hits, block.title, block.url, block.body, dateValue, QString(),
+                  kResultsPerSearch);
     }
     return hits;
 }
@@ -684,6 +718,7 @@ QList<AgentWebSearch::Hit> hitsFromExaBlocks(const QString &text) {
 QList<AgentWebSearch::Page> pagesFromExaBlocks(const QString &text, bool truncated) {
     QList<AgentWebSearch::Page> pages;
     for (const ExaBlock &block : splitExaBlocks(text)) {
+        if (normalizeHttpUrl(block.url).isEmpty()) continue;
         const bool marker =
             block.body.contains(QStringLiteral("Call web_fetch_exa with this URL and offset=")) ||
             block.body.contains(QStringLiteral("Showing characters"));
@@ -747,6 +782,17 @@ QString errorCodeFromObject(const QJsonObject &object) {
 // Exa
 // ---------------------------------------------------------------------------
 
+// 没有结果不算故障，按 exa-mcp-server 公开源码的原文判断：
+// https://github.com/exa-labs/exa-mcp-server/blob/main/src/tools/webSearch.ts （3.7.0）
+// `if (!response || !response.results || response.results.length === 0)` 时返回
+// `No search results found. Please try a different query.`，不是 isError。
+// 读网页“没有内容”的原文在 src/tools/webFetch.ts：
+// `No content found for the provided URL(s).`（handler 里）与 `No content found.`（formatCrawlResults）。
+const QString kExaNoResults =
+    QStringLiteral("No search results found. Please try a different query.");
+const QString kExaNoContent = QStringLiteral("No content found for the provided URL(s).");
+const QString kExaNoContentShort = QStringLiteral("No content found.");
+
 QString exaObjective(const QStringList &queries, const QString &goal) {
     const QString trimmedGoal = truncateText(goal, kExaObjectiveLimit);
     if (!trimmedGoal.isEmpty()) return trimmedGoal;
@@ -793,6 +839,7 @@ AgentWebSearch::SearchReply parseSearchExa(bool withKey, int httpStatus, const Q
             return searchFailure(status, detail);
         }
         if (isError) return searchFailure(status, text);
+        if (text.contains(kExaNoResults)) return searchOk({});
         QList<AgentWebSearch::Hit> hits = hitsFromExaBlocks(text);
         if (hits.isEmpty()) return searchFailure(AgentWebSearch::Status::Unavailable, text);
         return searchOk(std::move(hits));
@@ -817,7 +864,7 @@ AgentWebSearch::SearchReply parseSearchExa(bool withKey, int httpStatus, const Q
         if (text.isEmpty()) text = cleanValue(valueString(item, "summary"));
         if (text.isEmpty()) text = cleanValue(valueString(item, "text"));
         appendHit(&hits, valueString(item, "title"), valueString(item, "url"), text,
-                  item.value(QStringLiteral("publishedDate")), QString());
+                  item.value(QStringLiteral("publishedDate")), QString(), kResultsPerSearch);
     }
     return searchOk(std::move(hits));
 }
@@ -836,13 +883,15 @@ AgentWebSearch::Request readRequestExa(const QStringList &urls, const QString &g
         return jsonPost(QStringLiteral("https://mcp.exa.ai/mcp?tools=web_search_exa,web_fetch_exa"),
                         mcpHeaders(), mcpToolsCall(QStringLiteral("web_fetch_exa"), arguments));
     }
-    QJsonObject body{
-        {QStringLiteral("urls"), urlArray},
-        {QStringLiteral("text"), QJsonObject{{QStringLiteral("maxCharacters"), kExaMaxCharacters}}},
-    };
+    QJsonObject body{{QStringLiteral("urls"), urlArray}};
     const QString trimmedGoal = truncateText(goal, kExaObjectiveLimit);
     if (!trimmedGoal.isEmpty()) {
-        body.insert(QStringLiteral("highlights"), QJsonObject{{QStringLiteral("query"), trimmedGoal}});
+        body.insert(QStringLiteral("highlights"),
+                    QJsonObject{{QStringLiteral("query"), trimmedGoal},
+                                {QStringLiteral("maxCharacters"), kExaMaxCharacters}});
+    } else {
+        body.insert(QStringLiteral("text"),
+                    QJsonObject{{QStringLiteral("maxCharacters"), kExaMaxCharacters}});
     }
     return jsonPost(QStringLiteral("https://api.exa.ai/contents"),
                     headerAuth(QByteArrayLiteral("x-api-key"), token), body);
@@ -861,6 +910,9 @@ AgentWebSearch::ReadReply parseReadExa(bool withKey, int httpStatus, const QByte
             return readFailure(status, detail);
         }
         if (isError) return readFailure(status, text);
+        if (text.contains(kExaNoContent) || text.trimmed() == kExaNoContentShort) {
+            return readOk({});
+        }
         QList<AgentWebSearch::Page> pages = pagesFromExaBlocks(text, false);
         if (pages.isEmpty()) return readFailure(AgentWebSearch::Status::Unavailable, text);
         return readOk(std::move(pages));
@@ -908,18 +960,21 @@ QString parallelObjective(const QStringList &queries, const QString &goal, int l
 AgentWebSearch::Request searchRequestParallel(const QStringList &queries, const QString &goal,
                                               const QString &key, const QUrl &) {
     const QString token = keyString(key);
+    const QJsonArray searchQueries = queryArray(queries, 0);
     if (token.isEmpty()) {
         const QJsonObject arguments{
             {QStringLiteral("objective"), parallelObjective(queries, goal, 0)},
-            {QStringLiteral("search_queries"), queryArray(queries, 0)},
+            {QStringLiteral("search_queries"), searchQueries},
         };
         return jsonPost(QStringLiteral("https://mcp.parallel.ai/mcp"), mcpHeaders(),
                         mcpToolsCall(QStringLiteral("web_search"), arguments));
     }
+    const int queryCount = std::max(1, static_cast<int>(searchQueries.size()));
+    const int maxResults = std::min(kMultiQueryResults, kResultsPerSearch * queryCount);
     QJsonObject body{
-        {QStringLiteral("search_queries"), queryArray(queries, 0)},
+        {QStringLiteral("search_queries"), searchQueries},
         {QStringLiteral("advanced_settings"),
-         QJsonObject{{QStringLiteral("max_results"), kResultsPerSearch}}},
+         QJsonObject{{QStringLiteral("max_results"), maxResults}}},
     };
     const QString trimmedGoal = truncateText(goal, 0);
     if (!trimmedGoal.isEmpty()) body.insert(QStringLiteral("objective"), trimmedGoal);
@@ -938,12 +993,12 @@ AgentWebSearch::SearchReply parseParallelResultsObject(const QJsonObject &object
     }
     QList<AgentWebSearch::Hit> hits;
     for (const QJsonValue &value : object.value(QStringLiteral("results")).toArray()) {
-        if (hits.size() >= kResultsPerSearch) break;
+        if (hits.size() >= kMultiQueryResults) break;
         const QJsonObject item = value.toObject();
         QString text = joinStrings(item.value(QStringLiteral("excerpts")));
         if (text.isEmpty()) text = cleanValue(valueString(item, "full_content"));
         appendHit(&hits, valueString(item, "title"), valueString(item, "url"), text,
-                  item.value(QStringLiteral("publish_date")), QString());
+                  item.value(QStringLiteral("publish_date")), QString(), kMultiQueryResults);
     }
     return searchOk(std::move(hits));
 }
@@ -1058,12 +1113,6 @@ AgentWebSearch::ReadReply parseReadParallel(bool withKey, int httpStatus, const 
 // Firecrawl
 // ---------------------------------------------------------------------------
 
-bool looksLikeMcpBody(const QByteArray &body) {
-    const QByteArray trimmed = body.trimmed();
-    return trimmed.startsWith("event:") || trimmed.startsWith("data:") ||
-           body.contains("\nevent:") || body.contains("\ndata:");
-}
-
 AgentWebSearch::Request searchRequestFirecrawl(const QStringList &queries, const QString &,
                                                const QString &key, const QUrl &) {
     const QJsonObject body{
@@ -1080,17 +1129,6 @@ AgentWebSearch::SearchReply parseSearchFirecrawl(bool withKey, int httpStatus,
     AgentWebSearch::Status status;
     QString detail;
     if (httpFailure(httpStatus, withKey, body, &status, &detail)) return searchFailure(status, detail);
-
-    if (looksLikeMcpBody(body)) {
-        QString text;
-        bool isError = false;
-        bool hasResult = false;
-        if (!extractMcpText(body, &text, &isError, &detail, withKey, &status, &hasResult)) {
-            return searchFailure(status, detail);
-        }
-        if (isError) return searchFailure(classifyBusinessError(QString(), text, withKey), text);
-        return searchFailure(AgentWebSearch::Status::Unavailable, text);
-    }
 
     QJsonObject object;
     if (!parseJsonObject(body, &object)) return searchFailure(AgentWebSearch::Status::Unavailable);
@@ -1113,7 +1151,7 @@ AgentWebSearch::SearchReply parseSearchFirecrawl(bool withKey, int httpStatus,
             dateValue = item.value(QStringLiteral("date"));
         }
         appendHit(&hits, valueString(item, "title"), valueString(item, "url"), text, dateValue,
-                  QString());
+                  QString(), kResultsPerSearch);
     }
     return searchOk(std::move(hits));
 }
@@ -1131,17 +1169,6 @@ AgentWebSearch::ReadReply parseReadFirecrawl(bool withKey, int httpStatus, const
     AgentWebSearch::Status status;
     QString detail;
     if (httpFailure(httpStatus, withKey, body, &status, &detail)) return readFailure(status, detail);
-
-    if (looksLikeMcpBody(body)) {
-        QString text;
-        bool isError = false;
-        bool hasResult = false;
-        if (!extractMcpText(body, &text, &isError, &detail, withKey, &status, &hasResult)) {
-            return readFailure(status, detail);
-        }
-        if (isError) return readFailure(classifyBusinessError(QString(), text, withKey), text);
-        return readFailure(AgentWebSearch::Status::Unavailable, text);
-    }
 
     QJsonObject object;
     if (!parseJsonObject(body, &object)) return readFailure(AgentWebSearch::Status::Unavailable);
@@ -1208,7 +1235,7 @@ AgentWebSearch::SearchReply parseSearchTavily(bool withKey, int httpStatus, cons
         QString text = cleanValue(valueString(item, "content"));
         if (text.isEmpty()) text = cleanValue(valueString(item, "raw_content"));
         appendHit(&hits, valueString(item, "title"), valueString(item, "url"), text,
-                  item.value(QStringLiteral("published_date")), QString());
+                  item.value(QStringLiteral("published_date")), QString(), kResultsPerSearch);
     }
     return searchOk(std::move(hits));
 }
@@ -1312,20 +1339,9 @@ AgentWebSearch::SearchReply parseSearchBrave(bool withKey, int httpStatus, const
         const QJsonValue profile = item.value(QStringLiteral("profile"));
         if (profile.isObject()) site = valueString(profile.toObject(), "name");
         appendHit(&hits, valueString(item, "title"), valueString(item, "url"),
-                  parts.join(QStringLiteral("\n\n")), item.value(QStringLiteral("page_age")), site);
+                  parts.join(QStringLiteral("\n\n")), item.value(QStringLiteral("page_age")), site, kResultsPerSearch);
     }
     return searchOk(std::move(hits));
-}
-
-AgentWebSearch::Request readRequestBrave(const QStringList &, const QString &, const QString &) {
-    return {};
-}
-
-AgentWebSearch::ReadReply parseReadBrave(bool withKey, int httpStatus, const QByteArray &body) {
-    AgentWebSearch::Status status;
-    QString detail;
-    if (httpFailure(httpStatus, withKey, body, &status, &detail)) return readFailure(status, detail);
-    return readFailure(AgentWebSearch::Status::Unavailable);
 }
 
 // ---------------------------------------------------------------------------
@@ -1361,7 +1377,7 @@ AgentWebSearch::SearchReply parseSearchSerper(bool withKey, int httpStatus, cons
         if (hits.size() >= kResultsPerSearch) break;
         const QJsonObject item = value.toObject();
         appendHit(&hits, valueString(item, "title"), valueString(item, "link"),
-                  valueString(item, "snippet"), item.value(QStringLiteral("date")), QString());
+                  valueString(item, "snippet"), item.value(QStringLiteral("date")), QString(), kResultsPerSearch);
     }
     return searchOk(std::move(hits));
 }
@@ -1465,7 +1481,7 @@ AgentWebSearch::SearchReply parseSearchJina(bool withKey, int httpStatus, const 
         QString link = valueString(item, "url");
         if (link.isEmpty()) link = valueString(item, "finalUrl");
         appendHit(&hits, valueString(item, "title"), link, text,
-                  item.value(QStringLiteral("publishedTime")), QString());
+                  item.value(QStringLiteral("publishedTime")), QString(), kResultsPerSearch);
     }
     return searchOk(std::move(hits));
 }
@@ -1549,20 +1565,9 @@ AgentWebSearch::SearchReply parseSearchBocha(bool withKey, int httpStatus, const
         QString text = cleanValue(valueString(item, "summary"));
         if (text.isEmpty()) text = cleanValue(valueString(item, "snippet"));
         appendHit(&hits, valueString(item, "name"), valueString(item, "url"), text,
-                  item.value(QStringLiteral("datePublished")), valueString(item, "siteName"));
+                  item.value(QStringLiteral("datePublished")), valueString(item, "siteName"), kResultsPerSearch);
     }
     return searchOk(std::move(hits));
-}
-
-AgentWebSearch::Request readRequestBocha(const QStringList &, const QString &, const QString &) {
-    return {};
-}
-
-AgentWebSearch::ReadReply parseReadBocha(bool withKey, int httpStatus, const QByteArray &body) {
-    AgentWebSearch::Status status;
-    QString detail;
-    if (httpFailure(httpStatus, withKey, body, &status, &detail)) return readFailure(status, detail);
-    return readFailure(AgentWebSearch::Status::Unavailable);
 }
 
 // ---------------------------------------------------------------------------
@@ -1602,20 +1607,9 @@ AgentWebSearch::SearchReply parseSearchZhipu(bool withKey, int httpStatus, const
         const QJsonObject item = value.toObject();
         appendHit(&hits, valueString(item, "title"), valueString(item, "link"),
                   valueString(item, "content"), item.value(QStringLiteral("publish_date")),
-                  valueString(item, "media"));
+                  valueString(item, "media"), kResultsPerSearch);
     }
     return searchOk(std::move(hits));
-}
-
-AgentWebSearch::Request readRequestZhipu(const QStringList &, const QString &, const QString &) {
-    return {};
-}
-
-AgentWebSearch::ReadReply parseReadZhipu(bool withKey, int httpStatus, const QByteArray &body) {
-    AgentWebSearch::Status status;
-    QString detail;
-    if (httpFailure(httpStatus, withKey, body, &status, &detail)) return readFailure(status, detail);
-    return readFailure(AgentWebSearch::Status::Unavailable);
 }
 
 // ---------------------------------------------------------------------------
@@ -1673,7 +1667,7 @@ AgentWebSearch::SearchReply parseSearchQianfan(bool withKey, int httpStatus,
         QString text = cleanValue(valueString(item, "content"));
         if (text.isEmpty()) text = cleanValue(valueString(item, "snippet"));
         appendHit(&hits, valueString(item, "title"), valueString(item, "url"), text,
-                  item.value(QStringLiteral("date")), valueString(item, "website"));
+                  item.value(QStringLiteral("date")), valueString(item, "website"), kResultsPerSearch);
     }
     return searchOk(std::move(hits));
 }
@@ -1790,7 +1784,7 @@ AgentWebSearch::SearchReply parseSearchAliyun(bool withKey, int httpStatus,
             dateValue = item.value(QStringLiteral("publishedDate"));
         }
         appendHit(&hits, valueString(item, "title"), valueString(item, "link"), text, dateValue,
-                  valueString(item, "hostname"));
+                  valueString(item, "hostname"), kResultsPerSearch);
     }
     return searchOk(std::move(hits));
 }
@@ -1873,7 +1867,7 @@ AgentWebSearch::SearchReply parseSearchTencent(bool withKey, int httpStatus,
         if (text.isEmpty()) text = cleanValue(valueString(item, "content"));
         if (text.isEmpty()) text = cleanValue(valueString(item, "snippet"));
         appendHit(&hits, valueString(item, "title"), valueString(item, "url"), text,
-                  item.value(QStringLiteral("date")), valueString(item, "site_name"));
+                  item.value(QStringLiteral("date")), valueString(item, "site_name"), kResultsPerSearch);
     }
     return searchOk(std::move(hits));
 }
@@ -1947,7 +1941,7 @@ AgentWebSearch::SearchReply parseSearchVolcengine(bool withKey, int httpStatus,
         if (text.isEmpty()) text = cleanValue(valueString(item, "Content"));
         if (text.isEmpty()) text = cleanValue(valueString(item, "Snippet"));
         appendHit(&hits, valueString(item, "Title"), valueString(item, "Url"), text,
-                  item.value(QStringLiteral("PublishTime")), valueString(item, "SiteName"));
+                  item.value(QStringLiteral("PublishTime")), valueString(item, "SiteName"), kResultsPerSearch);
     }
     return searchOk(std::move(hits));
 }
@@ -2027,7 +2021,7 @@ AgentWebSearch::SearchReply parseSearchDeepseek(bool withKey, int httpStatus,
         if (text.isEmpty()) text = cleanValue(valueString(item, "content"));
         if (text.isEmpty()) text = cleanValue(valueString(item, "snippet"));
         appendHit(&hits, valueString(item, "title"), valueString(item, "url"), text,
-                  item.value(QStringLiteral("date")), valueString(item, "site_name"));
+                  item.value(QStringLiteral("date")), valueString(item, "site_name"), kResultsPerSearch);
     }
     return searchOk(std::move(hits));
 }
@@ -2111,20 +2105,9 @@ AgentWebSearch::SearchReply parseSearchSearxng(bool withKey, int httpStatus,
         const QJsonObject item = value.toObject();
         appendHit(&hits, valueString(item, "title"), valueString(item, "url"),
                   valueString(item, "content"), item.value(QStringLiteral("publishedDate")),
-                  QString());
+                  QString(), kResultsPerSearch);
     }
     return searchOk(std::move(hits));
-}
-
-AgentWebSearch::Request readRequestSearxng(const QStringList &, const QString &, const QString &) {
-    return {};
-}
-
-AgentWebSearch::ReadReply parseReadSearxng(bool withKey, int httpStatus, const QByteArray &body) {
-    AgentWebSearch::Status status;
-    QString detail;
-    if (httpFailure(httpStatus, withKey, body, &status, &detail)) return readFailure(status, detail);
-    return readFailure(AgentWebSearch::Status::Unavailable);
 }
 
 // ---------------------------------------------------------------------------
@@ -2139,7 +2122,6 @@ struct TableRow {
     AgentWebSearch::Request (*readRequest)(const QStringList &, const QString &,
                                            const QString &) = nullptr;
     AgentWebSearch::ReadReply (*parseRead)(bool, int, const QByteArray &) = nullptr;
-    int queryLimit = 0;
 };
 
 QList<TableRow> buildTable() {
@@ -2148,14 +2130,13 @@ QList<TableRow> buildTable() {
     QList<TableRow> table;
 
     auto row = [&table](Provider info, auto searchReq, auto parseSearch, auto readReq,
-                        auto parseRead, int queryLimit = 0) {
+                        auto parseRead) {
         TableRow entry;
         entry.info = std::move(info);
         entry.searchRequest = searchReq;
         entry.parseSearch = parseSearch;
         entry.readRequest = readReq;
         entry.parseRead = parseRead;
-        entry.queryLimit = queryLimit;
         table.append(entry);
     };
 
@@ -2167,6 +2148,7 @@ QList<TableRow> buildTable() {
         p.keyUrl = QStringLiteral("https://dashboard.exa.ai/api-keys");
         p.canRead = true;
         p.multiQuery = false;
+        p.multiRead = true;
         row(std::move(p), &searchRequestExa, &parseSearchExa, &readRequestExa, &parseReadExa);
     }
     {
@@ -2177,6 +2159,7 @@ QList<TableRow> buildTable() {
         p.keyUrl = QStringLiteral("https://platform.parallel.ai");
         p.canRead = true;
         p.multiQuery = true;
+        p.multiRead = true;
         p.unreadableHosts = QStringList{QStringLiteral("mcmod.cn")};
         row(std::move(p), &searchRequestParallel, &parseSearchParallel, &readRequestParallel,
             &parseReadParallel);
@@ -2198,6 +2181,7 @@ QList<TableRow> buildTable() {
         p.keyMode = KeyMode::Required;
         p.keyUrl = QStringLiteral("https://app.tavily.com");
         p.canRead = true;
+        p.multiRead = true;
         row(std::move(p), &searchRequestTavily, &parseSearchTavily, &readRequestTavily,
             &parseReadTavily);
     }
@@ -2208,8 +2192,7 @@ QList<TableRow> buildTable() {
         p.keyMode = KeyMode::Required;
         p.keyUrl = QStringLiteral("https://api-dashboard.search.brave.com/app/keys");
         p.canRead = false;
-        row(std::move(p), &searchRequestBrave, &parseSearchBrave, &readRequestBrave,
-            &parseReadBrave, 600);
+        row(std::move(p), &searchRequestBrave, &parseSearchBrave, nullptr, nullptr);
     }
     {
         Provider p;
@@ -2237,8 +2220,7 @@ QList<TableRow> buildTable() {
         p.keyMode = KeyMode::Required;
         p.keyUrl = QStringLiteral("https://open.bochaai.com/api-keys");
         p.canRead = false;
-        row(std::move(p), &searchRequestBocha, &parseSearchBocha, &readRequestBocha,
-            &parseReadBocha);
+        row(std::move(p), &searchRequestBocha, &parseSearchBocha, nullptr, nullptr);
     }
     {
         Provider p;
@@ -2247,8 +2229,7 @@ QList<TableRow> buildTable() {
         p.keyMode = KeyMode::Required;
         p.keyUrl = QStringLiteral("https://bigmodel.cn/usercenter/proj-mgmt/apikeys");
         p.canRead = false;
-        row(std::move(p), &searchRequestZhipu, &parseSearchZhipu, &readRequestZhipu,
-            &parseReadZhipu, 70);
+        row(std::move(p), &searchRequestZhipu, &parseSearchZhipu, nullptr, nullptr);
     }
     {
         Provider p;
@@ -2258,7 +2239,7 @@ QList<TableRow> buildTable() {
         p.keyUrl = QStringLiteral("https://console.bce.baidu.com/iam/#/iam/apikey/list");
         p.canRead = true;
         row(std::move(p), &searchRequestQianfan, &parseSearchQianfan, &readRequestQianfan,
-            &parseReadQianfan, 72);
+            &parseReadQianfan);
     }
     {
         Provider p;
@@ -2268,7 +2249,7 @@ QList<TableRow> buildTable() {
         p.keyUrl = QStringLiteral("https://aisearch.aliyun.com/api-keys");
         p.canRead = true;
         row(std::move(p), &searchRequestAliyun, &parseSearchAliyun, &readRequestAliyun,
-            &parseReadAliyun, 500);
+            &parseReadAliyun);
     }
     {
         Provider p;
@@ -2278,7 +2259,7 @@ QList<TableRow> buildTable() {
         p.keyUrl = QStringLiteral("https://console.cloud.tencent.com/tokenhub/text");
         p.canRead = true;
         row(std::move(p), &searchRequestTencent, &parseSearchTencent, &readRequestTencent,
-            &parseReadTencent, 128);
+            &parseReadTencent);
     }
     {
         Provider p;
@@ -2288,7 +2269,7 @@ QList<TableRow> buildTable() {
         p.keyUrl = QStringLiteral("https://console.volcengine.com/search-infinity/api-key?tab=post_paid");
         p.canRead = true;
         row(std::move(p), &searchRequestVolcengine, &parseSearchVolcengine, &readRequestVolcengine,
-            &parseReadVolcengine, 100);
+            &parseReadVolcengine);
     }
     {
         Provider p;
@@ -2298,7 +2279,7 @@ QList<TableRow> buildTable() {
         p.keyUrl = QStringLiteral("https://platform.deepseek.com/");
         p.canRead = true;
         row(std::move(p), &searchRequestDeepseek, &parseSearchDeepseek, &readRequestDeepseek,
-            &parseReadDeepseek, 10000);
+            &parseReadDeepseek);
     }
     {
         Provider p;
@@ -2307,8 +2288,7 @@ QList<TableRow> buildTable() {
         p.keyMode = KeyMode::None;
         p.keyUrl = QString();
         p.canRead = false;
-        row(std::move(p), &searchRequestSearxng, &parseSearchSearxng, &readRequestSearxng,
-            &parseReadSearxng);
+        row(std::move(p), &searchRequestSearxng, &parseSearchSearxng, nullptr, nullptr);
     }
     return table;
 }

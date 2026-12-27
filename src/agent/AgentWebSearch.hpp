@@ -36,6 +36,7 @@ struct Provider {
     QString keyUrl;        ///< 申请密钥的网址；searxng 为空
     bool canRead = false;  ///< 有读网页接口
     bool multiQuery = false;     ///< 一次请求能带多个搜索词
+    bool multiRead = false;      ///< 一次请求能读多个网址；为假时每个网址各发一次请求
     QStringList unreadableHosts; ///< 这家读不了的站（Parallel：mcmod.cn）
 };
 
