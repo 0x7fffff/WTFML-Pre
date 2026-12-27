@@ -306,6 +306,8 @@ set(HEADER_FILES
     ui/AgentApprovalCard.hpp
     ui/AgentMcpPage.hpp
     src/net/HttpClient.hpp
+    src/net/LauncherProxyFactory.hpp
+    src/net/LocalHost.hpp
     src/manage/DroppedResource.hpp
     src/manage/FolderManager.hpp
     src/manage/InstanceFiles.hpp
@@ -728,6 +730,7 @@ set(SOURCE_FILES
     src/controllers/AgentTestLaunchRunner.cpp
     src/controllers/AgentRepairRunner.cpp
     src/net/HttpClient.cpp
+    src/net/LauncherProxyFactory.cpp
     src/manage/DroppedResource.cpp
     src/manage/FolderManager.cpp
     src/manage/InstanceFiles.cpp
@@ -1182,6 +1185,8 @@ endif()
 #   * windowscodecs  —— WIC 本体（IWICImagingFactory 那些）
 # 三个都是系统 DLL（Vista 起就在），**不发任何东西**：见 ImageDecode 文件头那段。
 #
+# winhttp 是 src/net/LauncherProxyFactory.cpp 要的：读系统代理设置。系统 DLL，不发任何东西。
+#
 # dwmapi 是外框那一份要的（ui/WindowChrome.cpp 里的 DwmSetWindowAttribute，把圆角明说一遍）。
 # 同样是系统 DLL（Vista 起就有）。
 #
@@ -1189,7 +1194,7 @@ endif()
 # IFileOperation / SHCreateItemFromParsingName / IID_IFileOperation 这些符号）。
 # 两个都是系统库，**不发任何东西**。
 if(WIN32)
-    target_link_libraries(WTFMinecraftLauncher PRIVATE crypt32 advapi32 ole32 shlwapi windowscodecs dwmapi shell32 uuid)
+    target_link_libraries(WTFMinecraftLauncher PRIVATE crypt32 advapi32 ole32 shlwapi windowscodecs dwmapi shell32 uuid winhttp)
 endif()
 
 if(WTFML_BUILD_TESTS)

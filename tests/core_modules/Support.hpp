@@ -2322,8 +2322,8 @@ void runDownloadSpeedLimitTests();
 // ===========================================================================
 // ZQ. 代理：三档 + 手动地址解析
 //
-// 这一节只碰纯判据（`DownloadProxy`）和 `LauncherSettings` 的存取；"装到进程上"那一下
-// （`QNetworkProxy::setApplicationProxy`）在 mw_check 的冷启动那一节里核。
+// 纯判据（`DownloadProxy`）、`LauncherSettings` 的存取、哪些请求跟随代理（`LauncherProxyFactory`）；
+// 设置页改动真的装到进程上，在 mw_check 的冷启动那一节里核。
 // ===========================================================================
 void runDownloadProxyTests();
 

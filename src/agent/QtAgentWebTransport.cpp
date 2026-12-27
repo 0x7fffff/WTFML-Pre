@@ -25,7 +25,7 @@ QString hostHeaderFor(const QUrl &url) {
 QtAgentWebTransport::QtAgentWebTransport(QObject *parent) : QObject(parent) {
     m_direct = new QNetworkAccessManager(this);
     m_direct->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
-    // 不设代理就是跟随进程级代理（`LauncherPreferencesController::syncDownloadProxy()` 装的那一份）。
+    // 不设代理就是跟随进程级代理（`LauncherPreferencesController::syncDownloadProxy()` 装的 `LauncherProxyFactory`）。
     m_proxied = new QNetworkAccessManager(this);
 }
 

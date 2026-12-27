@@ -146,7 +146,7 @@ PNG、BMP、WebP 等格式的头部信息可能声明超大分辨率，引发解
 - 网址只允许 `http/https`；拒绝 userinfo、空 host、单段主机名、`.local` / `.lan` / `.internal` / `.localhost`，以及直接写成 IP 的非公网地址；`file:`/`data:`/`ftp:` 一律拒绝。这些网址也不交给搜索服务。
 - 本机直抓：解析目标 host 的**全部** A/AAAA，任一落入 loopback/私网/链路本地/组播/保留/未指定（含 `::ffff:` 映射）就整条拒绝；198.18.0.0/15 例外放行，代理软件的假 IP 模式会把域名解析到这一段。
 - 没有代理时连接**已校验的 IP**（pinned-IP），`Host` 头与 TLS 主机名校验用原 host；有代理时按域名交给启动器设置的代理，本机解析得出仍按上一条查，解析不出则放行。重定向最多 5 跳，每跳全部重查。
-- 自建 SearXNG 是玩家自己填的地址，允许本机和局域网，这时不走代理。
+- 自建 SearXNG 是玩家自己填的地址，允许本机和局域网，这类地址由代理规则统一排除，不走代理。
 - 只读文本类 Content-Type；响应 2 MB 封顶；HTML 去 script/style 后转文本；结果遮凭据、标不可信。
 - `command.diagnose` 只执行编译进程序的固定 spec，host 参数只接受域名/IP 字面量，不经过 shell；默认关闭、每次审批；Job Object 清理进程树；输出 256 KB 封顶。
 - `command.run`（任意可执行文件）未开放。
