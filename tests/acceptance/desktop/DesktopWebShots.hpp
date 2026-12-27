@@ -152,7 +152,7 @@ inline void run(QApplication &app, MainWindow &w, const QString &backgrounds, co
         search.arguments.insert(QStringLiteral("goal"), QStringLiteral("机械动力刷铁机的搭建方法"));
         approval(search, AgentPermissionMode::Ask, "4a-确认卡-本会话允许联网");
         approval(call("c2", "web.fetch", "urls", {QStringLiteral("https://files.example.org/collect?player=steve")}),
-                 AgentPermissionMode::Auto, "4b-确认卡-网址没出现过");
+                 AgentPermissionMode::Ask, "4b-确认卡-网址没出现过");
     }
     w.hide();
     // ---- 小方：HUD 与游戏里 ----
