@@ -171,6 +171,12 @@ int MwJavaSelectionChecks(const QDir &root) {
                     } else {
                         check(false, "框里找得到「直连」那一档（三档都在）");
                     }
+                    // 「跟随系统」要真的跟随：拿 DefaultProxy 去装的话 Qt 会当成直连。
+                    const int systemIndex = proxy5->findData(int(DownloadProxy::Mode::System));
+                    proxy5->setCurrentIndex(systemIndex);
+                    QApplication::processEvents();
+                    check(systemIndex >= 0 && QNetworkProxyFactory::usesSystemConfiguration(),
+                          "★★ 拨到「跟随系统」：进程真的改用系统代理");
                 }
 
                 // 切回「自动」：**不**清掉记着的路径 —— 那个字段同时是"上次挑中的 Java"
@@ -209,9 +215,7 @@ int MwJavaSelectionChecks(const QDir &root) {
             // 那几节会全部往 127.0.0.1:7890 发请求（那儿没人接，一律超时）。
             reset.setProxyMode(DownloadProxy::kDefaultMode);
             reset.setProxyManualText(QString());
-            QNetworkProxy defaultProxy;
-            defaultProxy.setType(QNetworkProxy::DefaultProxy);
-            QNetworkProxy::setApplicationProxy(defaultProxy);
+            QNetworkProxyFactory::setUseSystemConfiguration(true);
         }
     }
     return 0;

@@ -17,6 +17,7 @@
 #include <QJsonDocument>
 #include <QNetworkReply>
 #include <QNetworkProxy>
+#include <QNetworkProxyFactory>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalBlocker>
@@ -288,6 +289,8 @@ void LauncherPreferencesController::syncDownloadProxy() {
     // 这一项和上面几条不一样：它是**进程级**的（QNetworkProxy::setApplicationProxy），
     // 管的不只是下载器 —— 版本清单、皮肤、资源搜索、工具箱全都走它。所以「改完立刻生效」
     // 在这一项上的意思是"下一次请求就走新的"，已经在飞的请求不会被掐断。
+    // 不能拿 `DefaultProxy` 去装：Qt 会把它当成 `NoProxy`，并关掉系统代理，「跟随系统」就成了直连。
+    const auto followSystem = [] { QNetworkProxyFactory::setUseSystemConfiguration(true); };
     QNetworkProxy proxy;
     const DownloadProxy::Mode mode = m_settings->proxyMode();
     if (mode == DownloadProxy::Mode::Direct) {
@@ -302,11 +305,12 @@ void LauncherPreferencesController::syncDownloadProxy() {
         } else {
             // 地址认不出来（多半还没填）：退回系统代理 —— 宁可走系统那条能通的路，
             // 也不要把网络掐死。界面上那句警告已经把原因说清楚了。
-            proxy.setType(QNetworkProxy::DefaultProxy);
+            followSystem();
+            return;
         }
     } else {
-        // 跟随系统：DefaultProxy 就是 Qt 的默认值。
-        proxy.setType(QNetworkProxy::DefaultProxy);
+        followSystem();
+        return;
     }
     QNetworkProxy::setApplicationProxy(proxy);
 }
