@@ -23332,6 +23332,78 @@ Exit details: %4
             <source>启动服务端时自动打开，手动关闭</source>
             <translation>Open automatically when the server starts; close manually</translation>
         </message>
+        <message>
+            <source>安装服务端包</source>
+            <translation>Install server pack</translation>
+        </message>
+        <message>
+            <source>服务端包「%1」将下载并解压为当前游戏目录下的一台服务端，请确认名称。</source>
+            <translation>The server pack for “%1” will be downloaded and extracted as a server in the current game directory. Confirm the name.</translation>
+        </message>
+        <message>
+            <source>%1 %2 服务端包</source>
+            <translation>%1 %2 server pack</translation>
+        </message>
+        <message>
+            <source>安装服务端包 %1</source>
+            <translation>Install server pack %1</translation>
+        </message>
+        <message>
+            <source>「%1」的服务端包已加入队列，轮到后开始下载。</source>
+            <translation>The server pack for “%1” is queued and starts downloading when its turn comes.</translation>
+        </message>
+        <message>
+            <source>已开始下载「%1」的服务端包，可在任务中心查看进度。</source>
+            <translation>Started downloading the server pack for “%1”. Check progress in the task center.</translation>
+        </message>
+        <message>
+            <source>服务端包安装失败</source>
+            <translation>Server pack installation failed</translation>
+        </message>
+        <message>
+            <source>服务端包「%1」安装失败：%2</source>
+            <translation>Server pack “%1” installation failed: %2</translation>
+        </message>
+        <message>
+            <source>游戏目录已切换，未解压服务端包。</source>
+            <translation>The game directory changed, so the server pack was not extracted.</translation>
+        </message>
+        <message>
+            <source>服务端包文件不在：%1</source>
+            <translation>Server pack file not found: %1</translation>
+        </message>
+        <message>
+            <source>此名称不能用作目录名，请重新下载并更换名称。</source>
+            <translation>This name can't be used as a directory name. Download again with a different name.</translation>
+        </message>
+        <message>
+            <source>读取服务端包条目列表</source>
+            <translation>Read server pack entry list</translation>
+        </message>
+        <message>
+            <source>解压服务端包失败。</source>
+            <translation>Extracting the server pack failed.</translation>
+        </message>
+        <message>
+            <source>服务端包不是可读的压缩包。</source>
+            <translation>The server pack is not a readable archive.</translation>
+        </message>
+        <message>
+            <source>正在核对启动入口…</source>
+            <translation>Checking the launch entry…</translation>
+        </message>
+        <message>
+            <source>解压后没有找到可启动的服务端入口。</source>
+            <translation>No launchable server entry was found after extraction.</translation>
+        </message>
+        <message>
+            <source>服务端包「%1」已解压为服务端「%2」（%3 个文件）。</source>
+            <translation>Server pack “%1” extracted as server “%2” (%3 files).</translation>
+        </message>
+        <message>
+            <source>服务端包「%1」已解压为服务端「%2」。</source>
+            <translation>Server pack “%1” extracted as server “%2”.</translation>
+        </message>
     </context>
     <context>
         <name>MainWindowDownloadPage</name>
@@ -34341,6 +34413,18 @@ Wait a minute or two and retry.</translation>
             <source>CurseForge 获取图标时连接失败：%1</source>
             <translation>Couldn't reach CurseForge when fetching icon: %1</translation>
         </message>
+        <message>
+            <source>下载服务端包</source>
+            <translation>Download server pack</translation>
+        </message>
+        <message>
+            <source>解压到服务端目录</source>
+            <translation>Extract to server directory</translation>
+        </message>
+        <message>
+            <source>核对启动入口</source>
+            <translation>Check launch entry</translation>
+        </message>
     </context>
     <context>
         <name>QtAgentWebTransport</name>
@@ -34867,6 +34951,10 @@ Wait a minute or two and retry.</translation>
             <source>下载地址未公开，请在项目主页确认或手动补齐。</source>
             <translation>Download URL isn't public. Check the project page or add the file manually.</translation>
         </message>
+        <message>
+            <source>返回内容不是文件信息（缺少 data）</source>
+            <translation>Response is not file information (missing data)</translation>
+        </message>
     </context>
     <context>
         <name>ResourceDetailPage</name>
@@ -35117,6 +35205,30 @@ Wait a minute or two and retry.</translation>
             <source>下载完成</source>
             <translation>Download complete</translation>
         </message>
+        <message>
+            <source>服务端包</source>
+            <translation>Server pack</translation>
+        </message>
+        <message>
+            <source>点击后获取这一版的服务端包并解压为服务端</source>
+            <translation>Click to fetch this version's server pack and extract it as a server</translation>
+        </message>
+        <message>
+            <source>未获取到「%1」的服务端包：%2</source>
+            <translation>Could not get the server pack for “%1”: %2</translation>
+        </message>
+        <message>
+            <source>无法下载服务端包</source>
+            <translation>Can't download server pack</translation>
+        </message>
+        <message>
+            <source>服务端包已下载，正在解压…</source>
+            <translation>Server pack downloaded, extracting…</translation>
+        </message>
+        <message>
+            <source>正在解压服务端包…</source>
+            <translation>Extracting server pack…</translation>
+        </message>
     </context>
     <context>
         <name>ResourceSearchController</name>
@@ -35222,6 +35334,18 @@ Wait a minute or two and retry.</translation>
         <message>
             <source>读取资源信息</source>
             <translation>Read resource info</translation>
+        </message>
+        <message>
+            <source>读取服务端包文件</source>
+            <translation>Read server pack file</translation>
+        </message>
+        <message>
+            <source>CurseForge 项目或文件 ID 无效。</source>
+            <translation>Invalid CurseForge project or file ID.</translation>
+        </message>
+        <message>
+            <source>服务端包响应与请求的文件不一致。</source>
+            <translation>The server pack response does not match the requested file.</translation>
         </message>
     </context>
     <context>

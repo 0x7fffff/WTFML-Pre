@@ -461,6 +461,16 @@ inline QString modpackCacheDir() {
     return launcherCacheDir() + QStringLiteral("/modpacks");
 }
 
+/// 从下载页下回来的整合包**服务端包**（CurseForge 的 "Server Packs"，一个 .zip）的落脚处：
+/// `<当前游戏目录>/versions/.wtfml/cache/server-packs`。
+///
+/// 和上面那份整合包缓存同一个道理：它只是个中转 —— 下回来紧接着就解压成
+/// `<数据目录>/servers` 底下的一台服务端。留在这儿是为了“解压失败 / 想再装一台”时不用重下
+/// 那几百 MB。
+inline QString serverPackCacheDir() {
+    return launcherCacheDir() + QStringLiteral("/server-packs");
+}
+
 /// 无界面资源安装的记录：
 /// `<当前游戏目录>/versions/.wtfml/cache/resource-install-records/<记录 id>.json`。
 ///

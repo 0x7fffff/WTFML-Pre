@@ -73,6 +73,11 @@ QList<Tasks::TaskStep> modpackOneClickSteps() {
         0);
 }
 
+QList<Tasks::TaskStep> serverPackSteps() {
+    return taskStepsFromNames(
+        {QObject::tr("下载服务端包"), QObject::tr("解压到服务端目录"), QObject::tr("核对启动入口")}, 0);
+}
+
 /**
  * @brief 把一批版本灌进下拉框，并尽量保住用户原来选中的那一项。
  * @param combo 目标下拉框。

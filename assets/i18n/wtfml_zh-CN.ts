@@ -22840,6 +22840,78 @@ Minecraft 版本：%3
             <source>启动服务端时自动打开，手动关闭</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>安装服务端包</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务端包「%1」将下载并解压为当前游戏目录下的一台服务端，请确认名称。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 %2 服务端包</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>安装服务端包 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>「%1」的服务端包已加入队列，轮到后开始下载。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已开始下载「%1」的服务端包，可在任务中心查看进度。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务端包安装失败</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务端包「%1」安装失败：%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>游戏目录已切换，未解压服务端包。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务端包文件不在：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>此名称不能用作目录名，请重新下载并更换名称。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>读取服务端包条目列表</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>解压服务端包失败。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务端包不是可读的压缩包。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在核对启动入口…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>解压后没有找到可启动的服务端入口。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务端包「%1」已解压为服务端「%2」（%3 个文件）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务端包「%1」已解压为服务端「%2」。</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>MainWindowDownloadPage</name>
@@ -33742,6 +33814,18 @@ Minecraft %2 / %3
             <source>CurseForge 获取图标时连接失败：%1</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>下载服务端包</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>解压到服务端目录</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>核对启动入口</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>QtAgentWebTransport</name>
@@ -34268,6 +34352,10 @@ Minecraft %2 / %3
             <source>下载地址未公开，请在项目主页确认或手动补齐。</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>返回内容不是文件信息（缺少 data）</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>ResourceDetailPage</name>
@@ -34513,6 +34601,30 @@ Minecraft %2 / %3
             <source>下载完成</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>服务端包</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>点击后获取这一版的服务端包并解压为服务端</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>未获取到「%1」的服务端包：%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法下载服务端包</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务端包已下载，正在解压…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在解压服务端包…</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>ResourceSearchController</name>
@@ -34617,6 +34729,18 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>读取资源信息</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>读取服务端包文件</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>CurseForge 项目或文件 ID 无效。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务端包响应与请求的文件不一致。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
