@@ -210,7 +210,7 @@ QMap<QString, QByteArray> oldJarEntries() {
     const QString topDown =
         QStringLiteral(R"({"display":{"gui":{"rotation":[90,0,0],"translation":[0,0,0],"scale":[1,1,1]}},
                             "textures":{"all":"minecraft:block/quadrants"},"elements":[
-                            {"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"texture":"#all"%1}}}]})");
+                            {"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"texture":"#all","shade":false%1}}}]})");
     entries.insert(QStringLiteral("assets/minecraft/models/item/quad_auto.json"),
                    topDown.arg(QString()).toUtf8());
     entries.insert(QStringLiteral("assets/minecraft/models/item/quad_uv.json"),
@@ -222,7 +222,7 @@ QMap<QString, QByteArray> oldJarEntries() {
         QStringLiteral("assets/minecraft/models/item/quad_shifted.json"),
         R"({"display":{"gui":{"rotation":[90,0,0],"translation":[8,0,0],"scale":[1,1,1]}},
             "textures":{"all":"minecraft:block/quadrants"},"elements":[
-            {"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"texture":"#all","uv":[0,0,16,16]}}}]})");
+            {"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"texture":"#all","uv":[0,0,16,16],"shade":false}}}]})");
     // 草方块的老格式模型：up 面 tintindex 0，其余面不染。
     entries.insert(QStringLiteral("assets/minecraft/models/block/grass_model.json"),
                    R"({"parent":"minecraft:block/block","textures":{"all":"minecraft:block/white"},"elements":[
@@ -235,6 +235,30 @@ QMap<QString, QByteArray> oldJarEntries() {
                         "east":{"texture":"#all","uv":[0,0,16,16]}}}]})");
     entries.insert(QStringLiteral("assets/minecraft/models/item/grass_block.json"),
                    R"({"parent":"minecraft:block/grass_model"})");
+    // 逐像素深度：俯视（[90,0,0]、缩放 1）下视图深度就是模型的 y —— y=16 的红面比
+    // y=8 的蓝面近，两个都铺满整格，先声明的红面必须赢。
+    entries.insert(
+        QStringLiteral("assets/minecraft/models/item/depth_near_first.json"),
+        R"({"display":{"gui":{"rotation":[90,0,0],"translation":[0,0,0],"scale":[1,1,1]}},
+            "textures":{"near":"minecraft:block/near_red","far":"minecraft:block/far_blue"},"elements":[
+            {"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"texture":"#near","uv":[0,0,16,16],"shade":false}}},
+            {"from":[0,0,0],"to":[16,8,16],"faces":{"up":{"texture":"#far","uv":[0,0,16,16],"shade":false}}}]})");
+    entries.insert(QStringLiteral("assets/minecraft/textures/block/near_red.png"),
+                   pngBytes(solidImage(16, 16, qRgb(250, 0, 0))));
+    entries.insert(QStringLiteral("assets/minecraft/textures/block/far_blue.png"),
+                   pngBytes(solidImage(16, 16, qRgb(0, 0, 250))));
+    // 只有一个朝后的面：背面剔除之后什么都画不出来，整个物品不该进结果。
+    entries.insert(
+        QStringLiteral("assets/minecraft/models/item/depth_only_back.json"),
+        R"({"parent":"minecraft:block/block","textures":{"all":"minecraft:block/near_red"},"elements":[
+            {"from":[0,0,0],"to":[16,16,16],"faces":{"south":{"texture":"#all","uv":[0,0,16,16]}}}]})");
+    // 老格式的箱子：父级 builtin/entity，拿 display 里的 [30,45,0]。
+    entries.insert(
+        QStringLiteral("assets/minecraft/models/item/chest.json"),
+        R"({"parent":"builtin/entity","display":{"gui":{"rotation":[30,45,0],"translation":[0,0,0],
+            "scale":[0.625,0.625,0.625]}}})");
+    entries.insert(QStringLiteral("assets/minecraft/textures/entity/chest/normal.png"),
+                   pngBytes(solidImage(64, 64, qRgb(180, 180, 180))));
     // 坏 JSON、循环父级、builtin/entity、贴图缺了：都该只跳过自己。
     entries.insert(QStringLiteral("assets/minecraft/models/item/broken.json"),
                    QByteArrayLiteral("{ this is not json"));
@@ -297,14 +321,14 @@ QMap<QString, QByteArray> itemsJarEntries() {
         R"({"model":{"type":"minecraft:condition","property":"minecraft:test",
            "on_true":{"type":"minecraft:model","model":"minecraft:item/cube_item"},
            "on_false":{"type":"minecraft:model","model":"minecraft:item/flat_single"}}})");
-    // 箱子/床那一类：只有 special，画不出来。
+    // 盾牌那一类 special：画不出来，整件物品不进结果（箱子是例外，见下面的 chest）。
     entries.insert(
         QStringLiteral("assets/minecraft/items/modern_special.json"),
         R"({"model":{"type":"minecraft:select","property":"minecraft:test","pattern":"x",
-           "cases":[{"when":["a"],"model":{"type":"minecraft:special","base":"minecraft:item/chest",
-             "model":{"type":"minecraft:chest"}}}],
-           "fallback":{"type":"minecraft:special","base":"minecraft:item/chest",
-             "model":{"type":"minecraft:chest","texture":"minecraft:normal"}}}})");
+           "cases":[{"when":["a"],"model":{"type":"minecraft:special","base":"minecraft:item/shield",
+             "model":{"type":"minecraft:shield","texture":"minecraft:shield"}}}],
+           "fallback":{"type":"minecraft:special","base":"minecraft:item/shield",
+             "model":{"type":"minecraft:shield","texture":"minecraft:shield"}}}})");
     // 新格式里 grass_block 没有 tints：就不染（老格式那本表不参与）。
     entries.insert(
         QStringLiteral("assets/minecraft/items/grass_block.json"),
@@ -318,6 +342,59 @@ QMap<QString, QByteArray> itemsJarEntries() {
     entries.insert(
         QStringLiteral("assets/minecraft/items/modern_object_texture.json"),
         R"({"model":{"type":"minecraft:model","model":"minecraft:block/glass_ish"}})");
+    // 箱子：26.2 的写法（special + entity/chest/normal 贴图 + item/chest 的 display）。
+    entries.insert(
+        QStringLiteral("assets/minecraft/items/chest.json"),
+        R"({"model":{"type":"minecraft:special","base":"minecraft:item/chest",
+            "model":{"type":"minecraft:chest","texture":"minecraft:normal"}}})");
+    entries.insert(
+        QStringLiteral("assets/minecraft/models/item/chest.json"),
+        R"({"parent":"minecraft:item/template_chest","textures":{"particle":"minecraft:block/white"}})");
+    entries.insert(
+        QStringLiteral("assets/minecraft/models/item/template_chest.json"),
+        R"({"display":{"gui":{"rotation":[30,45,0],"translation":[0,0,0],"scale":[0.625,0.625,0.625]}}})");
+    entries.insert(QStringLiteral("assets/minecraft/textures/entity/chest/normal.png"),
+                   pngBytes(solidImage(64, 64, qRgb(180, 180, 180))));
+    // composite：两个子模型 + 各自的 transformation（一个用四件套、一个用 16 个数的矩阵）。
+    entries.insert(
+        QStringLiteral("assets/minecraft/models/block/bed_head.json"),
+        R"({"parent":"minecraft:block/block","textures":{"all":"minecraft:block/bed_a"},"elements":[
+           {"from":[0,0,0],"to":[16,8,16],"faces":{
+             "down":{"texture":"#all","uv":[0,0,16,16]},"up":{"texture":"#all","uv":[0,0,16,16]},
+             "north":{"texture":"#all","uv":[0,0,16,16]},"south":{"texture":"#all","uv":[0,0,16,16]},
+             "west":{"texture":"#all","uv":[0,0,16,16]},"east":{"texture":"#all","uv":[0,0,16,16]}}}]})");
+    entries.insert(
+        QStringLiteral("assets/minecraft/models/block/bed_foot.json"),
+        R"({"parent":"minecraft:block/block","textures":{"all":"minecraft:block/bed_b"},"elements":[
+           {"from":[0,0,0],"to":[16,8,16],"faces":{
+             "down":{"texture":"#all","uv":[0,0,16,16]},"up":{"texture":"#all","uv":[0,0,16,16]},
+             "north":{"texture":"#all","uv":[0,0,16,16]},"south":{"texture":"#all","uv":[0,0,16,16]},
+             "west":{"texture":"#all","uv":[0,0,16,16]},"east":{"texture":"#all","uv":[0,0,16,16]}}}]})");
+    entries.insert(QStringLiteral("assets/minecraft/textures/block/bed_a.png"),
+                   pngBytes(solidImage(16, 16, qRgb(200, 100, 0))));
+    entries.insert(QStringLiteral("assets/minecraft/textures/block/bed_b.png"),
+                   pngBytes(solidImage(16, 16, qRgb(0, 100, 200))));
+    entries.insert(
+        QStringLiteral("assets/minecraft/items/bed_composite.json"),
+        R"({"model":{"type":"minecraft:composite","models":[
+            {"type":"minecraft:model","model":"minecraft:block/bed_head"},
+            {"type":"minecraft:model","model":"minecraft:block/bed_foot",
+             "transformation":{"left_rotation":[0,0,0,1],"right_rotation":[0,0,0,1],
+                               "scale":[1,1,1],"translation":[0,0.5,0]}}]}})");
+    // 同一条变换写成 16 个数的矩阵（行主序）。
+    entries.insert(
+        QStringLiteral("assets/minecraft/items/bed_matrix.json"),
+        R"({"model":{"type":"minecraft:composite","models":[
+            {"type":"minecraft:model","model":"minecraft:block/bed_head"},
+            {"type":"minecraft:model","model":"minecraft:block/bed_foot",
+             "transformation":[1,0,0,0, 0,1,0,0.5, 0,0,1,0, 0,0,0,1]}]}})");
+    // composite 里有一条画不出来（盾牌那种 special）：整件物品都不画，不画一半。
+    entries.insert(
+        QStringLiteral("assets/minecraft/items/bed_broken.json"),
+        R"({"model":{"type":"minecraft:composite","models":[
+            {"type":"minecraft:model","model":"minecraft:block/bed_head"},
+            {"type":"minecraft:special","base":"minecraft:item/shield",
+             "model":{"type":"minecraft:shield"}}]}})");
     return entries;
 }
 
@@ -386,27 +463,75 @@ void runItemIconsTests(const QString &sandbox) {
               colorText(anim.isNull() ? 0 : anim.pixel(8, 8)));
     }
 
-    // ---- 方块：六面方向、明暗、透明背景 ----
+    // ---- 方块：六面方向、明暗、透明背景、背面剔除 ----
     {
         const auto icons = ItemIcons::render({oldJar}, {QStringLiteral("minecraft:cube_item")}, 64);
         const QImage cube = icons.value(QStringLiteral("minecraft:cube_item"));
         check(!cube.isNull() && cube.size() == QSize(64, 64), "方块：64×64 画出来了");
         if (!cube.isNull()) {
-            // 上面 1.0、南面 0.8、西面 0.6：三块区域各是各的颜色，位置按 display.gui 那个
-            // 经典视角（[30,225,0] + 0.625）算好了写死。
-            const QRgb top = cube.pixel(25, 15);
-            const QRgb south = cube.pixel(19, 42);
-            const QRgb west = cube.pixel(45, 32);
-            check(isColor(top, 200, 0, 0),
-                  "方块六面：上那块是 up 面（原色，明暗 1.0）", colorText(top));
-            check(isColor(south, 0, 160, 0),
-                  "方块六面：左下那块是 south 面（绿 × 0.8）", colorText(south));
-            check(isColor(west, 0, 0, 120),
-                  "方块六面：右侧那块是 west 面（蓝 × 0.6）", colorText(west));
+            // display.gui 的 [30,225,0]（旋转是 Rx·Ry·Rz，先绕 Z 再绕 Y 再绕 X）下，
+            // 露出来的是上面、东面（屏幕左侧）、北面（屏幕右侧）；三个面的中心按投影
+            // 算是 (32,15) / (18,39) / (46,39)，明暗取标定出来的 0.956 / 0.642 / 0.423。
+            const QRgb top = cube.pixel(32, 15);
+            const QRgb east = cube.pixel(18, 39);
+            const QRgb north = cube.pixel(46, 39);
+            check(isColor(top, 191, 0, 0), "方块六面：上面（原色 × 0.956）", colorText(top));
+            check(isColor(east, 0, 128, 128), "方块六面：屏幕左侧是东面（× 0.642）", colorText(east));
+            check(isColor(north, 85, 85, 0), "方块六面：屏幕右侧是北面（× 0.423）", colorText(north));
+            // 背面剔除：下面、南面、西面的颜色一个像素都不该出现。
+            bool hiddenSeen = false;
+            for (int y = 0; y < 64 && !hiddenSeen; ++y) {
+                for (int x = 0; x < 64 && !hiddenSeen; ++x) {
+                    const QRgb pixel = cube.pixel(x, y);
+                    hiddenSeen = isColor(pixel, 191, 0, 191) || isColor(pixel, 0, 128, 0) ||
+                                 isColor(pixel, 0, 0, 128);
+                }
+            }
+            check(!hiddenSeen, "方块六面：背对观察者的下面 / 南面 / 西面一个像素都不画");
+            // 竖边在屏幕上还是竖的：轮廓左右边界在一段行里 x 不变（16..48 行）。
+            bool verticalLeft = true;
+            bool verticalRight = true;
+            int baseLeft = -1;
+            int baseRight = -1;
+            for (int y = 18; y <= 46; ++y) {
+                int left = -1;
+                int right = -1;
+                for (int x = 0; x < 64; ++x) {
+                    if (qAlpha(cube.pixel(x, y)) != 0) {
+                        if (left < 0) {
+                            left = x;
+                        }
+                        right = x;
+                    }
+                }
+                if (baseLeft < 0) {
+                    baseLeft = left;
+                    baseRight = right;
+                }
+                verticalLeft = verticalLeft && left == baseLeft;
+                verticalRight = verticalRight && right == baseRight;
+            }
+            check(verticalLeft && verticalRight && baseLeft > 0 && baseRight > baseLeft,
+                  "方块六面：[30,225,0] 下竖边两端的屏幕 x 相等（轮廓左右边界是竖线）",
+                  QStringLiteral("left=%1 right=%2").arg(baseLeft).arg(baseRight));
             check(qAlpha(cube.pixel(1, 1)) == 0 && qAlpha(cube.pixel(62, 62)) == 0,
                   "方块六面：角落是透明背景（不画占位底）",
                   colorText(cube.pixel(1, 1)) + QLatin1Char(' ') + colorText(cube.pixel(62, 62)));
         }
+    }
+
+    // ---- 逐像素深度：近的那个先画也得赢，远的后画也不能盖上去 ----
+    {
+        // 俯视（[90,0,0]、缩放 1）：视图深度就是模型的 y —— y=16 的面比 y=8 的近。
+        // 先把近的（红）声明、再把远的（蓝）声明，靠逐像素深度缓冲才能保住红。
+        const auto icons = ItemIcons::render(
+            {oldJar}, {QStringLiteral("minecraft:depth_near_first"),
+                       QStringLiteral("minecraft:depth_only_back")}, 64);
+        const QImage depth = icons.value(QStringLiteral("minecraft:depth_near_first"));
+        check(!depth.isNull() && isColor(depth.pixel(32, 32), 250, 0, 0),
+              "深度缓冲：先画的近面不被后画的远面盖掉", colorText(depth.isNull() ? 0 : depth.pixel(32, 32)));
+        check(!icons.contains(QStringLiteral("minecraft:depth_only_back")),
+              "背面剔除：只朝后的模型画不出东西，不进结果");
     }
 
     // ---- 半砖：from/to 不是整块 ----
@@ -464,28 +589,90 @@ void runItemIconsTests(const QString &sandbox) {
             64);
         check(icons.size() == 4, "items 定义：四个都画出来了", QString::number(icons.size()));
         const QImage plain = icons.value(QStringLiteral("minecraft:modern_plain"));
-        check(!plain.isNull() && isColor(plain.pixel(25, 15), 200, 0, 0),
-              "items 定义：minecraft:model 直接用，不染", colorText(plain.pixel(25, 15)));
+        check(!plain.isNull() && isColor(plain.pixel(32, 15), 191, 0, 0),
+              "items 定义：minecraft:model 直接用，不染（200 × 0.956）", colorText(plain.pixel(32, 15)));
         const QImage constant = icons.value(QStringLiteral("minecraft:modern_tinted"));
-        // 白贴图 × 0x48B518（-12012264 的低 24 位），上面明暗 1.0 → 原色。
-        check(!constant.isNull() && isColor(constant.pixel(25, 15), 0x48, 0xB5, 0x18),
-              "tints：constant 用 value（负数按低 24 位取），白贴图被染成 0x48B518",
-              colorText(constant.pixel(25, 15)));
+        // 白贴图 × 0x48B518（-12012264 的低 24 位），再乘上面的明暗 0.956。
+        check(!constant.isNull() && isColor(constant.pixel(32, 15), 69, 173, 23),
+              "tints：constant 用 value（负数按低 24 位取），白贴图被染成 0x48B518 × 0.956",
+              colorText(constant.pixel(32, 15)));
         const QImage grass = icons.value(QStringLiteral("minecraft:modern_grass"));
-        check(!grass.isNull() && isColor(grass.pixel(25, 15), 0x7C, 0xBD, 0x6B),
-              "tints：grass 用 0x7CBD6B", colorText(grass.pixel(25, 15)));
+        check(!grass.isNull() && isColor(grass.pixel(32, 15), 119, 181, 102),
+              "tints：grass 用 0x7CBD6B（× 0.956）", colorText(grass.pixel(32, 15)));
         const QImage fallbackColor = icons.value(QStringLiteral("minecraft:modern_default"));
         // -16711681 = 0xFF00FFFF → RGB 0x00FFFF。
-        check(!fallbackColor.isNull() && isColor(fallbackColor.pixel(25, 15), 0, 255, 255),
-              "tints：其余类型有 default 就用 default", colorText(fallbackColor.pixel(25, 15)));
+        check(!fallbackColor.isNull() && isColor(fallbackColor.pixel(32, 15), 0, 244, 244),
+              "tints：其余类型有 default 就用 default", colorText(fallbackColor.pixel(32, 15)));
         // 贴图值是对象（`{"sprite":…}`）的写法：1.21.6 起的玻璃、冰这一类。
         const auto objectTexture =
             ItemIcons::render({oldJar, itemsJar},
                               {QStringLiteral("minecraft:modern_object_texture")}, 64);
         const QImage sprite = objectTexture.value(QStringLiteral("minecraft:modern_object_texture"));
-        check(!sprite.isNull() && isColor(sprite.pixel(25, 15), 255, 255, 255),
+        check(!sprite.isNull() && isColor(sprite.pixel(32, 15), 244, 244, 244),
               "贴图写成对象（{\"sprite\":…}）照样认",
-              colorText(sprite.isNull() ? 0 : sprite.pixel(25, 15)));
+              colorText(sprite.isNull() ? 0 : sprite.pixel(32, 15)));
+    }
+
+    // ---- composite：两个子模型都画出来，各自的 transformation 生效 ----
+    {
+        const auto single = ItemIcons::render(
+            {oldJar, itemsJar}, {QStringLiteral("minecraft:bed_composite"),
+                                 QStringLiteral("minecraft:bed_matrix"),
+                                 QStringLiteral("minecraft:bed_broken")}, 64);
+        const QImage bed = single.value(QStringLiteral("minecraft:bed_composite"));
+        const QImage matrixBed = single.value(QStringLiteral("minecraft:bed_matrix"));
+        check(!bed.isNull() && !matrixBed.isNull(), "composite：两个子模型的那张床画出来了");
+        // 床头（橙）与床尾（蓝）都在：两种颜色都出现，像素数也比单画半块多一大截。
+        int orange = 0;
+        int blue = 0;
+        for (int y = 0; y < 64 && !bed.isNull(); ++y) {
+            for (int x = 0; x < 64; ++x) {
+                const QRgb pixel = bed.pixel(x, y);
+                if (qAlpha(pixel) == 0) {
+                    continue;
+                }
+                if (qRed(pixel) > qBlue(pixel)) {
+                    ++orange;
+                } else if (qBlue(pixel) > qRed(pixel)) {
+                    ++blue;
+                }
+            }
+        }
+        check(orange > 0 && blue > 0 && orange + blue > 1400,
+              "composite：床头（橙）与床尾（蓝）两半都画出来了",
+              QStringLiteral("orange=%1 blue=%2").arg(orange).arg(blue));
+        check(!matrixBed.isNull() && matrixBed == bed,
+              "composite：写成 16 个数的矩阵和写成四件套的结果一样");
+        check(!single.contains(QStringLiteral("minecraft:bed_broken")),
+              "composite：有一条画不出来（special）就整个物品不画，不画一半");
+    }
+
+    // ---- 箱子：1.21.4 的 special 与 1.20.1 的 builtin/entity 两条路都画得出来 ----
+    {
+        const auto modern = ItemIcons::render({oldJar, itemsJar}, {QStringLiteral("minecraft:chest")}, 64);
+        const QImage chestImage = modern.value(QStringLiteral("minecraft:chest"));
+        check(!chestImage.isNull() && countOpaque(chestImage) > 900,
+              "箱子（26.2 的 special）：画出来了，不是空图",
+              QStringLiteral("opaque=%1").arg(countOpaque(chestImage)));
+        // 灰贴图 180 的三个面：上 172、左侧 116、右侧 76，三种都得出现（明暗按转完的朝向算）。
+        bool upTone = false;
+        bool leftTone = false;
+        bool rightTone = false;
+        for (int y = 0; y < 64 && !chestImage.isNull(); ++y) {
+            for (int x = 0; x < 64; ++x) {
+                const QRgb pixel = chestImage.pixel(x, y);
+                upTone = upTone || isColor(pixel, 172, 172, 172);
+                leftTone = leftTone || isColor(pixel, 116, 116, 116);
+                rightTone = rightTone || isColor(pixel, 76, 76, 76);
+            }
+        }
+        check(upTone && leftTone && rightTone,
+              "箱子：三个可见面各按自己的明暗画（上 172 / 左 116 / 右 76）",
+              QStringLiteral("up=%1 left=%2 right=%3").arg(upTone).arg(leftTone).arg(rightTone));
+        // 1.20.1：没有 items 定义，箱子模型父级是 builtin/entity。
+        const auto legacy = ItemIcons::render({oldJar}, {QStringLiteral("minecraft:chest")}, 64);
+        check(!chestImage.isNull() && legacy.value(QStringLiteral("minecraft:chest")) == chestImage,
+              "箱子（1.20.1 的 builtin/entity）：与 26.2 的 special 画出来一模一样");
     }
 
     // ---- 新版 items 定义里的 select / condition 挑模型 ----
@@ -508,17 +695,17 @@ void runItemIconsTests(const QString &sandbox) {
     {
         const auto legacy = ItemIcons::render({oldJar}, {QStringLiteral("minecraft:grass_block")}, 64);
         const QImage legacyImage = legacy.value(QStringLiteral("minecraft:grass_block"));
-        check(!legacyImage.isNull() && isColor(legacyImage.pixel(25, 15), 0x7C, 0xBD, 0x6B),
-              "老版本：草方块 up 面按默认草色 0x7CBD6B 染", colorText(legacyImage.pixel(25, 15)));
-        check(!legacyImage.isNull() && isColor(legacyImage.pixel(45, 32), 153, 153, 153),
-              "老版本：没有 tintindex 的面不染（白贴图 × 西面 0.6 = 153）",
-              colorText(legacyImage.pixel(45, 32)));
+        check(!legacyImage.isNull() && isColor(legacyImage.pixel(32, 15), 119, 181, 102),
+              "老版本：草方块 up 面按默认草色 0x7CBD6B 染（× 0.956）", colorText(legacyImage.pixel(32, 15)));
+        check(!legacyImage.isNull() && isColor(legacyImage.pixel(46, 39), 108, 108, 108),
+              "老版本：没有 tintindex 的面不染（白贴图 × 北面 0.423 = 108）",
+              colorText(legacyImage.pixel(46, 39)));
         const auto modern =
             ItemIcons::render({oldJar, itemsJar}, {QStringLiteral("minecraft:grass_block")}, 64);
         const QImage modernImage = modern.value(QStringLiteral("minecraft:grass_block"));
-        check(!modernImage.isNull() && isColor(modernImage.pixel(25, 15), 255, 255, 255),
+        check(!modernImage.isNull() && isColor(modernImage.pixel(32, 15), 244, 244, 244),
               "1.21.4 起：items 定义里没有 tints 就不染（老表不参与）",
-              colorText(modernImage.pixel(25, 15)));
+              colorText(modernImage.pixel(32, 15)));
     }
 
     // ---- 模组命名空间：父级跨 jar 落回本体 ----
@@ -526,9 +713,9 @@ void runItemIconsTests(const QString &sandbox) {
         const auto icons = ItemIcons::render(
             {oldJar, modJar}, {QStringLiteral("mymod:widget"), QStringLiteral("mymod:absent")}, 64);
         const QImage widget = icons.value(QStringLiteral("mymod:widget"));
-        check(!widget.isNull() && isColor(widget.pixel(25, 15), 10, 20, 30),
+        check(!widget.isNull() && isColor(widget.pixel(32, 15), 10, 19, 29),
               "模组命名空间：mymod:widget 画出来了（贴图也在 mymod 里）",
-              colorText(widget.pixel(25, 15)));
+              colorText(widget.pixel(32, 15)));
         check(!icons.contains(QStringLiteral("mymod:absent")),
               "模组命名空间：没有这个物品就不进结果");
     }
@@ -553,7 +740,7 @@ void runItemIconsTests(const QString &sandbox) {
         check(!icons.contains(QStringLiteral("minecraft:no_texture")),
               "贴图缺了：不进结果");
         check(!icons.contains(QStringLiteral("minecraft:modern_special")),
-              "minecraft:special（箱子、床那一类）：不进结果");
+              "minecraft:special（盾牌那一类）：不进结果");
         check(!icons.contains(QStringLiteral("minecraft:not_an_item")),
               "没有这个物品：不进结果");
         check(icons.contains(QStringLiteral("minecraft:flat_single")) &&

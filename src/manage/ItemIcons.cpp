@@ -583,45 +583,207 @@ QVector<int> parseTints(const QJsonArray &array) {
     return tints;
 }
 
-/// 在一份 `items` 定义里找能画的 `minecraft:model`：有 `fallback` 先走 `fallback`，
-/// 其余按字段名顺序找第一个。`special` / 找不到返回空对象。
-QJsonObject findModelNode(const QJsonObject &node, int depth) {
-    if (node.isEmpty() || depth > 16) {
-        return {};
-    }
-    if (node.value(QStringLiteral("type")).toString() == QLatin1String("minecraft:model")) {
-        return node;
-    }
-    if (node.value(QStringLiteral("fallback")).isObject()) {
-        const QJsonObject fallback = findModelNode(node.value(QStringLiteral("fallback")).toObject(),
-                                                   depth + 1);
-        if (!fallback.isEmpty()) {
-            return fallback;
+// ---------------------------------------------------------------------------
+// composite 的 transformation（模型空间的仿射变换，平移单位是"格"）
+// ---------------------------------------------------------------------------
+
+struct Matrix4 {
+    double m[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
+};
+
+Matrix4 multiplyMatrix(const Matrix4 &left, const Matrix4 &right) {
+    Matrix4 out;
+    for (int row = 0; row < 4; ++row) {
+        for (int column = 0; column < 4; ++column) {
+            double sum = 0.0;
+            for (int k = 0; k < 4; ++k) {
+                sum += left.m[row][k] * right.m[k][column];
+            }
+            out.m[row][column] = sum;
         }
+    }
+    return out;
+}
+
+/// 四元数（xyzw）→ 旋转矩阵。
+Matrix4 quaternionMatrix(const double q[4]) {
+    const double x = q[0];
+    const double y = q[1];
+    const double z = q[2];
+    const double w = q[3];
+    Matrix4 out;
+    out.m[0][0] = 1.0 - 2.0 * (y * y + z * z);
+    out.m[0][1] = 2.0 * (x * y - z * w);
+    out.m[0][2] = 2.0 * (x * z + y * w);
+    out.m[1][0] = 2.0 * (x * y + z * w);
+    out.m[1][1] = 1.0 - 2.0 * (x * x + z * z);
+    out.m[1][2] = 2.0 * (y * z - x * w);
+    out.m[2][0] = 2.0 * (x * z - y * w);
+    out.m[2][1] = 2.0 * (y * z + x * w);
+    out.m[2][2] = 1.0 - 2.0 * (x * x + y * y);
+    return out;
+}
+
+struct ModelTransform {
+    Matrix4 matrix;
+    bool identity = true;
+};
+
+/// 一条 `transformation`：16 个数的矩阵（行主序），或者
+/// `left_rotation` / `scale` / `right_rotation` / `translation` 四件套（四元数是 xyzw）。
+ModelTransform parseTransform(const QJsonValue &value) {
+    ModelTransform transform;
+    if (value.isArray()) {
+        const QJsonArray array = value.toArray();
+        if (array.size() == 16) {
+            for (int row = 0; row < 4; ++row) {
+                for (int column = 0; column < 4; ++column) {
+                    transform.matrix.m[row][column] =
+                        array.at(row * 4 + column).toDouble(row == column ? 1.0 : 0.0);
+                }
+            }
+            transform.identity = false;
+        }
+        return transform;
+    }
+    if (!value.isObject()) {
+        return transform;
+    }
+    const QJsonObject object = value.toObject();
+    if (object.isEmpty()) {
+        return transform;
+    }
+    double left[4] = {0.0, 0.0, 0.0, 1.0};
+    double right[4] = {0.0, 0.0, 0.0, 1.0};
+    double scale[3] = {1.0, 1.0, 1.0};
+    double translation[3] = {0.0, 0.0, 0.0};
+    const QJsonArray leftArray = object.value(QStringLiteral("left_rotation")).toArray();
+    const QJsonArray rightArray = object.value(QStringLiteral("right_rotation")).toArray();
+    for (int i = 0; i < 4 && i < leftArray.size(); ++i) {
+        left[i] = leftArray.at(i).toDouble(left[i]);
+    }
+    for (int i = 0; i < 4 && i < rightArray.size(); ++i) {
+        right[i] = rightArray.at(i).toDouble(right[i]);
+    }
+    readVec3(object.value(QStringLiteral("scale")), scale);
+    readVec3(object.value(QStringLiteral("translation")), translation);
+    Matrix4 scaling;
+    for (int i = 0; i < 3; ++i) {
+        scaling.m[i][i] = scale[i];
+    }
+    Matrix4 matrix = multiplyMatrix(quaternionMatrix(left), scaling);
+    matrix = multiplyMatrix(matrix, quaternionMatrix(right));
+    Matrix4 shift;
+    for (int i = 0; i < 3; ++i) {
+        shift.m[i][3] = translation[i];
+    }
+    transform.matrix = multiplyMatrix(shift, matrix);
+    transform.identity = false;
+    return transform;
+}
+
+ModelTransform composeTransform(const ModelTransform &outer, const ModelTransform &inner) {
+    if (outer.identity) {
+        return inner;
+    }
+    ModelTransform out;
+    out.matrix = multiplyMatrix(outer.matrix, inner.matrix);
+    out.identity = false;
+    return out;
+}
+
+/// 把一个要画的模型列出来：模型 id 加它在模型空间里的变换（composite 的那条 `transformation`）。
+struct ItemPlan {
+    QStringList modelIds;
+    QVector<ModelTransform> transforms;
+    QVector<int> tints;      ///< -1 = 这一层不染
+    bool haveTints = false;
+    bool chest = false;      ///< 箱子那三件：走手写的元素表
+    QString chestTexture;    ///< entity/chest/<这个名字>
+    QString chestBase;       ///< 拿它的 display（26.2 是 `special.base`）
+};
+
+/// 把 `items` 定义里的模型树摊开：`composite` 有几个子模型就出几条，别的类型只出一条
+/// （有 `fallback` 先走 `fallback`，其余按字段名顺序找第一个）。`special` 里只认箱子，
+/// 别的（床、盾、旗帜、头颅）返回 false —— composite 里有一条画不出来，整件物品就不画。
+bool collectItemModels(const QJsonObject &node, const ModelTransform &inherited, ItemPlan *plan,
+                       int depth) {
+    if (node.isEmpty() || depth > 16) {
+        return false;
+    }
+    const QString type = node.value(QStringLiteral("type")).toString();
+    if (type == QLatin1String("minecraft:model")) {
+        const QString model = node.value(QStringLiteral("model")).toString();
+        if (model.isEmpty()) {
+            return false;
+        }
+        plan->modelIds.append(model);
+        plan->transforms.append(
+            composeTransform(inherited, parseTransform(node.value(QStringLiteral("transformation")))));
+        if (!plan->haveTints) {
+            plan->tints = parseTints(node.value(QStringLiteral("tints")).toArray());
+            plan->haveTints = true;
+        }
+        return true;
+    }
+    if (type == QLatin1String("minecraft:composite")) {
+        const QJsonArray models = node.value(QStringLiteral("models")).toArray();
+        if (models.isEmpty()) {
+            return false;
+        }
+        const int before = plan->modelIds.size();
+        for (const QJsonValue &child : models) {
+            const QJsonObject childObject = child.toObject();
+            const ModelTransform childTransform = composeTransform(
+                inherited, parseTransform(childObject.value(QStringLiteral("transformation"))));
+            if (!collectItemModels(childObject, childTransform, plan, depth + 1)) {
+                plan->modelIds.resize(before);  // 一条画不出来就整件不画
+                plan->transforms.resize(before);
+                return false;
+            }
+        }
+        return plan->modelIds.size() > before;
+    }
+    if (type == QLatin1String("minecraft:special")) {
+        const QJsonObject model = node.value(QStringLiteral("model")).toObject();
+        if (model.value(QStringLiteral("type")).toString() != QLatin1String("minecraft:chest")) {
+            return false;
+        }
+        QString texture = model.value(QStringLiteral("texture")).toString();
+        if (texture.startsWith(QLatin1String("minecraft:"))) {
+            texture = texture.mid(10);
+        }
+        if (texture.isEmpty() || texture == QLatin1String("christmas")) {
+            texture = QStringLiteral("normal");
+        }
+        plan->chest = true;
+        plan->chestTexture = texture;
+        plan->chestBase = node.value(QStringLiteral("base")).toString();
+        return true;
+    }
+    if (node.value(QStringLiteral("fallback")).isObject() &&
+        collectItemModels(node.value(QStringLiteral("fallback")).toObject(), inherited, plan,
+                          depth + 1)) {
+        return true;
     }
     for (auto it = node.begin(); it != node.end(); ++it) {
         if (it.key() == QLatin1String("fallback")) {
             continue;
         }
         if (it.value().isObject()) {
-            const QJsonObject found = findModelNode(it.value().toObject(), depth + 1);
-            if (!found.isEmpty()) {
-                return found;
+            if (collectItemModels(it.value().toObject(), inherited, plan, depth + 1)) {
+                return true;
             }
         } else if (it.value().isArray()) {
             const QJsonArray array = it.value().toArray();
             for (const QJsonValue &value : array) {
-                if (!value.isObject()) {
-                    continue;
-                }
-                const QJsonObject found = findModelNode(value.toObject(), depth + 1);
-                if (!found.isEmpty()) {
-                    return found;
+                if (value.isObject() && collectItemModels(value.toObject(), inherited, plan, depth + 1)) {
+                    return true;
                 }
             }
         }
     }
-    return {};
+    return false;
 }
 
 /// `display.gui` 的变换。缺省值是方块模型的常规值（`block/block` 里那一份）。
@@ -650,48 +812,13 @@ struct ResolvedModel {
     bool hasElements = false;
     Display display;
     bool flat = false;                 ///< 父级链走到了 item/generated / builtin/generated
+    bool entityModel = false;          ///< 父级链撞上 builtin/entity：箱子以外都画不出来
     QVector<int> tints;                ///< -1 = 这一层不染
 };
 
-/// 按父级链把模型收齐。返回 false = 这个物品画不出来（没有模型、JSON 坏了、`builtin/entity`）。
-bool resolveModel(JarSet &jars, const QString &itemId, ResolvedModel *model) {
-    QString nameSpace;
-    QString path;
-    if (!splitId(itemId, &nameSpace, &path)) {
-        return false;
-    }
-
-    QString modelId;
-    bool haveItemsDefinition = false;
-    QByteArray bytes;
-    if (jars.read(QStringLiteral("assets/%1/items/%2.json").arg(nameSpace, path), &bytes)) {
-        QJsonParseError error;
-        const QJsonDocument document = QJsonDocument::fromJson(bytes, &error);
-        if (error.error != QJsonParseError::NoError || !document.isObject()) {
-            return false;
-        }
-        const QJsonObject node = findModelNode(
-            document.object().value(QStringLiteral("model")).toObject(), 0);
-        if (node.isEmpty()) {
-            return false;  // 这个物品只有 special / 没有可画的模型
-        }
-        modelId = node.value(QStringLiteral("model")).toString();
-        if (modelId.isEmpty()) {
-            return false;
-        }
-        model->tints = parseTints(node.value(QStringLiteral("tints")).toArray());
-        haveItemsDefinition = true;
-    } else {
-        modelId = joinId(nameSpace, QStringLiteral("item/") + path);
-    }
-    if (!haveItemsDefinition) {
-        const int legacy = legacyTint(nameSpace, path);
-        if (legacy >= 0) {
-            model->tints.append(legacy);
-        }
-    }
-
-    // 沿 parent 往上收：leaf → root
+/// 沿 `parent` 把一条模型链收齐并合并 textures / elements / display。
+/// 返回 false = JSON 坏了（这一条用不了）。
+bool resolveModelChain(JarSet &jars, const QString &modelId, ResolvedModel *model) {
     QList<QJsonObject> chain;
     QSet<QString> seen;
     QString current = modelId;
@@ -712,7 +839,8 @@ bool resolveModel(JarSet &jars, const QString &itemId, ResolvedModel *model) {
             break;
         }
         if (id == QLatin1String("minecraft:builtin/entity")) {
-            return false;  // 箱子、床、旗帜、盾、头颅那一类：画不出来
+            model->entityModel = true;
+            break;
         }
         QByteArray json;
         if (!jars.read(QStringLiteral("assets/%1/models/%2.json").arg(modelSpace, modelPath), &json)) {
@@ -757,7 +885,47 @@ bool resolveModel(JarSet &jars, const QString &itemId, ResolvedModel *model) {
             applyGuiDisplay(display.value(QStringLiteral("gui")).toObject(), &model->display);
         }
     }
-    return model->hasElements || model->flat;
+    return true;
+}
+
+/// 一个物品怎么画：1.21.4 起看 `items` 定义，老格式看 `models/item`。
+bool resolveItemPlan(JarSet &jars, const QString &itemId, ItemPlan *plan) {
+    QString nameSpace;
+    QString path;
+    if (!splitId(itemId, &nameSpace, &path)) {
+        return false;
+    }
+    QByteArray bytes;
+    if (jars.read(QStringLiteral("assets/%1/items/%2.json").arg(nameSpace, path), &bytes)) {
+        QJsonParseError error;
+        const QJsonDocument document = QJsonDocument::fromJson(bytes, &error);
+        if (error.error != QJsonParseError::NoError || !document.isObject()) {
+            return false;
+        }
+        const QJsonObject node = document.object().value(QStringLiteral("model")).toObject();
+        if (node.isEmpty()) {
+            return false;
+        }
+        return collectItemModels(node, ModelTransform(), plan, 0);
+    }
+    // 老格式：没有 items 定义，模型就是 item/<path>
+    plan->modelIds.append(joinId(nameSpace, QStringLiteral("item/") + path));
+    plan->transforms.append(ModelTransform());
+    if (nameSpace == QLatin1String("minecraft")) {
+        const int legacy = legacyTint(nameSpace, path);
+        if (legacy >= 0) {
+            plan->tints.append(legacy);
+        }
+        // 1.20.1 的箱子是 `builtin/entity`：模型链里读不到元素，走手写的那份元素表。
+        if (path == QLatin1String("chest") || path == QLatin1String("trapped_chest") ||
+            path == QLatin1String("ender_chest")) {
+            plan->chest = true;
+            plan->chestTexture = path == QLatin1String("chest")  ? QStringLiteral("normal")
+                                 : path == QLatin1String("trapped_chest") ? QStringLiteral("trapped")
+                                                                          : QStringLiteral("ender");
+        }
+    }
+    return true;
 }
 
 /// `#变量` 一路解到底。解不出来（环、缺键）返回空串。
@@ -967,8 +1135,11 @@ void rotateElement(const ElementRotation &rotation, double *point) {
     point[2] = z + rotation.origin[2];
 }
 
-/// 模型坐标（0..16）→ 显示坐标：居中 → 缩放 → 绕 X、Y、Z 转 → 平移。
+/// 模型坐标（0..16）→ 视图坐标：居中 → 缩放 → 旋转 → 平移。
 ///
+/// 旋转顺序照原版：`display.rotation` 等于矩阵 `Rx·Ry·Rz`，作用到点上就是**先绕 Z、
+/// 再绕 Y、最后绕 X**（之前写成先 X 后 Y，整个方块就歪了）。观察者在 +z 一侧，
+/// 所以视图 z 越**大**离眼睛越**近**。
 /// 平移的单位是**十六分之一格**（原版 display 里 `[0,3,0]` 是往上 3 个单位，不是 3 格），
 /// 这里先除 16 再和居中后的坐标相加。
 void toDisplay(const Display &display, const double *model, double *out) {
@@ -986,21 +1157,21 @@ void toDisplay(const Display &display, const double *model, double *out) {
     const double cosZ = std::cos(radiansZ);
     const double sinZ = std::sin(radiansZ);
 
-    // 绕 X
-    double ny = y * cosX - z * sinX;
-    double nz = y * sinX + z * cosX;
-    y = ny;
-    z = nz;
-    // 绕 Y
-    double nx = x * cosY + z * sinY;
-    nz = -x * sinY + z * cosY;
-    x = nx;
-    z = nz;
-    // 绕 Z
-    nx = x * cosZ - y * sinZ;
-    ny = x * sinZ + y * cosZ;
+    // 先绕 Z
+    double nx = x * cosZ - y * sinZ;
+    double ny = x * sinZ + y * cosZ;
     x = nx;
     y = ny;
+    // 再绕 Y
+    nx = x * cosY + z * sinY;
+    double nz = -x * sinY + z * cosY;
+    x = nx;
+    z = nz;
+    // 最后绕 X
+    ny = y * cosX - z * sinX;
+    nz = y * sinX + z * cosX;
+    y = ny;
+    z = nz;
 
     out[0] = x + display.translation[0] / 16.0;
     out[1] = y + display.translation[1] / 16.0;
@@ -1009,21 +1180,22 @@ void toDisplay(const Display &display, const double *model, double *out) {
 
 /// 一个面：四个角 + 一组 UV。
 struct Quad {
-    double corner[4][3] = {};  ///< (s,t) = (0,0) (1,0) (0,1) (1,1)
+    double corner[4][3] = {};  ///< 模型空间，(s,t) = (0,0) (1,0) (0,1) (1,1)
     double u1 = 0.0;
     double v1 = 0.0;
     double u2 = 16.0;
     double v2 = 16.0;
     int uvRotation = 0;
     int tintIndex = -1;
-    double shade = 1.0;
+    bool shaded = true;
     int textureIndex = 0;
     double screenX[4] = {};
     double screenY[4] = {};
-    double depth = 0.0;
+    double viewZ[4] = {};  ///< 视图空间的 z（越大越近）
+    double shade = 1.0;    ///< 投影之后按转完的法线定
 };
 
-/// 六个面的名字；顺序不影响结果（画的时候按深度排）。
+/// 六个面的名字；顺序不影响结果（画的时候按逐像素深度比）。
 const QStringList &faceNames() {
     static const QStringList names = {
         QStringLiteral("down"), QStringLiteral("up"),   QStringLiteral("north"),
@@ -1032,18 +1204,32 @@ const QStringList &faceNames() {
     return names;
 }
 
-/// 面的明暗：上 1.0、下 0.5、南北 0.8、东西 0.6（原版那套常数）。
-double faceShade(const QString &face) {
-    if (face == QLatin1String("up")) {
-        return 1.0;
+/// 物品栏里的三个明暗系数，按真截图标定（26.2 与 1.20.1 各标一次，见 docs/dev/perf-notes/
+/// ITEM_ICONS.md 的「明暗系数」一节）：上面、屏幕左侧的面、屏幕右侧的面。
+///
+/// 量法：拿橡木原木、橡木、橡木木板、书架这四个各面同色的方块，在 32×32 的图标里按几何
+/// 分出三个面，算「截图平均亮度 / 贴图原色平均亮度」。26.2 得 0.963 / 0.643 / 0.425，
+/// 1.20.1 得 0.950 / 0.642 / 0.421，两边差都不到 0.015，所以共用一组（取两版平均）。
+constexpr double kShadeUp = 0.956;
+constexpr double kShadeLeft = 0.642;
+constexpr double kShadeRight = 0.423;
+
+/// 明暗只看**转完之后**的法线朝哪：`display.gui` 为 [30,225,0] 时，上面 / 东面 / 北面的
+/// 法线是视图空间的三个固定方向，取和法线最接近的那一个系数。
+///
+/// 这样旋转角不是 [30,225,0] 的模型（楼梯的 [30,135,0]、带元素旋转的那些）
+/// 也按转完之后的朝向算，不按面的名字写死。
+double shadeForNormal(double nx, double ny, double nz) {
+    static const double kUp[3] = {0.0, 0.8660254037844387, 0.5};                 // +Y
+    static const double kLeft[3] = {-0.7071067811865476, -0.3535533905932738, 0.6123724356957945};   // +X
+    static const double kRight[3] = {0.7071067811865476, -0.3535533905932738, 0.6123724356957945};  // -Z
+    const double up = nx * kUp[0] + ny * kUp[1] + nz * kUp[2];
+    const double left = nx * kLeft[0] + ny * kLeft[1] + nz * kLeft[2];
+    const double right = nx * kRight[0] + ny * kRight[1] + nz * kRight[2];
+    if (up >= left && up >= right) {
+        return kShadeUp;
     }
-    if (face == QLatin1String("down")) {
-        return 0.5;
-    }
-    if (face == QLatin1String("north") || face == QLatin1String("south")) {
-        return 0.8;
-    }
-    return 0.6;
+    return left >= right ? kShadeLeft : kShadeRight;
 }
 
 /// 没写 `uv` 时按坐标推（原版那张表）。
@@ -1133,16 +1319,26 @@ void faceCorners(const QString &face, const double *from, const double *to, doub
     }
 }
 
-void drawQuad(QImage &canvas, const Quad &quad, const QImage &texture, int tint) {
+/// 画布 + 逐像素深度（视图 z，越大越近）。
+struct Canvas {
+    QImage image;
+    QVector<double> depth;
+    int size = 0;
+};
+
+/// 画一个四边形：不透明像素（alpha≥250）写深度并直接落色；半透明像素只在别人的基础上混合，
+/// 不写深度。背对观察者的面（投影面积不是正的）在这里被剔掉。
+void rasterQuad(Canvas &canvas, const Quad &quad, const QImage &texture, int tint,
+                bool translucent) {
     const double dx1x = quad.screenX[1] - quad.screenX[0];
     const double dx1y = quad.screenY[1] - quad.screenY[0];
     const double dx2x = quad.screenX[2] - quad.screenX[0];
     const double dx2y = quad.screenY[2] - quad.screenY[0];
     const double determinant = dx1x * dx2y - dx1y * dx2x;
-    if (std::abs(determinant) < 1e-9) {
-        return;  // 侧着看的面：投影成一条线
+    if (determinant <= 1e-9) {
+        return;  // 背对观察者（投影面积是负的）或侧成一条线
     }
-    const int size = canvas.width();
+    const int size = canvas.size;
     double minX = quad.screenX[0];
     double maxX = quad.screenX[0];
     double minY = quad.screenY[0];
@@ -1159,8 +1355,10 @@ void drawQuad(QImage &canvas, const Quad &quad, const QImage &texture, int tint)
     const int lastY = qBound(0, int(std::ceil(maxY)), size);
     const int textureWidth = texture.width();
     const int textureHeight = texture.height();
+    const double dz1 = quad.viewZ[1] - quad.viewZ[0];
+    const double dz2 = quad.viewZ[2] - quad.viewZ[0];
     for (int y = firstY; y < lastY; ++y) {
-        QRgb *line = reinterpret_cast<QRgb *>(canvas.scanLine(y));
+        QRgb *line = reinterpret_cast<QRgb *>(canvas.image.scanLine(y));
         const double py = y + 0.5 - quad.screenY[0];
         for (int x = firstX; x < lastX; ++x) {
             const double px = x + 0.5 - quad.screenX[0];
@@ -1196,8 +1394,13 @@ void drawQuad(QImage &canvas, const Quad &quad, const QImage &texture, int tint)
             const int texelY = qBound(0, int(std::floor(v / 16.0 * textureHeight)), textureHeight - 1);
             const QRgb pixel = reinterpret_cast<const QRgb *>(texture.constScanLine(texelY))[texelX];
             const int alpha = qAlpha(pixel);
-            if (alpha == 0) {
+            if (translucent ? (alpha == 0 || alpha >= 250) : (alpha < 250)) {
                 continue;
+            }
+            const double z = quad.viewZ[0] + s * dz1 + t * dz2;
+            const int index = y * size + x;
+            if (z <= canvas.depth.at(index)) {
+                continue;  // 被更近的东西挡住了
             }
             int red = qRed(pixel);
             int green = qGreen(pixel);
@@ -1212,17 +1415,111 @@ void drawQuad(QImage &canvas, const Quad &quad, const QImage &texture, int tint)
                 green = int(std::lround(green * quad.shade));
                 blue = int(std::lround(blue * quad.shade));
             }
-            blendPixel(line[x], qBound(0, red, 255), qBound(0, green, 255), qBound(0, blue, 255),
-                       alpha);
+            if (translucent) {
+                blendPixel(line[x], qBound(0, red, 255), qBound(0, green, 255), qBound(0, blue, 255),
+                           alpha);
+            } else {
+                line[x] = qRgba(qBound(0, red, 255), qBound(0, green, 255), qBound(0, blue, 255), 255);
+                canvas.depth[index] = z;
+            }
         }
     }
 }
 
-QImage renderElements(JarSet &jars, const ResolvedModel &model, int size,
-                      QHash<QString, QImage> &textureCache) {
-    QVector<Quad> quads;
-    QVector<QImage> images;
-    QHash<QString, int> imageIndex;
+/// 把一组四边形投到屏幕上：算屏幕坐标与视图深度，按**转完之后**的面朝向定明暗。
+void projectQuads(QVector<Quad> &quads, const Display &display, int size) {
+    for (Quad &quad : quads) {
+        double view[4][3] = {};
+        for (int i = 0; i < 4; ++i) {
+            toDisplay(display, quad.corner[i], view[i]);
+            quad.screenX[i] = size * (0.5 + view[i][0]);
+            quad.screenY[i] = size * (0.5 - view[i][1]);
+            quad.viewZ[i] = view[i][2];
+        }
+        // 外法线 = -(s 方向 × t 方向)：模型空间里 u×v 指向面内（六个面的定义都是这样），
+        // 视图变换不改手性，所以叉积取负就是朝外的法线。
+        const double du[3] = {view[1][0] - view[0][0], view[1][1] - view[0][1],
+                              view[1][2] - view[0][2]};
+        const double dv[3] = {view[2][0] - view[0][0], view[2][1] - view[0][1],
+                              view[2][2] - view[0][2]};
+        double nx = -(du[1] * dv[2] - du[2] * dv[1]);
+        double ny = -(du[2] * dv[0] - du[0] * dv[2]);
+        double nz = -(du[0] * dv[1] - du[1] * dv[0]);
+        const double length = std::sqrt(nx * nx + ny * ny + nz * nz);
+        if (length > 1e-12) {
+            nx /= length;
+            ny /= length;
+            nz /= length;
+        }
+        quad.shade = quad.shaded ? shadeForNormal(nx, ny, nz) : 1.0;
+    }
+}
+
+/// 画一组四边形：不透明的一趟写深度，半透明的一趟按远近（远先近后）混合。
+QImage paintQuads(const QVector<Quad> &quads, const QVector<QImage> &images,
+                  const QVector<int> &tints, int size) {
+    Canvas canvas;
+    canvas.size = size;
+    canvas.image = QImage(size, size, QImage::Format_ARGB32);
+    canvas.image.fill(0);
+    canvas.depth = QVector<double>(size * size, -1e30);
+    for (const Quad &quad : quads) {
+        const int tint =
+            quad.tintIndex >= 0 && quad.tintIndex < tints.size() ? tints.at(quad.tintIndex) : -1;
+        rasterQuad(canvas, quad, images.at(quad.textureIndex), tint, false);
+    }
+    QVector<const Quad *> ordered;
+    ordered.reserve(quads.size());
+    for (const Quad &quad : quads) {
+        ordered.append(&quad);
+    }
+    std::stable_sort(ordered.begin(), ordered.end(), [](const Quad *left, const Quad *right) {
+        const double leftZ =
+            (left->viewZ[0] + left->viewZ[1] + left->viewZ[2] + left->viewZ[3]) / 4.0;
+        const double rightZ =
+            (right->viewZ[0] + right->viewZ[1] + right->viewZ[2] + right->viewZ[3]) / 4.0;
+        return leftZ < rightZ;  // 远的先画
+    });
+    for (const Quad *quad : ordered) {
+        const int tint = quad->tintIndex >= 0 && quad->tintIndex < tints.size()
+                             ? tints.at(quad->tintIndex)
+                             : -1;
+        rasterQuad(canvas, *quad, images.at(quad->textureIndex), tint, true);
+    }
+    // 一个像素都没画上（比如面的全朝后、被剔光了）：按"画不出来"处理，不进结果。
+    for (int y = 0; y < size; ++y) {
+        const QRgb *line = reinterpret_cast<const QRgb *>(canvas.image.constScanLine(y));
+        for (int x = 0; x < size; ++x) {
+            if (qAlpha(line[x]) != 0) {
+                return canvas.image;
+            }
+        }
+    }
+    return {};
+}
+
+/// 把模型空间的点（0..16）套上 composite 的那条变换。平移单位是"格"：1.0 = 16 个模型单位。
+void applyModelTransform(const ModelTransform &transform, double *point) {
+    if (transform.identity) {
+        return;
+    }
+    const double input[4] = {point[0] / 16.0, point[1] / 16.0, point[2] / 16.0, 1.0};
+    double output[4] = {0.0, 0.0, 0.0, 0.0};
+    for (int row = 0; row < 4; ++row) {
+        for (int column = 0; column < 4; ++column) {
+            output[row] += transform.matrix.m[row][column] * input[column];
+        }
+    }
+    point[0] = output[0] * 16.0;
+    point[1] = output[1] * 16.0;
+    point[2] = output[2] * 16.0;
+}
+
+/// 把一个解析好的模型的 elements 摊成四边形，追加进 @p quads。
+/// 返回 false = 贴图缺了 / 贴图引用解不开（这个物品不画）。
+bool collectElementQuads(JarSet &jars, const ResolvedModel &model, const ModelTransform &transform,
+                         QHash<QString, QImage> &textureCache, QVector<Quad> *quads,
+                         QVector<QImage> *images, QHash<QString, int> *imageIndex) {
     for (const QJsonValue &elementValue : model.elements) {
         const QJsonObject element = elementValue.toObject();
         if (element.isEmpty()) {
@@ -1250,20 +1547,20 @@ QImage renderElements(JarSet &jars, const ResolvedModel &model, int size,
             if (faceObject.isEmpty()) {
                 continue;
             }
-            const QString textureId =
-                resolveTextureRef(model.textures, faceObject.value(QStringLiteral("texture")).toString());
+            const QString textureId = resolveTextureRef(
+                model.textures, faceObject.value(QStringLiteral("texture")).toString());
             if (textureId.isEmpty()) {
-                return {};
+                return false;
             }
             const QImage image = textureImage(jars, textureId, textureCache);
             if (image.isNull()) {
-                return {};  // 贴图缺了：这个物品画不出来
+                return false;  // 贴图缺了：这个物品画不出来
             }
-            int imageSlot = imageIndex.value(textureId, -1);
+            int imageSlot = imageIndex->value(textureId, -1);
             if (imageSlot < 0) {
-                imageSlot = images.size();
-                images.append(image);
-                imageIndex.insert(textureId, imageSlot);
+                imageSlot = images->size();
+                images->append(image);
+                imageIndex->insert(textureId, imageSlot);
             }
 
             Quad quad;
@@ -1282,57 +1579,187 @@ QImage renderElements(JarSet &jars, const ResolvedModel &model, int size,
                 ((faceObject.value(QStringLiteral("rotation")).toInt(0) % 360) + 360) % 360;
             quad.uvRotation = (turn % 90 == 0) ? turn : 0;
             quad.tintIndex = faceObject.value(QStringLiteral("tintindex")).toInt(-1);
-            const bool shaded = !faceObject.contains(QStringLiteral("shade")) ||
-                                faceObject.value(QStringLiteral("shade")).toBool(true);
-            quad.shade = shaded ? faceShade(face) : 1.0;
-            double depthSum = 0.0;
+            quad.shaded = !faceObject.contains(QStringLiteral("shade")) ||
+                          faceObject.value(QStringLiteral("shade")).toBool(true);
             for (int i = 0; i < 4; ++i) {
                 double point[3] = {quad.corner[i][0], quad.corner[i][1], quad.corner[i][2]};
                 rotateElement(rotation, point);
-                double displayed[3] = {0.0, 0.0, 0.0};
-                toDisplay(model.display, point, displayed);
-                // 正交投影：显示坐标的 -0.5..0.5 铺满 size 个像素，屏幕 y 朝下
-                quad.screenX[i] = size * (0.5 + displayed[0]);
-                quad.screenY[i] = size * (0.5 - displayed[1]);
-                depthSum += displayed[2];
+                applyModelTransform(transform, point);
+                quad.corner[i][0] = point[0];
+                quad.corner[i][1] = point[1];
+                quad.corner[i][2] = point[2];
             }
-            quad.depth = depthSum / 4.0;
-            quads.append(quad);
+            quads->append(quad);
+        }
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// 箱子：原版把箱子画成实体模型（`entity/chest/*.png` 的盒式 UV），元素表写在这里
+// ---------------------------------------------------------------------------
+
+struct ChestBox {
+    double from[3];
+    double to[3];
+    int uvU;
+    int uvV;
+};
+
+/// 箱体、箱盖、锁扣三个盒子。1.20.1 与 26.2 的箱子模型尺寸相同（14×10×14 箱体、
+/// 14×5×14 箱盖、2×4×1 锁扣），`entity/chest/` 下那几张也都是 64×64 的盒式 UV 布局。
+///
+/// 盒子的纵向摆位比 `display.gui` 的居中高 1 个模型单位，缩放再乘 0.96（0.625 × 0.96 = 0.6）——
+/// 这两样是拿 26.2 与 1.20.1 的真截图对出来的：改之前轮廓重合率只有 0.894，改完是 1.000。
+/// 箱子是方块实体模型，原版走的是方块实体渲染那条路，与方块模型的 display 不完全一致。
+const ChestBox kChestBoxes[] = {
+    {{1.0, 1.0, 1.0}, {15.0, 11.0, 15.0}, 0, 19},  // 箱体
+    {{1.0, 11.0, 1.0}, {15.0, 16.0, 15.0}, 0, 0},  // 箱盖
+    {{7.0, 9.0, 15.0}, {9.0, 13.0, 16.0}, 0, 0},   // 锁扣
+};
+
+/// 箱子在物品栏里的缩放 = display.gui 的 0.625 × 0.96（见上面那段）。
+constexpr double kChestScale = 0.96;
+
+/// 实体模型的盒式 UV：宽 w、高 h、深 d 的盒子在 (u,v) 处占 (2d+2w) × (d+h)，
+/// 上一行是上、下两个面，下一行是东、北、西、南四个侧面。UV 是**纹理像素**，
+/// 渲染器用的是 0..16 的归一化坐标，所以乘 16/贴图边长。
+void entityBoxQuads(const ChestBox &box, int textureSide, int textureIndex, QVector<Quad> *quads) {
+    const double width = box.to[0] - box.from[0];
+    const double height = box.to[1] - box.from[1];
+    const double depth = box.to[2] - box.from[2];
+    const double originU = box.uvU;
+    const double originV = box.uvV;
+    const double unit = 16.0 / double(textureSide);
+    struct Layout {
+        const char *face;
+        double u;
+        double v;
+        double faceWidth;
+        double faceHeight;
+    };
+    const Layout layout[] = {
+        // 盒式 UV 的上一行：右边那块是**上**面、左边那块是下面（拿真截图对过：上表面
+        // 是亮的那个方块，见 perf-notes 的「箱子」一节）。
+        {"up", originU + depth + width, originV, width, depth},
+        {"down", originU + depth, originV, width, depth},
+        {"east", originU, originV + depth, depth, height},
+        {"north", originU + depth, originV + depth, width, height},
+        {"west", originU + depth + width, originV + depth, depth, height},
+        {"south", originU + depth + width + depth, originV + depth, width, height},
+    };
+    for (const Layout &entry : layout) {
+        Quad quad;
+        quad.textureIndex = textureIndex;
+        faceCorners(QString::fromLatin1(entry.face), box.from, box.to, quad.corner);
+        quad.u1 = entry.u * unit;
+        quad.v1 = entry.v * unit;
+        quad.u2 = (entry.u + entry.faceWidth) * unit;
+        quad.v2 = (entry.v + entry.faceHeight) * unit;
+        quads->append(quad);
+    }
+}
+
+QImage renderChest(JarSet &jars, const ItemPlan &plan, const Display &display, int size) {
+    const QString textureId = QStringLiteral("minecraft:entity/chest/") + plan.chestTexture;
+    QString nameSpace;
+    QString path;
+    if (!splitId(textureId, &nameSpace, &path)) {
+        return {};
+    }
+    QByteArray bytes;
+    if (!jars.read(QStringLiteral("assets/%1/textures/%2.png").arg(nameSpace, path), &bytes)) {
+        return {};
+    }
+    QImage image = ImageDecode::decode(bytes);
+    if (image.isNull()) {
+        return {};
+    }
+    if (image.format() != QImage::Format_ARGB32) {
+        image = image.convertToFormat(QImage::Format_ARGB32);
+    }
+    if (image.height() > image.width()) {
+        image = image.copy(0, 0, image.width(), image.width());
+    }
+    const int textureSide = std::max(image.width(), image.height());
+    if (textureSide <= 0) {
+        return {};
+    }
+    QVector<Quad> quads;
+    for (const ChestBox &box : kChestBoxes) {
+        entityBoxQuads(box, textureSide, 0, &quads);
+    }
+    Display fitted = display;
+    for (int i = 0; i < 3; ++i) {
+        fitted.scale[i] *= kChestScale;
+    }
+    projectQuads(quads, fitted, size);
+    QVector<QImage> images{image};
+    return paintQuads(quads, images, QVector<int>(), size);
+}
+
+QImage renderItem(JarSet &jars, const QString &itemId, int size,
+                  QHash<QString, QImage> &textureCache) {
+    ItemPlan plan;
+    if (!resolveItemPlan(jars, itemId, &plan)) {
+        return {};
+    }
+    if (plan.chest) {
+        Display display;
+        const QString baseId = plan.chestBase.isEmpty()
+                                   ? (plan.modelIds.isEmpty() ? QString() : plan.modelIds.first())
+                                   : plan.chestBase;
+        if (!baseId.isEmpty()) {
+            ResolvedModel base;
+            if (resolveModelChain(jars, baseId, &base)) {
+                display = base.display;
+            }
+        }
+        // 箱子按实体模型画：物品栏里的朝向照 `display.gui`（[30,45,0]）来 —— 拿真截图
+        // 对过：锁扣在屏幕右侧、上表面朝上。
+        return renderChest(jars, plan, display, size);
+    }
+
+    QVector<Quad> quads;
+    QVector<QImage> images;
+    QHash<QString, int> imageIndex;
+    Display display;
+    bool haveDisplay = false;
+    bool flat = false;
+    ResolvedModel flatModel;
+    for (int i = 0; i < plan.modelIds.size(); ++i) {
+        ResolvedModel model;
+        if (!resolveModelChain(jars, plan.modelIds.at(i), &model)) {
+            return {};
+        }
+        model.tints = plan.tints;
+        if (!haveDisplay) {
+            display = model.display;
+            haveDisplay = true;
+        }
+        if (model.entityModel) {
+            return {};  // builtin/entity 那一类（旗帜、盾、头颅、1.20.1 的床）画不出来
+        }
+        if (model.hasElements) {
+            if (!collectElementQuads(jars, model, plan.transforms.at(i), textureCache, &quads,
+                                     &images, &imageIndex)) {
+                return {};
+            }
+        } else if (model.flat && plan.modelIds.size() == 1) {
+            flat = true;
+            flatModel = model;
         }
     }
     if (quads.isEmpty()) {
-        return {};
+        return flat ? renderLayers(jars, flatModel, size, textureCache) : QImage();
     }
-    std::stable_sort(quads.begin(), quads.end(), [](const Quad &left, const Quad &right) {
-        return left.depth > right.depth;  // 远的先画
-    });
-
-    QImage canvas(size, size, QImage::Format_ARGB32);
-    canvas.fill(0);
-    for (const Quad &quad : quads) {
-        const int tint = quad.tintIndex >= 0 && quad.tintIndex < model.tints.size()
-                             ? model.tints.at(quad.tintIndex)
-                             : -1;
-        drawQuad(canvas, quad, images.at(quad.textureIndex), tint);
-    }
-    return canvas;
-}
-
-QImage renderModel(JarSet &jars, const ResolvedModel &model, int size,
-                   QHash<QString, QImage> &textureCache) {
-    if (model.hasElements) {
-        return renderElements(jars, model, size, textureCache);
-    }
-    if (model.flat) {
-        return renderLayers(jars, model, size, textureCache);
-    }
-    return {};
+    projectQuads(quads, display, size);
+    return paintQuads(quads, images, plan.tints, size);
 }
 
 }  // namespace
 
-QHash<QString, QImage> render(const QStringList &jarPaths, const QStringList &itemIds,
-                                         int size) {
+QHash<QString, QImage> render(const QStringList &jarPaths, const QStringList &itemIds, int size) {
     QHash<QString, QImage> result;
     if (size <= 0 || size > kMaxIconSize || jarPaths.isEmpty() || itemIds.isEmpty()) {
         return result;
@@ -1346,11 +1773,7 @@ QHash<QString, QImage> render(const QStringList &jarPaths, const QStringList &it
             continue;
         }
         tried.insert(id);
-        ResolvedModel model;
-        if (!resolveModel(jars, id, &model)) {
-            continue;
-        }
-        const QImage image = renderModel(jars, model, size, textureCache);
+        const QImage image = renderItem(jars, id, size, textureCache);
         if (!image.isNull()) {
             result.insert(id, image);
         }

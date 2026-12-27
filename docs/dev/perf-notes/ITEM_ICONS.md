@@ -1,15 +1,15 @@
-# 物品图标（ItemIcons）的耗时与量法
+# 物品图标（ItemIcons）的耗时、标定与量法
 
-给要改 `src/manage/ItemIcons` 的人看：`render()` / `load()` 在真素材上是多少、怎么量的、为什么是这个数。指标本身（"二十个物品、一百个模组 jar 的 `load()` 不超过 500 毫秒"）来自 #204 的合成表需求。
+给要改 `src/manage/ItemIcons` 的人看：`render()` / `load()` 在真素材上是多少、三个明暗系数怎么标出来的、真截图对得上到什么程度。指标本身（"二十个物品、一百个模组 jar 的 `load()` 不超过 500 毫秒"）来自 #204 的合成表需求。
 
 ## 怎么量
 
-一次性的出图 / 计时探针不进仓库：在构建目录里写一份小程序，按 `tests/CMakeFiles/verify_instances.dir/` 的编译与链接参数编出来（`includes_CXX.rsp`、`linkLibs.rsp`，外加 `tests/libwtfml_core_runtime.a`），源码里只调 `ItemIcons::render()` / `ItemIcons::load()`。计时读的就是 `wtfml_core_runtime.a` 里的产品实现。
+一次性的出图 / 计时 / 比对探针不进仓库：在构建目录里写小程序，按 `tests/CMakeFiles/verify_instances.dir/` 的编译与链接参数编出来（`includes_CXX.rsp`、`linkLibs.rsp`，外加 `tests/libwtfml_core_runtime.a`），源码里只调 `ItemIcons::render()` / `ItemIcons::load()`。计时读的就是 `wtfml_core_runtime.a` 里的产品实现。
 
 ```powershell
 $env:PATH = "D:\Qt\Qt\6.10.1\mingw_64\bin;$env:PATH"
 $env:QT_PLUGIN_PATH = 'D:\Qt\Qt\6.10.1\mingw_64\plugins'
-$env:QT_QPA_PLATFORM = 'offscreen'
+# 出总图、比对真截图都要画文字，得走 windows 平台插件：offscreen 没有字体库，字全是方框
 ./probe_shots.exe --bench --runs 5 --size 64 --items <20 个 ID> --jars <本体 jar> <100 个模组 jar>
 ```
 
@@ -21,9 +21,9 @@ $env:QT_QPA_PLATFORM = 'offscreen'
 
 | 场景 | `load()` 5 次（ms） | 中位 |
 | --- | --- | --- |
-| 20 个 `minecraft:` 物品 + 本体 jar + 100 个模组 jar | 30 / 31 / 32 / 33 / 34 | 31 ms |
-| 20 个 `refurbished_furniture:` 物品 + 本体 jar + 100 个模组 jar | 81 / 83 / 84 / 86 / 86 | 84 ms |
-| 26.2 原版 27 个物品出总图（`render()`，含 37 MB 本体 jar） | 41 ms（1.20.1 的 22 MB 那份 25–27 ms） | — |
+| 20 个 `minecraft:` 物品 + 本体 jar + 100 个模组 jar | 30 / 33 / 34 / 34 / 35 | 35 ms |
+| 20 个 `refurbished_furniture:` 物品 + 本体 jar + 100 个模组 jar | 85 / 87 / 87 / 88 / 89 | 87 ms |
+| 26.2 原版 27 个物品出总图（`render()`，含 37 MB 本体 jar） | 39 ms（1.20.1 的 22 MB 那份 27 ms） | — |
 
 素材：本体 jar 是 `versions/26.2/26.2.jar`（37 MB、31709 个条目），模组 jar 取自两个已装实例的 `mods/` 目录（85 + 15 个）。
 
@@ -31,20 +31,71 @@ $env:QT_QPA_PLATFORM = 'offscreen'
 
 `render()` 里每个 jar 只打开一次，而且是**用到才打开**：打开 = 读中央目录（不解压任何条目）。
 
-- 批量画 `minecraft:` 的物品，第一个 jar（本体）就命中，后面 100 个模组 jar 一次都不打开 —— 那 31 ms 基本全花在本体 jar 的中央目录和十几张贴图上。
+- 批量画 `minecraft:` 的物品，第一个 jar（本体）就命中，后面 100 个模组 jar 一次都不打开 —— 那 35 ms 基本全花在本体 jar 的中央目录和十几张贴图上。
 - 画模组命名空间的物品才真的要沿着 jar 列表逐份看有没有 `assets/<ns>/items/…`，把 100 个模组 jar 的中央目录全读一遍；这 100 份加起来只多花约 50 ms。
 - 物品所在的 jar 打开后，同一物品涉及的模型 JSON 与贴图都在这一份里重复命中内存里的条目表，不再碰盘。
+- 一次绘制两趟：不透明像素先把颜色与视图深度写进逐像素深度缓冲（`size²` 个 double），半透明像素再按远近混合 —— 深度的比较是这 35 ms 里唯一随像素数涨的部分，64×64 下可以忽略。
 
-限制：上面的计时在 `-O0` 的验证构建上量的，产品构建（`-O3`）只会更快；数字不含首次把 jar 读进系统文件缓存的那一趟。
+限制：上面的计时在 `-O0` 的验证构建上量的，产品构建（`-O3`）只会更快；数字不含首次把 jar 读进系统缓存的那一趟。
+
+## 朝向
+
+`display.rotation` 是矩阵 `Rx·Ry·Rz`，作用到点是先绕 Z、再绕 Y、最后绕 X；观察者在 **+z** 一侧，视图 z 越大越近。`[30,225,0]` 下露出来的是上面、东面（屏幕左侧）、北面（屏幕右侧），竖边在屏幕上是竖的（轮廓左右边界是竖线）。背面按投影面积的正负剔掉，画不出来东西的物品不进结果。
+
+## 明暗系数（拿真截图标定）
+
+物品栏里的光照和世界里不是同一套：真图标上面亮、左侧面次之、右侧面最暗。三个系数这么量：
+
+1. 从 26.2 与 1.20.1 的 JEI 截图里裁 32×32 的格子（格子底色是 `(139,139,139)`，当作透明）；
+2. 挑四个各面同色的方块（`oak_log`、`oak_wood`、`oak_planks`、`bookshelf`），按几何把图标分成上面 / 屏幕左侧 / 屏幕右侧三块；
+3. 每个面算「截图平均亮度 ÷ 我在同一块的平均亮度」，再乘上当时用的系数 —— 得到的就是这个面的真实系数（贴图本身是什么颜色不影响比值）。
+
+| 版本 | 上面 | 左侧 | 右侧 |
+| --- | --- | --- | --- |
+| 26.2（`f262-jei-4.png`） | 0.963 | 0.643 | 0.425 |
+| 1.20.1（`fb1201-jei-4.png`） | 0.950 | 0.642 | 0.421 |
+
+两个版本差得最多的是上面那 0.013，三个都在 0.015 以内，所以共用一组（取两版平均）：上 **0.956**、左侧 **0.642**、右侧 **0.423**，写死在 `ItemIcons.cpp` 的 `kShadeUp` / `kShadeLeft` / `kShadeRight`。
+
+明暗按**转完之后的面法线**取最接近的那一个系数，不按面名写死：`display.gui` 是 `[30,225,0]` 时上面 / 东面 / 北面的法线是视图空间的三个固定方向，楼梯那种 `[30,135,0]`、箱子那种 `[30,45,0]`、带元素旋转的模型都按转完的朝向落到这三个方向之一。正对观察者的面（法线 (0,0,1)）会落到左侧那档，属于这套三值模型的近似。
+
+## 箱子
+
+原版把箱子画成方块实体（`textures/entity/chest/normal|trapped|ender.png`，64×64 的盒式 UV），模型里没有 `elements`，所以箱体 / 箱盖 / 锁扣三个盒子写在 `ItemIcons.cpp` 的 `kChestBoxes` 里。1.20.1 与 26.2 的盒子尺寸、贴图布局都一样，一份表两边通用。
+
+盒式 UV 的上一行里**右边**那块才是上面（左边是下面），这一点拿截图定死了：换之前图标的上表面是暗的那块，重合率只有 0.894。
+
+另外两处也是拿截图对出来的：箱子整体比 `display.gui` 的居中高 1 个模型单位、缩放是 0.625 × 0.96 = 0.6 —— 改这两样之前轮廓重合率 0.894，改完 1.000。
 
 ## 出图核对（真素材，不入库）
 
-总图在 `D:\AI\WTFML-develop\.tongxi\shots\item-icons\`（`.tongxi/` 不入库）：
+图在 `D:\AI\WTFML-develop\.tongxi\shots\item-icons\`（`.tongxi/` 不入库）：
 
 | 文件 | 内容 | 结果 |
 | --- | --- | --- |
-| `item-icons-1.20.1.png` | 1.20.1 的 27 个物品，size=64 | 24 个画出来；缺 `chest`、`white_bed`、`shield` |
-| `item-icons-26.2.png` | 26.2 的同 27 个物品 | 25 个画出来；缺 `chest`、`shield` |
+| `item-icons-1.20.1.png` | 1.20.1 的 27 个物品，size=64 | 25 个画出来；缺 `white_bed`、`shield` |
+| `item-icons-26.2.png` | 26.2 的同 27 个物品 | 26 个画出来；缺 `shield` |
 | `item-icons-mod-refurbished_furniture.png` | 26.2 + `refurbished_furniture` 的 12 个物品 | 12 个全画出来 |
+| `compare-26.2.png` / `compare-1.20.1.png` | 13 个物品：上排真截图裁的、下排我们画的，都放大 6 倍 | 见下表 |
 
-26.2 的白色床不是 `minecraft:special` 而是 `composite`（床头的 `block/white_bed_head` + 床尾，各自带 `transformation`）。按「非 model 类型取第一个 `minecraft:model`」的规则，画出来的是床头那一半，不是空图。
+对比表（重叠率 = 不透明区域的交并比，色差 = 两边都不透明的像素上 RGB 通道差的平均绝对值）：
+
+| 物品 | 26.2 重叠率 | 26.2 色差 | 1.20.1 重叠率 | 1.20.1 色差 |
+| --- | --- | --- | --- | --- |
+| `oak_log` | 1.000 | 2.36 | 1.000 | 2.65 |
+| `oak_planks` | 1.000 | 2.97 | 1.000 | 2.56 |
+| `oak_stairs` | 1.000 | 3.15 | 1.000 | 2.71 |
+| `oak_slab` | 1.000 | 3.49 | 1.000 | 2.83 |
+| `oak_fence` | 1.000 | 2.72 | 1.000 | 2.57 |
+| `oak_fence_gate` | 1.000 | 2.91 | 1.000 | 3.08 |
+| `oak_door` | 1.000 | 0.00 | 1.000 | 1.42 |
+| `oak_trapdoor` | 1.000 | 3.18 | 1.000 | 2.55 |
+| `oak_pressure_plate` | 1.000 | 5.01 | 1.000 | 3.65 |
+| `oak_button` | 1.000 | 3.24 | 1.000 | 2.78 |
+| `bookshelf` | 1.000 | 2.56 | 1.000 | 2.73 |
+| `chest` | 1.000 | 10.33 | 1.000 | 10.18 |
+| `piston` | 0.946 | 9.94 | 0.946 | 9.70 |
+
+- `piston` 那一格在真截图里被物品数量「3」盖着，多出来的 38 个像素全是那个数字（我的 672 个像素全落在截图里），避开那一块就是 1.000。
+- `chest` 的色差 10 比方块大：箱子的贴图每个面都有一圈 1 像素宽的暗边，游戏缩小 0.6 倍时走了 mipmap，边框糊开了；我们按最近邻取样，暗边框留着。轮廓完全一致。
+- 总图里没有 `grass_block`：这两张 JEI 截图里没有草方块那一格，换成了 `oak_door`、`oak_pressure_plate` 顶上。
