@@ -342,7 +342,7 @@ $env:QT_QPA_PLATFORM = 'offscreen'
 需要真机环境，故意不登记到 CTest；常规回归以临时目录夹具为主。
 
 ```powershell
-# 真实产品双进程：第二个窗口必须被拒绝（需要交互式 Windows 桌面）
+# 真实产品双进程：第二份进程把界面转交给第一份后以 0 退出（需要交互式 Windows 桌面）
 python tools/acceptance_directory_boundary.py `
   --exe build/verify/WTFMinecraftLauncher.exe `
   --qt-bin D:/Qt/6.10.1/mingw_64/bin

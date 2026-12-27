@@ -42042,5 +42042,21 @@ This world can only be viewed and backed up because its save data couldn't be re
             <translation>The lock file is still in use by the system and could not be deleted:
 %1</translation>
         </message>
+        <message>
+            <source>另一份启动器仍在运行（进程号 %1），它占着这个数据目录。
+
+本程序已经请它把窗口摆出来，但没有收到应答。请在任务栏或游戏日志窗口里找到它；它若已经卡死，可在任务管理器结束进程 %1 后重试。</source>
+            <translation>Another launcher is still running (process %1) and holds this data directory.
+
+This copy already asked it to bring its window up but got no answer. Find it on the taskbar or in a game log window; if it is stuck, end process %1 in Task Manager and try again.</translation>
+        </message>
+        <message>
+            <source>另一份启动器仍在运行，它占着这个数据目录。
+
+本程序已经请它把窗口摆出来，但没有收到应答。请在任务栏或游戏日志窗口里找到它。</source>
+            <translation>Another launcher is still running and holds this data directory.
+
+This copy already asked it to bring its window up but got no answer. Find it on the taskbar or in a game log window.</translation>
+        </message>
     </context>
     </TS>

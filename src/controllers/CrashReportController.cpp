@@ -185,6 +185,15 @@ void CrashReportController::showCrashDialog(Tasks::TaskId id, int overlayRetry) 
     if (found == m_records.cend()) {
         return;
     }
+    // 主窗此刻看不见（关掉之后只剩游戏日志窗、收成 HUD、收进托盘）时不摆这张卡片：它挂
+    // 在主窗的覆盖层上，摆出来没人看得见也没人点得掉，还把后面要人回答的提示全堵住
+    // （`openPrompt()` 撞上已经开着的那一条就返回空）。记录已经进了任务账本（见上面
+    // `report()` 里那几行），下次把界面叫回来时照常看得到。
+    // 关主窗留日志窗那一档（见 `MainWindow::closeEvent`）会一直留着会话，游戏退出才走到
+    // 这里 —— 主窗关着的那一刻它是不可见的。
+    if (m_overlay != nullptr && !m_overlay->isVisible()) {
+        return;
+    }
     // 崩溃时用户可能正停在任务中心/实例设置上。提示不能叠在整页上，也不能因此丢掉；
     // 等覆盖层空出来再摆（最多约 10 秒，之后照旧记在任务账本里）。
     if (m_overlay != nullptr && m_overlay->isOpen()) {
