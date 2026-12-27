@@ -170,6 +170,14 @@ const char *const kLoaderLogoFiles[5] = {
     ":/assets/loader/quilt.png",
 };
 
+/// 一张 64 px 成品标志缩到 @p size 见方。放大（高 DPI 屏、以后要更大的格子）走最近邻，
+/// 像素画才不会被糊掉；缩小走平滑，18 px 那一档才不至于跳。
+QPixmap scaledLogo(const QPixmap &source, int size) {
+    return source.scaled(size, size, Qt::IgnoreAspectRatio,
+                         size > source.width() ? Qt::FastTransformation
+                                               : Qt::SmoothTransformation);
+}
+
 /// 一张加载器标志缩到 @p size 见方。
 /// @note 资源没编进来时（漏了 assets/icons.qrc）给**空图**，
 /// 由调用方退回草方块 —— 那种"少了一张图"的失误要能在界面上看出来，
@@ -179,11 +187,7 @@ QPixmap loaderLogoPixmap(int index, int size) {
     if (source.isNull()) {
         return QPixmap();
     }
-    // 四张成品都是 64 px。放大（高 DPI 屏、以后要更大的格子）走最近邻，像素画才不会被
-    // 糊掉；缩小走平滑，18 px 那一档才不至于跳。
-    return source.scaled(size, size, Qt::IgnoreAspectRatio,
-                         size > source.width() ? Qt::FastTransformation
-                                               : Qt::SmoothTransformation);
+    return scaledLogo(source, size);
 }
 
 // Forge 那张是**只有形状**的两透明底之一：铁砧本身是深藏青 `#1E2D43`，压在深色主题
@@ -403,6 +407,60 @@ QPixmap VersionIcons::loaderMark(int index, int size) {
         if (logo.isNull()) return grassBlock(size);
         return ink.isValid() ? tintedSilhouette(logo, ink) : logo;
     });
+}
+
+namespace {
+
+/// 服务端里没有加载器下标可借的那三档，各读自己那张图（来路见 assets/loader/README.md）。
+/// 键就是 `ServerInstall::flavorToken()` 那个落盘代号。
+struct ServerFlavorLogo {
+    const char *token;
+    const char *file;
+};
+constexpr ServerFlavorLogo kServerFlavorLogos[] = {
+    {"paper", ":/assets/loader/paper.png"},
+    {"purpur", ":/assets/loader/purpur.png"},
+    {"spigot", ":/assets/loader/spigot.png"},
+};
+
+/// 服务端里那四个模组加载器在 loaderMark() 那张表里的下标。OptiFine 没有服务端，不借它的图。
+struct ServerFlavorLoader {
+    const char *token;
+    int index;
+};
+constexpr ServerFlavorLoader kServerFlavorLoaders[] = {
+    {"fabric", 0},
+    {"forge", 1},
+    {"neoforge", 2},
+    {"quilt", 4},
+};
+
+}  // namespace
+
+QPixmap VersionIcons::serverFlavorMark(const QString &token, int size) {
+    if (size <= 0) {
+        return QPixmap();
+    }
+    if (token == QLatin1String("vanilla")) {
+        return grassBlock(size);  // 原版那一档装出来的就是原版
+    }
+    for (const auto &row : kServerFlavorLoaders) {
+        if (token == QLatin1String(row.token)) {
+            return loaderMark(row.index, size);  // Forge 在深色主题下照旧按文字色重描
+        }
+    }
+    for (const auto &row : kServerFlavorLogos) {
+        if (token != QLatin1String(row.token)) {
+            continue;
+        }
+        const QString file = QString::fromLatin1(row.file);
+        return cached(QStringLiteral("flavor/%1/%2").arg(file).arg(size), [file, size]() {
+            const QPixmap source(file);
+            // 资源没编进来（漏了 assets/icons.qrc）：空图，调用方自己决定退回什么。
+            return source.isNull() ? QPixmap() : scaledLogo(source, size);
+        });
+    }
+    return QPixmap();  // 认不出来的键：空图
 }
 
 namespace {
