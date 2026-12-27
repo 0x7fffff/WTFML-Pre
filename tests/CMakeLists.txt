@@ -361,6 +361,9 @@ set(PROJECT_SOURCES
     ${REPO_ROOT}/src/manage/InstanceFiles.hpp
     ${REPO_ROOT}/src/manage/InstanceGroupStore.cpp
     ${REPO_ROOT}/src/manage/InstanceGroupStore.hpp
+    # 物品图标（#204 合成表要那一份）：离线画图标，自带的 zip 读取 + 模型合并 + 软光栅化。
+    ${REPO_ROOT}/src/manage/ItemIcons.cpp
+    ${REPO_ROOT}/src/manage/ItemIcons.hpp
     ${REPO_ROOT}/src/manage/DroppedResource.cpp
     ${REPO_ROOT}/src/util/SevenZip.cpp
     ${REPO_ROOT}/src/manage/ModpackImport.cpp

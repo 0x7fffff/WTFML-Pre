@@ -67,6 +67,7 @@
 | [RELEASE_SIZE.md](dev/perf-notes/RELEASE_SIZE.md) | 发布体积：去符号 / `-Os` / LTO 实测、`prepare-release-copy.ps1` |
 | [AGENT_STAGE4.md](dev/perf-notes/AGENT_STAGE4.md) | 智能体性能基线（Stage 4）：核心层与智能体页的本机测量、流式更新的合并窗口、未测量项 |
 | [AGENT_CRASH_RESCUE.md](dev/perf-notes/AGENT_CRASH_RESCUE.md) | 崩溃急救模型评测：R19c 的单用例试跑、双模型基线、R16 十轮缓存对照与 R23 三十例验收，附基线 JSON |
+| [ITEM_ICONS.md](dev/perf-notes/ITEM_ICONS.md) | 物品图标（`ItemIcons`）：二十个物品、一百个模组 jar 的 `load()` 耗时与量法，真素材总图清单 |
 
 ## archive/ 一次性记录（归档）
 
