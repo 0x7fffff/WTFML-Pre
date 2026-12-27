@@ -6,6 +6,7 @@
 #include "AgentTool.hpp"
 
 #include "AgentCommandTools.hpp"
+#include "AgentGameToolEngine.hpp"
 #include "AgentLauncherTools.hpp"
 #include "AgentModToolEngine.hpp"
 #include "AgentOperationReportTools.hpp"
@@ -369,6 +370,10 @@ const QHash<QString, AgentToolScope> &scopeTable() {
         {QStringLiteral("play.searchModpacks"), AgentToolScope::Session},
         {QStringLiteral("play.modpackVersions"), AgentToolScope::Session},
         {QStringLiteral("play.install"), AgentToolScope::Session},
+        // 游戏内提问（#204）：向正在跑的游戏问事，跟会话锁的是哪个实例无关
+        {QStringLiteral("game.context"), AgentToolScope::Session},
+        {QStringLiteral("game.items"), AgentToolScope::Session},
+        {QStringLiteral("game.recipes"), AgentToolScope::Session},
         // 客户端实例与服务端会话都能取证：日志、崩溃报告、崩溃快照
         {QStringLiteral("logs.tail"), AgentToolScope::InstanceOrServer},
         {QStringLiteral("logs.search"), AgentToolScope::InstanceOrServer},
@@ -693,6 +698,8 @@ QList<AgentToolSpec> buildSpecs() {
     // 「启动游戏」（HUD 的 play 技能）：线上名 `play_*`，内部名 `play.*`。登记进这里才认得出
     // 谁来处理、以及每条的风险等级（D13：launch 不审批、install 每次审批）。
     list.append(AgentPlayToolEngine::specs());
+    // 游戏内提问（#204）：三个只读查询，线上名 `game_*`。只在开关打开时下发（AgentSkill）。
+    list.append(AgentGameToolEngine::specs());
     return list;
 }
 

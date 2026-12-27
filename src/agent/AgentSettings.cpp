@@ -285,6 +285,14 @@ void AgentSettings::setRepairCasesEnabled(bool enabled) {
     QSettings().setValue(repairCasesKey(), enabled);
 }
 
+bool AgentSettings::gameAskEnabled() {
+    return QSettings().value(gameAskKey(), true).toBool();
+}
+
+void AgentSettings::setGameAskEnabled(bool enabled) {
+    QSettings().setValue(gameAskKey(), enabled);
+}
+
 QString AgentSettings::activeProfileId() {
     QSettings settings;
     return settings.value(activeKey()).toString();

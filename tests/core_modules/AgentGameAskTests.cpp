@@ -1,0 +1,127 @@
+/**
+ * @file AgentGameAskTests.cpp
+ * @brief 游戏内提问（#204）的发送入口：现场行、`in-game` 手册自动附上、「没看懂」那一步。
+ *
+ * `AgentController::sendFromGame()` 要一个真页面才建得出来（在 mw_check 那边验），这一节钉它
+ * 依赖的三块：现场行怎么写、`in-game` 手册的正文是什么、手册附到用户消息上去了没有。
+ */
+
+#include "Support.hpp"
+
+#include "agent/AgentGameAsk.hpp"
+#include "agent/AgentRepairState.hpp"
+#include "agent/AgentSkillLibrary.hpp"
+#include "agent/AgentTypes.hpp"
+
+#include <QJsonObject>
+#include <QStringList>
+
+void runAgentGameAskTests() {
+    section("game ask: 现场行、in-game 手册、「没看懂」的那一步");
+    {
+        // ---- 现场行：版本、加载器、维度、手持物品 ----
+        check(AgentGameAsk::contextLine(QJsonObject()).isEmpty(),
+              "现场行：没有现场时不给这一行");
+        const QJsonObject context{
+            {QStringLiteral("minecraft"), QStringLiteral("26.2")},
+            {QStringLiteral("loader"), QStringLiteral("fabric")},
+            {QStringLiteral("loaderVersion"), QStringLiteral("0.19.5")},
+            {QStringLiteral("dimension"), QStringLiteral("minecraft:overworld")},
+            {QStringLiteral("heldItem"),
+             QJsonObject{{QStringLiteral("id"), QStringLiteral("minecraft:stone")},
+                         {QStringLiteral("name"), QStringLiteral("石头")},
+                         {QStringLiteral("count"), 3}}},
+            {QStringLiteral("multiplayer"), true},
+        };
+        const QString line = AgentGameAsk::contextLine(context);
+        check(line.contains(QStringLiteral("minecraft=26.2")) &&
+                  line.contains(QStringLiteral("loader=fabric 0.19.5")) &&
+                  line.contains(QStringLiteral("dimension=minecraft:overworld")) &&
+                  line.contains(QStringLiteral("held=minecraft:stone (\u77f3\u5934) x3")) &&
+                  line.contains(QStringLiteral("multiplayer=true")),
+              "现场行：版本、加载器、维度、手持物品、是否多人都在", line);
+        check(!line.contains(QStringLiteral("\n")), "现场行：只占 modelContext 里的一行", line);
+
+        // 只有一部分字段：没有的那几条不写（别写出 `minecraft=unknown` 这种）。
+        const QString sparse =
+            AgentGameAsk::contextLine(QJsonObject{{QStringLiteral("dimension"),
+                                                   QStringLiteral("minecraft:the_nether")}});
+        check(sparse.contains(QStringLiteral("dimension=minecraft:the_nether")) &&
+                  !sparse.contains(QStringLiteral("minecraft=")) &&
+                  !sparse.contains(QStringLiteral("held=")) &&
+                  !sparse.contains(QStringLiteral("loader=")),
+              "现场行：没有的字段不写", sparse);
+        // 手上那件只有一个时不写 `x1`。
+        const QString one = AgentGameAsk::contextLine(QJsonObject{
+            {QStringLiteral("heldItem"),
+             QJsonObject{{QStringLiteral("id"), QStringLiteral("minecraft:dirt")}}}});
+        check(one.contains(QStringLiteral("held=minecraft:dirt")) &&
+                  !one.contains(QStringLiteral("x1")),
+              "现场行：只有一件时不写数量", one);
+
+        // ---- 「没看懂」的那一步 ----
+        const QString explain =
+            AgentGameAsk::explainLine(QStringLiteral("先做三个信标玻璃"),
+                                      QStringLiteral("挖三个玻璃，摆成一行放在水里。"));
+        check(explain.contains(QStringLiteral("did not understand")) &&
+                  explain.contains(QStringLiteral("only this step")),
+              "没看懂：要模型只把这一步讲细、不重复别的步骤", explain);
+        check(explain.contains(QStringLiteral("### \u5148\u505a\u4e09\u4e2a\u4fe1\u6807\u73bb\u7483")) &&
+                  explain.contains(QStringLiteral("\u6316\u4e09\u4e2a\u73bb\u7483")),
+              "没看懂：这一步的标题与正文都带上", explain);
+        check(AgentGameAsk::explainLine(QString(), QString()).isEmpty(),
+              "没看懂：标题和正文都空时什么都不加");
+
+        // ---- in-game 手册：登记、正文、自动附上 ----
+        const QStringList registered = AgentSkillLibrary::registeredIds();
+        check(registered.contains(QStringLiteral("in-game")),
+              "in-game 手册：进注册表（索引里有一行）", registered.join(QLatin1Char(',')));
+        QString problem;
+        const AgentSkillDoc doc = AgentSkillLibrary::load(QStringLiteral("in-game"), &problem);
+        check(doc.ok() && doc.version == 1 && !doc.when.isEmpty(),
+              "in-game 手册：能加载、文件头合法", problem);
+        if (doc.ok()) {
+            check(doc.text.contains(QStringLiteral("do not install, remove, or change anything")) &&
+                      doc.text.contains(QStringLiteral("quit the game")),
+                  "in-game 手册：游戏内只答不改，要改就退出游戏后再说");
+            check(doc.text.contains(QStringLiteral("`game.context`")) &&
+                      doc.text.contains(QStringLiteral("`game.items`")) &&
+                      doc.text.contains(QStringLiteral("`game.recipes`")) &&
+                      doc.text.contains(QStringLiteral("never guess")),
+                  "in-game 手册：先用 game.* 查游戏里的真实数据，查不到就直说");
+            check(doc.text.contains(QStringLiteral("first line")) &&
+                      doc.text.contains(QStringLiteral("### Title")) &&
+                      doc.text.contains(QStringLiteral("[[recipe:")) &&
+                      doc.text.contains(QStringLiteral("\u6765\u6e90\uff1a")) &&
+                      doc.text.contains(QStringLiteral("do not split into steps")),
+                  "in-game 手册：输出格式（结论、### 分步、聚合表标记、来源行、一句话不分步）");
+            check(doc.text.contains(QStringLiteral("did not understand")) &&
+                      doc.text.contains(QStringLiteral("leave the other steps alone")),
+                  "in-game 手册：点了「没看懂」只讲那一步");
+        }
+
+        // 附到用户消息上：`modelContext` 里出现 `Attached skill: in-game (v1)`，正文跟着来。
+        Agent::Message message;
+        message.role = Agent::Role::User;
+        message.content = QStringLiteral("信标怎么做");
+        message.modelContext = AgentGameAsk::contextLine(context);
+        AgentRepairState::State state;
+        const QStringList attached =
+            AgentSkillLibrary::attachSkillsToUserMessage(&message, {QStringLiteral("in-game")}, &state);
+        check(attached == QStringList{QStringLiteral("in-game")},
+              "in-game 手册：附上了", attached.join(QLatin1Char(',')));
+        check(message.modelContext.contains(QStringLiteral("Attached skill: in-game (v1)")) &&
+                  message.modelContext.contains(QStringLiteral("[[recipe:")),
+              "in-game 手册：正文进了这条用户消息的 modelContext",
+              message.modelContext.left(120));
+        check(message.modelContext.contains(QStringLiteral("dimension=minecraft:overworld")),
+              "in-game 手册：现场行与手册在同一份 modelContext 里");
+        check(message.content == QStringLiteral("信标怎么做"),
+              "in-game 手册：用户气泡里还是玩家问的那句话（手册不进正文）", message.content);
+        // 同一条会话里第二次不再附（去重靠 loadedSkills）。
+        const QStringList again =
+            AgentSkillLibrary::attachSkillsToUserMessage(&message, {QStringLiteral("in-game")}, &state);
+        check(again.isEmpty(), "in-game 手册：同一个会话里附过一次就不再附",
+              again.join(QLatin1Char(',')));
+    }
+}

@@ -31,6 +31,8 @@
 #include "agent/AgentModToolEngine.hpp"
 #include "agent/AgentPlayHost.hpp"
 #include "agent/AgentPlayToolEngine.hpp"
+#include "agent/AgentGameHost.hpp"
+#include "agent/AgentGameToolEngine.hpp"
 #include "agent/AgentRepairToolEngine.hpp"
 #include "agent/AgentSkillToolEngine.hpp"
 #include "agent/AgentOperationReportTools.hpp"
@@ -184,6 +186,8 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
     // 「启动游戏」（HUD 的 play 技能）：7 个工具只认宿主那张表，宿主由主窗口事后接上
     // （`setPlayHost()`）。不接上时工具调用一律回「宿主未接入」，不会偷偷降级。
     m_playTools = new AgentPlayToolEngine(nullptr);
+    // 游戏内提问（#204）：3 个只读查询，宿主由主窗口事后接上（`setGameHost()`）。
+    m_gameTools = new AgentGameToolEngine(nullptr);
     m_permissionMode = AgentSettings::permissionMode();
     m_compositeEngine = new AgentCompositeToolEngine;
     m_compositeEngine->addEngine(m_toolEngine);
@@ -198,6 +202,7 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
     m_compositeEngine->addEngine(m_webTools);
     m_compositeEngine->addEngine(m_commandTools);
     m_compositeEngine->addEngine(m_playTools);
+    m_compositeEngine->addEngine(m_gameTools);
     // #498：「正在写回实例文件」由引擎现答 —— 停在审批卡上、回滚时任务中心照样能取消。
     m_taskLedger->setCommittingProvider([this] {
         return m_compositeEngine != nullptr && m_compositeEngine->committing();

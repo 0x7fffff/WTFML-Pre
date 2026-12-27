@@ -9,6 +9,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
+#include <QMap>
 #include <QObject>
 #include <QProcess>
 #include <QStringConverter>
@@ -237,6 +238,10 @@ public:
      * @param wrapper 这一次启动要不要在 java 前面插一条包装命令（`LaunchWrapper::Command`）。
      * 默认空 = 不插，和从前逐字一致。判据（空、引号、程序不存在）在这个函数**之前**由
      * `LaunchWrapper::resolve()` 判完：走到这儿的要么是一份能用的，要么是"没配"。
+     * @param extraEnvironment 只属于这一趟的环境变量（现在是游戏内提问的桥接端口与令牌，
+     * 键照 `GameBridge::kPortVariable` / `kTokenVariable`）。与 `generateJvmArguments()` 的
+     * `agentJvmArgs` 同一个做法：由调用方传进来，默认空 = 一个环境变量都不动。
+     * 「测试启动」那条路不带；开关关着时调用方给空表。
      * @return **这次会话的 id**（> 0）；没能起来时返回 0。
      *
      * NOTE: 返回值就是会话号 —— 语义是 `sessionId > 0` 就等于"进程真的
@@ -252,7 +257,8 @@ public:
                   const QString &versionId, const QString &displayName = QString(),
                   const QString &accountName = QString(), const QString &accountUuid = QString(),
                   ProcessPriority priority = ProcessPriority::Normal,
-                  const LaunchWrapper::Command &wrapper = LaunchWrapper::Command());
+                  const LaunchWrapper::Command &wrapper = LaunchWrapper::Command(),
+                  const QMap<QString, QString> &extraEnvironment = QMap<QString, QString>());
 
     /**
      * @brief 现在有哪些游戏进程**真的在跑**。

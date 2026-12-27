@@ -77,6 +77,8 @@ class ResourceInstallController;
 class AgentController;
 class AgentLauncherHostImpl;
 class AgentPlayHostImpl;
+class AgentGameHostImpl;
+class GameBridge;
 class PlayAfterInstall;
 class ServerSettingsController;
 class ServerManagementActions;
@@ -221,6 +223,9 @@ public:
     void syncHudPinnedForTest(int running) { syncHudPinned(running); }
     /// 测试钩子：play 技能的宿主（play.* 工具的实现），直接调它的 `launch()` 量 HUD 那一行。
     AgentPlayHostImpl *agentPlayHostForTest() const { return m_agentPlayHost.get(); }
+    /// 游戏内提问（#204）的通信服务：启动游戏时取那一趟的端口与令牌，游戏退出时收会话。
+    /// 界面那一层（小方、分步卡片）接它的 `connected` / `asked` / `actionTriggered` 三发信号。
+    GameBridge *gameBridge() const { return m_gameBridge.get(); }
     /// 测试钩子：按设置里「启动后」那一档收窗（真实入口是启动成功那一刻）。
     void applyLauncherBehaviourAfterLaunchForTest() { applyLauncherBehaviourAfterLaunch(); }
 
@@ -2726,6 +2731,10 @@ private:
     std::unique_ptr<AgentLauncherHostImpl> m_agentLauncherHost;
     /// HUD play 技能的宿主（play.* 工具），与上面那个并列、生命周期跟着主窗口。
     std::unique_ptr<AgentPlayHostImpl> m_agentPlayHost;
+    /// 游戏内提问（#204）：模组连上来的通信服务（只监听本机回环）。
+    std::unique_ptr<GameBridge> m_gameBridge;
+    /// 游戏内提问的 `game.*` 工具宿主，包着 m_gameBridge。
+    std::unique_ptr<AgentGameHostImpl> m_agentGameHost;
     /// play.install 装完就启动：只放内存，重启不接着启动（方案 §6.3）。
     PlayAfterInstall *m_playAfterInstall = nullptr;
     LauncherManager *m_launcherManager;
@@ -3170,6 +3179,8 @@ private:
     // ---------- HUD 小窗与托盘（MainWindowHud.cpp） ----------
     /// 构造末尾调一次：建 HUD、托盘，接上标题栏、设置行、覆盖层、游戏起停那几条线。
     void setupHud();
+    /// 游戏内提问（#204）：建通信服务与 `game.*` 的宿主，把「游戏里问的一句」接到智能体。
+    void setupGameAsk();
     /// 把当前文件夹的实例按 `HudInstanceOrder` 排好灌进 HUD（`updateHomeRecent()` 末尾调）。
     void refreshHudInstances();
     /// HUD 的 ▷：没账号先登录（成功后接着启动），有账号就排到下一轮启动。

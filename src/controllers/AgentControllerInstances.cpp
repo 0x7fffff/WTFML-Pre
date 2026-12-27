@@ -15,6 +15,8 @@
 #include "AgentComposer.hpp"
 
 #include "agent/AgentContextBuilder.hpp"
+#include "agent/AgentGameHost.hpp"
+#include "agent/AgentGameToolEngine.hpp"
 #include "agent/AgentLaunchHost.hpp"
 #include "agent/AgentModHost.hpp"
 #include "agent/AgentModToolEngine.hpp"
@@ -492,6 +494,10 @@ void AgentController::setLauncherHost(AgentLauncherHost *host) {
 
 void AgentController::setPlayHost(AgentPlayHost *host) {
     if (m_playTools != nullptr) m_playTools->setHost(host);
+}
+
+void AgentController::setGameHost(AgentGameHost *host) {
+    if (m_gameTools != nullptr) m_gameTools->setHost(host);
 }
 
 QString AgentController::instanceFingerprint() const {

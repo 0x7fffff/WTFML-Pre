@@ -17,7 +17,7 @@
 | D1 | 导航顺序 主页/管理/下载/设置/智能体，启动默认主页 |
 | D2 | 会话是启动器级全局目录 `%LOCALAPPDATA%\WTFML\agent`，默认明文 JSON，与游戏文件夹解耦 |
 | D3 | 原生 loop + 受控工具；skill 编译进程序，不从远程下载 |
-| D4 | 只有一种会话（内部 id `general`），无模式切换。系统提示为 `core.md` + 7 个内置 skill 的索引；模型通过 `skill.load` 按需加载，确定场景由启动器自动附上。`command.diagnose` 仅在开启「允许诊断命令」时下发，`web.*` 仅在配置了 SearXNG 地址时下发 |
+| D4 | 只有一种会话（内部 id `general`），无模式切换。系统提示为 `core.md` + 8 个内置 skill 的索引；模型通过 `skill.load` 按需加载，确定场景由启动器自动附上。`command.diagnose` 仅在开启「允许诊断命令」时下发，`web.*` 仅在配置了 SearXNG 地址时下发，`game.*` 仅在开启「游戏内提问」时下发 |
 | D5 | 权限分三档（`Agent/PermissionMode`：`ask` 逐项确认 / `auto` 自动审批，默认 / `full` 完全访问），全局一份。底线 6 项（`saves/` 下的 `fs.write`、`instance.repairCore`、`settings.set` 改 `java.path` 或 `args.extraJvm`、`mcp__*`、`command.diagnose`、`backup.restore`）三档均逐次确认，计划批准不覆盖；其余写操作按当前档位或已批准计划的当前一步放行（工具名与整份参数都对得上才算）。实例内已脱敏的只读（配置、完整文件名清单、其他文本、完整实例清单）在自动审批与完全访问档自动读取。严格外发与权限档正交：开着时三档都逐次确认，并在输入框旁亮「严格外发已开」胶囊；卡挂着时切档或关掉严格外发会按新档位重算这张卡 |
 | D6 | 只做 OpenAI-compatible 子集 + 枚举化适配，不接受任意 header/URL 模板/脚本 |
 | D7 | MCP 只做 stdio，单独验收；首次启动/改配置/重连都确认；文件身份变了重新确认；不自动重连；工具逐次审批 |
@@ -739,6 +739,22 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 - **正文先过 `AgentRedaction`（凭据）再过 `AgentDiagnosticProjection::scrubLogText()`**（本机路径、账户与硬件痕迹）：原因报告里的 `报告：` / `目标：` / `暂存：` 几行绝对路径进模型前换成 `<path>`。
 - **升级失败的交接文本**（`src/controllers/InstanceUpdateFlow.cpp`）：`state->problem` 里写 `reportId=<uuid>` 与脱敏后的 `failureText()` 前 2 KB，盘上那份路径只进启动器日志；「询问智能体」的提示补一句「失败明细用 `operations.report` 按正文里的 reportId 读，读不到先调 `operations.list`」，正文超预算时照旧走 `handoffContext()` 落 artifact。`assets/agent/skills/upgrade.md` 写明同一条规矩。
 
+#### 9.4.11 游戏内提问工具（`game.*`，#204）
+
+玩家在游戏里用 `/wtf` 提问，模组把问题与现场发给启动器（`src/agent/GameBridge.cpp`：只监听 `127.0.0.1` 的随机端口，每次启动发一条 32 字节十六进制令牌，会话结束令牌作废并断开；一行一条 UTF-8 JSON，单行上限 1 MiB）。三个工具都是只读、三档权限下自动放行、不弹确认，只在设置「游戏内提问」开着时下发（默认开），会话中途不增减。引擎是 `src/agent/AgentGameToolEngine.cpp`，只认宿主接口 `src/agent/AgentGameHost.hpp`，实现 `src/controllers/AgentGameHostImpl.cpp`（包着 `GameBridge`，问当前连着的那个会话）。异步，先回 `Pending`，终态经 `AgentToolSink` 交回，最长等 5 秒。
+
+| 工具 | 参数 | 审批 | 返回 |
+| --- | --- | --- | --- |
+| `game.context` | 无 | 只读，三档自动 | 正在跑的游戏里的现场：版本、加载器、维度、手持物品、是否多人 |
+| `game.items` | `{text, limit ≤50 = 20}` | 只读，三档自动 | `{items[{id, name}], total, truncated}`；按名字找物品 ID |
+| `game.recipes` | `{item, mode: make\|use = make, limit ≤20 = 10}` | 只读，三档自动 | `{recipes[{type, width, height, slots, result, station}], complete, total, truncated}`；`complete` 为假表示服务器没把配方全给客户端（整合包可能改了配方） |
+
+- **没有游戏连着时回一句明确的错误**：告诉模型此刻模组没连上来、改用已有资料（模组页面、实例里的文件、日志与崩溃信息），别等游戏。
+- **现场写进用户消息的 `modelContext`**：`AgentController::sendFromGame(text, context)` 走 HUD 那条路（同一条会话、同一次 `onSend()`），把 `AgentGameAsk::contextLine()` 拼的现场行（版本、加载器、维度、手持物品）加进 `modelContext`，并自动附上 `in-game` 手册；用户气泡里只有玩家问的那句话。模组报的 `ask` 只有维度与手持物品，版本与加载器由 `GameBridge` 从 `hello` 并进去。
+- **「没看懂」的那一步**：`AgentController::explainStep(标题, 正文)` 是同一条会话的第二个入口，气泡里是一句「没看懂这一步，请把这一步讲细一点。」，那一步的标题与正文由 `AgentGameAsk::explainLine()` 放进 `modelContext`。
+
+限制：`game.*` 只在游戏运行、且模组连上来时答得上来；5 秒没回包按超时报错。
+
 ### 9.5 联网与固定诊断命令
 | 工具 | 下发与审批 | 关键上限 |
 | --- | --- | --- |
@@ -784,17 +800,19 @@ JSON-RPC 2.0、stdio、换行分隔。`initialize`（提议 `2024-11-05`，以�
 
 只有一种会话定义（`AgentSkillRegistry::builtins()` 中唯一的 `general`，`promptVersion = 13`）。旧会话元数据里记录的 `crash-rescue`、`play`、`inspection`、`upgrade`、`mods` 读回时一律落到 `general`。
 
-工具清单由注册表动态生成：全部内置工具（含 `play.*` 与 `skill.load`）+ 执行控制器的 `workflow.requestBudget` / `workflow.reportBlocked` + `mcp__*`。其中两项按配置决定是否下发：
+工具清单由注册表动态生成：全部内置工具（含 `play.*` 与 `skill.load`）+ 执行控制器的 `workflow.requestBudget` / `workflow.reportBlocked` + `mcp__*`。其中三项按配置决定是否下发：
 - `command.diagnose`：仅在设置开启「允许诊断命令」时下发。
 - `web.*`（`web.search` / `web.fetch`）：仅在配置了 SearXNG 地址时下发。
+- `game.*`（`game.context` / `game.items` / `game.recipes`）：仅在设置开启「游戏内提问」时下发（默认开）。
 
 调用因未配置而未下发的工具时，返回明确原因（未开启诊断命令或未配置联网搜索）。
 
-操作手册拆成 7 个内置 skill，放在 `assets/agent/skills/<id>.md`（资源路径 `:/agent/skills/<id>.md`，按文件名排序生成索引）：
+操作手册拆成 8 个内置 skill，放在 `assets/agent/skills/<id>.md`（资源路径 `:/agent/skills/<id>.md`，按文件名排序生成索引）：
 
 | skill id | 适用场景 |
 | --- | --- |
 | `crash-rescue` | 游戏崩溃或异常退出后的诊断、修复、验证与回滚 |
+| `in-game` | 玩家在游戏里提问：只答不改，先用 `game.*` 查游戏里的真实数据，按步给答案 |
 | `inspection` | 实例体检与状态排查 |
 | `install-resources` | 搜索并安装模组、资源包与光影 |
 | `mod-maintenance` | 模组兼容分析、更新、替换与二分定位 |
@@ -814,6 +832,7 @@ JSON-RPC 2.0、stdio、换行分隔。`initialize`（提议 `2024-11-05`，以�
 | 回合结束发现更新的崩溃并开启 `new_crash` 新处置 | `crash-rescue` + `repair-plan` | 下一条用户消息 |
 | 重开带 `crashKey` 的旧崩溃会话（尚未加载时） | `crash-rescue` + `repair-plan` | 用户消息 |
 | 从 HUD 发消息（尚未加载时） | `play`（同时在 `modelContext` 注明 HUD 简短回复要求） | 用户消息 |
+| 游戏内提问（`/wtf`、`sendFromGame` / `explainStep`，尚未加载时） | `in-game`（同时在 `modelContext` 带上游戏报的现场，或「没看懂」的那一步） | 用户消息 |
 | 计划提交/修改校验被拒（尚未加载时） | `repair-plan` | 该工具结果 |
 
 工作流完成闸对等价诊断工具按组判定（`AgentWorkflow::equivalentTools`）：`diagnostics.crash` 与 `diagnostics.crashSnapshot` 等价，调用任一个即满足崩溃诊断前置。计划是可选的：任何会话都能 `workflow.submitPlan`，批准一次覆盖计划内除底线 6 项外的写步骤。
@@ -916,7 +935,7 @@ pwsh tools/check-agent-release.ps1                             # 发布检查（
 
 - 协议与客户端：SSE/分块边界、适配枚举、错误体保留、重试/取消、本地假服务器。
 - 会话与凭据：元数据/正文往返、损坏隔离、快照、整会话加密、Credential Manager + DPAPI 后备、脱敏。
-- 工具与安全：路径攻击矩阵、句柄级校验、三档权限与底线清单审批矩阵、D11 边界表、artifact 分离、实例锁、备份生命周期、诊断投影、工作流闸门、MCP 协议/确认闸/假服务器、联网地址策略（假传输）、诊断命令、测试启动参数/审批/里程碑、工作区登记与清理、事务基线/差异/设置增量/审批、崩溃规则加载与坏规则跳过、崩溃报告解析、嫌疑角色与置信度、mixin 配置归属、日志行索引与按行读取、模组声明解析、兼容性判定（加载器/版本/缺前置/重复/损坏/平台结论）、修复工具的审批与失败不改工作区、二分的缩减/依赖保留/组合冲突/不可复现/不一致/预算与工作区恢复、常驻提示词与 7 个内置 skill（预算、无崩溃签名、工具引用有效性、`skill.load` 与自动附上）、事务工作区自动授权与完全访问「已自动执行」卡及 4 类还原路径。
+- 工具与安全：路径攻击矩阵、句柄级校验、三档权限与底线清单审批矩阵、D11 边界表、artifact 分离、实例锁、备份生命周期、诊断投影、工作流闸门、MCP 协议/确认闸/假服务器、联网地址策略（假传输）、诊断命令、测试启动参数/审批/里程碑、工作区登记与清理、事务基线/差异/设置增量/审批、崩溃规则加载与坏规则跳过、崩溃报告解析、嫌疑角色与置信度、mixin 配置归属、日志行索引与按行读取、模组声明解析、兼容性判定（加载器/版本/缺前置/重复/损坏/平台结论）、修复工具的审批与失败不改工作区、二分的缩减/依赖保留/组合冲突/不可复现/不一致/预算与工作区恢复、常驻提示词与 8 个内置 skill（预算、无崩溃签名、工具引用有效性、`skill.load` 与自动附上）、事务工作区自动授权与完全访问「已自动执行」卡及 4 类还原路径。
 - UI/集成：页面几何与状态、输入框权限档下拉与中英单行菜单、工具卡/审批卡/「已自动执行」卡及重开顺序锚点、MCP 管理器接线、实例目录日志/崩溃报告读取。
 - 性能基线：2000 条会话读写/加密、上下文投影、智能体页 2000 条消息（只摆末尾 200 条，数字见 perf-notes）。
 - 会话与配额：单会话工具调用总数（跨回合累计、切会话带过来的计数、超限不执行）、artifact 单会话配额（写到上限就停、已写内容仍可读、0 表示不限）。

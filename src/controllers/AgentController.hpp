@@ -57,6 +57,8 @@ class AgentRepairToolEngine;
 class AgentModToolEngine;
 class AgentPlayHost;
 class AgentPlayToolEngine;
+class AgentGameHost;
+class AgentGameToolEngine;
 class AgentSkillToolEngine;
 class AgentOperationReportTools;
 class AgentPage;
@@ -97,6 +99,8 @@ public:
     void setLauncherHost(AgentLauncherHost *host);
     /// 主窗口建好的「启动游戏」宿主（不转移所有权）。没接上时 play.* 一律报错。
     void setPlayHost(AgentPlayHost *host);
+    /// 主窗口建好的游戏内提问宿主（不转移所有权）。没接上时 game.* 一律报「宿主未接入」。
+    void setGameHost(AgentGameHost *host);
 
     /// 主窗口提供“当前主页选中的实例 + 游戏根身份”；首次实例工具调用时锁定。
     using InstanceProvider = std::function<AgentInstanceInfo()>;
@@ -194,6 +198,15 @@ public:
     /// HUD 的「停止」：和智能体页的停止同一条路（`onStop()`）。
     void stopFromHud() { onStop(); }
 
+    // ---------- 游戏内提问（#204）：模组把问题发上来 ----------
+    /// 玩家在游戏里问的一句。走 `sendFromHud()` 那条路（同一条会话、同一次 `onSend()`），
+    /// 把 @p context（游戏报的版本、加载器、维度、手持物品）写进这条用户消息的
+    /// `modelContext`，并自动附上 `in-game` 手册（附过一次就不再附）。
+    void sendFromGame(const QString &text, const QJsonObject &context);
+    /// 玩家点了「没看懂」：把这一步的标题与正文带进同一条会话，只把这一步讲细。
+    /// @param stepTitle 那条 `### 标题`；@param stepBody 这一步的正文。
+    void explainStep(const QString &stepTitle, const QString &stepBody);
+
     // ---------- 装完之后（HUD 修复单 B） ----------
     /// 装完就启动那一段的结果写进对话（#1）：本地助手消息，落盘，下一轮随历史发给模型。
     /// @param sessionId 被盯的安装所属的会话（`PlayAfterInstall::watch()` 时记下来的）；
@@ -282,9 +295,12 @@ private:
     /// 把当前会话与锁定实例告诉复合引擎。
     void syncAutoSafeContext();
     void onSend(const QString &text, const QList<AgentView::PendingAttachment> &attachments);
+    /// 游戏内提问的两个入口共用的那一段（#204）：排队这条消息要带的现场与 `in-game` 手册，
+    /// 然后走 `onSend()` 的同一条路（与 `sendFromHud()` 一样跟随当前会话）。
+    void sendGameAsk(const QString &text, const QString &contextLine);
     /// 图片能力已有结论（或不需要图片）之后接着发：预检、建会话、落盘、起回合。
     void proceedSend(const QString &trimmed, const QList<EncodedAttachment> &encoded, bool fromHud,
-                     const QStringList &attachSkills);
+                     const QStringList &attachSkills, const QString &gameContext);
     /// 这批附件里有没有图片、且图片输入是「自动」且还没结论 —— 那样发送前要先向接口实测一次。
     bool needsImageProbe(const QList<EncodedAttachment> &encoded) const;
     /// 实测没测出结论时的那张弹窗：附件留在输入框，说明原因与出路。
@@ -474,6 +490,9 @@ private:
     QStringList m_pendingAttachSkills;
     /// 下一条消息来自 HUD：`modelContext` 加一行 Surface 提示（#317 E3）。
     bool m_pendingHudMessage = false;
+    /// 下一条消息来自游戏内提问（#204）：这一行（`AgentGameAsk` 拼的那份现场）并进它的
+    /// `modelContext`，发一次就清。
+    QString m_pendingGameContext;
     /// 本轮已经为「附件读不到」提示过一次（解析 lambda 会对每条带附件的消息都跑）。
     bool m_attachmentReadNotified = false;
     McpTrustStore m_mcpStore;
@@ -484,6 +503,8 @@ private:
     AgentCommandTools *m_commandTools = nullptr;
     /// 「启动游戏」的 7 个工具（宿主由主窗口事后接上）。
     AgentPlayToolEngine *m_playTools = nullptr;
+    /// 游戏内提问的 3 个只读工具（宿主由主窗口事后接上，NULL 时一律报「宿主未接入」）。
+    AgentGameToolEngine *m_gameTools = nullptr;
     QPointer<AgentMcpPage> m_mcpPage;
     AgentSession m_session;
     InstanceProvider m_instanceProvider;

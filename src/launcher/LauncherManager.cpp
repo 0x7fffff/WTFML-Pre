@@ -21,6 +21,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLocale>
+#include <QProcessEnvironment>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTimer>
@@ -1264,7 +1265,8 @@ QList<ClasspathEntry> LauncherManager::classpathEntries(
 int LauncherManager::startGame(const QStringList &arguments, const EffectiveJavaSettings &settings,
                                const QString &versionId, const QString &displayName,
                                const QString &accountName, const QString &accountUuid,
-                               ProcessPriority priority, const LaunchWrapper::Command &wrapper) {
+                               ProcessPriority priority, const LaunchWrapper::Command &wrapper,
+                               const QMap<QString, QString> &extraEnvironment) {
     // 返回值 = 这次会话的 id（> 0 就等于"进程真的起来了"）。三条早退路径都必须 return 0：
     // 调用方拿非零当"这次算不算启动成功"的判据（据此记住上次启动的版本），任何一条漏掉
     // 都会把失败当成功记下来。这个函数里**每一条 return 都要想一遍返回值**。
@@ -1405,6 +1407,18 @@ int LauncherManager::startGame(const QStringList &arguments, const EffectiveJava
     auto *process = new QProcess(this);
     process->setProgram(invocation.program);
     process->setArguments(invocation.arguments);
+
+    // 只属于这一趟的环境变量（现在是游戏内提问的桥接端口与令牌）。与 generateJvmArguments()
+    // 的 `agentJvmArgs` 同一个做法：由调用方传进来，空表就把环境原样交下去。
+    // 注意：值里有令牌，不要往日志里打。
+    if (!extraEnvironment.isEmpty()) {
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        for (auto it = extraEnvironment.constBegin(); it != extraEnvironment.constEnd(); ++it) {
+            environment.insert(it.key(), it.value());
+        }
+        process->setProcessEnvironment(environment);
+        qDebug() << "Per-launch environment variables:" << extraEnvironment.keys();
+    }
 
     // 相对配置和模组资源必须在 --gameDir 下解析，不能让 FancyMenu/MCEF 读共享根中的文件。
     const int gameDirIndex = arguments.indexOf(QStringLiteral("--gameDir"));

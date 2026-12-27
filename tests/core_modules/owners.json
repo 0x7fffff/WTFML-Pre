@@ -177,6 +177,10 @@
   "AgentTaskStateTests.cpp": "agent",
   "AgentIntelligenceTests.cpp": "agent",
   "AgentRescueRegressionTests.cpp": "agent",
+  "AgentGameBridgeTests.cpp": "agent",
+  "AgentGameAnswerStepsTests.cpp": "agent",
+  "AgentGameToolsTests.cpp": "agent",
+  "AgentGameAskTests.cpp": "agent",
   "DailyQuoteTests.cpp": "resources",
   "HomeGreetingTests.cpp": "resources"
 }

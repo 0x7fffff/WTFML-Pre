@@ -592,7 +592,7 @@ HUD 是启动器的第二种窗口形态：一条全圆角半透明胶囊输入�
 
 **维护工作流与启动器工具（Stage 2B）**
 
-- 单一会话与按需 skill：统一会话持有全部内置工具清单（含 `play.*` 与 `skill.load`）加 MCP 工具；`command.diagnose` 仅在开启「允许诊断命令」时下发，`web.*` 仅在配置了 SearXNG 地址时下发。系统提示为 `core.md` + 7 个内置 skill（`crash-rescue`、`inspection`、`install-resources`、`mod-maintenance`、`play`、`repair-plan`、`upgrade`）的索引；模型按需调用 `skill.load`，崩溃转发、会话内发现崩溃、HUD 发消息、计划校验失败等确定场景由启动器自动附上。旧会话记录的模式读回时自动落到统一会话。
+- 单一会话与按需 skill：统一会话持有全部内置工具清单（含 `play.*` 与 `skill.load`）加 MCP 工具；`command.diagnose` 仅在开启「允许诊断命令」时下发，`web.*` 仅在配置了 SearXNG 地址时下发，`game.*` 仅在开启「游戏内提问」时下发。系统提示为 `core.md` + 8 个内置 skill（`crash-rescue`、`in-game`、`inspection`、`install-resources`、`mod-maintenance`、`play`、`repair-plan`、`upgrade`）的索引；模型按需调用 `skill.load`，崩溃转发、会话内发现崩溃、HUD 发消息、游戏内提问、计划校验失败等确定场景由启动器自动附上。旧会话记录的模式读回时自动落到统一会话。
 - 三档权限：智能体页聊天输入框底部工具条提供权限档下拉（`Agent/PermissionMode`，全局一份，默认「自动审批」）：
   - **逐项确认**：除本地只读、`play.launch` 和已批准计划步骤外均逐次确认。
   - **自动审批**（默认）：在隔离副本中修改、测试和查询平台时自动执行，改动原实例前询问；不带 `workspaceId` 的测试启动自己新建临时工作区，同样自动放行。

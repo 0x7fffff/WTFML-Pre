@@ -56,7 +56,7 @@ void runOfficialSkillChecks() {
                              .entryList(QStringList{QStringLiteral("*.md")}, QDir::Files, QDir::Name);
     for (QString &name : onDisk) name.chop(3);
     const QStringList registered = AgentSkillLibrary::registeredIds();
-    check(registered.size() == 7 && registered == onDisk, "正式 skill：注册表与 assets/agent/skills 一一对应",
+    check(registered.size() == 8 && registered == onDisk, "正式 skill：注册表与 assets/agent/skills 一一对应",
           registered.join(QLatin1Char(',')) + QStringLiteral(" vs ") + onDisk.join(QLatin1Char(',')));
 
     // 反引号里 `ns.name` 形态的词：命名空间是工具命名空间的，必须是注册表里的工具；

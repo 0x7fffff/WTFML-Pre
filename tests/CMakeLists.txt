@@ -155,6 +155,16 @@ set(PROJECT_SOURCES
     ${REPO_ROOT}/src/agent/AgentPlayHost.hpp
     ${REPO_ROOT}/src/agent/AgentPlayToolEngine.cpp
     ${REPO_ROOT}/src/agent/AgentPlayToolEngine.hpp
+    # 游戏内提问（#204）：通信服务、答案切分、现场行与三个 `game.*` 工具。
+    ${REPO_ROOT}/src/agent/GameBridge.cpp
+    ${REPO_ROOT}/src/agent/GameBridge.hpp
+    ${REPO_ROOT}/src/agent/AgentAnswerSteps.cpp
+    ${REPO_ROOT}/src/agent/AgentAnswerSteps.hpp
+    ${REPO_ROOT}/src/agent/AgentGameAsk.cpp
+    ${REPO_ROOT}/src/agent/AgentGameAsk.hpp
+    ${REPO_ROOT}/src/agent/AgentGameHost.hpp
+    ${REPO_ROOT}/src/agent/AgentGameToolEngine.cpp
+    ${REPO_ROOT}/src/agent/AgentGameToolEngine.hpp
     ${REPO_ROOT}/src/agent/AgentRepairHost.hpp
     ${REPO_ROOT}/src/agent/AgentRepairTransaction.cpp
     ${REPO_ROOT}/src/agent/AgentRepairTransaction.hpp
@@ -237,6 +247,9 @@ set(PROJECT_SOURCES
     # 它 include MainWindow，而这一套验证工程不链主窗口。
     ${REPO_ROOT}/src/controllers/PlayAfterInstall.cpp
     ${REPO_ROOT}/src/controllers/PlayAfterInstall.hpp
+    # 游戏内提问（#204）：`game.*` 的宿主实现（只包着 GameBridge，不碰主窗口）。
+    ${REPO_ROOT}/src/controllers/AgentGameHostImpl.cpp
+    ${REPO_ROOT}/src/controllers/AgentGameHostImpl.hpp
     ${REPO_ROOT}/src/agent/AgentWorkflow.hpp
     ${REPO_ROOT}/src/agent/AgentWorkflowEngine.cpp
     ${REPO_ROOT}/src/agent/AgentWorkflowEngine.hpp

@@ -70,26 +70,36 @@ void runAgentSkillsTests() {
               AgentSkillRegistry::find(QStringLiteral("play")).id.isEmpty(),
           "技能：crash-rescue / play 两个定义已删");
 
-    // 两个按配置下发的例外（#317 E3）：按当前设置算。
+    // 按配置下发的例外（#317 E3、#204）：按当前设置算。
     {
         const bool diagnoseBefore = AgentSettings::diagnoseCommandsEnabled();
         const QString webBefore = AgentSettings::webSearchEndpoint();
+        const bool gameBefore = AgentSettings::gameAskEnabled();
         AgentSettings::setDiagnoseCommandsEnabled(false);
         AgentSettings::setWebSearchEndpoint(QString());
+        AgentSettings::setGameAskEnabled(false);
         const AgentSkill plain = AgentSkillRegistry::find(QStringLiteral("general"));
         check(!plain.allowedTools.contains(QStringLiteral("command.diagnose")) &&
                   !plain.allowedTools.contains(QStringLiteral("web.search")) &&
-                  !plain.allowedTools.contains(QStringLiteral("web.fetch")),
-              "技能：诊断命令与 web.* 默认不下发");
+                  !plain.allowedTools.contains(QStringLiteral("web.fetch")) &&
+                  !plain.allowedTools.contains(QStringLiteral("game.context")) &&
+                  !plain.allowedTools.contains(QStringLiteral("game.items")) &&
+                  !plain.allowedTools.contains(QStringLiteral("game.recipes")),
+              "技能：诊断命令、web.* 与 game.* 在设置关着时都不下发");
         AgentSettings::setDiagnoseCommandsEnabled(true);
         AgentSettings::setWebSearchEndpoint(QStringLiteral("http://127.0.0.1:8888"));
+        AgentSettings::setGameAskEnabled(true);
         const AgentSkill full = AgentSkillRegistry::find(QStringLiteral("general"));
         check(full.allowedTools.contains(QStringLiteral("command.diagnose")) &&
                   full.allowedTools.contains(QStringLiteral("web.search")) &&
-                  full.allowedTools.contains(QStringLiteral("web.fetch")),
-              "技能：设置打开后下发诊断命令与 web.*");
+                  full.allowedTools.contains(QStringLiteral("web.fetch")) &&
+                  full.allowedTools.contains(QStringLiteral("game.context")) &&
+                  full.allowedTools.contains(QStringLiteral("game.items")) &&
+                  full.allowedTools.contains(QStringLiteral("game.recipes")),
+              "技能：设置打开后下发诊断命令、web.* 与 game.*");
         AgentSettings::setDiagnoseCommandsEnabled(diagnoseBefore);
         AgentSettings::setWebSearchEndpoint(webBefore);
+        AgentSettings::setGameAskEnabled(gameBefore);
     }
 
     // 每个注册的 skill 都能加载；正文引用的工具都在白名单里。

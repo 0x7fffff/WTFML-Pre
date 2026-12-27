@@ -220,6 +220,12 @@ set(HEADER_FILES
     src/agent/AgentLaunchHost.hpp
     src/agent/AgentPlayHost.hpp
     src/agent/AgentPlayToolEngine.hpp
+    # 游戏内提问（#204）：通信服务、答案切分、现场行与三个只读工具的宿主接口。
+    src/agent/GameBridge.hpp
+    src/agent/AgentAnswerSteps.hpp
+    src/agent/AgentGameAsk.hpp
+    src/agent/AgentGameHost.hpp
+    src/agent/AgentGameToolEngine.hpp
     src/agent/AgentTestLaunch.hpp
     src/agent/AgentTestLaunchToolEngine.hpp
     src/agent/AgentRepairHost.hpp
@@ -627,6 +633,11 @@ set(SOURCE_FILES
     src/agent/AgentTestLaunch.cpp
     src/agent/AgentTestLaunchToolEngine.cpp
     src/agent/AgentPlayToolEngine.cpp
+    # 游戏内提问（#204）：通信服务、答案切分、现场行与三个 `game.*` 工具。
+    src/agent/GameBridge.cpp
+    src/agent/AgentAnswerSteps.cpp
+    src/agent/AgentGameAsk.cpp
+    src/agent/AgentGameToolEngine.cpp
     src/agent/AgentRepairTransaction.cpp
     src/agent/AgentRepairToolEngine.cpp
     src/agent/AgentRepairCases.cpp
@@ -705,6 +716,8 @@ set(SOURCE_FILES
     src/controllers/AgentLauncherHostImpl.cpp
     src/controllers/AgentLauncherHostResources.cpp
     src/controllers/AgentPlayHostImpl.cpp
+    # 游戏内提问（#204）：`game.*` 工具的宿主，包着 GameBridge。
+    src/controllers/AgentGameHostImpl.cpp
     src/controllers/PlayAfterInstall.cpp
     src/controllers/AgentModPlatform.cpp
     # 升级预检（`upgrade.preflight`）：只读算目标版本下的替换发行版与依赖闭包。

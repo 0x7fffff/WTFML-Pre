@@ -6,6 +6,8 @@
 #include "OverlayHost.hpp"
 #include "auth/AccountStore.hpp"
 #include "auth/AuthManager.hpp"
+#include "agent/AgentSettings.hpp"
+#include "agent/GameBridge.hpp"
 #include "controllers/ActivityCenterController.hpp"
 #include "controllers/DownloadQueueController.hpp"
 #include "controllers/ImportController.hpp"
@@ -1162,6 +1164,14 @@ void LaunchController::onStartButtonClicked() {
     }
 
     QString startFailure;
+    // 游戏内提问（#204）：这一趟要加进游戏进程环境的那两条（端口 + 令牌）。开关关着、或者
+    // 桥没接上就是空表 —— 那时环境变量一个字都不动。「测试启动」那条路（AgentTestLaunchRunner）
+    // 不带这个，走的是默认空表。
+    QMap<QString, QString> launchEnvironment;
+    if (GameBridge *bridge = m_owner->gameBridge();
+        bridge != nullptr && AgentSettings::gameAskEnabled()) {
+        launchEnvironment = bridge->beginLaunch();
+    }
     const QMetaObject::Connection startErrorConnection =
         QObject::connect(m_owner->m_launcherManager, &LauncherManager::processError, m_owner,
                          [&startFailure](int, const QString &text) {
@@ -1171,8 +1181,18 @@ void LaunchController::onStartButtonClicked() {
     const int sessionId = m_owner->m_launcherManager->startGame(
         jvmArgs, javaSettings, versionId, m_owner->instanceDisplayName(versionId),
         launchPlayerName, launchPlayerUuid,
-        m_owner->m_settings->processPriority(), wrapper);
+        m_owner->m_settings->processPriority(), wrapper, launchEnvironment);
     QObject::disconnect(startErrorConnection);
+    // 游戏内提问（#204）：令牌先开出来（会话号在 startGame() 里才分出来），会话起来就绑上，
+    // 没起来就作废 —— 一个都不留给下一次启动。
+    GameBridge *bridge = m_owner->gameBridge();
+    if (bridge != nullptr && !launchEnvironment.isEmpty()) {
+        if (sessionId > 0) {
+            bridge->bindSession(GameBridge::sessionKey(sessionId));
+        } else {
+            bridge->cancelLaunch();
+        }
+    }
     if (sessionId <= 0 && !startFailure.isEmpty()) {
         // 拦下用户操作的消息一律要弹窗（产品硬约束），并且要把原因写进那件任务 ——
         // 否则任务中心里只有一行"失败"，点进去也说不清是为什么。
