@@ -37,6 +37,7 @@ pwsh tools/build-companion-mod.ps1 -Test
 ## 约定
 
 - 没有 `WTFML_BRIDGE_PORT` 和 `WTFML_BRIDGE_TOKEN` 环境变量时什么都不做。`KeyMapping` 一构造就会登记，所以碰 `Companion` 之前先判断 `Link.enabled()`。
+- Mixin 注入失败只记日志，不拦游戏启动（`required` 为 false、`defaultRequire` 为 0）。模组是启动器自动带上的，出问题最多是没有这个功能。注入有没有生效由测试逐项验。
 - 不依赖 Fabric API。写了依赖，没装它的玩家会进不去游戏。
 - `/wtf` 只认玩家自己输入的，发包前拦下。点击聊天链接或告示牌触发的命令由服务器写，照常发给服务器。NeoForge 会把聊天链接也交给客户端命令，入口类在鼠标点击期间不认 `/wtf`。
 - Fabric 1.20.1 和 1.21.1 的按键分组要写进 `CATEGORY_SORT_ORDER`，漏了会在打开按键设置时崩溃。
@@ -50,7 +51,9 @@ pwsh tools/build-companion-mod.ps1 -Test
 | 加载器 | 参数 |
 | --- | --- |
 | Fabric | JVM 参数 `-Dfabric.addMods=<jar>`；已有同名参数时并成一条，用分号隔开 |
-| Forge 1.20.1、NeoForge 1.21.1 | 游戏参数 `--fml.mavenRoots <目录> --fml.mods <组>:wtfml-companion:<加载器>-<版本>`，jar 放在 `<目录>/<组>/wtfml-companion/<加载器>-<版本>/` 下，文件名不用改 |
+| Forge 1.20.1、NeoForge 1.21.1 | 游戏参数 `--fml.mavenRoots <根> --fml.mods wtfml:<文件名去掉 .jar>:<哈希>` |
+
+两种都用同一份 jar，放在 `<根>/wtfml/<文件名去掉 .jar>/<哈希>/<文件名去掉 .jar>-<哈希>.jar`，`<哈希>` 是 jar 内容哈希的前 8 位。
 
 Forge 1.20.1 连服时会把模组名单报给服务器，Fabric 和 NeoForge 不报。
 
@@ -110,7 +113,7 @@ Forge 1.20.1 连服时会把模组名单报给服务器，Fabric 和 NeoForge �
 1. 在 `settings.gradle` 登记，照相近的目标建目录和 `build.gradle`，写 Minecraft、Java、加载器和 JEI 的版本。
 2. 先直接用相近版本的 `shared/mc-*` 编一遍，只为编不过的地方新建目录。
 3. 在 `shared/test-<版本>/` 写 `Worlds`：怎么加载数据包。
-4. 重编并跑测试，提交新的 jar，在启动器里登记这个版本。
+4. 重编并跑测试，提交新的 jar。启动器按文件名直接挑，不用登记。
 
 26.x 每个小版本之间都有不兼容改动，每个小版本要单独编。
 
