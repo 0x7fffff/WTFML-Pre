@@ -107,16 +107,43 @@ void GameSessionController::beginSession(int sessionId, const QString &displayNa
     }
 }
 
+bool GameSessionController::liveLogWindowsOpen() const {
+    if (m_launcherManager == nullptr) return false;
+    for (const auto &game : m_launcherManager->runningGames()) {
+        const GameLogWindow *window = m_gameLogWindows.value(game.sessionId, nullptr);
+        if (window != nullptr && window->isVisible()) return true;
+    }
+    return false;
+}
+
 bool GameSessionController::keepLiveLogsOnClose() {
     for (const auto &game : m_launcherManager->runningGames()) {
         if (auto *window = m_gameLogWindows.value(game.sessionId); window && window->isVisible()) {
-            // 保留 Qt 事件循环来读取游戏进程的输出，最后一扇日志关闭时再退出。
+            // 留着这几扇窗让事件循环继续跑（顶层 QDialog 构造时就带着 WA_QuitOnClose；这里再钉
+            // 一次，是把「最后一扇日志关掉才退出」这件事写在这一层）。
             window->setAttribute(Qt::WA_QuitOnClose);
             m_keepLiveLogs = true;
         }
     }
     if (m_keepLiveLogs) m_hiddenForGame = false;
     return m_keepLiveLogs;
+}
+
+void GameSessionController::closeIdleLogWindows() {
+    // 会话还在跑的那几扇留着（它们的输出还要接着收）；其余的——已经结束的那几扇和文件
+    // 查看器——跟着主窗一起收掉：它们同样带 WA_QuitOnClose，留着只会让进程继续跑。
+    const QList<int> ids = m_gameLogWindows.keys();
+    for (const int id : ids) {
+        GameLogWindow *window = m_gameLogWindows.value(id, nullptr);
+        if (window == nullptr) continue;
+        const bool running = m_launcherManager != nullptr && m_launcherManager->session(id).sessionId > 0;
+        if (!running) window->close();
+    }
+    const QList<QPointer<GameLogWindow>> viewers = m_logFileWindows.values();
+    m_logFileWindows.clear();
+    for (const QPointer<GameLogWindow> &viewer : viewers) {
+        if (viewer) viewer->close();
+    }
 }
 
 void GameSessionController::closeAllGameLogWindows() {

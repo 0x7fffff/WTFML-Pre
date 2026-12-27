@@ -444,6 +444,8 @@ set(HEADER_FILES
     src/util/StorageAvailability.hpp
     src/util/MemoryBudget.hpp
     src/util/FileAssociations.hpp
+    # 启动器实例之间的本地通道（第二份进程被目录锁挡住时把那一扇界面叫回来）。
+    src/util/LauncherInstance.hpp
     src/util/SevenZip.hpp
     src/util/ZipUtil.hpp
     src/util/PowerShell.hpp
@@ -854,6 +856,8 @@ set(SOURCE_FILES
     # 写权限判据与「向 Windows 要一次管理员授权」（见 src/util/Elevation.hpp）。
     src/util/Elevation.cpp
     src/util/FileAssociations.cpp
+    # 启动器实例之间的本地通道（见 src/util/LauncherInstance.hpp）。
+    src/util/LauncherInstance.cpp
     src/util/SevenZip.cpp
     src/util/ZipUtil.cpp
     src/util/NbtUtil.cpp

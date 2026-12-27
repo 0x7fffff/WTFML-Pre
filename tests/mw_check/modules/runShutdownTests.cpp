@@ -4,6 +4,30 @@
 #include "controllers/DownloadFilterController.hpp"
 #include "controllers/GameSessionController.hpp"
 #include "controllers/ResourcePageController.hpp"
+#include "util/LauncherInstance.hpp"
+#include <QThread>
+#include <atomic>
+
+namespace {
+/// 第二份进程那一头：阻塞地请对方把界面摆出来（见 T43.2c）。
+class ShowRequestThread final : public QThread {
+public:
+    ShowRequestThread(QString root, QString file, std::atomic<bool> *finished, bool *answered)
+        : m_root(std::move(root)), m_file(std::move(file)), m_finished(finished), m_answered(answered) {}
+
+protected:
+    void run() override {
+        *m_answered = LauncherInstance::requestShow(m_root, m_file, 2000, 1);
+        m_finished->store(true);
+    }
+
+private:
+    QString m_root;
+    QString m_file;
+    std::atomic<bool> *m_finished = nullptr;
+    bool *m_answered = nullptr;
+};
+} // namespace
 void runShutdownTests() {
     const QString originalDir = AppPaths::minecraftDir();
     QTemporaryDir root(QCoreApplication::applicationDirPath() + QStringLiteral("/tmp-WTFML-shutdown-XXXXXX"));
@@ -133,7 +157,7 @@ void runShutdownTests() {
           QStringLiteral("PID %1").arg(holderPid));
     killProcess(holderPid);
 
-    // 先关主窗口，再让游戏输出，验证收到的是关闭之后的新日志。
+    // ---------- 关主窗但留着实时日志窗：会话留着、输出接着收、界面能被叫回来 ----------
     qint64 liveLogPid = 0;
     {
         MainWindow window;
@@ -154,33 +178,104 @@ void runShutdownTests() {
             QPointer<GameLogWindow> log = sessions->gameLogWindow(session);
             check(log && log->isVisible(), "T43.2b 前提：游戏的实时日志已经打开");
 
+            // 先答「取消」：这一趟**不该**立「保留实时日志」的旗子 —— 立了的话之后再也开不出日志窗。
+            answerNextPrompt(1);
+            window.close();
+            QApplication::processEvents();
+            check(window.isVisible() && !sessions->isKeepingLiveLogs(),
+                  "T43.2b 关窗被取消时「保留实时日志」不立旗子",
+                  QStringLiteral("windowVisible=%1 keeping=%2")
+                      .arg(window.isVisible())
+                      .arg(sessions->isKeepingLiveLogs()));
+
+            // 再答「继续关闭」：窗口关掉、会话**留着**（进程没交出去）、日志窗留着。
             answerNextPrompt(0);
             window.close();
             QApplication::processEvents();
-            // 关窗之后会话已经**交出去**（`detachRunningGame()` 把进程移出会话表），
-            // 所以这里能断言的是"窗口关了、日志窗还在、它带着 WA_QuitOnClose"，不能再去
-            // 会话表里找那个 pid（那一格已经是空的）。
             check(!window.isVisible() && log && log->isVisible() &&
                       log->testAttribute(Qt::WA_QuitOnClose) &&
+                      sessions->isKeepingLiveLogs() &&
+                      manager->runningGames().size() == 1 &&
                       liveLogPid > 0 && processAlive(liveLogPid),
                   "T43.2b 关闭主窗口时保留游戏会话和独立日志窗口",
-                  QStringLiteral("windowVisible=%1 log=%2 logVisible=%3 quitOnClose=%4 pidAlive=%5")
+                  QStringLiteral("windowVisible=%1 log=%2 logVisible=%3 quitOnClose=%4 keeping=%5 running=%6 pidAlive=%7")
                       .arg(window.isVisible()).arg(log != nullptr)
                       .arg(log != nullptr && log->isVisible())
                       .arg(log != nullptr && log->testAttribute(Qt::WA_QuitOnClose))
+                      .arg(sessions->isKeepingLiveLogs())
+                      .arg(manager->runningGames().size())
                       .arg(processAlive(liveLogPid)));
 
-            // 交出去之后输出归"重新接回"那条路（见 ServerSession / 重开识别）；
-            // 这里只再确认一次：进程还活着，关掉这一扇日志窗才会退出事件循环。
+            // 关窗之后游戏才出的那两行：日志窗要接着收到（会话没交出去）。
             writeFileAt(AppPaths::versionDir(idV) + QStringLiteral("/wtfml-live-log-continue"), "go");
-            check(pumpUntil([&] { return log && log->isVisible(); }, 3000) && processAlive(liveLogPid),
-                  "T43.2b 主窗口关闭后，日志窗仍在、游戏进程也仍在跑");
+            check(pumpUntil([&] {
+                      return log && log->allLogText().contains(QStringLiteral("game stdout after launcher closes")) &&
+                             log->allLogText().contains(QStringLiteral("game stderr after launcher closes"));
+                  }, 5000),
+                  "T43.2b 主窗口关闭后，同一日志窗口收到游戏的新 stdout 和 stderr");
+
+            // 第二份启动器进程把界面叫回来（转交）：窗口重新可见、旗子复位。
+            window.showFromAnotherInstance(QString());
+            QApplication::processEvents();
+            check(window.isVisible() && !sessions->isKeepingLiveLogs() && window.trayIcon() != nullptr,
+                  "T43.2b 另一份进程把界面叫回来：主窗重新可见，「保留实时日志」复位",
+                  QStringLiteral("windowVisible=%1 keeping=%2")
+                      .arg(window.isVisible())
+                      .arg(sessions->isKeepingLiveLogs()));
+
+            // 叫回来之后再关一次（这回另开一扇文件查看器）：不再实时的那几扇跟着主窗一起收掉。
+            const QString viewerPath = AppPaths::versionDir(idV) + QStringLiteral("/viewer.log");
+            writeFileAt(viewerPath, "hello\n");
+            sessions->openLogFile(viewerPath);
+            QApplication::processEvents();
+            QPointer<GameLogWindow> viewer;
+            for (QWidget *top : QApplication::topLevelWidgets()) {
+                auto *candidate = qobject_cast<GameLogWindow *>(top);
+                if (candidate != nullptr && candidate->isFileViewer()) viewer = candidate;
+            }
+            check(viewer && viewer->isVisible(), "T43.2b 前提：日志文件查看器开着");
+
+            answerNextPrompt(0);
+            window.close();
+            QApplication::processEvents();
+            check(!viewer || !viewer->isVisible(),
+                  "T43.2b 关主窗时收掉不再实时的日志窗（文件查看器）");
             if (log) log->close();
         }
     }
     check(liveLogPid > 0 && processAlive(liveLogPid),
           "T43.2b 关闭最后的日志窗口并退出启动器后，游戏仍在运行");
     killProcess(liveLogPid);
+
+    // ---------- 本地通道：第二份进程请第一份把界面摆出来 ----------
+    {
+        const QString channelRoot = QDir::temp().filePath(
+            QStringLiteral("wtfml-instance-channel-%1").arg(QCoreApplication::applicationPid()));
+        QString shownFile;
+        int shownCount = 0;
+        const bool listening = LauncherInstance::listen(
+            {channelRoot}, [&](const QString &file) { shownFile = file; ++shownCount; });
+        check(listening, "T43.2c 前提：本地通道起得来");
+
+        std::atomic<bool> finished{false};
+        bool answered = false;
+        // 客户端那一头是**阻塞**的（waitForConnected / waitForReadyRead），所以放在工作线程里，
+        // 主线程继续转事件循环 —— 服务端那头（同一个进程里的 QLocalServer）要靠它接连接。
+        ShowRequestThread client(channelRoot, QStringLiteral("D:/probe.mrpack"), &finished, &answered);
+        client.start();
+        pumpUntil([&] { return finished.load(); }, 10000);
+        client.wait();
+        pumpUntil([&] { return shownCount > 0; }, 3000);
+        check(answered && shownCount == 1 && shownFile == QStringLiteral("D:/probe.mrpack"),
+              "T43.2c 第二份进程请第一份把界面摆出来：对方应答，并收到转过来的关联文件",
+              QStringLiteral("answered=%1 count=%2 file=%3")
+                  .arg(answered).arg(shownCount).arg(shownFile));
+        check(!LauncherInstance::requestShow(
+                  QDir::temp().filePath(QStringLiteral("wtfml-instance-channel-none-%1")
+                                            .arg(QCoreApplication::applicationPid())),
+                  QString(), 200, 1),
+              "T43.2c 没有通道时转交失败（照旧走拒开提示）");
+    }
 
     // ---------- ③④ 拆窗口那一刻后台还有活：反查那一趟 / 还在飞的下载 ----------
     //

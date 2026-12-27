@@ -127,6 +127,8 @@ set(SOURCE_FILES
     ${REPO_ROOT}/src/MainWindowSessionEvents.cpp
     ${REPO_ROOT}/src/MainWindowDropImport.cpp
     ${REPO_ROOT}/src/util/FileAssociations.cpp
+    # 启动器实例之间的本地通道（关窗那一节要量「第二份进程把界面叫回来」）。
+    ${REPO_ROOT}/src/util/LauncherInstance.cpp
     ${REPO_ROOT}/src/MainWindowUpdateCenter.cpp
     ${REPO_ROOT}/src/MainWindowBottomBar.cpp
     ${REPO_ROOT}/src/MainWindowHud.cpp
