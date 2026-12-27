@@ -2085,7 +2085,7 @@ private:
     /// 和上面那条同一个形状：读盘和用户改都走这一句，别各写一遍。
     void syncDownloadConcurrency();
     void syncDownloadSpeedLimit();
-    /// 把「代理」（设置 → 下载 → 代理）装到进程上（`QNetworkProxy::setApplicationProxy`）。
+    /// 把「代理」（设置 → 下载 → 代理）装到进程上（`LauncherProxyFactory`）。
     /// 读盘和用户改都走这一句。
     void syncDownloadProxy();
     /// 把 CurseForge 那两项设置交给数据层（VersionManager）。同上：读盘和用户改都走这一句。

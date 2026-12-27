@@ -831,7 +831,7 @@ QString VersionManager::resolveCurseForgeFiles(ModpackImport::Pack *pack,
     // （见 ImportController 里 `runOffUiThread()` 那两处）。跨线程用同一个 QNAM 是
     // 数据竞争，Qt 的文档也明说一个 QNAM 只能在一个线程里用。这里自己开一个：
     // resolve 一次只发两三类请求（每类一两发），不依赖连接池复用；应用级代理
-    // （QNetworkProxy::setApplicationProxy）对新开的 QNAM 一样生效。
+    // （LauncherProxyFactory）对新开的 QNAM 一样生效。
     QNetworkAccessManager network;
     // ---- 第一发：号 → 文件（地址、字节数、sha1 都在这一发的答复里）----
     const QList<ModpackImport::PackRef> refs = pack->pendingRefs;
