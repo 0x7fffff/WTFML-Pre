@@ -41,6 +41,10 @@
 #include <QMouseEvent>
 #include <QNetworkAccessManager>
 #include <QNetworkProxy>
+#include <QNetworkProxyFactory>
+
+#include "net/LauncherProxyFactory.hpp"
+
 #include <QNetworkReply>
 #include <QPainter>
 #include <QImage>

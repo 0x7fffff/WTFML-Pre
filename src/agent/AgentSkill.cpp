@@ -19,16 +19,13 @@ namespace {
 /// 按配置下发的例外按**当前设置**算：设置很少改，改了从下一条消息起生效，会话内多一次
 /// 前缀缓存失效可接受（`docs/features/AGENT.md` #317）。设置没变时清单也不变：
 /// - `command.diagnose` 只在「允许诊断命令」开着时下发；
-/// - `web.*` 只在配了 SearXNG 端点时下发；
 /// - `game.*` 只在「游戏内提问」开着时下发（#204，默认开）。
 QStringList allTools() {
     const bool diagnoseEnabled = AgentSettings::diagnoseCommandsEnabled();
-    const bool webEnabled = !AgentSettings::webSearchEndpoint().isEmpty();
     const bool gameEnabled = AgentSettings::gameAskEnabled();
     QStringList list;
     for (const AgentToolSpec &spec : AgentToolRegistry::builtins()) {
         if (spec.name == QStringLiteral("command.diagnose") && !diagnoseEnabled) continue;
-        if (spec.name.startsWith(QLatin1String("web.")) && !webEnabled) continue;
         if (spec.name.startsWith(QLatin1String("game.")) && !gameEnabled) continue;
         list.append(spec.name);
     }
@@ -69,7 +66,7 @@ QList<AgentSkill> AgentSkillRegistry::builtins() {
     list.append(make(
         QStringLiteral("general"), QCoreApplication::translate("AgentSkill", "智能体"),
         QCoreApplication::translate("AgentSkill", "主入口：全部内置工具，写操作按权限档审批，多步修复可先提交计划一次批准。"),
-        QStringLiteral("core"), allTools(), false, false, 13));
+        QStringLiteral("core"), allTools(), false, false, 14));
     return list;
 }
 

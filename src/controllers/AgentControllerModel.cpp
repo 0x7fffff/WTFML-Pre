@@ -22,6 +22,7 @@
 #include "agent/AgentAttachmentPolicy.hpp"
 #include "agent/AgentProviderAdapters.hpp"
 #include "agent/AgentSecretStore.hpp"
+#include "agent/AgentWebSearch.hpp"
 
 #include <QCoreApplication>
 #include <QTimer>
@@ -293,6 +294,18 @@ void AgentController::refreshApiState() {
     emit configuredChanged(m_configured);
 }
 
+QList<AgentView::WebSearchService> AgentController::webSearchServices() {
+    QList<AgentView::WebSearchService> list;
+    list.append({QStringLiteral("auto"), QCoreApplication::translate("AgentController", "自动"), {}, false, false});
+    for (const AgentWebSearch::Provider &provider : AgentWebSearch::providers()) {
+        list.append({provider.id, provider.name, provider.keyUrl,
+                     provider.keyMode == AgentWebSearch::KeyMode::Required,
+                     provider.keyMode != AgentWebSearch::KeyMode::None &&
+                         AgentSecretStore::hasSecret(AgentSettings::webSearchSecretId(provider.id))});
+    }
+    return list;
+}
+
 QString AgentController::configurationProblem() const {
     QString problem;
     if (!AgentProviderAdapters::validateProfile(m_profile, &problem)) {
@@ -413,7 +426,7 @@ void AgentController::onSettingsSave() {
     }
     AgentSettings::setActiveProfileId(profile.id);
     AgentSettings::setStrictEgress(page->strictEgress());
-    // Stage 3：SearXNG 地址必须是 http/https；诊断命令开关原样保存（默认关闭）。
+    // 自建 SearXNG 的地址必须是 http/https；诊断命令开关原样保存（默认关闭）。
     const QString endpoint = page->webSearchEndpoint();
     if (!endpoint.isEmpty()) {
         const QUrl url(endpoint);

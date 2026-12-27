@@ -70,7 +70,7 @@ Context playContext() {
     return generalContext();
 }
 
-/// #317 E3：`web.*` 与 `command.diagnose` 只在对应设置打开时下发。测试里要把它们放进上下文白名单，
+/// #317 E3：`command.diagnose` 只在对应设置打开时下发。测试里要把它们放进上下文白名单，
 /// 否则先被技能闸拦下，验不到审批档。
 Context withTools(Context context, const QStringList &tools) {
     context.skill.allowedTools.append(tools);
@@ -518,9 +518,16 @@ void runAgentApprovalMatrixTests() {
                                                                   strict);
         check(!strictVerdict.sessionAllowAvailable, "审批矩阵：严格外发隐藏本会话放行");
         Context allowed = directContext();
-        allowed.webHostSessionAllowed = true;
-        expectAllow("审批矩阵：同会话同 host 联网自动", callFor(QStringLiteral("web.fetch")),
+        allowed.webSessionAllowed = true;
+        expectAllow("审批矩阵：本会话允许后联网自动", callFor(QStringLiteral("web.fetch")),
                     allowed);
+        // 没出现过的网址：会话放行不覆盖，卡上也不给会话放行。
+        allowed.webUrlUnseen = true;
+        const Verdict unseen = AgentApprovalPolicy::decide(callFor(QStringLiteral("web.fetch")), allowed);
+        check(unseen.action == Action::AskUser && !unseen.sessionAllowAvailable &&
+                  unseen.reason.contains(QStringLiteral("未在对话中出现")),
+              "审批矩阵：没出现过的网址仍要问，并写明原因", unseen.reason);
+        allowed.webUrlUnseen = false;
         allowed.strictEgress = true;
         expectAsk("审批矩阵：严格外发不消费会话放行", callFor(QStringLiteral("web.fetch")),
                   allowed);
@@ -1212,7 +1219,7 @@ void runAgentApprovalMatrixTests() {
             const Action expectFullOnly =
                 mode == AgentPermissionMode::Full ? Action::Allow : Action::AskUser;
             const Action expectWeb =
-                mode == AgentPermissionMode::Full ? Action::Allow : Action::AskUser;
+                mode == AgentPermissionMode::Ask ? Action::AskUser : Action::Allow;
 
             // 平台查询
             for (const auto &entry : platformQueries) {
@@ -1230,8 +1237,15 @@ void runAgentApprovalMatrixTests() {
                 const Verdict v = AgentApprovalPolicy::decide(callFor(webTool), ctx);
                 check(v.action == expectWeb && v.sessionAllowAvailable,
                       QStringLiteral("三档联网[%1]：%2").arg(tag, webTool));
+                Context odd = ctx;
+                odd.webUrlUnseen = true;
+                check(AgentApprovalPolicy::decide(callFor(webTool), odd).action ==
+                          (webTool == QStringLiteral("web.search") ? expectWeb
+                           : mode == AgentPermissionMode::Full    ? Action::Allow
+                                                                  : Action::AskUser),
+                      QStringLiteral("三档联网没出现过的网址[%1]：%2").arg(tag, webTool));
                 ctx.strictEgress = true;
-                ctx.webHostSessionAllowed = true;
+                ctx.webSessionAllowed = true;
                 const Verdict sv = AgentApprovalPolicy::decide(callFor(webTool), ctx);
                 check(sv.action == Action::AskUser && !sv.sessionAllowAvailable,
                       QStringLiteral("三档联网严格外发[%1]：%2 仍逐次且无会话放行")

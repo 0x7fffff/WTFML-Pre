@@ -80,7 +80,7 @@ Tier tierOf(const QString &toolName, AgentRisk risk, const QString &workspaceId)
     // D2 资源安装单列一档：只决定卡上的档位键与撤销说明；审批仍按 5b/5c/6 的顺序判
     // （计划内、底线清单、权限档）。
     if (toolName == QStringLiteral("resources.install")) return Tier::ResourceInstall;
-    // 联网工具单独一档：它是唯一实现了"本会话允许此来源"的一档（`AgentWebTools`）。
+    // 联网工具单独一档：它是唯一实现了"本会话允许联网"的一档（`AgentWebTools`）。
     // 平台查询与外部 MCP 的卡上不给这个按钮，点了也没有对应的实现。
     if (toolName == QStringLiteral("web.search") || toolName == QStringLiteral("web.fetch")) {
         return Tier::WebSource;
@@ -270,20 +270,13 @@ Verdict decide(const Agent::ToolCall &call, const Context &context) {
     //    逐次确认（决定 2），见第 5b、5c 段。
     if (context.checkWorkflowGate) {
         if (!context.skill.allows(name)) {
-            // #317 E3：只剩一种会话。白名单外的原因按工具给 —— 两个例外是设置没开，其余是真没有。
+            // #317 E3：只剩一种会话。白名单外的原因按工具给 —— 诊断命令是设置没开，其余是真没有。
             if (name == QStringLiteral("command.diagnose")) {
                 return block(BlockKind::WorkflowGate,
                              QCoreApplication::translate(
                                  "AgentCompositeToolEngine",
                                  "诊断命令未开启：需在智能体设置中打开「允许诊断命令」。"),
                              QCoreApplication::translate("AgentApprovalPolicy", "诊断命令未开启。"));
-            }
-            if (name.startsWith(QLatin1String("web."))) {
-                return block(BlockKind::WorkflowGate,
-                             QCoreApplication::translate(
-                                 "AgentCompositeToolEngine",
-                                 "未配置联网搜索端点（SearXNG），联网工具不可用。"),
-                             QCoreApplication::translate("AgentApprovalPolicy", "未配置联网搜索。"));
             }
             return block(BlockKind::WorkflowGate,
                          QCoreApplication::translate("AgentCompositeToolEngine",
@@ -523,8 +516,16 @@ Verdict decide(const Agent::ToolCall &call, const Context &context) {
         return ask();
     }
     if (name == QStringLiteral("web.search") || name == QStringLiteral("web.fetch")) {
-        if (!context.strictEgress && (fullTier || context.webHostSessionAllowed)) return allow();
-        return ask(strictReason);
+        // 网页里的文字可能骗模型把信息拼进网址带出去：没出现过的网址，本会话放行与自动审批都不覆盖。
+        const bool unseen = name == QStringLiteral("web.fetch") && context.webUrlUnseen;
+        if (unseen) verdict.sessionAllowAvailable = false;
+        if (!context.strictEgress &&
+            (fullTier || (!unseen && (platformAuto || context.webSessionAllowed)))) {
+            return allow();
+        }
+        return ask(unseen ? QCoreApplication::translate("AgentApprovalPolicy",
+                                                        "此网址不是搜索结果，也未在对话中出现。")
+                          : strictReason);
     }
     if (name == QStringLiteral("resources.search")) {
         if (!context.strictEgress && (platformAuto || context.modPlatformSessionApproved)) {

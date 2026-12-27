@@ -3,7 +3,7 @@
  * @brief 写/外发审批卡：目标、摘要、预览/diff、备份提示、允许/拒绝。
  *
  * `sessionAllowAvailable` 只对实现了会话放行的工具为真：联网工具 `web.search` / `web.fetch`
- * （「本会话允许此来源」）与平台查询档（「本会话允许平台查询」，只发 SHA-1 / 项目号）。
+ * （「本会话允许联网」）与平台查询档（「本会话允许平台查询」，只发 SHA-1 / 项目号）。
  * 工作区写、外部 MCP 与真实写入各档都是假，按钮一直隐藏；严格外发模式下两档都不给这颗按钮（#221 第 5 项）。
  *
  * 两个可选字段（HUD 方案 §6.2）：`approveText` / `denyText` 有值就用作两颗按钮的字，
@@ -51,7 +51,7 @@ public:
 signals:
     void allowed(const QString &approvalId);
     void denied(const QString &approvalId);
-    /// 本会话允许：这一次照常执行，同一来源在本会话内不再逐次确认。
+    /// 本会话允许：这一次照常执行，同一档在本会话内不再逐次确认。
     void sessionAllowed(const QString &approvalId);
 
 protected:

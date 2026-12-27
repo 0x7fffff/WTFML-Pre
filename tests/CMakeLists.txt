@@ -297,6 +297,8 @@ set(PROJECT_SOURCES
     ${REPO_ROOT}/src/agent/AgentModToolEngineInternals.hpp
     ${REPO_ROOT}/src/agent/AgentWebPolicy.cpp
     ${REPO_ROOT}/src/agent/AgentWebPolicy.hpp
+    ${REPO_ROOT}/src/agent/AgentWebSearch.cpp
+    ${REPO_ROOT}/src/agent/AgentWebSearch.hpp
     ${REPO_ROOT}/src/agent/AgentWebTransport.hpp
     ${REPO_ROOT}/src/agent/QtAgentWebTransport.cpp
     ${REPO_ROOT}/src/agent/QtAgentWebTransport.hpp
@@ -308,6 +310,9 @@ set(PROJECT_SOURCES
     ${REPO_ROOT}/ui/AgentMarkdown.hpp
     ${REPO_ROOT}/src/net/HttpClient.cpp
     ${REPO_ROOT}/src/net/HttpClient.hpp
+    ${REPO_ROOT}/src/net/LauncherProxyFactory.cpp
+    ${REPO_ROOT}/src/net/LauncherProxyFactory.hpp
+    ${REPO_ROOT}/src/net/LocalHost.hpp
     ${REPO_ROOT}/src/download/DownloadManager.cpp
     ${REPO_ROOT}/src/download/DownloadManagerRecovery.cpp
     ${REPO_ROOT}/src/download/DownloadManagerLocalReuse.cpp

@@ -491,7 +491,7 @@ public:
         AgentToolResult result;
         result.status = AgentToolResult::Status::Ok;
         result.summary = QStringLiteral("依赖图：87 个模组、381 条边");
-        result.data = QJsonObject{{QStringLiteral("nodes"), QString(payloadChars, QLatin1Char('x'))}};
+        result.data = QJsonObject{{QStringLiteral("nodes"), payload.isEmpty() ? QString(payloadChars, QLatin1Char('x')) : payload}};
         return result;
     }
     AgentToolResult resolveApproval(const QString &, bool) override {
@@ -506,6 +506,7 @@ public:
     }
     int invokeCount = 0;
     int payloadChars = 60000;
+    QString payload;  ///< 非空时代替 `payloadChars` 个 x
     bool advertiseArtifactRead = true;
     Agent::ToolCall lastCall;
 };
@@ -2567,6 +2568,41 @@ void runAgentLoopTests() {
                   toolContent.contains(QString(1000, QLatin1Char('x'))),
               "#292-1 artifact_read 的回读结果不再外置，原文进上下文",
               QStringLiteral("落盘 %1 次 / 上下文 %2 字符").arg(sunk.size()).arg(toolContent.size()));
+    }
+    {
+        // 联网结果由工具自己裁过长度：上限放宽到历史预算的三分之一，不让模型多跑一轮回读；
+        // 小上下文装不下时照旧落盘。12000 个汉字约 12000 token，超过通用上限。
+        for (const int window : {131072, 16384}) {
+            FakeModelClient client;
+            client.scriptedRounds.append(QList<Agent::ToolCall>{
+                {QStringLiteral("web"), QStringLiteral("web_search"), {{QStringLiteral("goal"), window}}}});
+            BigResultEngine engine;
+            engine.payload = QString(12000, QChar(0x5B57));
+            AgentLoop loop(&client);
+            loop.setToolEngine(&engine);
+            AgentLoop::Config config;
+            config.profile.baseUrl = QStringLiteral("https://api.example.com/v1");
+            config.profile.model = QStringLiteral("m");
+            config.profile.contextWindow = window;
+            config.profile.maxOutput = 512;
+            config.apiKey = QStringLiteral("k");
+            config.sessionId = QStringLiteral("artifact-web");
+            loop.setConfig(config);
+            loop.setRetryDelaysForTest({0, 0});
+            int sunk = 0;
+            loop.setResultArtifactSink([&sunk](const QString &, const QString &) {
+                ++sunk;
+                return QStringLiteral("artifact-1");
+            });
+            loop.setHistory({user(QStringLiteral("查一下"))});
+            loop.start();
+            const bool done = waitFor([&] { return loop.state() == AgentLoop::State::Completed; });
+            check(done && sunk == (window > 100000 ? 0 : 1),
+                  QStringLiteral("联网结果：上下文 %1 时%2落盘")
+                      .arg(window)
+                      .arg(window > 100000 ? QStringLiteral("不") : QString()),
+                  QString::number(sunk));
+        }
     }
     {
         // #292-1 指针契约：外置后的引用要写明 tool=artifact_read、suggestedLength（每页建议
