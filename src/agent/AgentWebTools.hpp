@@ -72,6 +72,7 @@ private:
         QStringList services;       ///< 还没试过的搜索服务，按先后
         int outstanding = 0;        ///< 这一轮还在途的请求数
         QMap<int, AgentToolResult> problems;  ///< 下标 → 最近一次失败
+        QSet<int> answered;         ///< 有服务正常答过的搜索词，没查到也算
         QList<QList<AgentWebSearch::Hit>> hits;
         QMap<int, AgentWebSearch::Page> pages;
     };

@@ -123,6 +123,21 @@ void runAgentWebPolicyTests() {
     check(!contentTypeAllowed(QStringLiteral("application/octet-stream")),
           "联网策略：二进制不解析");
 
+    // ---------- 编码 ----------
+    const QByteArray gbk = QByteArray::fromHex("d6d0cec4c4a3d7e9");  // 「中文模组」
+    const QString chinese = QStringLiteral("中文模组");
+    check(decodeText(gbk, QStringLiteral("text/html; charset=GBK")) == chinese &&
+              decodeText(gbk, QStringLiteral("text/html;charset=\"gb18030\"")) == chinese,
+          "联网策略：按 Content-Type 认 GBK 家族");
+    check(decodeText("<meta charset=\"gb2312\">" + gbk, QStringLiteral("text/html")).endsWith(chinese) &&
+              decodeText("<meta http-equiv=\"Content-Type\" content=\"text/html; charset=gbk\">" + gbk, QString())
+                  .endsWith(chinese),
+          "联网策略：响应头没写编码时看 meta");
+    check(decodeText("<meta charset=gbk>" + chinese.toUtf8(), QStringLiteral("text/html; charset=utf-8"))
+                  .endsWith(chinese) &&
+              decodeText(chinese.toUtf8(), QStringLiteral("text/html")) == chinese,
+          "联网策略：响应头优先，没写编码按 UTF-8");
+
     // ---------- HTML → 文本 ----------
     const QString html = QStringLiteral(
         "<html><head><style>body{}</style><script>var x=1;</script></head>"

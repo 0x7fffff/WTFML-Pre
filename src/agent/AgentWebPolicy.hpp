@@ -48,9 +48,6 @@ struct UrlCheck {
 /// 只允许 http/https；拒绝 userinfo、片段、空 host、非默认端口以外的问题交给 DNS/IP 校验。
 UrlCheck validateUrl(const QUrl &url);
 
-/// 主机名只在本机或局域网里有意义：单段名、`.local` / `.lan` / `.internal` / `.localhost`。
-bool isLocalName(const QString &host);
-
 /// 网页读取用的那一档：`validateUrl()` 之外，再拒绝局域网主机名和直接写成 IP 的非公网地址。
 UrlCheck validatePublicUrl(const QUrl &url);
 
@@ -63,6 +60,9 @@ QUrl pinnedUrl(const QUrl &original, const QHostAddress &address);
 
 /// 响应 Content-Type 是否可读（text/*、application/json、xml 家族）。
 bool contentTypeAllowed(const QString &contentType);
+
+/// 按 Content-Type 或 `<meta charset>` 解码：认 GBK 家族（gbk / gb2312 / gb18030），其余按 UTF-8。
+QString decodeText(const QByteArray &body, const QString &contentType);
 
 /// HTML → 纯文本（去 script/style/标签，解常见实体，压缩空行）。
 QString htmlToText(const QString &html);

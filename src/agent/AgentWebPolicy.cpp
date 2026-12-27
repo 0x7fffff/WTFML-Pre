@@ -5,9 +5,18 @@
 
 #include "AgentWebPolicy.hpp"
 
+#include "net/LocalHost.hpp"
+
 #include <QCoreApplication>
 #include <QRegularExpression>
 #include <QStringList>
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace {
 
@@ -123,24 +132,11 @@ UrlCheck validateUrl(const QUrl &url) {
     return check;
 }
 
-bool isLocalName(const QString &host) {
-    QString name = host.toLower();
-    while (name.endsWith(QLatin1Char('.'))) name.chop(1);
-    if (!QHostAddress(name).isNull()) return false;
-    if (!name.contains(QLatin1Char('.'))) return true;
-    for (const char *suffix : {".local", ".lan", ".internal", ".localhost"}) {
-        if (name.endsWith(QLatin1String(suffix))) return true;
-    }
-    return false;
-}
-
 UrlCheck validatePublicUrl(const QUrl &url) {
     UrlCheck check = validateUrl(url);
     if (!check.ok) return check;
-    QString name = check.host;  // `127.0.0.1.` 和 `127.0.0.1` 是同一个地方
-    while (name.endsWith(QLatin1Char('.'))) name.chop(1);
-    const QHostAddress literal(name);
-    if (isLocalName(check.host) || (!literal.isNull() && !addressAllowed(literal))) {
+    const QHostAddress literal(LocalHost::trimmed(check.host));
+    if (LocalHost::isLocalName(check.host) || (!literal.isNull() && !addressAllowed(literal))) {
         check.ok = false;
         check.problem = QCoreApplication::translate("AgentWebPolicy", "%1 不是公网地址，拒绝连接。").arg(check.host);
     }
@@ -190,6 +186,29 @@ bool contentTypeAllowed(const QString &contentType) {
         if (lowered.startsWith(item)) return true;
     }
     return false;
+}
+
+QString decodeText(const QByteArray &body, const QString &contentType) {
+#ifdef Q_OS_WIN
+    static const QRegularExpression charset(QStringLiteral("charset\\s*=\\s*[\"']?\\s*([\\w-]+)"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    // 响应头写了就以它为准；没写再看网页开头的 meta。
+    QRegularExpressionMatch match = charset.match(contentType);
+    if (!match.hasMatch()) match = charset.match(QString::fromLatin1(body.left(4096)));
+    if (match.captured(1).startsWith(QLatin1String("gb"), Qt::CaseInsensitive)) {
+        constexpr UINT kGb18030 = 54936;  // 包含 gbk 与 gb2312
+        const int length = MultiByteToWideChar(kGb18030, 0, body.constData(), int(body.size()), nullptr, 0);
+        if (length > 0) {
+            QString text(length, Qt::Uninitialized);
+            MultiByteToWideChar(kGb18030, 0, body.constData(), int(body.size()),
+                                reinterpret_cast<wchar_t *>(text.data()), length);
+            return text;
+        }
+    }
+#else
+    Q_UNUSED(contentType);
+#endif
+    return QString::fromUtf8(body);
 }
 
 QString htmlToText(const QString &html) {

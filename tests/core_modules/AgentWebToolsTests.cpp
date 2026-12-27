@@ -12,12 +12,12 @@
 #include "agent/AgentSettings.hpp"
 #include "agent/AgentWebTools.hpp"
 #include "agent/QtAgentWebTransport.hpp"
+#include "net/LauncherProxyFactory.hpp"
 
 #include <QEventLoop>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QNetworkProxy>
 #include <QNetworkProxyFactory>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -259,6 +259,30 @@ void testSearch() {
               "联网搜索：部分失败照样给出结果，并标明几个没查到");
     }
     {
+        // 服务正常但没查到：接着问下一家，不算这家坏了；都没有就说没找到。
+        Bench bench;
+        bool parallelHas = true;
+        bench.transport.respond = [&parallelHas](const AgentHttpRequest &request) {
+            if (request.url.host() == kExa) return sse(QString());
+            return sse(parallelResults(parallelHas ? QList<QPair<QString, QString>>{{QStringLiteral("https://c.example/3"),
+                                                                                     QStringLiteral("丙")}}
+                                                   : QList<QPair<QString, QString>>{}));
+        };
+        bench.search({QStringLiteral("冷门")});
+        check(items(bench.last()).size() == 1 && bench.transport.sentTo(kExa) == 1 &&
+                  !bench.last().data.contains(QStringLiteral("failedQueries")),
+              "联网搜索：第一家没查到就问第二家", bench.last().summary);
+        parallelHas = false;
+        bench.transport.requests.clear();
+        bench.search({QStringLiteral("更冷门")});
+        check(bench.transport.sentTo(kExa) == 1 &&
+                  bench.transport.requests.constFirst().url.host() == kExa,
+              "联网搜索：没查到不记冷却，下次仍先问第一家");
+        check(bench.last().status == AgentToolResult::Status::Ok && items(bench.last()).isEmpty() &&
+                  bench.last().summary.contains(QStringLiteral("没有找到")),
+              "联网搜索：都没查到时说没有找到，不说服务不可用", bench.last().summary);
+    }
+    {
         // 收到一半超时：状态码已经是 200，内容不完整，按失败处理。
         Bench bench;
         bench.transport.respond = [](const AgentHttpRequest &request) {
@@ -375,11 +399,8 @@ void testChosenProvider() {
         bench.search({QStringLiteral("mod 冲突")});
         check(items(bench.last()).size() == 1 && bench.transport.requests.size() == 1 &&
                   bench.transport.requests.constFirst().url.query(QUrl::FullyDecoded).contains(QStringLiteral("mod")) &&
-                  !bench.transport.requests.constFirst().followProxy,
-              "SearXNG：搜索词拼进请求，局域网地址直连", bench.last().summary);
-        AgentSettings::setWebSearchEndpoint(QStringLiteral("https://searx.example.com"));
-        bench.search({QStringLiteral("再查")});
-        check(bench.transport.requests.constLast().followProxy, "SearXNG：公网地址跟随代理设置");
+                  bench.transport.requests.constFirst().hostHeader.isEmpty(),
+              "SearXNG：搜索词拼进请求，局域网地址可用", bench.last().summary);
         AgentSettings::setWebSearchProvider(QStringLiteral("searxng"));
         AgentSettings::setWebSearchEndpoint(QString());
         const AgentToolResult result = bench.search({QStringLiteral("甲")});
@@ -469,6 +490,19 @@ void testFetch() {
         check(bench.transport.sentTo(kExa) == 0 && bench.transport.sentTo(kParallel) == 0 &&
                   bench.last().status == AgentToolResult::Status::Ok,
               "读网页：带令牌的网址不交给搜索服务", bench.last().summary);
+    }
+    {
+        // 一次只能读一个网址的服务：每个网址各发一次。
+        AgentSettings::setWebSearchProvider(QStringLiteral("jina"));
+        const QString secretId = AgentSettings::webSearchSecretId(QStringLiteral("jina"));
+        AgentSecretStore::write(secretId, QStringLiteral("test-key-0123456789"));
+        Bench bench(Mode::Full);
+        bench.transport.hold = true;
+        bench.fetch({page, other});
+        check(bench.transport.requests.size() == 2, "读网页：只能读一个网址的服务，两个网址并行发两次",
+              QString::number(bench.transport.requests.size()));
+        AgentSecretStore::clear(secretId);
+        QSettings().remove(AgentSettings::webSearchProviderKey());
     }
     {
         // 每页 8000、合计 24000。
@@ -801,21 +835,21 @@ void testTransport() {
           "联网传输：Host 用原域名，不透露系统语言，不带 Cookie", QString::fromUtf8(received.left(400)));
 
     // 进程级代理指到本机端口：跟随代理的那条经过它，直连的那条不经过。
-    const QNetworkProxy before = QNetworkProxy::applicationProxy();
-    const bool system = QNetworkProxyFactory::usesSystemConfiguration();
-    QNetworkProxy::setApplicationProxy(
-        QNetworkProxy(QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"), server.serverPort()));
-    check(transport.usesProxy(QUrl(QStringLiteral("http://site.example/"))), "联网传输：认得出要走代理");
+    QNetworkProxyFactory::setApplicationProxyFactory(new LauncherProxyFactory(
+        DownloadProxy::Mode::Manual, QStringLiteral("127.0.0.1:%1").arg(server.serverPort())));
+    check(transport.usesProxy(QUrl(QStringLiteral("http://site.example/"))) &&
+              !transport.usesProxy(QUrl(QStringLiteral("http://192.168.1.5:8888/search"))) &&
+              !transport.usesProxy(QUrl(QStringLiteral("http://nas.local/search"))),
+          "联网传输：认得出要走代理，局域网地址不走");
     AgentHttpRequest viaProxy;
     viaProxy.url = QUrl(QStringLiteral("http://site.example/page"));
     viaProxy.followProxy = true;
     response = run(viaProxy);
     check(response.ok && received.startsWith("GET http://site.example/page HTTP/1.1"),
           "联网传输：跟随代理时按域名交给代理", QString::fromUtf8(received.left(200)));
-    QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+    QNetworkProxyFactory::setApplicationProxyFactory(
+        new LauncherProxyFactory(DownloadProxy::Mode::Direct, QString()));
     check(!transport.usesProxy(QUrl(QStringLiteral("http://site.example/"))), "联网传输：直连时不走代理");
-    QNetworkProxy::setApplicationProxy(before);
-    if (system) QNetworkProxyFactory::setUseSystemConfiguration(true);
 
     // 一直不回：到总时限就断；掐断立刻回来。
     answer.clear();

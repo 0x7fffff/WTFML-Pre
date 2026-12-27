@@ -447,21 +447,21 @@ void AgentWebTools::nextService(const QString &requestId) {
         Flight &flight = m_running[requestId];
         const QString service = flight.services.takeFirst();
         const AgentWebSearch::Provider provider = AgentWebSearch::find(service);
-        QList<QList<int>> batches;
-        if (flight.search && !provider.multiQuery) {
-            for (const int index : std::as_const(flight.todo)) batches.append(QList<int>{index});
-        } else {
-            QList<int> batch;
-            for (const int index : std::as_const(flight.todo)) {
-                // 带令牌的网址不交给第三方，留给本机直抓。
-                const QString &input = flight.inputs.at(index);
-                if (flight.search || (!onHost(QUrl(input), provider.unreadableHosts) &&
-                                      !AgentRedaction::containsCredentials(input))) {
-                    batch.append(index);
-                }
+        QList<int> usable;
+        for (const int index : std::as_const(flight.todo)) {
+            // 带令牌的网址不交给第三方，留给本机直抓。
+            const QString &input = flight.inputs.at(index);
+            if (flight.search || (!onHost(QUrl(input), provider.unreadableHosts) &&
+                                  !AgentRedaction::containsCredentials(input))) {
+                usable.append(index);
             }
-            if (batch.isEmpty()) continue;
-            batches.append(batch);
+        }
+        if (usable.isEmpty()) continue;
+        QList<QList<int>> batches;
+        if (flight.search ? provider.multiQuery : provider.multiRead) {
+            batches.append(usable);
+        } else {
+            for (const int index : std::as_const(usable)) batches.append(QList<int>{index});
         }
         const QString key =
             flight.automatic ? QString()
@@ -480,11 +480,8 @@ void AgentWebTools::nextService(const QString &requestId) {
             request.headers = built.headers;
             request.body = built.body;
             request.timeoutMs = flight.search ? kSearchTimeoutMs : AgentWebPolicy::kTimeoutMs;
-            // 自建 SearXNG 可以在本机或局域网，这种地址不走代理。
-            const QHostAddress literal(built.url.host());
-            request.followProxy =
-                !(AgentWebPolicy::isLocalName(built.url.host()) ||
-                  (!literal.isNull() && !AgentWebPolicy::addressAllowed(literal)));
+            // 本机与局域网的地址（自建 SearXNG）由代理规则自己排除。
+            request.followProxy = true;
             requests.append(request);
         }
         flight.outstanding = int(requests.size());
@@ -523,8 +520,12 @@ void AgentWebTools::onServiceReply(const QString &requestId, const QString &serv
         status = reply.status;
         detail = reply.detail;
         if (status == AgentWebSearch::Status::Ok) {
-            flight.hits.append(reply.hits);
-            for (const int index : batch) flight.todo.removeOne(index);
+            for (const int index : batch) {
+                flight.answered.insert(index);
+                // 服务正常但没查到：留在待办里，有下一家就接着试。
+                if (!reply.hits.isEmpty()) flight.todo.removeOne(index);
+            }
+            if (!reply.hits.isEmpty()) flight.hits.append(reply.hits);
         }
     } else if (complete) {
         const AgentWebSearch::ReadReply reply =
@@ -639,7 +640,7 @@ void AgentWebTools::onDirectResponse(const QString &requestId, int index, const 
     }
     AgentWebSearch::Page page;
     page.url = url.toString(QUrl::FullyEncoded);
-    page.text = QString::fromUtf8(response.body);
+    page.text = AgentWebPolicy::decodeText(response.body, response.contentType);
     page.truncated = response.truncated;
     if (response.contentType.contains(QLatin1String("html"), Qt::CaseInsensitive)) {
         static const QRegularExpression title(
@@ -664,7 +665,7 @@ void AgentWebTools::directDone(const QString &requestId, int index, const AgentW
 }
 
 AgentToolResult AgentWebTools::searchResult(const Flight &flight) const {
-    if (flight.hits.isEmpty()) {
+    if (flight.answered.isEmpty()) {
         AgentToolResult failure = flight.problems.value(flight.todo.value(0));
         if (flight.automatic) {
             failure.summary = tr("联网搜索暂时不可用，请稍后重试或在设置中更换搜索服务。");
@@ -700,7 +701,8 @@ AgentToolResult AgentWebTools::searchResult(const Flight &flight) const {
                               {QStringLiteral("untrusted"), true}};
     if (truncated) result.data.insert(QStringLiteral("truncated"), true);
     // 不回显搜索词：否则模型把信息拼成网址搜一次，这个网址就成了「出现过」的。
-    if (!flight.todo.isEmpty()) result.data.insert(QStringLiteral("failedQueries"), flight.todo.size());
+    const qsizetype unanswered = flight.inputs.size() - flight.answered.size();
+    if (unanswered > 0) result.data.insert(QStringLiteral("failedQueries"), unanswered);
     return result;
 }
 
