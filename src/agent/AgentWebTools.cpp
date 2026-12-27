@@ -163,7 +163,8 @@ QList<AgentToolSpec> AgentWebTools::specs() {
         AgentRisk::NetworkRead,
         objectSchema({QStringLiteral("queries"), QStringLiteral("goal")},
                      {{QStringLiteral("queries"),
-                       listField(4, 400,
+                       // 一次最多 3 个：Exa 免费额度下同一刻发 4 个必有一个被拒（步 105 真题评测）。
+                       listField(3, 400,
                                  QStringLiteral("Different wordings or languages of the same "
                                                 "question, searched in parallel."))},
                       {QStringLiteral("goal"),

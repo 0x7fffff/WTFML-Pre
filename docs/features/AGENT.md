@@ -760,7 +760,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 ### 9.5 联网与固定诊断命令
 | 工具 | 下发与审批 | 关键上限 |
 | --- | --- | --- |
-| `web.search` | 默认下发；`逐项确认` 询问（可本会话放行），`自动审批`/`完全访问` 自动；严格外发逐次确认 | `queries` 1–4 个、各 ≤400 字符，`goal` 一句话；结果 ≤10 条、每条 1200 字；超时 10 s |
+| `web.search` | 默认下发；`逐项确认` 询问（可本会话放行），`自动审批`/`完全访问` 自动；严格外发逐次确认 | `queries` 1–3 个、各 ≤400 字符，`goal` 一句话；结果 ≤10 条、每条 1200 字；超时 10 s |
 | `web.fetch` | 同上；有网址没出现过时，`逐项确认`/`自动审批` 都要单独确认，不给会话放行 | `urls` 1–5 个，`goal` 可选；每页 8000 字、合计 24000 字；直抓时响应 ≤2 MB、只收文本类 Content-Type、重定向 ≤5 跳；超时 20 s |
 | `command.diagnose` | 默认关闭且关闭时不下发；开启后属底线清单，三档都逐次确认 | spec 固定：`java -version`(20 s)、`where java`(15 s)、`ping -n 4 <host>`、`nslookup <host>`、`netstat -ano`、`ipconfig /all`（30 s）；host 只接受 `[A-Za-z0-9.:_-]{1,253}`；输出 ≤256 KB；Job Object 清理进程树 |
 
@@ -928,7 +928,7 @@ Collect → AwaitPlanApproval → Execute*（计划内的步骤一次批准覆�
 
 超预算的规则进知识库或工具。三个上限只在 `src/agent/AgentPromptLibrary.cpp` 的常量里（`kMaxCoreBytes` / `kMaxSkillBytes` / `kMaxResidentBytes`），`tools/check-agent-release.ps1` 从那里读，不另存一份；占用达到预算九成时守卫打警告、不判失败，超过才判失败，同一份守卫还核对提示词里没有知识库签名。`verify_agent` 核对组合大小与工具引用有效性。
 
-`core.md` 约定全局执行原则：按玩家最近一条消息的语言回复（无自然语言时跟界面语言）；有工具与权限直接完成，不把手动点菜单当结果；遵守执行控制器的 schema、预算、去重与封口提示；所有结论引用证据 id，不猜测、不索要凭据；写文件/模组/设置前先确认已加载 `repair-plan` 并在唯一修复事务工作区内操作，不直接打开源存档；需要确认或被拒绝时严格遵守边界；明显切换无关问题时调 `workflow.startNewIncident`。崩溃急救的报告状态（`fixed_verified` / `fixed_unverified` / `mitigated` / `not_fixed` / `needs_user`）与细则写在 `assets/agent/skills/crash-rescue.md` 和 `repair-plan.md` 中。
+`core.md` 约定全局执行原则：按玩家最近一条消息的语言回复（无自然语言时跟界面语言）；有工具与权限直接完成，不把手动点菜单当结果；遵守执行控制器的 schema、预算、去重与封口提示；所有结论引用证据 id（`web.*` 不返回证据 id，改为给页面链接），不猜测、不索要凭据；来源不一致时说清各家说法与采信哪边，只列用到的来源，回答长度跟着问题走，没读到的内容只在会改变答案时才说；写文件/模组/设置前先确认已加载 `repair-plan` 并在唯一修复事务工作区内操作，不直接打开源存档；需要确认或被拒绝时严格遵守边界；明显切换无关问题时调 `workflow.startNewIncident`。崩溃急救的报告状态（`fixed_verified` / `fixed_unverified` / `mitigated` / `not_fixed` / `needs_user`）与细则写在 `assets/agent/skills/crash-rescue.md` 和 `repair-plan.md` 中。
 
 工具描述与参数 schema 在各自引擎的 `specs()` 里（文件工具 `AgentToolRegistry.cpp`、启动器 `AgentLauncherTools.cpp`、工作流 `AgentWorkflowEngine.cpp`、skill 加载 `AgentSkillToolEngine.cpp`、联网 `AgentWebTools.cpp`、命令 `AgentCommandTools.cpp`、模组与二分 `AgentModToolEngine.cpp`、启动游戏 `AgentPlayToolEngine.cpp`）。系统提示作为 `messages` 第一条发出，role 按 `systemRole` 适配；控制器每轮只追加一行「当前工作流状态（本地记账，不要复述给用户）：…」。提示词是模型输入，不是界面文案，不包 `tr()`。
 

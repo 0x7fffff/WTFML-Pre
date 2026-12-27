@@ -339,10 +339,10 @@ void testSearch() {
         Bench bench;
         check(bench.search({QStringLiteral("  ")}).status == AgentToolResult::Status::Error &&
                   bench.search({}).status == AgentToolResult::Status::Error &&
-                  bench.search({u"1"_s, u"2"_s, u"3"_s, u"4"_s, u"5"_s}).status ==
+                  bench.search({u"1"_s, u"2"_s, u"3"_s, u"4"_s}).status ==
                       AgentToolResult::Status::Error &&
                   bench.transport.requests.isEmpty(),
-              "联网搜索：空搜索词、超过 4 个都当场拒绝");
+              "联网搜索：空搜索词、超过 3 个都当场拒绝");
     }
     check(AgentExecutionController::Limits::defaults().perTool.value(QStringLiteral("web.search")) == 0 &&
               AgentExecutionController::Limits::defaults().perTool.value(QStringLiteral("web.fetch")) == 0,
