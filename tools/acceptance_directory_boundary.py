@@ -122,8 +122,8 @@ def main():
         check(not second_state.get('mainWindowShown') and not second_state.get('refused'),
               'the second process creates no main window and shows no refusal dialog')
         after = log.read_bytes() if log.exists() else b''
-        check(bool(before) and after.startswith(before), 'refused process does not truncate the first process log')
-        check(first.poll() is None and other.poll() is None, 'both accepted windows survive the refused attempt')
+        check(bool(before) and after.startswith(before), 'second process does not truncate the first process log')
+        check(first.poll() is None and other.poll() is None, 'both accepted windows survive the second attempt')
         check(exit_code(other) == 0 and exit_code(first) == 0, 'accepted windows close normally on their own test timers')
         stderr = (root / 'install-a.stderr.log').read_bytes()
         check(sentinel.encode() not in stderr and stderr.count(b'[acceptance-stress]') == 800,
