@@ -4,7 +4,9 @@
  *
  * 两段职责：
  * 1. `parse()`：把一份崩溃报告、`hs_err_pid` 或游戏日志切成可断言的事实（环境、异常链、
- *    模组清单、mixin 配置名、失败区文本）。纯函数，不读盘。
+ *    模组清单、mixin 配置名、失败区文本）。纯函数，不读盘。失败锚点：报告取第一处异常行；
+ *    日志按行头级别分档，取最后一条最高严重度的（`FATAL` / 未捕获 / 致命异常类型 / `ERROR`，
+ *    无害的 `INFO` / `WARN` 只做兜底），免得日志尾前部一条无害警告把底部真正的崩溃整段吞掉。
  * 2. `build()`：把事实 + 命中规则 + mixin 配置归属组装成工具输出的 JSON，并按证据类型算
  *    嫌疑模组的 `role` 与 `confidence`（封顶 0.95；只被提到的模组不超过 0.4）。
  *
@@ -69,7 +71,7 @@ struct Parsed {
     /// 归一成 `libraries/...` 相对路径或 maven 坐标（不含盘符、用户名、绝对路径）。
     QStringList missingPaths;
     QStringList stackClasses;  ///< 失败区栈帧（`包.类.方法`，去重，最多 40）
-    QString failureRegion;     ///< 首处异常行起的一小段文本（给“被提到”判定用，已截断）
+    QString failureRegion;     ///< 失败锚点起的一小段文本（给“被提到”判定用，已截断）
     int totalLines = 0;
     qint64 totalBytes = 0;
     bool truncated = false;    ///< 输入本身就是截断过的
@@ -99,8 +101,9 @@ struct SnapshotInput {
     qint64 bytes = 0;
     /// 证据 id 从 E<n+1> 开始（同一工具里前面已经有证据时用）。
     int firstEvidenceIndex = 0;
-    /// 最新启动日志原文（报告陈旧时由调用方传入）：规则命中、Fabric 解析与 suspects 的版本
-    /// 按当前这一份重算，不把过期崩溃报告和当前失败混成一条依据。
+    /// 最新启动日志原文（报告陈旧时由调用方传入）：快照里**所有**从文本解析出来的字段（环境、
+    /// 异常、异常链、栈帧、失败区、mixin 配置、模组清单、嫌疑与版本）都按当前这一份算，不把过期
+    /// 崩溃报告和当前失败混成一条依据。调用方已经按它解析过时（`parsed.rawText` 相同）直接复用。
     QString currentLaunchText;
     bool reportStale = false;
 };

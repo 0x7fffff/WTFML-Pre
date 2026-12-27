@@ -69,6 +69,31 @@ QHash<QString, NestedModIds> readNestedModIdsBatch(const QStringList &archives, 
                                                    QString *problem = nullptr,
                                                    const std::function<bool()> &cancelled = {});
 
+/// 一个外层归档里的一个嵌套 JAR（Jar-in-Jar）及它读到的声明条目。
+struct NestedArchiveMetadata {
+    QString entryName;                   ///< 嵌套 JAR 在外层归档里的条目名（`META-INF/jars/x.jar`）
+    QHash<QString, QByteArray> entries;  ///< 读到的条目（键 = 嵌套 JAR 里的条目名）
+};
+
+/**
+ * @brief 批量读外层归档里**嵌套 JAR** 的指定条目（声明文件），不解压到磁盘。
+ *
+ * 整批只起**一个** PowerShell 进程，嵌套条目全部在内存里开（`MemoryStream` → 第二个
+ * `ZipArchive`），与 `readNestedModIdsBatch()` 同一条路；这里只把字节带回来，怎么解析由调用方
+ * 决定（声明格式的解析只有一份实现）。
+ *
+ * 候选嵌套条目 = 外层声明的 `jars[].file`（Fabric / Quilt）+ `META-INF/jarjar/metadata.json`
+ * 的 `jars[].path` + `META-INF/jars/` 目录里的全部 `.jar` 条目。
+ *
+ * @param entryNames 要从每个嵌套 JAR 里读的条目名（每个不超过 1 MiB，最多 16 个）。
+ * @param maxJars 单个外层归档最多读多少个嵌套条目。
+ * @param maxEntryBytes 单个嵌套条目的大小上限（超过就跳过，不读进内存）。
+ * @return 以归档路径为键；没有嵌套条目、或一个条目都没读到的归档不在表里。
+ */
+QHash<QString, QList<NestedArchiveMetadata>> readNestedMetadataBatch(
+    const QStringList &archives, const QStringList &entryNames, int maxJars, qint64 maxEntryBytes,
+    QString *problem = nullptr, const std::function<bool()> &cancelled = {});
+
 /// 打包时的一条：归档里叫什么（`/` 分隔）↔ 盘上哪一份文件。
 struct ZipSource {
     QString entryName;   ///< 归档里的名字，**`/` 分隔**（不是 `\`，见 createZip）

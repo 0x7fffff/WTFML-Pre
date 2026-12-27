@@ -880,8 +880,8 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
 
     QStringList staleReasons;
     QJsonObject latestLaunch;
-    QString analysisText = text;
     QString currentLaunchText;
+    bool currentLaunchTruncated = false;
     // 报告属于哪个实例：读得到 id 且没有一个等于锁定实例，这份报告就不是本次现场。
     // 不看最近一次启动记录在不在 —— 记录丢了也照样认得出「报告是别的实例的」。
     // 报告里顺带提到别的实例时，报的仍是它所属的那一个：命中锁定实例就报锁定实例的 id。
@@ -949,6 +949,7 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
                                        &launcherBytes, &launcherTruncated)) {
                         latestLaunch.insert(QStringLiteral("logSource"), launcher->key);
                         currentLaunchText = launcherText;
+                        currentLaunchTruncated = launcherTruncated;
                         // 与 logs.tail、repair.verify 同一份 A6 分类：authlib 401 / DNS /
                         // 更新检查这类环境噪音只进 nonFatalSignals，不当本次失败。
                         const AgentDiagnosticProjection::LaunchFailureFindings finding =
@@ -959,7 +960,6 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
                                              finding.nonFatalSignals);
                         if (!finding.summary.isEmpty()) {
                             latestLaunch.insert(QStringLiteral("summary"), finding.summary);
-                            analysisText = text + QLatin1Char('\n') + launcherText;
                         }
                     }
                 }
@@ -978,8 +978,14 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
         }
     }
 
+    // 报告陈旧且读得到最新启动日志：解析源就是这一份日志，旧报告只是历史。旧报告拼在前面会让
+    // `parsed` 锁死在旧报告的异常与前 40 帧堆栈上，Mixin 归属扫描也只看得到旧配置（#501 第 1 条）。
+    const bool analyzeCurrentLaunch =
+        !staleReasons.isEmpty() && !currentLaunchText.trimmed().isEmpty();
     AgentCrashSnapshot::SnapshotInput input;
-    input.parsed = AgentCrashSnapshot::parse(analysisText, truncated);
+    input.parsed = analyzeCurrentLaunch
+                       ? AgentCrashSnapshot::parse(currentLaunchText, currentLaunchTruncated)
+                       : AgentCrashSnapshot::parse(text, truncated);
     input.rules = AgentKnowledge::loadCrashRules();
     input.fallback.minecraftVersion = facts.minecraftVersion;
     input.fallback.loader = facts.loaderName;

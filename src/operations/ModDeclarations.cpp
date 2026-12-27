@@ -262,6 +262,12 @@ bool parseEntry(const QString &entryName, const QByteArray &bytes, Declaration *
         declaration->javaBasis = declaration->basis + QStringLiteral(" / java");
         declaration->breaks =
             object.value(QStringLiteral("breaks")).toObject().value(QStringLiteral("minecraft"));
+        const QJsonObject breaksObject = object.value(QStringLiteral("breaks")).toObject();
+        for (auto it = breaksObject.constBegin(); it != breaksObject.constEnd(); ++it) {
+            const QString id = it.key().trimmed().toLower();
+            if (id.isEmpty() || id == QStringLiteral("minecraft")) continue;
+            declaration->breaksById.insert(id, dependencyRangeText(it.value()));
+        }
         collectObjectDependencies(depends, requiredModIds, &declaration->requiredDependencies);
         if (requiredLoaderIds != nullptr) requiredLoaderIds->append(QStringLiteral("fabricloader"));
         // `provides`：别名 id，不是依赖。依赖判定要认它，否则"提供了但没装"会被误报成缺前置。
@@ -307,6 +313,14 @@ bool parseEntry(const QString &entryName, const QByteArray &bytes, Declaration *
         declaration->breaks =
             quiltRange(object.value(QStringLiteral("breaks")).toArray(),
                        QStringLiteral("minecraft"), &problem);
+        for (const QJsonValue &value : object.value(QStringLiteral("breaks")).toArray()) {
+            const QJsonObject entry = value.toObject();
+            const QString id = entry.value(QStringLiteral("id")).toString().trimmed().toLower();
+            if (id.isEmpty() || id == QStringLiteral("minecraft")) continue;
+            // 同一个 id 写了两条时只留第一条，不替用户挑哪一条是真的。
+            if (declaration->breaksById.contains(id)) continue;
+            declaration->breaksById.insert(id, dependencyRangeText(entry.value(QStringLiteral("versions"))));
+        }
         declaration->problem = problem;
         collectQuiltDependencies(depends, requiredModIds, &declaration->requiredDependencies);
         if (requiredLoaderIds != nullptr) requiredLoaderIds->append(QStringLiteral("quilt_loader"));

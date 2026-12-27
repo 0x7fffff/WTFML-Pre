@@ -491,6 +491,60 @@ void runAgentIntelligenceTests() {
                               QJsonArray{QStringLiteral("MEMORY_OOM")});
         check(AgentRepairState::faultTypeOf(plainDiagnosis) == QStringLiteral("memory"),
               "R12：OOM 归到内存那一类");
+
+        // #501 第 7 节：世界/实体/数据包崩溃与 world_load 阶段都归为 world_crash → world_loaded。
+        for (const QString &rule : {QStringLiteral("WORLD_LOAD_FAILURE"),
+                                    QStringLiteral("WORLD_LOCK_CONFLICT"),
+                                    QStringLiteral("DATAPACK_LOAD_FAILED"),
+                                    QStringLiteral("ENTITY_TICK_CRASH")}) {
+            const QJsonObject worldDiagnosis{
+                {QStringLiteral("matchedRules"), QJsonArray{rule}}};
+            const QString fault = AgentRepairState::faultTypeOf(worldDiagnosis);
+            check(fault == QStringLiteral("world_crash") &&
+                      AgentRepairState::milestoneForFault(fault, QString()) ==
+                          QStringLiteral("world_loaded"),
+                  "#501-7：世界相关崩溃规则映射为 world_crash / world_loaded",
+                  rule + QLatin1Char('=') + fault);
+        }
+        const QJsonObject phaseDiagnosis{{QStringLiteral("phase"), QStringLiteral("world_load")}};
+        check(AgentRepairState::faultTypeOf(phaseDiagnosis) == QStringLiteral("world_crash") &&
+                  AgentRepairState::milestoneForFault(
+                      AgentRepairState::faultTypeOf(phaseDiagnosis),
+                      phaseDiagnosis.value(QStringLiteral("phase")).toString()) ==
+                      QStringLiteral("world_loaded"),
+              "#501-7：phase=world_load 映射为 world_crash / world_loaded");
+
+        // 控制器记录 diagnostics.crashSnapshot 结果时兼容读取嵌套的 data.crash.phase。
+        class CrashSnapshotEngine final : public AgentToolEngine {
+        public:
+            QJsonArray schemas() const override { return {}; }
+            bool handles(const QString &internalName) const override {
+                return internalName == QLatin1String("diagnostics.crashSnapshot");
+            }
+            AgentToolResult invoke(const Agent::ToolCall &) override {
+                AgentToolResult result;
+                result.status = AgentToolResult::Status::Ok;
+                result.summary = QStringLiteral("world crash snapshot");
+                result.data = QJsonObject{
+                    {QStringLiteral("crash"),
+                     QJsonObject{{QStringLiteral("phase"), QStringLiteral("world_load")}}},
+                    {QStringLiteral("matchedRules"),
+                     QJsonArray{QStringLiteral("WORLD_LOAD_FAILURE")}}};
+                return result;
+            }
+            AgentToolResult resolveApproval(const QString &, bool) override { return {}; }
+            void cancelPending() override {}
+        };
+        CrashSnapshotEngine crashEngine;
+        AgentExecutionController controller;
+        controller.setEngine(&crashEngine);
+        controller.beginIncident();
+        const AgentToolResult snapshotResult =
+            controller.invoke(toolCall(QStringLiteral("diagnostics.crashSnapshot")));
+        check(snapshotResult.status == AgentToolResult::Status::Ok &&
+                  controller.repairState().requiredMilestone == QStringLiteral("world_loaded"),
+              "#501-7：recordEvidence 从 data.crash.phase 推导 world_loaded 验证目标",
+              controller.repairState().requiredMilestone);
     }
 
     // ---------------------------------------------------------------- R13 审批分档
