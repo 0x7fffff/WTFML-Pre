@@ -36,6 +36,7 @@
 #include "controllers/ActivityCenterController.hpp"
 #include "controllers/AgentController.hpp"
 #include "controllers/AgentGameHostImpl.hpp"
+#include "controllers/GameAskController.hpp"
 #include "controllers/GameSessionController.hpp"
 #include "controllers/HudInstanceOrder.hpp"
 #include "controllers/PlayAfterInstall.hpp"
@@ -232,26 +233,38 @@ void MainWindow::setupHud() {
 }
 
 void MainWindow::setupGameAsk() {
-    // 游戏内提问（#204）：模组连上来的那一条线。通信本身在 `GameBridge`，这里只做两件事 ——
-    // 把 `game.*` 工具的宿主接到智能体控制器上，以及把「游戏里问的一句」交给
-    // `AgentController::sendFromGame()`。小方、分步卡片那些界面由 HUD 那一层接
-    // `GameBridge` 的 `connected` / `actionTriggered` 与智能体控制器的 HUD 信号。
+    // 游戏内提问（#204）：模组连上来的那一条线。通信本身在 `GameBridge`，这里把 `game.*` 工具的宿主
+    // 接到智能体控制器上，把「游戏里问的一句」交给 `AgentController::sendFromGame()`，
+    // 再把游戏起停告诉界面那一层（`GameAskController`：小方、分步卡片、点开的对话框）。
     // NOTE: 不带 Qt 父对象 —— 它由 unique_ptr 持有，两边都管就会删两次。
     m_gameBridge = std::make_unique<GameBridge>();
     m_agentGameHost = std::make_unique<AgentGameHostImpl>(m_gameBridge.get());
     if (m_agentController != nullptr) m_agentController->setGameHost(m_agentGameHost.get());
     GameBridge *bridge = m_gameBridge.get();
     connect(bridge, &GameBridge::asked, this,
-            [this, bridge](const QString &sessionId, const QString &text, const QJsonObject &context) {
+            [this, bridge](const QString &sessionId, const QString &text, QJsonObject context) {
                 if (m_agentController == nullptr) return;
                 // 这一趟游戏跑的是哪个实例（会话键由 GameBridge::sessionKey() 给出，就是会话号）。
                 const QString instanceId =
                     m_launcherManager->session(sessionId.toInt()).versionId;
+                const QJsonObject viewing = m_gameAsk->viewingStep(sessionId);
+                if (!viewing.isEmpty()) context.insert(QStringLiteral("viewingStep"), viewing);
                 const QString reason =
                     m_agentController->sendFromGame(sessionId, instanceId, text, context);
                 // 没能发出去（智能体正忙、没配模型接口等）：把原因发回游戏聊天栏，不能悄悄丢掉。
-                if (!reason.isEmpty()) bridge->message(sessionId, reason);
+                // 小方旁边也写一行：聊天栏那句几秒就淡掉了。
+                if (reason.isEmpty()) return;
+                bridge->message(sessionId, reason);
+                m_gameAsk->showProblem(sessionId, reason);
             });
+
+    m_gameAsk = std::make_unique<GameAskController>(m_agentController, bridge, m_hud, m_settings, [this] {
+        if (activeSurface() == m_hud && !m_hud->isVisible()) showHud();
+    });
+    connect(m_launcherManager, &LauncherManager::gameStarted, this, [this](int sessionId) {
+        const LauncherManager::GameSession game = m_launcherManager->session(sessionId);
+        m_gameAsk->gameStarted(sessionId, game.processId, game.versionId);
+    });
 }
 
 void MainWindow::showHud() {
@@ -261,6 +274,7 @@ void MainWindow::showHud() {
         expandToFull();
         return;
     }
+    m_gameAsk->leaveDialog();
     const bool wasVisible = m_hud->isVisible();
     m_lastSurface = m_hud;
     if (!wasVisible) {
@@ -288,6 +302,7 @@ void MainWindow::expandToFull() {
     // 后面就算有提示收掉，也不要把他拉回 HUD（#4）。
     m_expandedForPrompt = false;
     m_lastSurface = this;
+    if (m_gameAsk != nullptr) m_gameAsk->leaveDialog();
     if (m_hud != nullptr && m_hud->isVisible()) m_hud->hide();
     setWindowState(windowState() & ~Qt::WindowMinimized);
     show();

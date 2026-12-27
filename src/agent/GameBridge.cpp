@@ -42,10 +42,9 @@ bool sameToken(const QByteArray &left, const QByteArray &right) {
     return diff == 0;
 }
 
-/// 只认 `next` / `prev` / `explain` 三个动作；别的值忽略（通信约定 v1）。
+/// 只认 `next` / `prev` 两个动作；别的值忽略（通信约定 v1）。
 bool isKnownAction(const QString &action) {
-    return action == QLatin1String("next") || action == QLatin1String("prev") ||
-           action == QLatin1String("explain");
+    return action == QLatin1String("next") || action == QLatin1String("prev");
 }
 
 }  // namespace
@@ -133,12 +132,22 @@ void GameBridge::endSession(const QString &sessionId) {
     refreshActiveSession();
 }
 
+bool GameBridge::hasSession(const QString &sessionId) const { return slotForSession(sessionId) >= 0; }
+
 bool GameBridge::isConnected(const QString &sessionId) const {
     const int index = slotForSession(sessionId);
     return index >= 0 && m_slots.at(index).socket != nullptr;
 }
 
+QJsonObject GameBridge::keys(const QString &sessionId) const {
+    return isConnected(sessionId) ? m_slots.at(slotForSession(sessionId)).keys : QJsonObject();
+}
+
 QString GameBridge::activeSessionId() const { return m_activeSessionId; }
+
+void GameBridge::activate(const QString &sessionId) {
+    if (isConnected(sessionId)) m_activeSessionId = sessionId;
+}
 
 bool GameBridge::query(const QString &sessionId, const QString &name, const QJsonObject &args,
                        QueryCompletion done, QString *problem) {

@@ -22,7 +22,6 @@
 
 | 项目 | 当前边界 | 恢复条件 |
 | --- | --- | --- |
-| HUD 第三期「游戏内提问」 | `/wtf` 客户端命令未做，HUD 的智能体只在启动器里对话；备忘见 [#204](https://github.com/Hyperlands/WTFML/issues/204) | 用户确认开工 |
 | 智能体按证据提示「再采一次同类」的度量（原 R22） | 已知写操作后按工具域复用证据、结果写 `newInformation=false`（[#217](https://github.com/Hyperlands/WTFML/issues/217)）；评测器已有 `reusedEvidence` / `reusedRepeat` 统计，缺真实模型基线 | 有 API 密钥复跑 31 例真实模型基线后，按同类采集的重复次数评估 |
 | Minecraft 登录令牌迁移到 Windows 凭据管理器 | 现有 `TokenStore` 与 DPAPI 保持 | 单独立项，先定多账号迁移、回滚、旧值兼容与跨用户边界 |
 | 工具箱独立窗口、搜索、彩蛋 | 产品范围未定 | 用户选定范围 |

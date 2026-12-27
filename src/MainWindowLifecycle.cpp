@@ -32,6 +32,7 @@
 #include "controllers/AgentController.hpp"
 #include "controllers/AgentLauncherHostImpl.hpp"
 #include "controllers/AgentGameHostImpl.hpp"
+#include "controllers/GameAskController.hpp"
 #include "controllers/AgentPlayHostImpl.hpp"
 #include "agent/GameBridge.hpp"
 #include "controllers/BackupController.hpp"
@@ -101,6 +102,7 @@ MainWindow::~MainWindow() {
     // 条照样得留：等的活儿在控制器里，等这一下得在这一层发。
     m_instanceIconController->waitForLookup();
     m_instanceUpdateCheck->waitForLookup();
+    m_gameAsk.reset();  // 它拿着 m_hud
     delete m_hud;  // 无父窗口（见 MainWindowHud.cpp 文件头），Qt 不会顺手删
     delete m_ui;
 }

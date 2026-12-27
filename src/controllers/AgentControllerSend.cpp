@@ -67,38 +67,6 @@ void AgentController::sendFromHud(const QString &text) {
 
 QString AgentController::sendFromGame(const QString &gameSessionKey, const QString &instanceId,
                                       const QString &text, const QJsonObject &context) {
-    // 现场（版本、加载器、维度、手持物品）只进 `modelContext`：用户气泡里还是玩家问的那句话。
-    const QString contextLine = AgentGameAsk::contextLine(context);
-    const QString reason = sendGameAsk(gameSessionKey, instanceId, text, contextLine);
-    // 这一个游戏会话最近一次报来的现场留着：「没看懂」那条消息也要带上现场行。
-    if (!contextLine.isEmpty()) m_gameContextLines.insert(gameSessionKey, contextLine);
-    else m_gameContextLines.remove(gameSessionKey);
-    return reason;
-}
-
-QString AgentController::explainStep(const QString &gameSessionKey, const QString &stepTitle,
-                                     const QString &stepBody) {
-    // 「没看懂」的那一步也摆进 `modelContext`：气泡里只有一句「这一步没有看懂」，
-    // 模型看到的是完整的那一步，才知道要讲细的是哪一步。现场行一起带上（in-game 手册只对
-    // 带 `In-game context` 那一行的消息生效）。
-    const QString explain = AgentGameAsk::explainLine(stepTitle, stepBody);
-    if (explain.isEmpty()) return {};
-    const QString contextLine = m_gameContextLines.value(gameSessionKey);
-    const QString message = contextLine.isEmpty() ? explain
-                                                  : contextLine + QLatin1Char('\n') + explain;
-    return sendGameAsk(gameSessionKey, QString(),
-                       QCoreApplication::translate("AgentController", "这一步没有看懂，请讲得更详细。"),
-                       message);
-}
-
-void AgentController::forgetGameSession(const QString &gameSessionKey) {
-    if (gameSessionKey.isEmpty()) return;
-    m_gameSessions.remove(gameSessionKey);
-    m_gameContextLines.remove(gameSessionKey);
-}
-
-QString AgentController::sendGameAsk(const QString &gameSessionKey, const QString &instanceId,
-                                     const QString &text, const QString &contextLine) {
     const QString trimmed = text.trimmed();
     if (trimmed.isEmpty()) return {};
     // 先查能不能发：不能发就回一句原因（由调用方发回游戏聊天栏），不建会话、不发消息、
@@ -143,12 +111,16 @@ QString AgentController::sendGameAsk(const QString &gameSessionKey, const QStrin
     // 锁到这一次游戏的实例（与文件缺失转发同一个写法）。
     lockInstanceForHandoff(findInstance(instanceId, false));
     // 游戏内只答不改：`in-game` 手册只在没加载过时附一次（去重由 loadedSkills 管）。
-    m_pendingGameContext = contextLine;
+    // 现场只进 `modelContext`：用户气泡里还是玩家问的那句话。
+    m_pendingGameContext = AgentGameAsk::contextLine(context);
     m_pendingAttachSkills.append(QStringLiteral("in-game"));
     refreshChipBar();
+    emit gameTurnStarting(gameSessionKey);
     onSend(trimmed, {});
     return {};
 }
+
+void AgentController::forgetGameSession(const QString &gameSessionKey) { m_gameSessions.remove(gameSessionKey); }
 
 void AgentController::onSend(const QString &text,
                              const QList<AgentView::PendingAttachment> &attachments) {

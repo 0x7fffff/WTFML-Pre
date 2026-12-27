@@ -827,6 +827,9 @@ int UiAgentCheck() {
     }
     check(scriptEscaped, "智能体 UI：消息里的原始 script 被转义");
     check(codeRendered, "智能体 UI：围栏代码块渲染成 pre/code");
+    check(AgentMarkdown::toHtml(QStringLiteral("放好材料。\n[[recipe:minecraft:beacon]]\n再取出。\n[[recipe:mine")) ==
+              QStringLiteral("<p>放好材料。</p><p>再取出。</p>"),
+          "智能体 UI：游戏内回答里的合成表标记不显示出来");
     check(!AgentMarkdown::toHtml(QStringLiteral("<img src=x onerror=1>"))
                .contains(QStringLiteral("<img")),
           "智能体 UI：不生成远程 img");
@@ -1522,6 +1525,12 @@ int UiAgentCheck() {
             QStringLiteral("agentDiagnoseCommandsToggle"));
         check(diagnose != nullptr, "智能体 UI：设置页有诊断命令开关");
         check(settingsPage.diagnoseCommands(), "智能体 UI：诊断命令开关状态能读回");
+        settingsPage.setGameAsk(false);
+        auto *gameAsk = settingsPage.findChild<ToggleSwitch *>(QStringLiteral("agentGameAskToggle"));
+        check(gameAsk != nullptr && !gameAsk->isChecked() && !settingsPage.gameAsk(),
+              "智能体 UI：设置页有「游戏内提问」开关，按存着的值回填");
+        if (gameAsk != nullptr) gameAsk->setChecked(true);
+        check(settingsPage.gameAsk(), "智能体 UI：「游戏内提问」开关状态能读回");
         settingsPage.close();
     }
     {

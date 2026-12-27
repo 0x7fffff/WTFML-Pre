@@ -1753,25 +1753,6 @@ int MwAgentChecks(QApplication &app) {
         check(controller->currentSessionId() == gameSession,
               "游戏内提问：玩家切走后，提问回到游戏那条对话", controller->currentSessionId());
 
-        // 「没看懂」那条消息也带上这次游戏的现场行，同样发到游戏那条对话。
-        controller->selectSessionForTest(decoySession);
-        const int startsBeforeExplain = fake.starts;
-        check(controller->explainStep(firstKey, QStringLiteral("先做玻璃"),
-                                      QStringLiteral("挖三个玻璃。"))
-                  .isEmpty(),
-              "游戏内提问：没看懂那一问发得出去");
-        check(waitFor([&] { return fake.starts == startsBeforeExplain + 1; }) &&
-                  waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }),
-              "游戏内提问：没看懂那一问答完");
-        check(controller->currentSessionId() == gameSession,
-              "游戏内提问：没看懂也发到游戏那条对话", controller->currentSessionId());
-        const QString explainContext = fake.lastRequest.messages.isEmpty()
-                                           ? QString()
-                                           : fake.lastRequest.messages.constLast().modelContext;
-        check(explainContext.contains(QStringLiteral("In-game context reported by the game")) &&
-                  explainContext.contains(QStringLiteral("did not understand")),
-              "游戏内提问：没看懂那条消息带着现场行", explainContext.left(200));
-
         // 换一次游戏：另起一条对话。
         const QString secondKey = GameBridge::sessionKey(12);
         const int startsBeforeNewGame = fake.starts;
