@@ -66,7 +66,7 @@ Forge 1.20.1 连服时会把模组名单报给服务器，Fabric 和 NeoForge �
 | `type` | 字段 |
 | --- | --- |
 | `hello` | 首条。`protocol`（1）、`token`、`mod`、`minecraft`、`loader`（`fabric` / `forge` / `neoforge`）、`loaderVersion`、`keys` |
-| `keys` | 玩家改键后发。`keys` 含 `ask`、`prev`、`next`、`explain`，值是游戏里显示的键名 |
+| `keys` | 玩家改键或换语言后发，刚启动语言表载好时也会补发一次。`keys` 含 `ask`、`prev`、`next`、`explain`，值是游戏里显示的键名 |
 | `ask` | `text`、`context`（`dimension`、`heldItem`、`offhandItem`，没有就不写） |
 | `action` | `action`：`prev` / `next` / `explain` |
 | `result` | `id`、`ok`，成功给 `data`，失败给 `error` |
@@ -83,9 +83,11 @@ Forge 1.20.1 连服时会把模组名单报给服务器，Fabric 和 NeoForge �
 
 - `context`：无参。除现场外还有版本、加载器、`multiplayer`、`language`、`jei`、`mods`。
 - `items`：`text`、`limit`（默认 20）。按中文名、屏幕上的名字或 ID 找，完全相同的排前面。
-- `recipes`：`item`、`mode`（`make` 怎么做，`use` 能做什么）、`limit`（默认 10）。返回 `recipes` 和 `complete`。
+- `recipes`：`item`、`mode`（`make` 怎么做，`use` 能做什么）、`limit`（默认 10）。返回 `recipes` 和 `complete`。给盔甲上纹饰只算纹饰模板的用途，不算材料和盔甲的；装了 JEI 时由 JEI 补在最后。铁砧上的修理和附魔不算做法。
 
-物品写成 `id`、`name`（玩家屏幕上的名字）、`zh`（和 `name` 不同时才有）、`count`。每条配方：
+药水、附魔书这类靠附加数据区分的物品共用一个 ID，`items` 找不到「力量药水」，`recipes` 也只按默认的那一种查。酿造只有装了 JEI 才查得到，从材料的 `use` 查，如 `minecraft:nether_wart`。
+
+物品写成 `id`、`name`（玩家屏幕上的名字）、`zh`（中文名，游戏不是中文时才有）、`count`。来自 JEI 的配方数量为 1 时不写 `count`。每条配方：
 
 | 字段 | 说明 |
 | --- | --- |
@@ -117,9 +119,14 @@ Forge 1.20.1 连服时会把模组名单报给服务器，Fabric 和 NeoForge �
 
 26.x 每个小版本之间都有不兼容改动，每个小版本要单独编。
 
-## 未覆盖
+## 进游戏实测
 
-| 项目 | 原因 |
+五个目标都在真窗口里测过（2026-12-27，单人，空 mods 与只装 JEI 各一遍；Fabric 26.2 另测约 90 个模组的整合包；Fabric 26.2 和 1.20.1 另测连本机原版服务端）：进世界、预填与补全、中文输入、四个键与改键、三种查询、断线提示与重连、`/wtf` 不发给服务器。NeoForge 和 Forge 1.20.1 另测了点击聊天里的 `/wtf` 链接不会提问。
+
+已知限制：
+
+| 现象 | 说明 |
 | --- | --- |
-| 真窗口里的按键、聊天栏预填、按键设置页、真 JEI 的配方 | 要进游戏 |
-| Forge 1.20.1 成品 jar 里访问游戏的代码 | 成品用混淆名，开发环境里只能验到加载器认得它、入口类能执行 |
+| 26.2 以前，输入法处在中文状态时四个键没反应 | 原版的 `T`、`E` 也一样，按 Shift 切到英文就恢复。26.2 的游戏自己会在游玩时关掉输入法 |
+| 别的模组占了同一个键 | Tweakeroo 这类自带热键系统的模组会先截走按键，原版按键设置页也看不出冲突。改我们的键位即可 |
+| 26.2 多人且没装 JEI 时查不到未解锁的配方 | 服务器不发，`complete` 为 false。装了 JEI 会补上，`complete` 仍为 false |

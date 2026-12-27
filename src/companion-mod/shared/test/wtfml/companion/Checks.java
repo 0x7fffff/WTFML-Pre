@@ -147,6 +147,9 @@ final class Checks {
 			JsonArray sword = recipes.apply("minecraft:netherite_sword", false);
 			check(sword.size() == 1 && sword.get(0).getAsJsonObject().getAsJsonArray("slots").toString().matches(".*netherite_upgrade.*diamond_sword.*netherite_ingot.*"), sword);
 			check(recipes.apply("minecraft:iron_chestplate", false).size() == 1, "盔甲纹饰不算做法");
+			String redstone = recipes.apply("minecraft:redstone", true).toString();
+			check(redstone.contains("minecraft:repeater") && !redstone.contains("armor_trim"), "盔甲纹饰不算红石的用途");
+			check(recipes.apply("minecraft:coast_armor_trim_smithing_template", true).size() == 2, "纹饰模板的用途：上纹饰、复制自己");
 			check(recipes.apply("minecraft:bedrock", false).size() == 0, "没有配方的物品");
 		}
 	}

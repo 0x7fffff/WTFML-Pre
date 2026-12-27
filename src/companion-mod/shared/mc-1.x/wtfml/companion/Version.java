@@ -102,6 +102,8 @@ final class Version {
 	}
 
 	private static boolean uses(Recipe<?> recipe, ItemStack wanted) {
+		// 盔甲纹饰只算模板的用途：每种纹饰一份，会把红石、铁锭真正的用途挤到 limit 外
+		if (recipe instanceof SmithingTrimRecipe trim) return trim.isTemplateIngredient(wanted);
 		if (recipe instanceof SmithingRecipe table) return table.isTemplateIngredient(wanted) || table.isBaseIngredient(wanted) || table.isAdditionIngredient(wanted);
 		return recipe.getIngredients().stream().anyMatch(ingredient -> ingredient.test(wanted));
 	}
