@@ -4,15 +4,31 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.RegistryOps;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.packs.PackLocationInfo;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.PathPackResources;
+import net.minecraft.server.packs.repository.PackSource;
+import net.minecraft.server.packs.resources.MultiPackResourceManager;
+import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
+import net.minecraft.util.Util;
 import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -24,6 +40,8 @@ import wtfml.companion.mixin.ClientRecipeBookAccessor;
 /** 26.2：配方自带展示数据；多人服务器只把已解锁的配方发给客户端。 */
 final class Version {
 	private static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("wtfml_companion", "main"));
+	private static RegistryAccess defaultsFor;
+	private static CompletableFuture<List<RecipeHolder<?>>> defaults;
 
 	static KeyMapping key(String name, int code) {
 		return new KeyMapping("key.wtfml_companion." + name, code, CATEGORY);
@@ -61,6 +79,30 @@ final class Version {
 			if (found.size() < limit && matches(entry.display(), item, use, context)) found.add(describe(entry.display(), context));
 		}
 		return false;
+	}
+
+	/** 从游戏和模组自带的数据里补配方。要解析一千多个文件，放后台线程；每次连服读一次。 */
+	static CompletableFuture<Void> addDefaults(Minecraft minecraft, Item item, boolean use, int limit, JsonArray found) {
+		RegistryAccess registries = minecraft.level.registryAccess(); // 换服、换世界会换一份，换维度不会
+		ContextMap context = SlotDisplayContext.fromLevel(minecraft.level);
+		if (defaultsFor != registries) {
+			defaultsFor = registries;
+			defaults = CompletableFuture.supplyAsync(() -> loadDefaults(registries), Util.backgroundExecutor());
+		}
+		return defaults.thenAcceptAsync(recipes -> {
+			addRecipes(recipes, item, use, limit, registries, context, found);
+			found.forEach(recipe -> recipe.getAsJsonObject().addProperty("source", "default"));
+		}, minecraft);
+	}
+
+	private static List<RecipeHolder<?>> loadDefaults(RegistryAccess registries) {
+		long start = System.nanoTime();
+		List<PackResources> packs = Loader.roots().stream()
+				.<PackResources>map(root -> new PathPackResources(new PackLocationInfo(root.toString(), Component.empty(), PackSource.BUILT_IN, Optional.empty()), root)).toList();
+		Map<Identifier, Recipe<?>> recipes = new TreeMap<>();
+		SimpleJsonResourceReloadListener.scanDirectory(new MultiPackResourceManager(PackType.SERVER_DATA, packs), Registries.RECIPE, registries.createSerializationContext(JsonOps.INSTANCE), Recipe.CODEC, recipes);
+		Companion.LOG.info("读了 {} 份默认配方，用时 {} 毫秒", recipes.size(), (System.nanoTime() - start) / 1000000);
+		return recipes.entrySet().stream().<RecipeHolder<?>>map(entry -> new RecipeHolder<>(ResourceKey.create(Registries.RECIPE, entry.getKey()), entry.getValue())).toList();
 	}
 
 	static void addRecipes(Iterable<RecipeHolder<?>> recipes, Item item, boolean use, int limit, HolderLookup.Provider registries, ContextMap context, JsonArray found) {

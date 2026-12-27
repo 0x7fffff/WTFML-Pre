@@ -6,6 +6,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -21,10 +22,9 @@ public final class Companion {
 	private static final String COMMAND = "wtf";
 
 	private static final KeyMapping ASK = Version.key("ask", InputConstants.KEY_GRAVE);
-	private static final KeyMapping PREV = Version.key("prev", InputConstants.KEY_COMMA);
-	private static final KeyMapping NEXT = Version.key("next", InputConstants.KEY_PERIOD);
-	private static final KeyMapping EXPLAIN = Version.key("explain", InputConstants.KEY_SEMICOLON);
-	public static final List<KeyMapping> KEYS = List.of(ASK, PREV, NEXT, EXPLAIN);
+	private static final KeyMapping PREV = Version.key("prev", InputConstants.KEY_SEMICOLON);
+	private static final KeyMapping NEXT = Version.key("next", InputConstants.KEY_APOSTROPHE);
+	public static final List<KeyMapping> KEYS = List.of(ASK, PREV, NEXT);
 
 	private static Link link;
 	private static volatile JsonObject keyNames;
@@ -48,7 +48,6 @@ public final class Companion {
 		while (ASK.consumeClick()) Version.openChat(minecraft, "/" + COMMAND + " ");
 		while (PREV.consumeClick()) act("prev");
 		while (NEXT.consumeClick()) act("next");
-		while (EXPLAIN.consumeClick()) act("explain");
 	}
 
 	private static JsonObject hello() {
@@ -113,20 +112,32 @@ public final class Companion {
 		try {
 			JsonObject args = query.has("args") ? query.getAsJsonObject("args") : new JsonObject();
 			String name = query.get("name").getAsString();
-			result.add("data", switch (name) {
-				case "context" -> GameData.context();
-				case "items" -> GameData.items(args.get("text").getAsString(), limit(args, 20));
+			CompletableFuture<JsonObject> data = switch (name) {
+				case "context" -> CompletableFuture.completedFuture(GameData.context());
+				case "items" -> CompletableFuture.completedFuture(GameData.items(args.get("text").getAsString(), limit(args, 20)));
 				case "recipes" -> GameData.recipes(args.get("item").getAsString(), args.has("mode") && args.get("mode").getAsString().equals("use"), limit(args, 10));
 				default -> throw new IllegalArgumentException("不认识的查询：" + name);
+			};
+			data.whenComplete((value, error) -> {
+				if (error != null) fail(result, error);
+				else succeed(result, value);
 			});
-			result.addProperty("ok", true);
-			if (link.send(result)) return;
-			result.remove("data");
-			fail(result, "结果超过 1 MiB，请减小 limit");
 		} catch (RuntimeException e) {
-			fail(result, String.valueOf(e.getMessage()));
-			LOG.warn("取数失败", e);
+			fail(result, e);
 		}
+	}
+
+	private static void succeed(JsonObject result, JsonObject data) {
+		result.add("data", data);
+		result.addProperty("ok", true);
+		if (link.send(result)) return;
+		result.remove("data");
+		fail(result, "结果超过 1 MiB，请减小 limit");
+	}
+
+	private static void fail(JsonObject result, Throwable error) {
+		fail(result, String.valueOf(error.getMessage()));
+		LOG.warn("取数失败", error);
 	}
 
 	private static void fail(JsonObject result, String error) {
