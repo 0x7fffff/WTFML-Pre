@@ -448,9 +448,16 @@ void MainWindow::onBottomBarPanelAction(bool account, const QString &key, int ac
             openInstanceSettings(game.versionId);
             return;
         }
-        case kRunningPanelLogAction:
+        case kRunningPanelLogAction: {
+            const LauncherManager::GameSession game = m_launcherManager->session(key.toInt());
+            if (game.adopted) {
+                // 接回来的会话没有输出管道（随上一趟启动器一起没了）：看实例自己写的那一份。
+                m_gameSessionController->openInstanceLogFile(game.versionId);
+                return;
+            }
             openGameLogForSession(key.toInt());
             return;
+        }
         default:
             return;
     }
