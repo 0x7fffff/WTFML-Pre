@@ -311,6 +311,7 @@ set(HEADER_FILES
     src/manage/FolderManager.hpp
     src/manage/InstanceFiles.hpp
     src/manage/InstanceIconLookup.hpp
+    src/manage/ItemIcons.hpp
     src/manage/ModpackImport.hpp
     src/manage/ModpackExport.hpp
     src/manage/InstanceExport.hpp
@@ -736,6 +737,7 @@ set(SOURCE_FILES
     src/manage/FolderManager.cpp
     src/manage/InstanceFiles.cpp
     src/manage/InstanceIconLookup.cpp
+    src/manage/ItemIcons.cpp
     src/manage/InstanceGroupStore.cpp
     src/manage/ModpackImport.cpp
     src/manage/ModpackInstallReport.cpp
