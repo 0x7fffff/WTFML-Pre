@@ -245,7 +245,16 @@ void MainWindow::refreshAccountSkin(bool forceCapeRefresh) {
         }
         if (token.isEmpty()) {
             m_accountSkinDialog->setCapeLoading({});
-            m_accountSkinDialog->setStatusError(error, uuid);
+            // 按失败分类给话：网络问题说「检查网络或代理后重试」，凭据失效说「重新登录」。
+            // 直接摆错误串的话，用户分不清这两件事。
+            const AuthManager::RefreshFailureKind kind = m_authManager->lastRefreshFailureKind();
+            QString text = error;
+            if (kind == AuthManager::RefreshFailureKind::ReloginRequired) {
+                text = tr("登录凭据已失效，请重新登录微软账号。");
+            } else if (kind == AuthManager::RefreshFailureKind::Network) {
+                text = tr("网络连接失败，无法刷新登录凭据：%1").arg(error);
+            }
+            m_accountSkinDialog->setStatusError(text, uuid);
             return;
         }
     }

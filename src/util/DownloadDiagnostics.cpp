@@ -268,7 +268,12 @@ void logEnvironment() {
                   envText("no_proxy")));
     line(QStringLiteral("proxy-application: %1").arg(proxyText(QNetworkProxy::applicationProxy())));
     for (const char *urlText : {"https://launchermeta.mojang.com",
-                                "https://bmclapi2.bangbang93.com"}) {
+                                "https://bmclapi2.bangbang93.com",
+                                // 登录链那四台：刷新失败时最常卡住的就是它们（XSTS 那一步）。
+                                "https://login.microsoftonline.com",
+                                "https://user.auth.xboxlive.com",
+                                "https://xsts.auth.xboxlive.com",
+                                "https://api.minecraftservices.com"}) {
         const QUrl url(QString::fromLatin1(urlText));
         const QList<QNetworkProxy> proxies =
             QNetworkProxyFactory::systemProxyForQuery(QNetworkProxyQuery(url));

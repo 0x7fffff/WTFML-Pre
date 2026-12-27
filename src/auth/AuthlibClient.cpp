@@ -28,13 +28,25 @@ constexpr char kAgentSha256[] =
     "9c7f4343e6c82034958ffb48c14a2cb0c85928be7283103ce17da00c6d5a7b10";
 // 350 KB 左右；给一个上限，避免"上游把地址卖了"之后把几百 MB 读进内存。
 constexpr int kMaxAgentBytes = 8 * 1024 * 1024;
+// 元数据、validate、refresh 这几发最多发几次（瞬时失败时）。登录那一发不走这条，见 postAuth()。
+constexpr int kAuthAttempts = 3;
 
 // 登录与续期可能返回多个角色，留出比服务器元数据更大的限额。
 // 成功时取角色，失败时只取错误详情，两条分支各自解析一次。
-HttpClient::Reply postAuth(QNetworkAccessManager *manager, const QUrl &url, const QJsonObject &body) {
+//
+// `retry` = 瞬时失败（超时、连接被掐、5xx）时再试几次。密码那一发（authenticate）**不重试**：
+// 重发一次密码可能让服务器把它算成又一次失败尝试，凭空多一次锁号风险。
+HttpClient::Reply postAuth(QNetworkAccessManager *manager, const QUrl &url, const QJsonObject &body,
+                           bool retry = false) {
     constexpr int maxBytes = 2 * 1024 * 1024;
-    return HttpClient::send(manager, url, HttpClient::Verb::Post,
-                            QJsonDocument(body).toJson(QJsonDocument::Compact),
+    const QByteArray payload = QJsonDocument(body).toJson(QJsonDocument::Compact);
+    if (retry) {
+        return HttpClient::sendWithRetries(manager, url, HttpClient::Verb::Post, payload,
+                                           QByteArrayLiteral("application/json"), {},
+                                           HttpClient::kDefaultTimeoutMs, kAuthAttempts, {}, maxBytes,
+                                           HttpClient::ResponseFormat::Raw);
+    }
+    return HttpClient::send(manager, url, HttpClient::Verb::Post, payload,
                             QByteArrayLiteral("application/json"), {}, HttpClient::kDefaultTimeoutMs,
                             {}, maxBytes, HttpClient::ResponseFormat::Raw);
 }
@@ -197,14 +209,15 @@ bool AuthlibClient::resolveServer(QNetworkAccessManager *manager, const QString 
     // 逐跳校验（每一跳都重新过 normalizeApiRoot 那套规则），最多 3 跳 —— 正常只有一跳，
     // 有环或者被人摆了一串跳转时在这里停住。
     for (int hop = 0; hop < 3; ++hop) {
-        const HttpClient::Reply reply = HttpClient::send(
+        const HttpClient::Reply reply = HttpClient::sendWithRetries(
             manager, current, HttpClient::Verb::Get, {}, {}, {}, HttpClient::kDefaultTimeoutMs,
-            {}, kMaxMetadataBytes, HttpClient::ResponseFormat::Raw);
+            kAuthAttempts, {}, kMaxMetadataBytes, HttpClient::ResponseFormat::Raw);
         if (reply.bodyTooLarge) {
             return fail(tr("认证服务器返回的内容过大，已停止读取。"), Failure::Other);
         }
         if (!reply.networkError.isEmpty()) {
-            return fail(tr("连不上认证服务器：%1").arg(reply.networkError), Failure::Network);
+            return fail(HttpClient::networkFailureText(reply, current, tr("连不上认证服务器")),
+                        Failure::Network);
         }
         if (reply.status == HttpClient::kStatusTooManyRequests || reply.status >= 500) {
             return fail(errorText(reply.status, reply.raw, failure), Failure::Network);
@@ -267,7 +280,7 @@ bool AuthlibClient::login(QNetworkAccessManager *manager, const AuthlibServer &s
     }
     if (!reply.networkError.isEmpty()) {
         if (error != nullptr) {
-            *error = tr("连不上认证服务器：%1").arg(reply.networkError);
+            *error = HttpClient::networkFailureText(reply, url, tr("连不上认证服务器"));
         }
         if (failure != nullptr) {
             *failure = Failure::Network;
@@ -329,7 +342,7 @@ bool AuthlibClient::refresh(QNetworkAccessManager *manager, const AuthlibServer 
 
     QUrl url = server.apiRoot;
     url.setPath(server.apiRoot.path() + QStringLiteral("/authserver/refresh"));
-    const HttpClient::Reply reply = postAuth(manager, url, body);
+    const HttpClient::Reply reply = postAuth(manager, url, body, /*retry=*/true);
     if (reply.bodyTooLarge) {
         if (error != nullptr) *error = tr("认证服务器返回的内容过大，已停止读取。");
         if (failure != nullptr) *failure = Failure::Other;
@@ -337,7 +350,7 @@ bool AuthlibClient::refresh(QNetworkAccessManager *manager, const AuthlibServer 
     }
     if (!reply.networkError.isEmpty()) {
         if (error != nullptr) {
-            *error = tr("连不上认证服务器：%1").arg(reply.networkError);
+            *error = HttpClient::networkFailureText(reply, url, tr("连不上认证服务器"));
         }
         if (failure != nullptr) {
             *failure = Failure::Network;
@@ -398,7 +411,7 @@ bool AuthlibClient::validate(QNetworkAccessManager *manager, const AuthlibServer
 
     QUrl url = server.apiRoot;
     url.setPath(server.apiRoot.path() + QStringLiteral("/authserver/validate"));
-    const HttpClient::Reply reply = postAuth(manager, url, body);
+    const HttpClient::Reply reply = postAuth(manager, url, body, /*retry=*/true);
     if (reply.bodyTooLarge) {
         if (error != nullptr) *error = tr("认证服务器返回的内容过大，已停止读取。");
         if (failure != nullptr) *failure = Failure::Other;
@@ -406,7 +419,7 @@ bool AuthlibClient::validate(QNetworkAccessManager *manager, const AuthlibServer
     }
     if (!reply.networkError.isEmpty()) {
         if (error != nullptr) {
-            *error = tr("连不上认证服务器：%1").arg(reply.networkError);
+            *error = HttpClient::networkFailureText(reply, url, tr("连不上认证服务器"));
         }
         if (failure != nullptr) {
             *failure = Failure::Network;
@@ -538,28 +551,40 @@ QString AuthlibClient::agentJarPath() {
                                            .arg(agentVersion());
 }
 
-QString AuthlibClient::ensureAgentJar(QNetworkAccessManager *manager, QString *error) {
-    const auto fail = [error](const QString &message) {
+QString AuthlibClient::localAgentJar() {
+    const QString path = agentJarPath();
+    const QByteArray want = agentSha256().toLatin1();
+    // 盘上那份先按哈希认：改过 / 下了一半的文件都不能拿去当 agent。
+    QFile existing(path);
+    // 先按大小挡一道：盘上那个位置放着一个大文件时（不是我们下的），整份读进内存算哈希
+    // 没有任何意义 —— 超过上限的一律当"不是这个版本的 agent"。
+    if (!existing.exists() || existing.size() > kMaxAgentBytes || !existing.open(QIODevice::ReadOnly)) {
+        return QString();
+    }
+    const QByteArray digest = QCryptographicHash::hash(existing.readAll(), QCryptographicHash::Sha256).toHex();
+    return digest == want ? path : QString();
+}
+
+QString AuthlibClient::ensureAgentJar(QNetworkAccessManager *manager, QString *error,
+                                      Failure *failure) {
+    if (failure != nullptr) {
+        *failure = Failure::None;
+    }
+    const auto fail = [error, failure](const QString &message, Failure kind) {
         if (error != nullptr) {
             *error = message;
+        }
+        if (failure != nullptr) {
+            *failure = kind;
         }
         return QString();
     };
 
     const QString path = agentJarPath();
     const QByteArray want = agentSha256().toLatin1();
-    // 盘上那份先按哈希认：改过 / 下了一半的文件都不能拿去当 agent。
-    {
-        QFile existing(path);
-        // 先按大小挡一道：盘上那个位置放着一个大文件时（不是我们下的），整份读进内存算哈希
-        // 没有任何意义 —— 超过上限的一律当"不是这个版本的 agent"，重新下载。
-        if (existing.exists() && existing.size() <= kMaxAgentBytes && existing.open(QIODevice::ReadOnly)) {
-            const QByteArray digest =
-                QCryptographicHash::hash(existing.readAll(), QCryptographicHash::Sha256).toHex();
-            if (digest == want) {
-                return path;
-            }
-        }
+    const QString cached = localAgentJar();
+    if (!cached.isEmpty()) {
+        return cached;
     }
 
     // 下载地址是 GitHub 的 release 资源，会 302 到 objects.githubusercontent.com。
@@ -578,7 +603,8 @@ QString AuthlibClient::ensureAgentJar(QNetworkAccessManager *manager, QString *e
             if (!location.isEmpty()) {
                 const QUrl next = url.resolved(QUrl(QString::fromUtf8(location)));
                 if (next.scheme() != QLatin1String("https")) {
-                    return fail(tr("下载 authlib-injector 失败：跳转到了非 HTTPS 地址。"));
+                    return fail(tr("下载 authlib-injector 失败：跳转到了非 HTTPS 地址。"),
+                                Failure::Other);
                 }
                 url = next;
                 continue;
@@ -587,30 +613,32 @@ QString AuthlibClient::ensureAgentJar(QNetworkAccessManager *manager, QString *e
         break;
     }
     if (!reply.networkError.isEmpty()) {
-        return fail(tr("下载 authlib-injector 失败：%1").arg(reply.networkError));
+        // 下载不下来是网络类（可以重试、可以先沿用现有凭据），不是账号或配置问题。
+        return fail(HttpClient::networkFailureText(reply, url, tr("下载 authlib-injector 失败")),
+                    Failure::Network);
     }
     if (reply.status != 200) {
-        return fail(tr("下载 authlib-injector 失败（HTTP %1）。").arg(reply.status));
+        return fail(tr("下载 authlib-injector 失败（HTTP %1）。").arg(reply.status), Failure::Network);
     }
     if (reply.raw.size() <= 0 || reply.raw.size() > kMaxAgentBytes) {
-        return fail(tr("下载到的 authlib-injector 大小不对。"));
+        return fail(tr("下载到的 authlib-injector 大小不对。"), Failure::Other);
     }
     const QByteArray digest =
         QCryptographicHash::hash(reply.raw, QCryptographicHash::Sha256).toHex();
     if (digest != want) {
-        return fail(tr("下载到的 authlib-injector 校验和不符，已停止使用。"));
+        return fail(tr("下载到的 authlib-injector 校验和不符，已停止使用。"), Failure::Other);
     }
 
     if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
-        return fail(tr("无法创建 authlib-injector 目录。"));
+        return fail(tr("无法创建 authlib-injector 目录。"), Failure::Other);
     }
     // 半截文件绝不能让下一次启动拿去当 agent：先写临时文件，最后一次改名。
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) {
-        return fail(tr("无法写入 authlib-injector（%1）。").arg(file.errorString()));
+        return fail(tr("无法写入 authlib-injector（%1）。").arg(file.errorString()), Failure::Other);
     }
     if (file.write(reply.raw) != reply.raw.size() || !file.commit()) {
-        return fail(tr("写入 authlib-injector 失败（%1）。").arg(file.errorString()));
+        return fail(tr("写入 authlib-injector 失败（%1）。").arg(file.errorString()), Failure::Other);
     }
     return path;
 }
