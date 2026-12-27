@@ -117,6 +117,8 @@ bool GameSessionController::liveLogWindowsOpen() const {
 }
 
 bool GameSessionController::keepLiveLogsOnClose() {
+    // 先清掉再按此刻的现场重算：调用点只在「真要关主窗」那一刻来一次，旗子不留陈旧值。
+    m_keepLiveLogs = false;
     for (const auto &game : m_launcherManager->runningGames()) {
         if (auto *window = m_gameLogWindows.value(game.sessionId); window && window->isVisible()) {
             // 留着这几扇窗让事件循环继续跑（顶层 QDialog 构造时就带着 WA_QuitOnClose；这里再钉

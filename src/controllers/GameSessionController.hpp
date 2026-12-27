@@ -150,6 +150,7 @@ public:
     /// 旗子等真的要关那一刻才立（见 `keepLiveLogsOnClose()`）。
     bool liveLogWindowsOpen() const;
     /// 只保留已打开且进程仍在运行的实时日志；应用实际退出时才交出游戏进程。
+    /// **按此刻的现场重算**（先清旗子再立），调用点只在「真要关主窗」那一刻来一次。
     bool keepLiveLogsOnClose();
     bool isKeepingLiveLogs() const { return m_keepLiveLogs; }
     /// 界面被另一份启动器进程叫回来（转交）时复位：之后新开的游戏照常自动弹日志窗。

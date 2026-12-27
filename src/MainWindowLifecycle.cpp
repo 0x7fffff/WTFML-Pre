@@ -248,11 +248,16 @@ void MainWindow::closeEvent(QCloseEvent *event) {
     }
     if (m_downloadQueue != nullptr) m_downloadQueue->cancelQueuedOnClose();
     // 走到这里就是真要关了（前面每一条「取消」都 return 了）：先收掉不再实时的日志窗（会话已
-    // 结束的那几扇、文件查看器），再把「保留实时日志」的旗子立起来 —— 关窗后事件循环继续、
-    // 最后一扇日志关掉时才退出。
+    // 结束的那几扇、文件查看器），再按**此刻**还剩什么决定留不留实时日志。
     m_gameSessionController->closeIdleLogWindows();
-    if (keepLiveLogs) {
-        m_gameSessionController->keepLiveLogsOnClose();
+    const bool keepingLogs = keepLiveLogs && m_gameSessionController->keepLiveLogsOnClose();
+    if (keepLiveLogs && !keepingLogs && !games.isEmpty()) {
+        // 确认期间那几扇实时日志窗自己关掉了（游戏退出、日志窗自动关闭）：这一趟不再保留日志，
+        // 照旧把进程交出去 —— 不交的话窗口析构链会把还在跑的游戏结束掉。
+        m_launchHistory->finishAllPlayTimes();
+        m_launcherManager->detachRunningGame();
+    }
+    if (keepingLogs) {
         m_expandedForPrompt = false;
         if (m_tray != nullptr) m_tray->hide();
         if (m_versionManager->isModpackImporting()) m_versionManager->cancelActiveDownload();
