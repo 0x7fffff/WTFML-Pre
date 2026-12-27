@@ -225,6 +225,7 @@ set(HEADER_FILES
     # 游戏内提问（#204）：通信服务、答案切分、现场行与三个只读工具的宿主接口。
     src/agent/GameBridge.hpp
     src/agent/AgentAnswerSteps.hpp
+    src/agent/GameAskDeck.hpp
     src/agent/AgentGameAsk.hpp
     src/agent/AgentGameHost.hpp
     src/agent/AgentGameToolEngine.hpp
@@ -312,6 +313,7 @@ set(HEADER_FILES
     src/manage/FolderManager.hpp
     src/manage/InstanceFiles.hpp
     src/manage/InstanceIconLookup.hpp
+    src/manage/ItemIcons.hpp
     src/manage/ModpackImport.hpp
     src/manage/ModpackExport.hpp
     src/manage/InstanceExport.hpp
@@ -641,6 +643,7 @@ set(SOURCE_FILES
     # 游戏内提问（#204）：通信服务、答案切分、现场行与三个 `game.*` 工具。
     src/agent/GameBridge.cpp
     src/agent/AgentAnswerSteps.cpp
+    src/agent/GameAskDeck.cpp
     src/agent/AgentGameAsk.cpp
     src/agent/AgentGameToolEngine.cpp
     src/agent/AgentRepairTransaction.cpp
@@ -723,6 +726,8 @@ set(SOURCE_FILES
     src/controllers/AgentPlayHostImpl.cpp
     # 游戏内提问（#204）：`game.*` 工具的宿主，包着 GameBridge。
     src/controllers/AgentGameHostImpl.cpp
+    src/controllers/GameAskController.cpp
+    src/controllers/GameWindowTracker.cpp
     src/controllers/PlayAfterInstall.cpp
     src/controllers/AgentModPlatform.cpp
     # 升级预检（`upgrade.preflight`）：只读算目标版本下的替换发行版与依赖闭包。
@@ -735,6 +740,7 @@ set(SOURCE_FILES
     src/manage/FolderManager.cpp
     src/manage/InstanceFiles.cpp
     src/manage/InstanceIconLookup.cpp
+    src/manage/ItemIcons.cpp
     src/manage/InstanceGroupStore.cpp
     src/manage/ModpackImport.cpp
     src/manage/ModpackInstallReport.cpp

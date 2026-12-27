@@ -197,6 +197,9 @@ set(SOURCE_FILES
     # 「启动游戏」（HUD 的 play 技能）的宿主与「装完就启动」：主窗口在这里建它们。
     ${REPO_ROOT}/src/controllers/AgentPlayHostImpl.cpp
     ${REPO_ROOT}/src/controllers/PlayAfterInstall.cpp
+    # 游戏内提问的界面（#204）：主窗口建它，小方跟着前台的游戏窗口。
+    ${REPO_ROOT}/src/controllers/GameAskController.cpp
+    ${REPO_ROOT}/src/controllers/GameWindowTracker.cpp
     ${REPO_ROOT}/src/controllers/AgentModPlatform.cpp
     ${REPO_ROOT}/src/controllers/AgentTestLaunchRunner.cpp
     ${REPO_ROOT}/src/controllers/AgentTestLaunchRunner.hpp
@@ -635,6 +638,7 @@ function(add_mw_module target source)
 endfunction()
 add_mw_module(mw_check_agent modules/MwAgentCheck.cpp MwAgentChecks)
 add_mw_module(mw_check_hud modules/MwHudChecks.cpp MwHudChecks)
+target_sources(mw_check_hud_case PRIVATE GameAskChecks.cpp)
 add_mw_module(mw_check_high_speed_download modules/MwHighSpeedDownloadCheck.cpp MwHighSpeedDownloadCheck)
 target_sources(mw_check_high_speed_download_case PRIVATE DownloadBatchChecks.cpp)
 add_mw_module(mw_check_download_retry modules/MwDownloadRetryCheck.cpp MwDownloadRetryCheck)

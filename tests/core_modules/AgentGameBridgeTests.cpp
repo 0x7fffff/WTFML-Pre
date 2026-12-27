@@ -191,7 +191,7 @@ void runAgentGameBridgeTests() {
                                       {QStringLiteral("name"), QStringLiteral("石头")},
                                       {QStringLiteral("count"), 3}}}}}});
         mod.send(QJsonObject{{QStringLiteral("type"), QStringLiteral("action")},
-                             {QStringLiteral("action"), QStringLiteral("explain")}});
+                             {QStringLiteral("action"), QStringLiteral("prev")}});
         // 不认识的 type、不认识的 action、坏行：都忽略，连接照旧。
         mod.send(QJsonObject{{QStringLiteral("type"), QStringLiteral("wat")}});
         mod.send(QJsonObject{{QStringLiteral("type"), QStringLiteral("action")},
@@ -220,8 +220,8 @@ void runAgentGameBridgeTests() {
                   "桥：hello 里的版本与加载器并进 ask 的现场",
                   QString::fromUtf8(QJsonDocument(context).toJson(QJsonDocument::Compact)));
         }
-        check(actions == QStringList({QStringLiteral("explain"), QStringLiteral("next")}),
-              "桥：action 只认 explain/next/prev，不认识的忽略", actions.join(QLatin1Char(',')));
+        check(actions == QStringList({QStringLiteral("prev"), QStringLiteral("next")}),
+              "桥：action 只认 next/prev，不认识的忽略", actions.join(QLatin1Char(',')));
         check(keysChanged == 2, "桥：改键也发 keysChanged", QString::number(keysChanged));
 
         // ---- 单行上限 1 MiB：超了整行丢掉，连接与后面的行都不受影响 ----

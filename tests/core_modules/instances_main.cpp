@@ -562,6 +562,7 @@ int main(int argc, char **argv) {
     runVersionChannelTests();
     runIconCacheTests();
     runImageDecodeTests();
+    runItemIconsTests(sandbox);
     runCopyInstanceAndWorldTests();
     runVersionIntegrityTests();
     runMissingFilesContextTests();

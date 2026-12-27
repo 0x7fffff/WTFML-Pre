@@ -1,6 +1,6 @@
 /**
  * @file AgentGameAsk.cpp
- * @brief 游戏内提问的现场行与「没看懂」说明（见 .hpp）。
+ * @brief 游戏内提问的现场行（见 .hpp）。
  */
 
 #include "AgentGameAsk.hpp"
@@ -55,24 +55,14 @@ QString AgentGameAsk::contextLine(const QJsonObject &context) {
                          .arg(multiplayer.toBool() ? QStringLiteral("true")
                                                    : QStringLiteral("false")));
     }
+    const QJsonObject viewing = context.value(QStringLiteral("viewingStep")).toObject();
+    if (!viewing.isEmpty()) {
+        parts.append(QStringLiteral("viewing step %1: %2")
+                         .arg(viewing.value(QStringLiteral("number")).toInt())
+                         .arg(viewing.value(QStringLiteral("title")).toString().simplified()));
+    }
     if (parts.isEmpty()) return {};
     // 固定英文、不走翻译：只进 `modelContext`，不进用户气泡。
     return QStringLiteral("In-game context reported by the game: %1.")
         .arg(parts.join(QStringLiteral(", ")));
-}
-
-QString AgentGameAsk::explainLine(const QString &stepTitle, const QString &stepBody) {
-    const QString title = stepTitle.trimmed();
-    const QString body = stepBody.trimmed();
-    if (title.isEmpty() && body.isEmpty()) return {};
-    QString line = QStringLiteral(
-        "The player pressed \"did not understand\" on this step of your previous answer. Explain "
-        "only this step in more detail; do not repeat the other steps.");
-    if (!title.isEmpty()) {
-        line += QStringLiteral("\n### %1").arg(title);
-    }
-    if (!body.isEmpty()) {
-        line += QStringLiteral("\n%1").arg(body);
-    }
-    return line;
 }

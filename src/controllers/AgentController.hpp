@@ -209,18 +209,13 @@ public:
     /// 玩家在游戏里问的一句。每个游戏会话第一次提问时新建一条对话并锁到这个实例
     /// （@p instanceId，由调用方从运行中的那份游戏会话取），同一次游戏后面的提问接着用它；
     /// 玩家中途在启动器里切去别的对话时切回来再发，那条已不可用（归档、损坏、加密未解锁）
-    /// 就另起一条。@p context（游戏报的版本、加载器、维度、手持物品）写进这条用户消息的
+    /// 就另起一条。@p context（游戏报的版本、加载器、维度、手持物品，界面加的正在看的那一步）写进这条用户消息的
     /// `modelContext`，并自动附上 `in-game` 手册。
     /// @param gameSessionKey 游戏会话键（`GameBridge::sessionKey()`）。
     /// @return 空串 = 这一句已交给模型；非空 = 没能发出去的原因（给游戏聊天栏显示），
     ///         此时不建会话、不发消息、不打开设置页。
     QString sendFromGame(const QString &gameSessionKey, const QString &instanceId,
                          const QString &text, const QJsonObject &context);
-    /// 玩家点了「没看懂」：发到这次游戏的那条对话，只把这一步讲细。
-    /// 消息带上这次游戏最近一次报来的现场行（`explainLine()` 的说明据此生效）。
-    /// @return 同上：空串 = 发出去了；非空 = 原因。
-    QString explainStep(const QString &gameSessionKey, const QString &stepTitle,
-                        const QString &stepBody);
     /// 游戏会话结束：忘掉「哪次游戏用哪条对话」的对应关系（对话本身留着）。
     void forgetGameSession(const QString &gameSessionKey);
 
@@ -254,6 +249,9 @@ signals:
     void hudNotice(const QString &text);
     /// 智能体页切换会话、新建对话或删空会话时发出：通知 HUD 清空浮层，不回放旧消息。
     void hudConversationReset();
+    /// 游戏里问的一句这就要发给模型了：从这一发起，后面的 hud* 信号都属于这次游戏
+    /// （@p gameSessionKey），直到启动器里另发了一句。没能发出去的不发这个信号。
+    void gameTurnStarting(const QString &gameSessionKey);
 
 public slots:
     /// 切到别的选项卡时调用（#317 E6：不再打断进行中的回合）。
@@ -311,10 +309,6 @@ private:
     /// 把当前会话与锁定实例告诉复合引擎。
     void syncAutoSafeContext();
     void onSend(const QString &text, const QList<AgentView::PendingAttachment> &attachments);
-    /// 游戏内提问的两个入口共用的那一段（#204）：先查能不能发（不能发就回原因，不发消息），
-    /// 再定这次游戏用哪条对话、锁到实例，排队现场与 `in-game` 手册，走上 `onSend()`。
-    QString sendGameAsk(const QString &gameSessionKey, const QString &instanceId,
-                        const QString &text, const QString &contextLine);
     /// 图片能力已有结论（或不需要图片）之后接着发：预检、建会话、落盘、起回合。
     void proceedSend(const QString &trimmed, const QList<EncodedAttachment> &encoded, bool fromHud,
                      const QStringList &attachSkills, const QString &gameContext);
@@ -512,8 +506,6 @@ private:
     QString m_pendingGameContext;
     /// 游戏会话键 → 这次游戏用的对话 id（一次游戏一条对话；游戏结束后由 `forgetGameSession()` 清）。
     QHash<QString, QString> m_gameSessions;
-    /// 游戏会话键 → 这次游戏最近一次报来的现场行（「没看懂」那条消息也要带上它）。
-    QHash<QString, QString> m_gameContextLines;
     /// 本轮已经为「附件读不到」提示过一次（解析 lambda 会对每条带附件的消息都跑）。
     bool m_attachmentReadNotified = false;
     McpTrustStore m_mcpStore;

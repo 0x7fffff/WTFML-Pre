@@ -1145,6 +1145,10 @@ void runIconCacheTests();
 
 void runImageDecodeTests();
 
+/// 物品图标（#204 合成表要的那一份）：离线从 jar 里读模型与贴图，画出物品栏里的样子。
+/// 夹具是测试里现造的假 jar（fakejar.hpp），不提交任何游戏素材。
+void runItemIconsTests(const QString &sandbox);
+
 // =========================================================================
 // ZD. 设置页「启动选项」那三项（设置 → 命令行这一条链）
 //

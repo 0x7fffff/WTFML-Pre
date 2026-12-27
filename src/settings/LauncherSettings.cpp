@@ -30,6 +30,7 @@ static constexpr const char kAfterLaunch[] = "Launcher/AfterLaunch";
 // 启动时开哪个窗口（`full` / `hud`）。和 AfterLaunch 同一个前缀：都是"启动时怎么摆"。
 static constexpr const char kStartupView[] = "Launcher/StartupView";
 static constexpr const char kHudAnchor[] = "Launcher/HudAnchor";
+static constexpr const char kGameAskTile[] = "Launcher/GameAskTile";
 static constexpr const char kFolders[] = "Launcher/Folders";
 static constexpr const char kCurrentFolder[] = "Launcher/CurrentFolder";
 static constexpr const char kFolderNames[] = "Launcher/FolderNames";
@@ -263,6 +264,14 @@ void LauncherSettings::setHudAnchor(const QPoint &anchor) {
     }
     m_hasHudAnchor = true;
     m_hudAnchor = anchor;
+    save();
+}
+
+void LauncherSettings::setGameAskTile(const QPointF &ratio) {
+    if (m_gameAskTile == ratio) {
+        return;
+    }
+    m_gameAskTile = ratio;
     save();
 }
 
@@ -639,6 +648,9 @@ void LauncherSettings::load() {
         m_hasHudAnchor = true;
         m_hudAnchor = anchor.toPoint();
     }
+    if (const QVariant tile = settings.value(kGameAskTile); tile.canConvert<QPointF>()) {
+        m_gameAskTile = tile.toPointF();
+    }
     m_downloadSource = downloadSourceFromKey(
         settings.value(kDownloadSource, downloadSourceKey(m_downloadSource)).toString());
     // 默认值取当前成员（构造时 = 判据层那个出厂值）：load() 被调第二次而盘上是空的时值留着。
@@ -763,6 +775,7 @@ QVariantMap LauncherSettings::persistedValues() const {
     values.insert(QString::fromLatin1(kAfterLaunch), behaviourKey(m_launcherBehaviour));
     values.insert(QString::fromLatin1(kStartupView), startupViewKey(m_startupView));
     if (m_hasHudAnchor) values.insert(QString::fromLatin1(kHudAnchor), QVariant(m_hudAnchor));
+    if (m_gameAskTile) values.insert(QString::fromLatin1(kGameAskTile), QVariant(*m_gameAskTile));
     values.insert(QString::fromLatin1(kDownloadSource), downloadSourceKey(m_downloadSource));
     values.insert(QString::fromLatin1(kDownloadConcurrency), QVariant(m_downloadConcurrency));
     values.insert(QString::fromLatin1(kDownloadSpeedLimit), QVariant(m_downloadSpeedLimit));

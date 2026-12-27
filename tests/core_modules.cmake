@@ -82,6 +82,8 @@ core_modules/UpgradeOptionsTests.cpp
  core_modules/FolderRemovalTests.cpp
  core_modules/TransferPlannerTests.cpp
  core_modules/OperationReportTests.cpp
+ # 物品图标（#204 合成表）：离线从 jar 里读模型与贴图，画出物品栏里的样子。
+ core_modules/ItemIconsTests.cpp
  core_modules/LongPathTests.cpp
 )
 wtfml_core_compile(core_cases_instances)
@@ -312,6 +314,7 @@ add_library(core_cases_agent OBJECT
  core_modules/AgentGameAnswerStepsTests.cpp
  core_modules/AgentGameToolsTests.cpp
  core_modules/AgentGameAskTests.cpp
+ core_modules/GameAskDeckTests.cpp
 )
 wtfml_core_compile(core_cases_agent)
 list(APPEND WTFML_CORE_CASE_OBJECTS $<TARGET_OBJECTS:core_cases_agent>)

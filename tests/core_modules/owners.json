@@ -35,6 +35,7 @@
   "VersionChannelTests.cpp": "instances",
   "IconCacheTests.cpp": "instances",
   "ImageDecodeTests.cpp": "instances",
+  "ItemIconsTests.cpp": "instances",
   "CopyInstanceAndWorldTests.cpp": "instances",
   "VersionIntegrityTests.cpp": "instances",
   "MissingFilesContextTests.cpp": "instances",
@@ -182,6 +183,7 @@
   "AgentGameAnswerStepsTests.cpp": "agent",
   "AgentGameToolsTests.cpp": "agent",
   "AgentGameAskTests.cpp": "agent",
+  "GameAskDeckTests.cpp": "agent",
   "DailyQuoteTests.cpp": "resources",
   "HomeGreetingTests.cpp": "resources"
 }

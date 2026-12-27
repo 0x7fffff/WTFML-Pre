@@ -752,8 +752,8 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 - **`game.recipes` 交给模型的是合并后的材料表**：每份配方只留 `id`、`type`、`station`、`result`、`results`、`source` 与 `ingredients`。`ingredients[]` 每项是 `{id, name, count, choices}`（`zh` 有就保留）：可选物品完全相同的格子合并计数，`choices` 是可选种数，大于 1 时另给 `anyOf`（前 3 个名字）。没有 `slots` 只有 `raw` 的模组配方不带 `ingredients`，`raw` 序列化后截到 2000 字符。界面画合成表时自己用 `GameBridge::query()` 取完整格子，不吃这一份。
 - **没有游戏连着时回一句明确的错误**：告诉模型此刻游戏未连接、改用已有资料（模组页面、实例里的文件、日志与崩溃信息）。取消时对没回来的调用各送一条 `Cancelled`，取消之后迟到的回包不再交给循环。
 - **每次启动游戏一条对话**：`AgentController::sendFromGame(gameSessionKey, instanceId, text, context)` 在这次游戏第一次提问时新建对话（`ensureBlankSession(false)`）并锁到运行中的那个实例（`lockInstanceForHandoff(findInstance(instanceId, false))`），同一局后面的提问接着用；玩家在启动器里切去别的对话时切回游戏那条再发，它已不可用（归档、损坏、加密未解锁）就另起一条；游戏结束后 `forgetGameSession(gameSessionKey)` 忘掉对应关系，对话本身留着。现场（版本、加载器、维度、手持物品）写进 `modelContext`，用户气泡里只有玩家问的那句话；模组报的 `ask` 只有维度与手持物品，版本与加载器由 `GameBridge` 从 `hello` 并进去。
-- **发不出去要回原因**：`sendFromGame()` / `explainStep()` 开头先查智能体是否正忙、是否在做图片输入实测、模型接口是否可用（`configurationProblem()`）、提示词是否可用；不能发就返回原因（正忙是「智能体正忙，请稍候再试。」），不建会话、不发消息、不开设置页，`MainWindow::setupGameAsk()` 用 `GameBridge::message()` 把原因发回游戏聊天栏；能发返回空串。
-- **「没看懂」的那一步**：`AgentController::explainStep(gameSessionKey, 标题, 正文)` 发到这次游戏的那条对话，气泡里是一句「这一步没有看懂，请讲得更详细。」，那一步的标题与正文连同这次游戏最近一次报来的现场行由 `AgentGameAsk::explainLine()` 放进 `modelContext`。
+- **发不出去要回原因**：`sendFromGame()` 开头先查智能体是否正忙、是否在做图片输入实测、模型接口是否可用（`configurationProblem()`）、提示词是否可用；不能发就返回原因（正忙是「智能体正忙，请稍候再试。」），不建会话、不发消息、不开设置页，`MainWindow::setupGameAsk()` 用 `GameBridge::message()` 把原因发回游戏聊天栏，小方旁也写一行；能发返回空串。
+- **追问接得上**：玩家正在看卡片时，那一步写进现场行：`viewing step 2: 标题`（`GameAskController::viewingStep()` → `AgentGameAsk::contextLine()`），模型据此知道「这步没懂」指哪一步；没有摊开的卡片就不写。
 
 限制：`game.*` 只在游戏运行、且模组连上来时答得上来；5 秒没回包按超时报错。
 
@@ -786,7 +786,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 
 ### 9.7 游戏内提问（#204）
 
-玩家在游戏里按 `` ` `` 打开聊天栏并按回车输入 `/wtf 问题`，问题经客户端模组与启动器的本机通信（`GameBridge`，只监听 `127.0.0.1` 的随机端口）交给智能体，答案按步显示在 HUD 上。默认按键：`` ` `` 提问、`,` 上一步、`.` 下一步、`;` 没看懂，可在游戏的按键设置里修改；界面显示的键名用模组 `hello` / `keys` 报来的那一份。
+玩家在游戏里按 `` ` `` 打开聊天栏并按回车输入 `/wtf 问题`，问题经客户端模组与启动器的本机通信（`GameBridge`，只监听 `127.0.0.1` 的随机端口）交给智能体，答案按步显示在 HUD 上。默认按键：`` ` `` 提问、`;` 上一步、`'` 下一步，可在游戏的按键设置里修改；界面显示的键名用模组 `hello` / `keys` 报来的那一份。
 
 **怎么触发**：点启动（或从 HUD / 完整界面启动）后，启动器按这一趟实例的加载器与 Minecraft 版本从程序资源里挑模组 jar 并带上（`src/launcher/CompanionMod.cpp`：资源前缀 `/companion-mod`，文件名 `wtfml-companion-<加载器>-<Minecraft 版本>.jar`，加载器取 `fabric` / `forge` / `neoforge`，Quilt 用 Fabric 的 jar）。启动器不往玩家的 `mods` 目录放文件。带上的参数只在 `LaunchController::onStartButtonClicked()` 里 `launchArguments()` 返回之后加：「导出启动脚本」导出的命令与隔离测试启动都不带模组。
 
@@ -798,6 +798,14 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 三条都满足才调 `GameBridge::beginLaunch()` 并把模组参数接到命令行上；缺一条就和没有这个功能一样，命令行与环境变量（`WTFML_BRIDGE_PORT` / `WTFML_BRIDGE_TOKEN`）都不变。
 
 **首批支持的版本**：Fabric 26.2 / 1.21.1 / 1.20.1、NeoForge 1.21.1、Forge 1.20.1。别的加载器版本没有对应的 jar，就不带模组。
+
+**界面**（行为见 [HUD](HUD.md)「游戏里」一节）：
+- `src/controllers/GameWindowTracker`：每 100 毫秒看一次前台窗口，按进程号（沿父进程链）认回会话，给出游戏画面的逻辑坐标；不记窗口句柄，1.12.2 按 F11 重建窗口也跟得上。被全屏置顶的游戏盖住时用 `SetWindowPos(HWND_TOPMOST, … SWP_NOACTIVATE)` 重新抬上来。
+- `src/controllers/GameAskController`：把 `AgentController` 的 `hud*` 信号按回合归到某一次游戏。`gameTurnStarting` 只在 `sendFromGame()` 真要发出时发，之后的回答归这次游戏，直到这一轮收尾或启动器里另发一句；没有这个信号的回合不出卡片。只服务带上了模组的那一趟启动（`GameBridge::hasSession()`，不等模组连上）。
+- `src/agent/GameAskDeck`：这次游戏的几份答案怎么翻页、收起，纯状态，只在内存里，游戏结束就清。
+- `ui/GameAskOverlay`：小方与卡片，只画 `GameAskView`。
+- 物品图标由 `GameAskController::setIconLoader()` 注入；没注入或没给到的物品写名称。
+- 同时开着几个游戏时，`GameBridge::activate()` 让 `game.*` 工具查刚提问的那一个。
 
 **参数与释放**：jar 释放到 `AppPaths::localDataRoot()` 下的 `companion-mod/`，按 Maven 目录摆：`<根>/wtfml/<文件名去掉 .jar>/<内容哈希前 8 位>/<文件名去掉 .jar>-<哈希>.jar`（已存在且大小一致就不重写）。Fabric 加 JVM 参数 `-Dfabric.addMods=<jar>`、Quilt 加 `-Dloader.addMods=<jar>`（排在主类之前，已有同名参数并成一条用 `;` 分隔）；Forge 1.20.1 与 NeoForge 1.21.1 在末尾加游戏参数 `--fml.mavenRoots <根> --fml.mods wtfml:<名>:<哈希>`（已有同名参数用逗号并进去）。路径含中文时照 authlib-injector 的 `-javaagent:` 现有做法：native 分隔符、整条一个参数，不加引号。释放失败只记日志，照常启动游戏，不弹窗。
 
@@ -868,7 +876,7 @@ JSON-RPC 2.0、stdio、换行分隔。`initialize`（提议 `2024-11-05`，以�
 | 回合结束发现更新的崩溃并开启 `new_crash` 新处置 | `crash-rescue` + `repair-plan` | 下一条用户消息 |
 | 重开带 `crashKey` 的旧崩溃会话（尚未加载时） | `crash-rescue` + `repair-plan` | 用户消息 |
 | 从 HUD 发消息（尚未加载时） | `play`（同时在 `modelContext` 注明 HUD 简短回复要求） | 用户消息 |
-| 游戏内提问（`/wtf`、`sendFromGame` / `explainStep`，尚未加载时） | `in-game`（同时在 `modelContext` 带上游戏报的现场，或「没看懂」的那一步） | 用户消息 |
+| 游戏内提问（`/wtf`、`sendFromGame`，尚未加载时） | `in-game`（同时在 `modelContext` 带上游戏报的现场与正在看的那一步） | 用户消息 |
 | 计划提交/修改校验被拒（尚未加载时） | `repair-plan` | 该工具结果 |
 
 工作流完成闸对等价诊断工具按组判定（`AgentWorkflow::equivalentTools`）：`diagnostics.crash` 与 `diagnostics.crashSnapshot` 等价，调用任一个即满足崩溃诊断前置。计划是可选的：任何会话都能 `workflow.submitPlan`，批准一次覆盖计划内除底线 6 项外的写步骤。

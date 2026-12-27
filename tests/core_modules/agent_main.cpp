@@ -82,6 +82,7 @@ void runAgentGameBridgeTests();
 void runAgentGameAnswerStepsTests();
 void runAgentGameToolsTests();
 void runAgentGameAskTests();
+void runGameAskDeckTests();
 
 
 // ---------------------------------------------------------------------------
@@ -300,6 +301,7 @@ int main(int argc, char **argv) {
     runAgentGameAnswerStepsTests();
     runAgentGameToolsTests();
     runAgentGameAskTests();
+    runGameAskDeckTests();
 
     out() << "agent: " << g_checks - g_failures << "/" << g_checks << "\n";
     return g_failures == 0 ? 0 : 1;
