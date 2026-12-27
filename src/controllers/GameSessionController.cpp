@@ -498,6 +498,25 @@ void GameSessionController::openGameLogForSession(int sessionId) {
     window->activateWindow();
 }
 
+void GameSessionController::onAdoptedSessionFinished(int sessionId) {
+    // 用户从运行面板停过它的话，那一笔没人来收（onGameFinished 才收）：在这里补上。
+    m_userStoppedSessions.remove(sessionId);
+    m_host.updateInstanceTreeRunState();
+    m_host.updateBottomBar();
+}
+
+void GameSessionController::openInstanceLogFile(const QString &versionId) {
+    if (versionId.isEmpty()) {
+        return;
+    }
+    const QString path = AppPaths::versionDir(versionId) + QStringLiteral("/logs/latest.log");
+    if (!QFileInfo::exists(path)) {
+        m_host.log(tr("未找到该实例的日志文件：%1").arg(QDir::toNativeSeparators(path)));
+        return;
+    }
+    openLogFile(path);
+}
+
 void GameSessionController::onGameFinished(int sessionId, int exitCode, QProcess::ExitStatus exitStatus) {
     m_launchHistory->finishPlayTime(sessionId);
     // 必须在任何“是否异常”的判断之前取走：QProcess::kill() 在 Windows 上通常表现为

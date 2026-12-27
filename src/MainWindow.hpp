@@ -1162,6 +1162,9 @@ private slots:
     /// 那一扇日志窗和按号记的底账收掉（见 GameSessionController::onSessionDiscarded()）。
     void onSessionDiscarded(int sessionId);
     void onGameFinished(int sessionId, int exitCode, QProcess::ExitStatus exitStatus);
+    /// 重开启动器后接回来的那份会话结束了（进程自己退了，或者被用户从运行面板停掉）。
+    /// @param displayName 那一份的实例显示名（发信号时它已经从会话表里摘掉了）。
+    void onAdoptedSessionFinished(int sessionId, const QString &displayName, int exitCode);
     /// 停掉**一份**会话（**现在只有底栏左面板里那行电源走它**）：先问、再停 ——
     /// @param sessionId 那一行是谁（面板弹出来时抄下来的会话号，见 PanelRow::key）。
     ///
