@@ -887,12 +887,11 @@ int MwAgentChecks(QApplication &app) {
         fetchCall.arguments = QJsonObject{{QStringLiteral("urls"),
                                            QJsonArray{QStringLiteral("https://example.com/")}}};
         const AgentToolResult fetchResult = controller->compositeEngine()->invoke(fetchCall);
-        // 联网默认可用；这个网址在会话里没出现过，自动审批档也要问（审批前不发请求）。
-        check(fetchResult.status == AgentToolResult::Status::ApprovalRequired &&
-                  fetchResult.approval.value(QStringLiteral("autoSafeReason"))
-                      .toString()
-                      .contains(QStringLiteral("未在对话中出现")),
-              "真窗口：没出现过的网址要确认", fetchResult.summary);
+        // 联网默认可用；这个网址在会话里没出现过，自动审批档不问也不读：直接记成这一个读取失败。
+        check(fetchResult.status == AgentToolResult::Status::Error &&
+                  fetchResult.summary ==
+                      QStringLiteral("此网址不是搜索结果，也未在对话中出现，未读取。"),
+              "真窗口：自动审批档下没出现过的网址不问也不读", fetchResult.summary);
         // 设置页「搜索服务」的数据来源：第一项是自动，不需要密钥。
         const auto services = AgentController::webSearchServices();
         check(services.size() > 3 && services.constFirst().id == QStringLiteral("auto") &&
