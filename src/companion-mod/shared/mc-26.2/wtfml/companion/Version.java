@@ -83,8 +83,9 @@ final class Version {
 	}
 
 	private static boolean matches(RecipeDisplay display, Item item, boolean use, ContextMap context) {
-		// 盔甲纹饰的产物只是一件示意盔甲，不算「怎么做出它」
-		if (!use && display.result() instanceof SlotDisplay.SmithingTrimDemoSlotDisplay) return false;
+		// 盔甲纹饰的产物只是一件示意盔甲，不算「怎么做出它」。用途也只算给模板：每种纹饰一份，会把红石、铁锭真正的用途挤到 limit 外
+		if (display.result() instanceof SlotDisplay.SmithingTrimDemoSlotDisplay && display instanceof SmithingRecipeDisplay trim)
+			return use && trim.template().resolveForStacks(context).stream().anyMatch(stack -> stack.is(item));
 		return (use ? inputs(display) : List.of(display.result())).stream()
 				.anyMatch(slot -> slot.resolveForStacks(context).stream().anyMatch(stack -> stack.is(item)));
 	}

@@ -64,14 +64,15 @@ final class GameData {
 		return mod;
 	}
 
-	/** name 是玩家屏幕上看到的名字；和中文名不同时另附 zh。 */
+	/** name 是玩家屏幕上看到的名字；游戏不是中文时另附中文名 zh。 */
 	static JsonObject item(ItemStack stack, boolean count) {
 		JsonObject json = new JsonObject();
 		json.addProperty("id", id(stack.getItem()));
 		String name = stack.getHoverName().getString();
 		json.addProperty("name", name);
 		String zh = chineseName(stack.getItem());
-		if (!zh.equals(name)) json.addProperty("zh", zh);
+		// 比的是物品本名：药水、改过名的物品屏幕上另有名字，中文游戏里不用再附
+		if (!zh.equals(Language.getInstance().getOrDefault(stack.getItem().getDescriptionId()))) json.addProperty("zh", zh);
 		if (count) json.addProperty("count", stack.getCount());
 		return json;
 	}

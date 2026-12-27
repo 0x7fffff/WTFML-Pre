@@ -27,16 +27,14 @@ public final class Companion {
 	public static final List<KeyMapping> KEYS = List.of(ASK, PREV, NEXT, EXPLAIN);
 
 	private static Link link;
-	private static List<String> sentKeys = List.of();
 	private static volatile JsonObject keyNames;
 
 	/** 每游戏刻在主线程调用。键位的显示名要在窗口建好后、主线程上才取得到，所以第一刻才开始连接。 */
 	public static void tick(Minecraft minecraft) {
-		List<String> keys = KEYS.stream().map(KeyMapping::saveString).toList();
-		if (!keys.equals(sentKeys)) {
-			sentKeys = keys;
-			JsonObject names = new JsonObject();
-			for (KeyMapping key : KEYS) names.addProperty(key.getName().substring(key.getName().lastIndexOf('.') + 1), key.getTranslatedKeyMessage().getString());
+		// 比显示名而不是键位：第一刻语言表可能还没载好，换语言后名字也会变
+		JsonObject names = new JsonObject();
+		for (KeyMapping key : KEYS) names.addProperty(key.getName().substring(key.getName().lastIndexOf('.') + 1), key.getTranslatedKeyMessage().getString());
+		if (!names.equals(keyNames)) {
 			keyNames = names;
 			JsonObject message = message("keys");
 			message.add("keys", names);

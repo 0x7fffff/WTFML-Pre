@@ -66,7 +66,7 @@ Forge 1.20.1 连服时会把模组名单报给服务器，Fabric 和 NeoForge �
 | `type` | 字段 |
 | --- | --- |
 | `hello` | 首条。`protocol`（1）、`token`、`mod`、`minecraft`、`loader`（`fabric` / `forge` / `neoforge`）、`loaderVersion`、`keys` |
-| `keys` | 玩家改键后发。`keys` 含 `ask`、`prev`、`next`、`explain`，值是游戏里显示的键名 |
+| `keys` | 玩家改键或换语言后发，刚启动语言表载好时也会补发一次。`keys` 含 `ask`、`prev`、`next`、`explain`，值是游戏里显示的键名 |
 | `ask` | `text`、`context`（`dimension`、`heldItem`、`offhandItem`，没有就不写） |
 | `action` | `action`：`prev` / `next` / `explain` |
 | `result` | `id`、`ok`，成功给 `data`，失败给 `error` |
@@ -83,9 +83,11 @@ Forge 1.20.1 连服时会把模组名单报给服务器，Fabric 和 NeoForge �
 
 - `context`：无参。除现场外还有版本、加载器、`multiplayer`、`language`、`jei`、`mods`。
 - `items`：`text`、`limit`（默认 20）。按中文名、屏幕上的名字或 ID 找，完全相同的排前面。
-- `recipes`：`item`、`mode`（`make` 怎么做，`use` 能做什么）、`limit`（默认 10）。返回 `recipes` 和 `complete`。
+- `recipes`：`item`、`mode`（`make` 怎么做，`use` 能做什么）、`limit`（默认 10）。返回 `recipes` 和 `complete`。给盔甲上纹饰只算纹饰模板的用途，不算材料和盔甲的；装了 JEI 时由 JEI 补在最后。铁砧上的修理和附魔不算做法。
 
-物品写成 `id`、`name`（玩家屏幕上的名字）、`zh`（和 `name` 不同时才有）、`count`。每条配方：
+药水、附魔书这类靠附加数据区分的物品共用一个 ID，`items` 找不到「力量药水」，`recipes` 也只按默认的那一种查。酿造只有装了 JEI 才查得到，从材料的 `use` 查，如 `minecraft:nether_wart`。
+
+物品写成 `id`、`name`（玩家屏幕上的名字）、`zh`（中文名，游戏不是中文时才有）、`count`。每条配方：
 
 | 字段 | 说明 |
 | --- | --- |
