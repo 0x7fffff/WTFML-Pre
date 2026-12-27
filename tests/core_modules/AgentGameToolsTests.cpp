@@ -123,9 +123,9 @@ void runAgentGameToolsTests() {
         check(offline.status == AgentToolResult::Status::Error &&
                   offline.error.kind == Agent::ErrorKind::ToolError,
               "game 工具：没有游戏连着时按工具错误回");
-        check(offline.summary.contains(QStringLiteral("游戏没有连上")) &&
+        check(offline.summary.contains(QStringLiteral("游戏未连接")) &&
                   offline.summary.contains(QStringLiteral("已有资料")),
-              "game 工具：没有游戏连着时告诉模型游戏没连上、改用已有资料", offline.summary);
+              "game 工具：没有游戏连着时告诉模型游戏未连接、改用已有资料", offline.summary);
         host.notConnected = QStringLiteral("模组还没连上来，先按资料回答。");
         const AgentToolResult offlineHost = engine.invoke(gameCall(QStringLiteral("game.items"),
                                                                    QJsonObject{{QStringLiteral("text"),
@@ -202,7 +202,7 @@ void runAgentGameToolsTests() {
         host.answer(true, QJsonObject{{QStringLiteral("recipes"), QJsonArray{QJsonObject{}}},
                                       {QStringLiteral("complete"), false}});
         const AgentToolResult &recipes = delivered.constLast();
-        check(recipes.ok() && recipes.summary.contains(QStringLiteral("没把配方给全")),
+        check(recipes.ok() && recipes.summary.contains(QStringLiteral("服务器未提供全部配方")),
               "game 工具：服务器没把配方给全时在摘要里说出来", recipes.summary);
 
         // ---- 游戏回了失败 / 没答上来 ----
@@ -218,6 +218,129 @@ void runAgentGameToolsTests() {
                   !delivered.constLast().error.message.isEmpty(),
               "game 工具：没给原因的失败也有一句兜底的话",
               delivered.constLast().error.message);
+
+        // ---- 配方交给模型的是合并后的材料表（不是逐格 slots）----
+        {
+            const QJsonObject glass{{QStringLiteral("id"), QStringLiteral("minecraft:glass")},
+                                    {QStringLiteral("name"), QStringLiteral("玻璃")}};
+            const QJsonObject star{{QStringLiteral("id"), QStringLiteral("minecraft:nether_star")},
+                                   {QStringLiteral("name"), QStringLiteral("下界之星")}};
+            QJsonArray beaconSlots;
+            for (int i = 0; i < 9; ++i) {
+                beaconSlots.append(QJsonArray{i == 4 ? star : glass});
+            }
+            const QJsonArray logChoices{
+                QJsonObject{{QStringLiteral("id"), QStringLiteral("minecraft:oak_log")},
+                            {QStringLiteral("name"), QStringLiteral("橡木原木")}},
+                QJsonObject{{QStringLiteral("id"), QStringLiteral("minecraft:birch_log")},
+                            {QStringLiteral("name"), QStringLiteral("白桦原木")}},
+                QJsonObject{{QStringLiteral("id"), QStringLiteral("minecraft:spruce_log")},
+                            {QStringLiteral("name"), QStringLiteral("云杉原木")}},
+                QJsonObject{{QStringLiteral("id"), QStringLiteral("minecraft:jungle_log")},
+                            {QStringLiteral("name"), QStringLiteral("丛林原木")}}};
+            QString longRaw = QStringLiteral("{");
+            while (longRaw.size() < 4000) longRaw += QStringLiteral("\"k\":\"vvvvvvvvvv\",");
+            longRaw += QStringLiteral("\"end\":1}");
+            const QJsonObject beaconRecipe{
+                {QStringLiteral("id"), QStringLiteral("minecraft:beacon")},
+                {QStringLiteral("type"), QStringLiteral("minecraft:crafting_shaped")},
+                {QStringLiteral("width"), 3},
+                {QStringLiteral("height"), 3},
+                {QStringLiteral("station"), QStringLiteral("工作台")},
+                {QStringLiteral("source"), QStringLiteral("jei")},
+                {QStringLiteral("result"),
+                 QJsonObject{{QStringLiteral("id"), QStringLiteral("minecraft:beacon")},
+                             {QStringLiteral("name"), QStringLiteral("信标")},
+                             {QStringLiteral("zh"), QStringLiteral("信标")},
+                             {QStringLiteral("count"), 1}}},
+                {QStringLiteral("slots"), beaconSlots}};
+            const QJsonObject planksRecipe{
+                {QStringLiteral("id"), QStringLiteral("minecraft:planks")},
+                {QStringLiteral("type"), QStringLiteral("minecraft:crafting_shapeless")},
+                {QStringLiteral("station"), QStringLiteral("背包")},
+                {QStringLiteral("result"),
+                 QJsonObject{{QStringLiteral("id"), QStringLiteral("minecraft:oak_planks")},
+                             {QStringLiteral("name"), QStringLiteral("橡木木板")},
+                             {QStringLiteral("count"), 4}}},
+                {QStringLiteral("slots"), QJsonArray{QJsonArray(logChoices), QJsonArray(logChoices)}}};
+            const QJsonObject rawRecipe{{QStringLiteral("id"), QStringLiteral("mod:machine")},
+                                        {QStringLiteral("type"), QStringLiteral("mod:press")},
+                                        {QStringLiteral("station"), QStringLiteral("压机")},
+                                        {QStringLiteral("raw"), longRaw}};
+            engine.invoke(gameCall(QStringLiteral("game.recipes"),
+                                   QJsonObject{{QStringLiteral("item"),
+                                                QStringLiteral("minecraft:beacon")},
+                                               {QStringLiteral("limit"), 3}}));
+            host.answer(true, QJsonObject{{QStringLiteral("recipes"),
+                                           QJsonArray{beaconRecipe, planksRecipe, rawRecipe}},
+                                          {QStringLiteral("complete"), true}});
+            const AgentToolResult &merged = delivered.constLast();
+            const QJsonArray rows = merged.data.value(QStringLiteral("recipes")).toArray();
+            check(rows.size() == 3, "配方合并：三份都交回", QString::number(rows.size()));
+            const QJsonObject first = rows.at(0).toObject();
+            check(!first.contains(QStringLiteral("slots")) && first.contains(QStringLiteral("ingredients")),
+                  "配方合并：不再带逐格 slots，只给合并后的 ingredients");
+            const QJsonArray firstIngredients = first.value(QStringLiteral("ingredients")).toArray();
+            check(firstIngredients.size() == 2,
+                  "配方合并：九格并成材料两行（八块玻璃 + 一个下界之星）",
+                  QString::fromUtf8(QJsonDocument(first).toJson(QJsonDocument::Compact)));
+            const QJsonObject glassRow = firstIngredients.at(0).toObject();
+            const QJsonObject starRow = firstIngredients.at(1).toObject();
+            check(glassRow.value(QStringLiteral("id")).toString() == QStringLiteral("minecraft:glass") &&
+                      glassRow.value(QStringLiteral("name")).toString() == QStringLiteral("玻璃") &&
+                      glassRow.value(QStringLiteral("count")).toInt() == 8 &&
+                      glassRow.value(QStringLiteral("choices")).toInt() == 1 &&
+                      !glassRow.contains(QStringLiteral("anyOf")) &&
+                      starRow.value(QStringLiteral("count")).toInt() == 1,
+                  "配方合并：相同的格子合并计数，choices 为 1 时不给 anyOf",
+                  QString::fromUtf8(QJsonDocument(glassRow).toJson(QJsonDocument::Compact)));
+            check(first.value(QStringLiteral("id")).toString() == QStringLiteral("minecraft:beacon") &&
+                      first.value(QStringLiteral("type")).toString() ==
+                          QStringLiteral("minecraft:crafting_shaped") &&
+                      first.value(QStringLiteral("station")).toString() == QStringLiteral("工作台") &&
+                      first.value(QStringLiteral("source")).toString() == QStringLiteral("jei") &&
+                      first.value(QStringLiteral("result")).toObject().value(QStringLiteral("zh")).toString() ==
+                          QStringLiteral("信标"),
+                  "配方合并：id / type / station / source / result（含 zh）都留着",
+                  QString::fromUtf8(QJsonDocument(first).toJson(QJsonDocument::Compact)));
+            const QJsonArray secondIngredients =
+                rows.at(1).toObject().value(QStringLiteral("ingredients")).toArray();
+            check(secondIngredients.size() == 1, "配方合并：可选物品相同的两格并成一行",
+                  QString::fromUtf8(QJsonDocument(secondIngredients).toJson(QJsonDocument::Compact)));
+            if (!secondIngredients.isEmpty()) {
+                const QJsonObject row = secondIngredients.at(0).toObject();
+                const QJsonArray anyOf = row.value(QStringLiteral("anyOf")).toArray();
+                check(row.value(QStringLiteral("choices")).toInt() == 4 &&
+                          row.value(QStringLiteral("count")).toInt() == 2 && anyOf.size() == 3 &&
+                          anyOf.at(0).toString() == QStringLiteral("橡木原木"),
+                      "配方合并：choices 是可选种数，anyOf 只列前 3 个名字",
+                      QString::fromUtf8(QJsonDocument(row).toJson(QJsonDocument::Compact)));
+            }
+            const QJsonObject third = rows.at(2).toObject();
+            check(!third.contains(QStringLiteral("slots")) &&
+                      !third.contains(QStringLiteral("ingredients")) &&
+                      third.value(QStringLiteral("raw")).toString().size() == 2000 &&
+                      third.value(QStringLiteral("id")).toString() == QStringLiteral("mod:machine"),
+                  "配方合并：只有 raw 的配方保留 raw 并截到 2000 字符",
+                  QString::number(third.value(QStringLiteral("raw")).toString().size()));
+        }
+
+        // ---- 取消之后迟到的回包不再交给循环 ----
+        {
+            const int before = int(delivered.size());
+            engine.invoke(gameCall(QStringLiteral("game.context")));
+            check(int(delivered.size()) == before, "game 工具：查询还在等的时候不回终态");
+            engine.cancelPending();
+            check(delivered.size() == before + 1 &&
+                      delivered.constLast().status == AgentToolResult::Status::Error &&
+                      delivered.constLast().error.kind == Agent::ErrorKind::Cancelled,
+                  "game 工具：取消时对没回来的调用各送一条 Cancelled",
+                  delivered.constLast().summary);
+            host.answer(true, QJsonObject{{QStringLiteral("minecraft"), QStringLiteral("26.2")}});
+            check(int(delivered.size()) == before + 1,
+                  "game 工具：取消之后迟到的回包不再交给循环",
+                  QString::number(delivered.size() - before));
+        }
 
         // ---- 问不出去 ----
         host.refuse = true;
@@ -254,7 +377,7 @@ void runAgentGameToolsTests() {
                                                                QJsonObject{{QStringLiteral("item"),
                                                                             QStringLiteral("minecraft:beacon")}}));
         check(result.status == AgentToolResult::Status::Error &&
-                  result.summary.contains(QStringLiteral("没有游戏连着")) &&
+                  result.summary.contains(QStringLiteral("游戏未连接")) &&
                   result.summary.contains(QStringLiteral("已有资料")),
               "game 工具：产品这一侧的没有连接的话也告诉模型改用已有资料", result.summary);
         check(!host.connected(nullptr), "game 工具：桥没连上时会话说没有游戏连着");

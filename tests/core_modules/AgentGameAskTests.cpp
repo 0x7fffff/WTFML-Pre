@@ -98,6 +98,11 @@ void runAgentGameAskTests() {
             check(doc.text.contains(QStringLiteral("did not understand")) &&
                       doc.text.contains(QStringLiteral("leave the other steps alone")),
                   "in-game 手册：点了「没看懂」只讲那一步");
+            check(doc.text.contains(QStringLiteral("In-game context")),
+                  "in-game 手册：写明只适用于带 In-game context 那一行的消息（退出游戏后不受限制）");
+            check(doc.text.contains(QStringLiteral("complete")) &&
+                      doc.text.contains(QStringLiteral("did not provide every recipe")),
+                  "in-game 手册：complete 为假时要说明服务器未提供全部配方");
         }
 
         // 附到用户消息上：`modelContext` 里出现 `Attached skill: in-game (v1)`，正文跟着来。

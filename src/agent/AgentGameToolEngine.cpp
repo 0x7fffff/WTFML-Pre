@@ -6,8 +6,12 @@
 #include "AgentGameToolEngine.hpp"
 
 #include <QCoreApplication>
+#include <QHash>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonValue>
+#include <QList>
+#include <QStringList>
 
 #include <utility>
 
@@ -18,6 +22,92 @@ constexpr int kDefaultItemLimit = 20;
 constexpr int kMaxItemLimit = 50;
 constexpr int kDefaultRecipeLimit = 10;
 constexpr int kMaxRecipeLimit = 20;
+/// 没有格子信息、只有 `raw` 的模组配方，序列化后最多给模型这么多字符。
+constexpr int kRawRecipeLimit = 2000;
+/// 一格有多种可选物品时，`anyOf` 只列前几个名字（排在 `name` 那个之后的先不列）。
+constexpr int kAnyOfNames = 3;
+
+/// 配方格子里的一件物品：只留 id / 名称 / 中文名（`zh` 有就保留，其余字段不进材料表）。
+QJsonObject slimChoice(const QJsonObject &item) {
+    QJsonObject out;
+    for (const QString &key : {QStringLiteral("id"), QStringLiteral("name"), QStringLiteral("zh")}) {
+        const QString value = item.value(key).toString();
+        if (!value.isEmpty()) out.insert(key, value);
+    }
+    return out;
+}
+
+/// 把配方的 `slots`（逐格、每格是可选物品列表）合并成材料表：可选物品完全相同的格子
+/// 并成一项、计数相加；`choices` 是可选种数，大于 1 时另给 `anyOf`（前 3 个名字）。
+QJsonArray recipeIngredients(const QJsonObject &recipe) {
+    struct Group {
+        QJsonArray choices;
+        int count = 0;
+    };
+    QList<Group> groups;
+    QHash<QString, int> index;
+    for (const QJsonValue &slotValue : recipe.value(QStringLiteral("slots")).toArray()) {
+        const QJsonArray choices = slotValue.toArray();
+        if (choices.isEmpty()) continue;  // 空格
+        QJsonArray normalized;
+        for (const QJsonValue &choice : choices) normalized.append(slimChoice(choice.toObject()));
+        // 可选物品完全相同才合并：归一化后的列表原样序列化当键（QJsonDocument 的键按字典序
+        // 输出，同一份可选物品每次都得到同一个串）。
+        const QString key = QString::fromUtf8(QJsonDocument(normalized).toJson(QJsonDocument::Compact));
+        const auto found = index.constFind(key);
+        if (found == index.constEnd()) {
+            index.insert(key, int(groups.size()));
+            groups.append(Group{normalized, 1});
+        } else {
+            groups[found.value()].count += 1;
+        }
+    }
+    QJsonArray out;
+    for (const Group &group : std::as_const(groups)) {
+        QJsonObject item = group.choices.isEmpty() ? QJsonObject{}
+                                                   : group.choices.first().toObject();
+        item.insert(QStringLiteral("count"), group.count);
+        item.insert(QStringLiteral("choices"), int(group.choices.size()));
+        if (group.choices.size() > 1) {
+            QJsonArray anyOf;
+            for (int i = 0; i < group.choices.size() && i < kAnyOfNames; ++i) {
+                const QJsonObject choice = group.choices.at(i).toObject();
+                const QString name = choice.value(QStringLiteral("name")).toString();
+                anyOf.append(name.isEmpty() ? choice.value(QStringLiteral("id")).toString() : name);
+            }
+            item.insert(QStringLiteral("anyOf"), anyOf);
+        }
+        out.append(item);
+    }
+    return out;
+}
+
+/// 一份配方交给模型的样子：只留 `id` / `type` / `station` / `result` / `results` / `source`
+/// 与合并后的材料表 `ingredients`；没有 `slots` 只有 `raw` 的，`raw` 序列化后截到
+/// `kRawRecipeLimit` 字符。界面画合成表时自己向游戏取完整格子，不吃这一份。
+QJsonObject slimRecipe(const QJsonObject &recipe) {
+    QJsonObject out;
+    for (const QString &key :
+         {QStringLiteral("id"), QStringLiteral("type"), QStringLiteral("station"),
+          QStringLiteral("result"), QStringLiteral("results"), QStringLiteral("source")}) {
+        if (recipe.contains(key)) out.insert(key, recipe.value(key));
+    }
+    if (recipe.contains(QStringLiteral("slots"))) {
+        out.insert(QStringLiteral("ingredients"), recipeIngredients(recipe));
+    } else if (recipe.contains(QStringLiteral("raw"))) {
+        const QJsonValue raw = recipe.value(QStringLiteral("raw"));
+        QString text;
+        if (raw.isString()) {
+            text = raw.toString();
+        } else if (raw.isObject()) {
+            text = QString::fromUtf8(QJsonDocument(raw.toObject()).toJson(QJsonDocument::Compact));
+        } else if (raw.isArray()) {
+            text = QString::fromUtf8(QJsonDocument(raw.toArray()).toJson(QJsonDocument::Compact));
+        }
+        out.insert(QStringLiteral("raw"), text.left(kRawRecipeLimit));
+    }
+    return out;
+}
 
 QJsonObject stringField(int maxLength) {
     return QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
@@ -111,7 +201,17 @@ bool AgentGameToolEngine::handles(const QString &internalName) const {
     return isGameTool(internalName);
 }
 
-void AgentGameToolEngine::cancelPending() { m_async.clear(); }
+void AgentGameToolEngine::cancelPending() {
+    // 照 AgentPlayToolEngine::cancelPending()：没回来的调用各送一条 Cancelled。
+    const QList<Agent::ToolCall> calls = m_async.values();
+    m_async.clear();
+    if (!m_sink) return;
+    for (const Agent::ToolCall &call : calls) {
+        m_sink(call, errorResult(Agent::ErrorKind::Cancelled,
+                                 QCoreApplication::translate("AgentGameToolEngine",
+                                                             "本次游戏内查询已取消。")));
+    }
+}
 
 AgentToolResult AgentGameToolEngine::errorResult(Agent::ErrorKind kind,
                                                  const QString &message) const {
@@ -132,6 +232,8 @@ AgentToolResult AgentGameToolEngine::resolveApproval(const QString &approvalId, 
 }
 
 void AgentGameToolEngine::deliver(const Agent::ToolCall &call, AgentToolResult result) {
+    // 调用已经不在 m_async 里（取消过了）就直接返回：迟到的回包不再交给循环。
+    if (!m_async.contains(call.id)) return;
     m_async.remove(call.id);
     if (m_sink) m_sink(call, result);
 }
@@ -160,7 +262,7 @@ AgentToolResult AgentGameToolEngine::invoke(const Agent::ToolCall &call) {
             notConnected.isEmpty()
                 ? QCoreApplication::translate(
                       "AgentGameToolEngine",
-                      "游戏没有连上（游戏内提问只在游戏运行时可用）。改用已有资料回答，别等游戏。")
+                      "游戏未连接（游戏内提问只在游戏运行时可用）。请改用已有资料回答，不要等待游戏。")
                 : notConnected);
     }
     Agent::ToolCall routed = call;
@@ -201,7 +303,7 @@ AgentToolResult AgentGameToolEngine::invoke(const Agent::ToolCall &call) {
                                     error.isEmpty()
                                         ? QCoreApplication::translate(
                                               "AgentGameToolEngine",
-                                              "游戏没有答上来。改用已有资料回答。")
+                                              "游戏未返回结果，请改用已有资料回答。")
                                         : error));
                 return;
             }
@@ -216,22 +318,24 @@ AgentToolResult AgentGameToolEngine::invoke(const Agent::ToolCall &call) {
                 out.data.insert(QStringLiteral("total"), int(items.size()));
                 out.data.insert(QStringLiteral("truncated"), items.size() > kept.size());
                 out.summary = QCoreApplication::translate("AgentGameToolEngine",
-                                                          "游戏里找到 %1 个物品。")
+                                                          "游戏内找到 %1 个物品。")
                                   .arg(items.size());
             } else if (internal == QLatin1String("game.recipes")) {
                 const QJsonArray recipes = data.value(QStringLiteral("recipes")).toArray();
                 QJsonArray kept;
-                for (int i = 0; i < recipes.size() && i < limit; ++i) kept.append(recipes.at(i));
+                for (int i = 0; i < recipes.size() && i < limit; ++i) {
+                    kept.append(slimRecipe(recipes.at(i).toObject()));
+                }
                 out.data.insert(QStringLiteral("recipes"), kept);
                 out.data.insert(QStringLiteral("total"), int(recipes.size()));
                 out.data.insert(QStringLiteral("truncated"), recipes.size() > kept.size());
                 const bool complete = data.value(QStringLiteral("complete")).toBool(true);
                 out.summary =
-                    QCoreApplication::translate("AgentGameToolEngine", "游戏里找到 %1 份配方。")
+                    QCoreApplication::translate("AgentGameToolEngine", "游戏内找到 %1 份配方。")
                         .arg(recipes.size());
                 if (!complete) {
-                    out.summary += QCoreApplication::translate(
-                        "AgentGameToolEngine", "服务器没把配方给全（整理包可能改了配方）。");
+                    out.summary +=
+                        QCoreApplication::translate("AgentGameToolEngine", "服务器未提供全部配方。");
                 }
             } else {
                 out.summary =
@@ -244,8 +348,7 @@ AgentToolResult AgentGameToolEngine::invoke(const Agent::ToolCall &call) {
         m_async.remove(routed.id);
         return errorResult(Agent::ErrorKind::ToolError,
                            startProblem.isEmpty()
-                               ? QCoreApplication::translate("AgentGameToolEngine",
-                                                             "没问出去：游戏没有连上。")
+                               ? QCoreApplication::translate("AgentGameToolEngine", "游戏未连接。")
                                : startProblem);
     }
     AgentToolResult pending;

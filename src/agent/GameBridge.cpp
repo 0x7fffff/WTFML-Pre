@@ -127,6 +127,8 @@ void GameBridge::endSession(const QString &sessionId) {
     if (index < 0) return;
     dropConnection(m_slots.at(index).socket);
     m_slots.removeAt(index);
+    // 删掉的那一项排在待绑定的那个前面时，下标跟着前移一位（否则 `bindSession()` 会指错项）。
+    if (m_pendingSlot > index) --m_pendingSlot;
     failQueries(sessionId, QCoreApplication::translate("GameBridge", "游戏已经退出。"));
     refreshActiveSession();
 }
@@ -143,7 +145,7 @@ bool GameBridge::query(const QString &sessionId, const QString &name, const QJso
     const int index = slotForSession(sessionId);
     if (index < 0 || m_slots.at(index).socket == nullptr) {
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("GameBridge", "游戏没有连上。");
+            *problem = QCoreApplication::translate("GameBridge", "游戏未连接。");
         }
         return false;
     }
@@ -160,7 +162,7 @@ bool GameBridge::query(const QString &sessionId, const QString &name, const QJso
     timer->setInterval(kQueryTimeoutMs);
     connect(timer, &QTimer::timeout, this, [this, id] {
         finishQuery(id, false, QJsonObject{},
-                    QCoreApplication::translate("GameBridge", "游戏 %1 秒内没有回包。")
+                    QCoreApplication::translate("GameBridge", "游戏在 %1 秒内未返回结果。")
                         .arg(kQueryTimeoutMs / 1000));
     });
     pending.timer = timer;

@@ -705,6 +705,7 @@ void AgentController::shutdown() {
         if (m_testLaunchTools != nullptr) m_testLaunchTools->cancelPending();
         if (m_repairTools != nullptr) m_repairTools->cancelPending();
         if (m_modTools != nullptr) m_modTools->cancelPending();
+        if (m_gameTools != nullptr) m_gameTools->cancelPending();
         if (m_loop != nullptr) m_loop->setToolEngine(nullptr);
         delete m_execution;
         m_execution = nullptr;
@@ -732,6 +733,8 @@ void AgentController::shutdown() {
         m_commandTools = nullptr;
         delete m_playTools;
         m_playTools = nullptr;
+        delete m_gameTools;
+        m_gameTools = nullptr;
         delete m_toolEngine;
         m_toolEngine = nullptr;
     }

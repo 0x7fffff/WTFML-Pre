@@ -242,8 +242,15 @@ void MainWindow::setupGameAsk() {
     if (m_agentController != nullptr) m_agentController->setGameHost(m_agentGameHost.get());
     GameBridge *bridge = m_gameBridge.get();
     connect(bridge, &GameBridge::asked, this,
-            [this](const QString &, const QString &text, const QJsonObject &context) {
-                if (m_agentController != nullptr) m_agentController->sendFromGame(text, context);
+            [this, bridge](const QString &sessionId, const QString &text, const QJsonObject &context) {
+                if (m_agentController == nullptr) return;
+                // 这一趟游戏跑的是哪个实例（会话键由 GameBridge::sessionKey() 给出，就是会话号）。
+                const QString instanceId =
+                    m_launcherManager->session(sessionId.toInt()).versionId;
+                const QString reason =
+                    m_agentController->sendFromGame(sessionId, instanceId, text, context);
+                // 没能发出去（智能体正忙、没配模型接口等）：把原因发回游戏聊天栏，不能悄悄丢掉。
+                if (!reason.isEmpty()) bridge->message(sessionId, reason);
             });
 }
 

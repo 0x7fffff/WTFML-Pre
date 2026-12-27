@@ -107,6 +107,19 @@ void runAgentGameAnswerStepsTests() {
                   "切分：一步里的多个标记按出现顺序",
                   recipeAnswer.steps.at(1).recipeIds.join(QLatin1Char(',')));
         }
+        // 第一个 `###` 之前出现的合成表标记并进第一步，不丢。
+        const AgentAnswer introRecipe = AgentAnswerSteps::split(
+            QStringLiteral("看合成表：\n[[recipe:minecraft:beacon]]\n\n"
+                           "### 第一步\n摆玻璃。\n[[recipe:minecraft:glass]]\n"),
+            /*finished=*/true);
+        check(introRecipe.steps.size() == 1 &&
+                  introRecipe.steps.at(0).recipeIds ==
+                      QStringList({QStringLiteral("minecraft:beacon"),
+                                   QStringLiteral("minecraft:glass")}),
+              "切分：第一个 `###` 之前的合成表标记并进第一步",
+              introRecipe.steps.isEmpty() ? QString()
+                                          : introRecipe.steps.at(0).recipeIds.join(QLatin1Char(',')));
+
         // 代码块里的标记也不算。
         const AgentAnswer fencedRecipe = AgentAnswerSteps::split(
             QStringLiteral("看这里：\n```\n[[recipe:minecraft:beacon]]\n```\n"), /*finished=*/true);

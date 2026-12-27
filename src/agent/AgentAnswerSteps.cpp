@@ -141,6 +141,12 @@ AgentAnswer AgentAnswerSteps::split(const QString &markdown, bool finished) {
     }
 
     answer.summary = intro;
+    // 第一个 `###` 之前出现的 `[[recipe:…]]` 并进第一步（放在它自己那几个之前）。
+    QStringList introRecipes;
+    for (int i = 0; i < firstHeading; ++i) {
+        if (pieces.at(i).kind == kRecipe) introRecipes.append(pieces.at(i).recipe);
+    }
+    bool firstStep = true;
     int index = firstHeading;
     while (index < pieces.size()) {
         if (pieces.at(index).kind != kHeading) {
@@ -148,6 +154,10 @@ AgentAnswer AgentAnswerSteps::split(const QString &markdown, bool finished) {
             continue;
         }
         AgentAnswerStep step;
+        if (firstStep) {
+            step.recipeIds = introRecipes;
+            firstStep = false;
+        }
         step.title = pieces.at(index).text;
         ++index;
         QStringList bodyLines;

@@ -747,11 +747,13 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 | --- | --- | --- | --- |
 | `game.context` | 无 | 只读，三档自动 | 正在跑的游戏里的现场：版本、加载器、维度、手持物品、是否多人 |
 | `game.items` | `{text, limit ≤50 = 20}` | 只读，三档自动 | `{items[{id, name}], total, truncated}`；按名字找物品 ID |
-| `game.recipes` | `{item, mode: make\|use = make, limit ≤20 = 10}` | 只读，三档自动 | `{recipes[{type, width, height, slots, result, station}], complete, total, truncated}`；`complete` 为假表示服务器没把配方全给客户端（整合包可能改了配方） |
+| `game.recipes` | `{item, mode: make\|use = make, limit ≤20 = 10}` | 只读，三档自动 | `{recipes[{id, type, station, result, results, source, ingredients, raw}], complete, total, truncated}`；`ingredients` 是合并后的材料表，见下；`complete` 为假表示服务器未提供全部配方 |
 
-- **没有游戏连着时回一句明确的错误**：告诉模型此刻模组没连上来、改用已有资料（模组页面、实例里的文件、日志与崩溃信息），别等游戏。
-- **现场写进用户消息的 `modelContext`**：`AgentController::sendFromGame(text, context)` 走 HUD 那条路（同一条会话、同一次 `onSend()`），把 `AgentGameAsk::contextLine()` 拼的现场行（版本、加载器、维度、手持物品）加进 `modelContext`，并自动附上 `in-game` 手册；用户气泡里只有玩家问的那句话。模组报的 `ask` 只有维度与手持物品，版本与加载器由 `GameBridge` 从 `hello` 并进去。
-- **「没看懂」的那一步**：`AgentController::explainStep(标题, 正文)` 是同一条会话的第二个入口，气泡里是一句「没看懂这一步，请把这一步讲细一点。」，那一步的标题与正文由 `AgentGameAsk::explainLine()` 放进 `modelContext`。
+- **`game.recipes` 交给模型的是合并后的材料表**：每份配方只留 `id`、`type`、`station`、`result`、`results`、`source` 与 `ingredients`。`ingredients[]` 每项是 `{id, name, count, choices}`（`zh` 有就保留）：可选物品完全相同的格子合并计数，`choices` 是可选种数，大于 1 时另给 `anyOf`（前 3 个名字）。没有 `slots` 只有 `raw` 的模组配方不带 `ingredients`，`raw` 序列化后截到 2000 字符。界面画合成表时自己用 `GameBridge::query()` 取完整格子，不吃这一份。
+- **没有游戏连着时回一句明确的错误**：告诉模型此刻游戏未连接、改用已有资料（模组页面、实例里的文件、日志与崩溃信息）。取消时对没回来的调用各送一条 `Cancelled`，取消之后迟到的回包不再交给循环。
+- **每次启动游戏一条对话**：`AgentController::sendFromGame(gameSessionKey, instanceId, text, context)` 在这次游戏第一次提问时新建对话（`ensureBlankSession(false)`）并锁到运行中的那个实例（`lockInstanceForHandoff(findInstance(instanceId, false))`），同一局后面的提问接着用；玩家在启动器里切去别的对话时切回游戏那条再发，它已不可用（归档、损坏、加密未解锁）就另起一条；游戏结束后 `forgetGameSession(gameSessionKey)` 忘掉对应关系，对话本身留着。现场（版本、加载器、维度、手持物品）写进 `modelContext`，用户气泡里只有玩家问的那句话；模组报的 `ask` 只有维度与手持物品，版本与加载器由 `GameBridge` 从 `hello` 并进去。
+- **发不出去要回原因**：`sendFromGame()` / `explainStep()` 开头先查智能体是否正忙、是否在做图片输入实测、模型接口是否可用（`configurationProblem()`）、提示词是否可用；不能发就返回原因（正忙是「智能体正忙，请稍候再试。」），不建会话、不发消息、不开设置页，`MainWindow::setupGameAsk()` 用 `GameBridge::message()` 把原因发回游戏聊天栏；能发返回空串。
+- **「没看懂」的那一步**：`AgentController::explainStep(gameSessionKey, 标题, 正文)` 发到这次游戏的那条对话，气泡里是一句「这一步没有看懂，请讲得更详细。」，那一步的标题与正文连同这次游戏最近一次报来的现场行由 `AgentGameAsk::explainLine()` 放进 `modelContext`。
 
 限制：`game.*` 只在游戏运行、且模组连上来时答得上来；5 秒没回包按超时报错。
 

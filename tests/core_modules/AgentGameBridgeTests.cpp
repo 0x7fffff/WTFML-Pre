@@ -344,4 +344,26 @@ void runAgentGameBridgeTests() {
         check(waitFor([&] { return cancelled.socket.state() == QAbstractSocket::UnconnectedState; }),
               "桥：cancelLaunch 之后那个令牌也不认");
     }
+
+    // ---- 删掉排在待绑定前面的会话：待绑定的下标跟着前移，令牌仍绑得上新会话 ----
+    {
+        GameBridge bridge;
+        check(!bridge.beginLaunch().isEmpty(), "桥：先开一趟");
+        bridge.bindSession(GameBridge::sessionKey(1));
+        const GameBridge::LaunchEnvironment pending = bridge.beginLaunch();
+        const QString pendingToken = pending.value(QStringLiteral("WTFML_BRIDGE_TOKEN"));
+        // 删掉下标 0 的会话：待绑定的那一项从 1 前移到 0。
+        bridge.endSession(GameBridge::sessionKey(1));
+        bridge.bindSession(GameBridge::sessionKey(2));
+        QStringList connected;
+        QObject::connect(&bridge, &GameBridge::connected,
+                         [&](const QString &id) { connected.append(id); });
+        FakeMod mod;
+        check(mod.connectTo(quint16(pending.value(QStringLiteral("WTFML_BRIDGE_PORT")).toUShort())),
+              "桥：前移之后模组还连得上");
+        mod.send(helloFor(pendingToken));
+        check(waitFor([&] { return connected == QStringList{QStringLiteral("2")}; }) &&
+                  bridge.isConnected(GameBridge::sessionKey(2)),
+              "桥：删掉前面的会话后，待绑定的令牌仍绑到新会话上", connected.join(QLatin1Char(',')));
+    }
 }

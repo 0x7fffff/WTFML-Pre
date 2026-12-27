@@ -16,6 +16,7 @@
 #include <QRegularExpression>
 #include "OverlayHost.hpp"
 #include "agent/AgentCrashSnapshot.hpp"
+#include "agent/GameBridge.hpp"
 #include "agent/AgentLoaderTransaction.hpp"
 #include "agent/AgentPaths.hpp"
 #include "agent/AgentProviderAdapters.hpp"
@@ -1661,6 +1662,173 @@ int MwAgentChecks(QApplication &app) {
         controller->cancelForTest();
         check(!controller->loop()->busy(), "显式停止可以取消进行中的回合");
         controller->applyProfileForTest(profile, secret);
+    }
+
+    // ---- 游戏内提问（#204）：一次游戏一条对话、锁运行中的实例、发不出去时回原因 ----
+    {
+        AgentProviderProfile roomy = profile;
+        roomy.contextWindow = 1048576;
+        controller->applyProfileForTest(roomy, secret);
+
+        // 两个实例挂在清单里：游戏里跑的是第一个，锁的必须就是它（不是页面上当前那个）。
+        const QString gameInstanceId = QStringLiteral("mw-game-running");
+        const QString otherInstanceId = QStringLiteral("mw-game-other");
+        const QString gameRoot = AppPaths::versionDir(gameInstanceId);
+        QDir().mkpath(gameRoot);
+        const QString rootId = AgentInstanceLocks::gameRootId(gameRoot);
+        AgentInstanceInfo running;
+        running.id = gameInstanceId;
+        running.name = QStringLiteral("游戏里那个");
+        running.exists = true;
+        running.gameRootId = rootId;
+        AgentInstanceInfo other;
+        other.id = otherInstanceId;
+        other.name = QStringLiteral("别的实例");
+        other.exists = true;
+        other.gameRootId = rootId;
+        // 前面的用例用 setInstanceContextForTest() 钉了单个实例（那份夹具不看清单），这里
+        // 换回「主页当前实例 + 实例清单」那两路，锁的才是清单里运行中的那一个。
+        controller->setInstanceContextProvider([running] { return running; });
+        controller->setInstanceListProvider([running, other] {
+            return QList<AgentInstanceInfo>{running, other};
+        });
+
+        const QString decoySession = controller->currentSessionId();
+        const QJsonObject context{
+            {QStringLiteral("minecraft"), QStringLiteral("26.2")},
+            {QStringLiteral("loader"), QStringLiteral("fabric")},
+            {QStringLiteral("dimension"), QStringLiteral("minecraft:overworld")},
+            {QStringLiteral("heldItem"),
+             QJsonObject{{QStringLiteral("id"), QStringLiteral("minecraft:stone")},
+                         {QStringLiteral("name"), QStringLiteral("石头")}}}};
+
+        // 第一次提问：新起一条对话、锁到运行中的实例。
+        const QString firstKey = GameBridge::sessionKey(11);
+        const int startsBeforeAsk = fake.starts;
+        const QString firstReason =
+            controller->sendFromGame(firstKey, gameInstanceId, QStringLiteral("信标怎么做"), context);
+        check(firstReason.isEmpty(), "游戏内提问：配好接口时返回空串（发出去了）", firstReason);
+        check(waitFor([&] { return fake.starts == startsBeforeAsk + 1; }) &&
+                  waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }),
+              "游戏内提问：这一问发给模型并答完");
+        const QString gameSession = controller->currentSessionId();
+        check(!gameSession.isEmpty(), "游戏内提问：有了一条对话");
+        AgentSession askOne;
+        QString askProblem;
+        check(controller->sessionStore()->load(gameSession, &askOne, &askProblem),
+              "游戏内提问：对话在盘上", askProblem);
+        check(askOne.meta.instanceLock.id == gameInstanceId,
+              "游戏内提问：锁的是运行中的那个实例（不是清单里别的实例）",
+              askOne.meta.instanceLock.id);
+        const QString firstModelContext =
+            askOne.messages.isEmpty() ? QString() : askOne.messages.constFirst().modelContext;
+        check(firstModelContext.contains(QStringLiteral("In-game context reported by the game")) &&
+                  firstModelContext.contains(QStringLiteral("dimension=minecraft:overworld")) &&
+                  firstModelContext.contains(QStringLiteral("Attached skill: in-game")),
+              "游戏内提问：现场行与 in-game 手册进了 modelContext", firstModelContext.left(160));
+
+        // 同一次游戏的第二问：还是这条对话。
+        const int startsBeforeSecond = fake.starts;
+        check(controller->sendFromGame(firstKey, gameInstanceId, QStringLiteral("还要什么材料"), context)
+                  .isEmpty(),
+              "游戏内提问：同一次游戏的第二问也发得出去");
+        check(waitFor([&] { return fake.starts == startsBeforeSecond + 1; }) &&
+                  waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }),
+              "游戏内提问：第二问答完");
+        check(controller->currentSessionId() == gameSession,
+              "游戏内提问：两次提问落在同一条对话", controller->currentSessionId());
+
+        // 玩家在启动器里切去别的对话：回到游戏那条再发。
+        check(!decoySession.isEmpty() && decoySession != gameSession,
+              "游戏内提问：先备一条别的对话", decoySession);
+        controller->selectSessionForTest(decoySession);
+        check(controller->currentSessionId() == decoySession, "游戏内提问：切去了别的对话");
+        const int startsBeforeReturn = fake.starts;
+        check(controller->sendFromGame(firstKey, gameInstanceId, QStringLiteral("接着说"), context)
+                  .isEmpty(),
+              "游戏内提问：切走之后也发得出去");
+        check(waitFor([&] { return fake.starts == startsBeforeReturn + 1; }) &&
+                  waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }),
+              "游戏内提问：切回来那一问答完");
+        check(controller->currentSessionId() == gameSession,
+              "游戏内提问：玩家切走后，提问回到游戏那条对话", controller->currentSessionId());
+
+        // 「没看懂」那条消息也带上这次游戏的现场行，同样发到游戏那条对话。
+        controller->selectSessionForTest(decoySession);
+        const int startsBeforeExplain = fake.starts;
+        check(controller->explainStep(firstKey, QStringLiteral("先做玻璃"),
+                                      QStringLiteral("挖三个玻璃。"))
+                  .isEmpty(),
+              "游戏内提问：没看懂那一问发得出去");
+        check(waitFor([&] { return fake.starts == startsBeforeExplain + 1; }) &&
+                  waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }),
+              "游戏内提问：没看懂那一问答完");
+        check(controller->currentSessionId() == gameSession,
+              "游戏内提问：没看懂也发到游戏那条对话", controller->currentSessionId());
+        const QString explainContext = fake.lastRequest.messages.isEmpty()
+                                           ? QString()
+                                           : fake.lastRequest.messages.constLast().modelContext;
+        check(explainContext.contains(QStringLiteral("In-game context reported by the game")) &&
+                  explainContext.contains(QStringLiteral("did not understand")),
+              "游戏内提问：没看懂那条消息带着现场行", explainContext.left(200));
+
+        // 换一次游戏：另起一条对话。
+        const QString secondKey = GameBridge::sessionKey(12);
+        const int startsBeforeNewGame = fake.starts;
+        check(controller->sendFromGame(secondKey, gameInstanceId, QStringLiteral("换了把游戏"), context)
+                  .isEmpty(),
+              "游戏内提问：换一次游戏后的提问发得出去");
+        check(waitFor([&] { return fake.starts == startsBeforeNewGame + 1; }) &&
+                  waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }),
+              "游戏内提问：新游戏的问答完");
+        const QString secondGameSession = controller->currentSessionId();
+        check(secondGameSession != gameSession && secondGameSession != decoySession,
+              "游戏内提问：换一次游戏另起一条对话", secondGameSession);
+
+        // 游戏结束忘掉对应关系：对话本身留着，下一次同一会话号再问会另起一条。
+        controller->forgetGameSession(secondKey);
+        AgentSession kept;
+        QString keptProblem;
+        check(controller->sessionStore()->load(secondGameSession, &kept, &keptProblem),
+              "游戏内提问：游戏结束后原来的对话留着", keptProblem);
+        const int startsBeforeAgain = fake.starts;
+        check(controller->sendFromGame(secondKey, gameInstanceId, QStringLiteral("又开了一把"), context)
+                  .isEmpty(),
+              "游戏内提问：游戏结束后再问发得出去");
+        check(waitFor([&] { return fake.starts == startsBeforeAgain + 1; }) &&
+                  waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }),
+              "游戏内提问：游戏结束后的那一问答完");
+        check(controller->currentSessionId() != secondGameSession,
+              "游戏内提问：忘掉对应关系之后再问另起一条对话", controller->currentSessionId());
+
+        // 智能体正忙：返回原因，不发送。
+        fake.holdNext = true;
+        controller->sendForTest(QStringLiteral("先占住这一轮"));
+        check(waitFor([&] { return controller->loop()->state() == AgentLoop::State::Requesting; }),
+              "游戏内提问：先让智能体正忙");
+        const int startsWhileBusy = fake.starts;
+        const QString busySession = controller->currentSessionId();
+        const QString busyReason = controller->sendFromGame(
+            GameBridge::sessionKey(13), gameInstanceId, QStringLiteral("忙时问一句"), context);
+        check(busyReason == QStringLiteral("智能体正忙，请稍候再试。"),
+              "游戏内提问：正忙时返回「智能体正忙，请稍候再试。」", busyReason);
+        check(fake.starts == startsWhileBusy && controller->currentSessionId() == busySession,
+              "游戏内提问：正忙时一个请求都不发、也不切会话");
+        controller->cancelForTest();
+        check(!controller->loop()->busy(), "游戏内提问：占位那一轮停得下来");
+
+        // 没配模型接口：返回原因（与 configurationProblem() 同一句话），不发送。
+        controller->applyProfileForTest(AgentProviderProfile{}, QString());
+        const int startsWithoutApi = fake.starts;
+        const QString apiReason = controller->sendFromGame(
+            GameBridge::sessionKey(14), gameInstanceId, QStringLiteral("没配接口时问一句"), context);
+        check(!apiReason.isEmpty() && apiReason == controller->configurationProblem() &&
+                  !apiReason.contains(QStringLiteral("正忙")),
+              "游戏内提问：没配接口时返回配置问题的原因", apiReason);
+        check(fake.starts == startsWithoutApi, "游戏内提问：没配接口时一个请求都不发");
+        controller->applyProfileForTest(profile, secret);
+
+        QDir(gameRoot).removeRecursively();
     }
 
     // ---- #446 返工②：启动失败的原因只认「这次启动」建出来的任务 ----

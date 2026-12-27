@@ -65,47 +65,89 @@ void AgentController::sendFromHud(const QString &text) {
     onSend(trimmed, {});
 }
 
-void AgentController::sendFromGame(const QString &text, const QJsonObject &context) {
+QString AgentController::sendFromGame(const QString &gameSessionKey, const QString &instanceId,
+                                      const QString &text, const QJsonObject &context) {
     // 现场（版本、加载器、维度、手持物品）只进 `modelContext`：用户气泡里还是玩家问的那句话。
-    sendGameAsk(text, AgentGameAsk::contextLine(context));
+    const QString contextLine = AgentGameAsk::contextLine(context);
+    const QString reason = sendGameAsk(gameSessionKey, instanceId, text, contextLine);
+    // 这一个游戏会话最近一次报来的现场留着：「没看懂」那条消息也要带上现场行。
+    if (!contextLine.isEmpty()) m_gameContextLines.insert(gameSessionKey, contextLine);
+    else m_gameContextLines.remove(gameSessionKey);
+    return reason;
 }
 
-void AgentController::explainStep(const QString &stepTitle, const QString &stepBody) {
-    // 「没看懂」的那一步也摆进 `modelContext`：气泡里只有一句「没看懂这一步」，
-    // 模型看到的是完整的那一步，才知道要讲细的是哪一步。
-    sendGameAsk(QCoreApplication::translate("AgentController", "没看懂这一步，请把这一步讲细一点。"),
-                AgentGameAsk::explainLine(stepTitle, stepBody));
+QString AgentController::explainStep(const QString &gameSessionKey, const QString &stepTitle,
+                                     const QString &stepBody) {
+    // 「没看懂」的那一步也摆进 `modelContext`：气泡里只有一句「这一步没有看懂」，
+    // 模型看到的是完整的那一步，才知道要讲细的是哪一步。现场行一起带上（in-game 手册只对
+    // 带 `In-game context` 那一行的消息生效）。
+    const QString explain = AgentGameAsk::explainLine(stepTitle, stepBody);
+    if (explain.isEmpty()) return {};
+    const QString contextLine = m_gameContextLines.value(gameSessionKey);
+    const QString message = contextLine.isEmpty() ? explain
+                                                  : contextLine + QLatin1Char('\n') + explain;
+    return sendGameAsk(gameSessionKey, QString(),
+                       QCoreApplication::translate("AgentController", "这一步没有看懂，请讲得更详细。"),
+                       message);
 }
 
-void AgentController::sendGameAsk(const QString &text, const QString &contextLine) {
+void AgentController::forgetGameSession(const QString &gameSessionKey) {
+    if (gameSessionKey.isEmpty()) return;
+    m_gameSessions.remove(gameSessionKey);
+    m_gameContextLines.remove(gameSessionKey);
+}
+
+QString AgentController::sendGameAsk(const QString &gameSessionKey, const QString &instanceId,
+                                     const QString &text, const QString &contextLine) {
     const QString trimmed = text.trimmed();
-    if (trimmed.isEmpty() || m_loop->busy()) return;
-    // 与 sendFromHud() 同一条路：跟随智能体页当前会话；无会话时新建一条，当前会话不可用
-    // （加密未解锁、已归档、损坏等）时另建空会话并切过去。
-    if (m_session.meta.id.isEmpty()) {
-        if (!ensureBlankSession(/*resetHud=*/false)) return;
-        updateHeader();
-        refreshSessions();
-    } else if (!isCurrentSessionUsable()) {
-        m_session = {};
-        if (!ensureBlankSession(/*resetHud=*/false)) return;
-        updateHeader();
-        refreshSessions();
-        emit hudNotice(QCoreApplication::translate("AgentController", "已新建对话。"));
+    if (trimmed.isEmpty()) return {};
+    // 先查能不能发：不能发就回一句原因（由调用方发回游戏聊天栏），不建会话、不发消息、
+    // 不打开设置页 —— 玩家在游戏里要看到原因，而不是悄无声息地没有反应。
+    if (m_loop->busy()) {
+        return QCoreApplication::translate("AgentController", "智能体正忙，请稍候再试。");
     }
+    if (m_imageProbePending) {
+        return QCoreApplication::translate("AgentController",
+                                           "正在确认当前模型是否支持图片输入，请稍候再试。");
+    }
+    const QString problem = configurationProblem();
+    if (!problem.isEmpty()) return problem;
     if (!m_workflow.skill().promptAvailable()) {
         logPromptProblem(m_workflow.skill());
-        const QString notice = QCoreApplication::translate(
-            "AgentController", "智能体提示词不可用，请重启启动器后再试。");
-        if (m_page != nullptr) m_page->showNotice(notice);
-        emit hudFailed(notice);
-        return;
+        return QCoreApplication::translate("AgentController",
+                                           "智能体提示词不可用，请重启启动器后再试。");
     }
+    // 一次游戏一条对话：这次游戏已经有一条就接着用；玩家中途在启动器里切去了别的对话，
+    // 切回那条再发；那条已不可用（归档、损坏、加密未解锁）就另起一条。
+    const QString mapped = m_gameSessions.value(gameSessionKey);
+    bool usable = false;
+    if (!mapped.isEmpty()) {
+        AgentSession probe;
+        usable = m_store.load(mapped, &probe, nullptr) && !probe.meta.corrupt &&
+                 !probe.meta.archived && probe.meta.deletionState == QLatin1String("none");
+        if (usable && mapped != m_session.meta.id) selectSession(mapped);
+        usable = usable && m_session.meta.id == mapped;
+    }
+    if (!usable) {
+        const QString previous = m_session.meta.id;
+        if (!ensureBlankSession(/*resetHud=*/false)) {
+            return QCoreApplication::translate("AgentController", "无法新建对话，请稍后再试。");
+        }
+        updateHeader();
+        refreshSessions();
+        if (!previous.isEmpty() && previous != m_session.meta.id) {
+            emit hudNotice(QCoreApplication::translate("AgentController", "已新建对话。"));
+        }
+        m_gameSessions.insert(gameSessionKey, m_session.meta.id);
+    }
+    // 锁到这一次游戏的实例（与文件缺失转发同一个写法）。
+    lockInstanceForHandoff(findInstance(instanceId, false));
     // 游戏内只答不改：`in-game` 手册只在没加载过时附一次（去重由 loadedSkills 管）。
     m_pendingGameContext = contextLine;
     m_pendingAttachSkills.append(QStringLiteral("in-game"));
     refreshChipBar();
     onSend(trimmed, {});
+    return {};
 }
 
 void AgentController::onSend(const QString &text,

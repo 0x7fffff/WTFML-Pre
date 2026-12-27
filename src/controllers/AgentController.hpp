@@ -184,6 +184,9 @@ public:
 
     /// API 配好没有（`refreshApiState()` 算的那一份）。HUD 据此在本地实例搜索和智能体输入之间切换。
     bool isConfigured() const { return m_configured; }
+    /// 模型接口现在能不能用：空串 = 可用，非空 = 原因（没选模型、地址不合法、没有 API Key）。
+    /// 与发送前那道闸是同一个判据；启动游戏时据此决定带不带游戏内提问的模组。
+    QString configurationProblem() const;
     /// 打开 API 设置（测试与验收脚本直接用）。就是 `openSettings()`，覆盖层被占着时它自己会让位后排到下一轮。
     void openSettingsFromHud() { openSettings(); }
 
@@ -199,13 +202,23 @@ public:
     void stopFromHud() { onStop(); }
 
     // ---------- 游戏内提问（#204）：模组把问题发上来 ----------
-    /// 玩家在游戏里问的一句。走 `sendFromHud()` 那条路（同一条会话、同一次 `onSend()`），
-    /// 把 @p context（游戏报的版本、加载器、维度、手持物品）写进这条用户消息的
-    /// `modelContext`，并自动附上 `in-game` 手册（附过一次就不再附）。
-    void sendFromGame(const QString &text, const QJsonObject &context);
-    /// 玩家点了「没看懂」：把这一步的标题与正文带进同一条会话，只把这一步讲细。
-    /// @param stepTitle 那条 `### 标题`；@param stepBody 这一步的正文。
-    void explainStep(const QString &stepTitle, const QString &stepBody);
+    /// 玩家在游戏里问的一句。每个游戏会话第一次提问时新建一条对话并锁到这个实例
+    /// （@p instanceId，由调用方从运行中的那份游戏会话取），同一次游戏后面的提问接着用它；
+    /// 玩家中途在启动器里切去别的对话时切回来再发，那条已不可用（归档、损坏、加密未解锁）
+    /// 就另起一条。@p context（游戏报的版本、加载器、维度、手持物品）写进这条用户消息的
+    /// `modelContext`，并自动附上 `in-game` 手册。
+    /// @param gameSessionKey 游戏会话键（`GameBridge::sessionKey()`）。
+    /// @return 空串 = 这一句已交给模型；非空 = 没能发出去的原因（给游戏聊天栏显示），
+    ///         此时不建会话、不发消息、不打开设置页。
+    QString sendFromGame(const QString &gameSessionKey, const QString &instanceId,
+                         const QString &text, const QJsonObject &context);
+    /// 玩家点了「没看懂」：发到这次游戏的那条对话，只把这一步讲细。
+    /// 消息带上这次游戏最近一次报来的现场行（`explainLine()` 的说明据此生效）。
+    /// @return 同上：空串 = 发出去了；非空 = 原因。
+    QString explainStep(const QString &gameSessionKey, const QString &stepTitle,
+                        const QString &stepBody);
+    /// 游戏会话结束：忘掉「哪次游戏用哪条对话」的对应关系（对话本身留着）。
+    void forgetGameSession(const QString &gameSessionKey);
 
     // ---------- 装完之后（HUD 修复单 B） ----------
     /// 装完就启动那一段的结果写进对话（#1）：本地助手消息，落盘，下一轮随历史发给模型。
@@ -268,7 +281,6 @@ private:
     void setPageStreaming(bool streaming);
     void removeTrailingFailedAssistant();
     QString currentApiKey() const;
-    QString configurationProblem() const;
     void openSettings();
     void onSettingsSave();
     void onSettingsTest();
@@ -295,9 +307,10 @@ private:
     /// 把当前会话与锁定实例告诉复合引擎。
     void syncAutoSafeContext();
     void onSend(const QString &text, const QList<AgentView::PendingAttachment> &attachments);
-    /// 游戏内提问的两个入口共用的那一段（#204）：排队这条消息要带的现场与 `in-game` 手册，
-    /// 然后走 `onSend()` 的同一条路（与 `sendFromHud()` 一样跟随当前会话）。
-    void sendGameAsk(const QString &text, const QString &contextLine);
+    /// 游戏内提问的两个入口共用的那一段（#204）：先查能不能发（不能发就回原因，不发消息），
+    /// 再定这次游戏用哪条对话、锁到实例，排队现场与 `in-game` 手册，走上 `onSend()`。
+    QString sendGameAsk(const QString &gameSessionKey, const QString &instanceId,
+                        const QString &text, const QString &contextLine);
     /// 图片能力已有结论（或不需要图片）之后接着发：预检、建会话、落盘、起回合。
     void proceedSend(const QString &trimmed, const QList<EncodedAttachment> &encoded, bool fromHud,
                      const QStringList &attachSkills, const QString &gameContext);
@@ -493,6 +506,10 @@ private:
     /// 下一条消息来自游戏内提问（#204）：这一行（`AgentGameAsk` 拼的那份现场）并进它的
     /// `modelContext`，发一次就清。
     QString m_pendingGameContext;
+    /// 游戏会话键 → 这次游戏用的对话 id（一次游戏一条对话；游戏结束后由 `forgetGameSession()` 清）。
+    QHash<QString, QString> m_gameSessions;
+    /// 游戏会话键 → 这次游戏最近一次报来的现场行（「没看懂」那条消息也要带上它）。
+    QHash<QString, QString> m_gameContextLines;
     /// 本轮已经为「附件读不到」提示过一次（解析 lambda 会对每条带附件的消息都跑）。
     bool m_attachmentReadNotified = false;
     McpTrustStore m_mcpStore;

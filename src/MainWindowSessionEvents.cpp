@@ -19,6 +19,7 @@
 
 #include "..\ui\GameLogWindow.hpp"
 #include "agent/GameBridge.hpp"
+#include "controllers/AgentController.hpp"
 #include "controllers/GameSessionController.hpp"
 
 #include <QProcess>
@@ -34,6 +35,8 @@ void MainWindow::onProcessError(int sessionId, const QString &text) {
 void MainWindow::onSessionDiscarded(int sessionId) {
     // 游戏内提问（#204）：这一趟没起来，令牌当场作废（模组那边不会再来连）。
     if (m_gameBridge != nullptr) m_gameBridge->endSession(GameBridge::sessionKey(sessionId));
+    // 这一趟游戏结束：「哪次游戏用哪条对话」的对应关系作废（对话本身留着）。
+    if (m_agentController != nullptr) m_agentController->forgetGameSession(GameBridge::sessionKey(sessionId));
     m_gameSessionController->onSessionDiscarded(sessionId);
 }
 
@@ -48,6 +51,8 @@ GameLogWindow *MainWindow::ensureGameLogWindow(int sessionId, bool userAsked) {
 void MainWindow::onGameFinished(int sessionId, int exitCode, QProcess::ExitStatus exitStatus) {
     // 游戏内提问（#204）：会话结束，令牌作废、模组的连接断开（小方随之收起）。
     if (m_gameBridge != nullptr) m_gameBridge->endSession(GameBridge::sessionKey(sessionId));
+    // 这一趟游戏结束：「哪次游戏用哪条对话」的对应关系作废（对话本身留着）。
+    if (m_agentController != nullptr) m_agentController->forgetGameSession(GameBridge::sessionKey(sessionId));
     m_gameSessionController->onGameFinished(sessionId, exitCode, exitStatus);
 }
 
