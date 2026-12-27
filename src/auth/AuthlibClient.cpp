@@ -9,6 +9,7 @@
 #include "../util/AppPaths.hpp"
 
 #include <QCryptographicHash>
+#include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -59,6 +60,15 @@ QByteArray headerValue(const HttpClient::Reply &reply, const QByteArray &name) {
         }
     }
     return {};
+}
+
+/// 网络层失败那句给用户的话。Qt 的英文原文（`reply.networkError`）只进日志 —— 和
+/// `AuthManager::httpFailureText()` 同一个口径：端给用户的是「卡在哪台机器、接下来查什么」。
+/// 少了这一行的话，第三方登录失败时日志里连一句原因都没有，用户报上来只有一句中文。
+QString networkFailure(const HttpClient::Reply &reply, const QUrl &url, const QString &what) {
+    const QString tag = QStringLiteral("网络层失败：");  // i18n-ignore
+    qWarning().noquote() << what << tag << reply.networkError;
+    return HttpClient::networkFailureText(reply, url, what);
 }
 
 /// 元数据里那个开关的键名。**只有一处**写它，避免标准字段与兼容字段拼错。
@@ -216,7 +226,7 @@ bool AuthlibClient::resolveServer(QNetworkAccessManager *manager, const QString 
             return fail(tr("认证服务器返回的内容过大，已停止读取。"), Failure::Other);
         }
         if (!reply.networkError.isEmpty()) {
-            return fail(HttpClient::networkFailureText(reply, current, tr("连不上认证服务器")),
+            return fail(networkFailure(reply, current, tr("连不上认证服务器")),
                         Failure::Network);
         }
         if (reply.status == HttpClient::kStatusTooManyRequests || reply.status >= 500) {
@@ -280,7 +290,7 @@ bool AuthlibClient::login(QNetworkAccessManager *manager, const AuthlibServer &s
     }
     if (!reply.networkError.isEmpty()) {
         if (error != nullptr) {
-            *error = HttpClient::networkFailureText(reply, url, tr("连不上认证服务器"));
+            *error = networkFailure(reply, url, tr("连不上认证服务器"));
         }
         if (failure != nullptr) {
             *failure = Failure::Network;
@@ -350,7 +360,7 @@ bool AuthlibClient::refresh(QNetworkAccessManager *manager, const AuthlibServer 
     }
     if (!reply.networkError.isEmpty()) {
         if (error != nullptr) {
-            *error = HttpClient::networkFailureText(reply, url, tr("连不上认证服务器"));
+            *error = networkFailure(reply, url, tr("连不上认证服务器"));
         }
         if (failure != nullptr) {
             *failure = Failure::Network;
@@ -419,7 +429,7 @@ bool AuthlibClient::validate(QNetworkAccessManager *manager, const AuthlibServer
     }
     if (!reply.networkError.isEmpty()) {
         if (error != nullptr) {
-            *error = HttpClient::networkFailureText(reply, url, tr("连不上认证服务器"));
+            *error = networkFailure(reply, url, tr("连不上认证服务器"));
         }
         if (failure != nullptr) {
             *failure = Failure::Network;
@@ -614,7 +624,7 @@ QString AuthlibClient::ensureAgentJar(QNetworkAccessManager *manager, QString *e
     }
     if (!reply.networkError.isEmpty()) {
         // 下载不下来是网络类（可以重试、可以先沿用现有凭据），不是账号或配置问题。
-        return fail(HttpClient::networkFailureText(reply, url, tr("下载 authlib-injector 失败")),
+        return fail(networkFailure(reply, url, tr("下载 authlib-injector 失败")),
                     Failure::Network);
     }
     if (reply.status != 200) {
