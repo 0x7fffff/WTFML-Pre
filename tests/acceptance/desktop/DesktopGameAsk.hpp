@@ -27,6 +27,7 @@
 #include <QScrollArea>
 #include <QTextStream>
 #include <QThread>
+#include <QVariantAnimation>
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -150,8 +151,18 @@ struct Shots {
         p.drawPixmap(w->geometry().topLeft(), w->grab());
         p.setOpacity(1);
     }
-    void take(const char *bg, const char *name, const GameAskView &view, bool icons = true,
-              const QPointF &at = GameAskOverlay::defaultTileRatio()) {
+    /// 小方停在那一周动作的第 @p ms 毫秒（只在思考时有用）。
+    void think(int ms) {
+        if (auto *run = overlay.tileWindow()->findChild<QVariantAnimation *>(QStringLiteral("gameAskThink"))) run->setCurrentTime(ms);
+    }
+    /// 小方四周那一块放大 @p zoom 倍；@p wide 连旁边的一行字也带上。
+    QImage closeUp(const QImage &canvas, bool wide, int zoom = 4) const {
+        const QRect tile = overlay.tileRect();
+        const QRect part = tile.adjusted(-24, -24, wide ? 330 : 24, 24) & canvas.rect();
+        return canvas.copy(part).scaled(part.size() * zoom, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
+    QImage take(const char *bg, const char *name, const GameAskView &view, bool icons = true,
+                const QPointF &at = GameAskOverlay::defaultTileRatio(), int ms = 1200) {
         QImage canvas = background(bg);
         overlay.setBounds(canvas.rect());
         overlay.setTileRatio(at);
@@ -162,11 +173,17 @@ struct Shots {
         overlay.setView(view);
         overlay.setIcons(images);
         overlay.setShown(true);
-        pause(1500);  // 等小方与卡片的过渡走完，W 流墨走到一半
+        pause(700);  // 等小方与卡片的过渡走完
+        think(ms);
         QPainter p(&canvas);
         for (QWidget *w : overlay.windows()) put(p, w);
         p.end();
-        canvas.save(QStringLiteral("%1/%2.png").arg(out, QString::fromUtf8(name)));
+        if (*name != 0) {
+            canvas.save(QStringLiteral("%1/%2.png").arg(out, QString::fromUtf8(name)));
+            if (!view.card)
+                closeUp(canvas, !view.line.isEmpty()).save(QStringLiteral("%1/%2-放大.png").arg(out, QString::fromUtf8(name)));
+        }
+        return canvas;
     }
     void theme(const char *id) {
         Theme::setSpec(Theme::presetSpec(QString::fromLatin1(id)));
@@ -207,8 +224,7 @@ inline void dialogShot(Shots &s, const char *bg, const char *name, const QString
     canvas.save(QStringLiteral("%1/%2.png").arg(s.out, QString::fromUtf8(name)));
 }
 
-inline void morphStrip(Shots &s, MainWindow &window) {
-    Q_UNUSED(window);
+inline void morphStrip(Shots &s, const char *name) {
     const QImage bg = s.background("day");
     s.overlay.setBounds(bg.rect());
     s.overlay.setTileRatio(GameAskOverlay::defaultTileRatio());
@@ -236,7 +252,84 @@ inline void morphStrip(Shots &s, MainWindow &window) {
         y += crop.height() + 6;
     }
     out.end();
-    strip.save(s.out + QStringLiteral("/12-胶囊变小方.png"));
+    strip.save(QStringLiteral("%1/%2.png").arg(s.out, QString::fromUtf8(name)));
+}
+
+/// 思考那一周里的三帧：跳到最高、抬眼、眨眼。
+constexpr int kThinkFrames[] = {370, 1200, 1420};
+
+inline void thinkStrip(Shots &s, const GameAskView &view) {
+    QList<QImage> frames;
+    for (const int ms : kThinkFrames)
+        frames << s.closeUp(s.take("pack", "", view, true, GameAskOverlay::defaultTileRatio(), ms), false, 6);
+    QImage strip(frames[0].width() * 3 + 12, frames[0].height(), QImage::Format_RGB32);
+    strip.fill(Qt::black);
+    QPainter p(&strip);
+    for (int i = 0; i < 3; ++i) p.drawImage(i * (frames[0].width() + 6), 0, frames[i]);
+    p.end();
+    strip.save(s.out + QStringLiteral("/02b-小方-思考-跳起抬眼眨眼.png"));
+}
+
+/// 三套主题色（横着）在天空、雪地、草地、夜里（竖着），都是平时那一档不透明度。
+inline void themeGrid(Shots &s) {
+    struct Spot { const char *bg; QPointF at; };
+    const Spot spots[] = {{"day", {0.0, 0.10}}, {"snow", {0.0, 0.80}}, {"day", {0.0, 0.80}}, {"dark", {0.0, 0.80}}};
+    QImage grid;
+    int column = 0;
+    for (const char *id : {"dark", "emerald", "ocean"}) {
+        s.theme(id);
+        int row = 0;
+        for (const Spot &spot : spots) {
+            const QImage cell = s.closeUp(s.take(spot.bg, "", GameAskView(), true, spot.at), false, 4);
+            if (grid.isNull()) {
+                grid = QImage((cell.width() + 6) * 3 - 6, (cell.height() + 6) * 4 - 6, QImage::Format_RGB32);
+                grid.fill(Qt::black);
+            }
+            QPainter(&grid).drawImage(column * (cell.width() + 6), row++ * (cell.height() + 6), cell);
+        }
+        ++column;
+    }
+    grid.save(s.out + QStringLiteral("/18-小方-三套主题色与四种背景.png"));
+    s.theme("dark");
+}
+
+/// 上排是 HUD 对话里的那只，下排是游戏里的，身体放到一样大；从左到右平时、跳起、抬眼、眨眼。
+inline void sideBySide(Shots &s) {
+    HudWindow hud;
+    hud.setAgentConfigured(true);
+    hud.setInstances(HudShots::demoInstances(), QStringLiteral("spring"));
+    hud.show();
+    hud.conversation()->beginTurn();
+    hud.setAgentStreaming(true);
+    GameAskView view;
+    view.mood = GameAskView::Mood::Thinking;
+    s.take("day", "", view);
+    QWidget *small = hud.conversation()->statusIndicator(), *large = s.overlay.tileWindow();
+    const auto shot = [](QWidget *w, int ms, qreal bodyShare) {
+        for (QVariantAnimation *run : w->findChildren<QVariantAnimation *>()) {
+            if (run->duration() == 2400) run->setCurrentTime(ms);
+        }
+        const qreal zoom = 240.0 / bodyShare;
+        QImage image((QSizeF(w->size()) * zoom).toSize(), QImage::Format_ARGB32_Premultiplied);
+        image.setDevicePixelRatio(zoom);
+        image.fill(Qt::transparent);
+        w->render(&image, QPoint(), QRegion(), QWidget::RenderFlags());
+        image.setDevicePixelRatio(1);
+        return image;
+    };
+    QImage out(4 * 420, 2 * 420, QImage::Format_RGB32);
+    out.fill(QColor(58, 62, 78));
+    QPainter p(&out);
+    int column = 0;
+    for (const int ms : {0, kThinkFrames[0], kThinkFrames[1], kThinkFrames[2]}) {
+        const QImage a = shot(small, ms, 15.0), b = shot(large, ms, s.overlay.tileRect().width() / 18.0 * 15.0);
+        // 两边都让平时的身体中心落在格子正中
+        p.drawImage(QPointF(column * 420 + 210 - 16 * 16, 210 - 10.3 * 16), a);
+        p.drawImage(QPointF(column * 420 + 210 - b.width() / 2.0, 420 + 210 - b.height() / 2.0), b);
+        ++column;
+    }
+    p.end();
+    out.save(s.out + QStringLiteral("/19-小方特写-上HUD下游戏.png"));
 }
 
 inline void runShots(QApplication &app, MainWindow &window, const QString &backgrounds, const QString &out) {
@@ -252,7 +345,9 @@ inline void runShots(QApplication &app, MainWindow &window, const QString &backg
         return v;
     };
     s.take("day", "01-小方-平时", mood(Mood::Idle, {}));
+    s.take("snow", "01b-小方-平时-雪地", mood(Mood::Idle, {}));
     s.take("pack", "02-小方-思考", mood(Mood::Thinking, QStringLiteral("查游戏里的配方…")));
+    thinkStrip(s, mood(Mood::Thinking, {}));
     s.take("dark", "03-小方-出错", mood(Mood::Failed, QStringLiteral("网络连接超时，请稍候再试。")));
     s.take("snow", "04-小方-等确认", mood(Mood::Confirm, QStringLiteral("需要确认，点击小方查看")));
     s.take("day", "05-卡片-第1步带结论", stepView(0));
@@ -266,7 +361,7 @@ inline void runShots(QApplication &app, MainWindow &window, const QString &backg
         GameAskView writing = stepView(1);
         writing.mood = Mood::Thinking;
         writing.writing = true;
-        writing.pages = 2;
+        writing.pages = 0;
         writing.recipes.clear();
         writing.body = QStringLiteral("下界之星放正中一格，黑曜石铺满");
         writing.nextEnabled = false;
@@ -283,11 +378,15 @@ inline void runShots(QApplication &app, MainWindow &window, const QString &backg
         s.take("day", "10b-卡片-追问后的新答案", followUp, true, QPointF(1.0, 0.30));
     }
     dialogShot(s, "pack", "11-对话框", QStringLiteral("`"));
-    morphStrip(s, window);
+    morphStrip(s, "12-胶囊变小方");
     s.take("small", "13-小窗854x480", stepView(1));
     s.theme("emerald");
     s.take("day", "14-浅色主题-小方与卡片", stepView(0));
+    s.overlay.setShown(false);
+    morphStrip(s, "14b-浅色主题-胶囊变小方");
     s.theme("dark");
+    themeGrid(s);
+    sideBySide(s);
     {
         s.overlay.setShown(false);
         AgentSettingsPage page;
