@@ -2181,9 +2181,16 @@ CurseForgeFileInfo parseCurseForgeFileInfo(const QByteArray &json) {
     const QJsonObject root = document.object();
     const QJsonValue data = root.value(QStringLiteral("data"));
     if (!data.isObject()) {
-        // 出错时接口回的是 `{"error":…,"description":…}`：把接口自己那句话带出去
-        // （和 parseSearch 那边同一个做法），别只说一句"读不懂"。
-        const QString description = root.value(QStringLiteral("description")).toString();
+        // 出错时接口回的是一句错误正文：把接口自己那句话带出去（和 parseSearch 那边同一个
+        // 做法），别只说一句"读不懂"。那一栏的名字**各家不一样**（Modrinth 用
+        // `description`、社区镜像用 `detail`、官方那份用 `message`），三个都看一眼。
+        QString description;
+        for (const char *key : {"description", "message", "detail"}) {
+            description = root.value(QLatin1String(key)).toString();
+            if (!description.isEmpty()) {
+                break;
+            }
+        }
         out.problem = description.isEmpty()
             ? QCoreApplication::translate("ResourceCatalog", "返回内容不是文件信息（缺少 data）")
             : QCoreApplication::translate("ResourceCatalog", "接口返回：%1").arg(description);
