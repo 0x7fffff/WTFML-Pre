@@ -287,6 +287,7 @@ add_library(core_cases_agent OBJECT
  core_modules/AgentMcpClientTests.cpp
  core_modules/AgentWebPolicyTests.cpp
  core_modules/AgentWebToolsTests.cpp
+ core_modules/AgentWebSearchTests.cpp
  core_modules/AgentCommandToolsTests.cpp
  core_modules/AgentPerformanceTests.cpp
  core_modules/AgentInstancePathTests.cpp
