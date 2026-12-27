@@ -954,20 +954,21 @@ QList<MainWindowUI::PanelRow> runningGamePanelRows(QList<RunningProcesses::Entry
         // 才按版本分类 / 加载器给。
         row.icon = instanceRowMark(versions->displayParts(proc.versionId), versions, iconSize);
         row.title = RunningProcesses::numberedName(proc.displayName, proc.instanceNumber);
-        row.subtitle = playTimeText(proc.sessionId);
-        if (row.subtitle.isEmpty()) {
-            row.subtitle = MainWindowUI::runningDurationText(proc.startedAtMs, nowMs);
-        }
+        // 接回来的会话没有游玩计时（那一段启动器不在场），副标题走「已运行」那一档，并标一句来源。
+        const bool adopted = proc.adopted;
+        const auto subtitleText = [playTimeText, adopted](int sessionId, qint64 startedAtMs, qint64 at) {
+            const QString text = playTimeText(sessionId);
+            const QString base =
+                text.isEmpty() ? MainWindowUI::runningDurationText(startedAtMs, at) : text;
+            return adopted ? QObject::tr("%1 · 启动器重启后接回").arg(base) : base;
+        };
+        row.subtitle = subtitleText(proc.sessionId, proc.startedAtMs, nowMs);
         // 即使第一次取不到游玩计时（会话还没登记），这一行也挂上每秒刷新：
         // 等计时可用后自动切换过去，而不是把“已运行”冻在第一秒。
         if (proc.startedAtMs > 0) {
-            row.liveSubtitle = [playTimeText, sessionId = proc.sessionId,
+            row.liveSubtitle = [subtitleText, sessionId = proc.sessionId,
                                 startedAtMs = proc.startedAtMs] {
-                const QString text = playTimeText(sessionId);
-                return text.isEmpty()
-                           ? MainWindowUI::runningDurationText(startedAtMs,
-                                                              QDateTime::currentMSecsSinceEpoch())
-                           : text;
+                return subtitleText(sessionId, startedAtMs, QDateTime::currentMSecsSinceEpoch());
             };
         }
         row.actions = runningPanelActions(ink);

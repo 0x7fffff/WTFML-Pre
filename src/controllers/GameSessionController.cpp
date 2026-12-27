@@ -498,6 +498,25 @@ void GameSessionController::openGameLogForSession(int sessionId) {
     window->activateWindow();
 }
 
+void GameSessionController::onAdoptedSessionFinished(int sessionId) {
+    // 用户从运行面板停过它的话，那一笔没人来收（onGameFinished 才收）：在这里补上。
+    m_userStoppedSessions.remove(sessionId);
+    m_host.updateInstanceTreeRunState();
+    m_host.updateBottomBar();
+}
+
+void GameSessionController::openInstanceLogFile(const QString &versionId) {
+    if (versionId.isEmpty()) {
+        return;
+    }
+    const QString path = AppPaths::versionDir(versionId) + QStringLiteral("/logs/latest.log");
+    if (!QFileInfo::exists(path)) {
+        m_host.log(tr("未找到该实例的日志文件：%1").arg(QDir::toNativeSeparators(path)));
+        return;
+    }
+    openLogFile(path);
+}
+
 void GameSessionController::onGameFinished(int sessionId, int exitCode, QProcess::ExitStatus exitStatus) {
     m_launchHistory->finishPlayTime(sessionId);
     // 必须在任何“是否异常”的判断之前取走：QProcess::kill() 在 Windows 上通常表现为
@@ -726,8 +745,18 @@ void GameSessionController::stopGameSession(int sessionId) {
     m_userStoppedSessions.insert(sessionId);
     if (!m_launcherManager->stopGame(sessionId)) {
         m_userStoppedSessions.remove(sessionId);
-        // 上面那一问期间它退出了（游戏自己崩了/被别处停了）。
-        m_host.log(tr("「%1」已结束。").arg(titledName));
+        // 停不掉分两种：上面那一问期间它退出了（游戏自己崩了/被别处停了）；或者这一份是
+        // 接回来的、句柄没要到终止权 —— 进程还活着、那一行也还在，照实说，别报成"已结束"。
+        bool stillRunning = false;
+        const QList<LauncherManager::GameSession> games = m_launcherManager->runningGames();
+        for (const LauncherManager::GameSession &other : games) {
+            if (other.sessionId == sessionId) {
+                stillRunning = true;
+                break;
+            }
+        }
+        m_host.log(stillRunning ? tr("无法结束「%1」：没有结束该进程的权限。").arg(titledName)
+                                : tr("「%1」已结束。").arg(titledName));
         return;
     }
     m_host.log(tr("已停止「%1」。").arg(titledName));
