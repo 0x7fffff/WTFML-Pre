@@ -1,5 +1,5 @@
 #pragma once
-// 游戏内提问（#204）的两样开发工具，不进启动器：
+// 游戏内提问（#204）的两样开发工具，不进启动器（样张里的物品图标取自环境变量 WTFML_GAME_JAR 指的那份 26.2 游戏 jar）：
 // - `--game-ask-shots <底图目录>`：把小方、卡片、对话框按原尺寸叠到游戏截图上（离屏出，不动桌面）。
 //   底图按文件名取：day / snow / pack / bag / dark（2560×1440）、small（854×480）。
 // - `--game-ask-check`：真桌面、真鼠标。开一个假的游戏窗口（失去焦点时，全屏的它会像 Minecraft 那样
@@ -14,6 +14,7 @@
 #include "agent/GameBridge.hpp"
 #include "controllers/AgentController.hpp"
 #include "controllers/GameAskController.hpp"
+#include "manage/ItemIcons.hpp"
 
 #include <QApplication>
 #include <QElapsedTimer>
@@ -60,45 +61,6 @@ inline void configure(AgentController *agent, AgentModelClient *model) {
 // 样张
 // ---------------------------------------------------------------------------
 
-/// 16×16 的假图标（真图标由另一处从实例的 jar 里取）。
-inline QImage fakeIcon(const QString &id) {
-    QImage out(16, 16, QImage::Format_ARGB32);
-    out.fill(Qt::transparent);
-    QPainter p(&out);
-    const auto block = [&p](const QColor &base, const QColor &spot, const QColor &edge) {
-        p.fillRect(0, 0, 16, 16, base);
-        for (int i = 0; i < 26; ++i) p.fillRect((i * 7 + i * i) % 15, (i * 5 + 3) % 15, 2, 1, spot);
-        p.setPen(edge);
-        p.drawRect(0, 0, 15, 15);
-    };
-    if (id.endsWith(QLatin1String("glass"))) {
-        p.fillRect(1, 1, 14, 14, QColor(200, 235, 245, 60));
-        p.setPen(QColor(208, 236, 240));
-        p.drawRect(0, 0, 15, 15);
-        p.drawLine(3, 6, 6, 3);
-        p.drawLine(4, 9, 6, 7);
-        p.drawLine(9, 13, 12, 10);
-    } else if (id.endsWith(QLatin1String("obsidian"))) {
-        block(QColor(20, 14, 32), QColor(62, 44, 92), QColor(10, 8, 18));
-    } else if (id.endsWith(QLatin1String("nether_star"))) {
-        QPolygonF star;
-        for (int i = 0; i < 8; ++i) {
-            const qreal r = i % 2 ? 2.6 : 7.6, a = i * M_PI / 4;
-            star << QPointF(8 + r * std::sin(a), 8 - r * std::cos(a));
-        }
-        p.setBrush(QColor(236, 244, 232));
-        p.setPen(QColor(170, 190, 180));
-        p.drawPolygon(star);
-    } else if (id.endsWith(QLatin1String("beacon"))) {
-        block(QColor(150, 222, 226), QColor(210, 248, 248), QColor(214, 244, 246));
-        p.fillRect(4, 4, 8, 8, QColor(236, 255, 255));
-        p.fillRect(1, 13, 14, 2, QColor(26, 18, 40));
-    } else {
-        block(QColor(150, 112, 70), QColor(122, 88, 52), QColor(88, 62, 36));
-    }
-    return out;
-}
-
 inline GameAskRecipe beaconRecipe() {
     const GameAskItem glass{QStringLiteral("minecraft:glass"), QStringLiteral("玻璃")};
     const GameAskItem obsidian{QStringLiteral("minecraft:obsidian"), QStringLiteral("黑曜石")};
@@ -108,6 +70,42 @@ inline GameAskRecipe beaconRecipe() {
     out.result = {QStringLiteral("minecraft:beacon"), QStringLiteral("信标")};
     out.station = QStringLiteral("工作台");
     return out;
+}
+
+/// 盾牌：26.2 里它的模型画不出来，结果那一格写名字，材料照常有图标。
+inline GameAskView shieldView() {
+    const GameAskItem planks{QStringLiteral("minecraft:oak_planks"), QStringLiteral("橡木木板")};
+    const GameAskItem iron{QStringLiteral("minecraft:iron_ingot"), QStringLiteral("铁锭")};
+    GameAskRecipe recipe;
+    for (int i = 0; i < 9; ++i)
+        recipe.cells.append(i == 6 || i == 8 ? QList<GameAskItem>{} : QList<GameAskItem>{i == 1 ? iron : planks});
+    recipe.result = {QStringLiteral("minecraft:shield"), QStringLiteral("盾牌")};
+    recipe.station = QStringLiteral("工作台");
+    GameAskView v;
+    v.card = true;
+    v.page = 1;
+    v.pages = 2;
+    v.prevKey = QStringLiteral(";");
+    v.nextKey = QStringLiteral("'");
+    v.nextTurn = GameAskView::Turn::Fold;
+    v.title = QStringLiteral("在工作台合成盾牌");
+    v.body = QStringLiteral("铁锭放第一行正中，其余六格放同一种木板，最下面一行只放中间。");
+    v.recipes = {recipe};
+    return v;
+}
+/// 凋灵骷髅头颅也画不出来：材料里有一格写名字。
+inline GameAskView skullView() {
+    GameAskRecipe recipe;
+    recipe.cells = QList<QList<GameAskItem>>(9);
+    recipe.cells[0] = {{QStringLiteral("minecraft:paper"), QStringLiteral("纸")}};
+    recipe.cells[1] = {{QStringLiteral("minecraft:wither_skeleton_skull"), QStringLiteral("凋灵骷髅头颅")}};
+    recipe.result = {QStringLiteral("minecraft:skull_banner_pattern"), QStringLiteral("头颅盾徽图案")};
+    recipe.station = QStringLiteral("工作台");
+    GameAskView v = shieldView();
+    v.title = QStringLiteral("合成头颅盾徽图案");
+    v.body = QStringLiteral("纸和凋灵骷髅头颅各一个，放在任意两格。");
+    v.recipes = {recipe};
+    return v;
 }
 
 inline GameAskView stepView(int page) {
@@ -140,6 +138,7 @@ inline GameAskView stepView(int page) {
 struct Shots {
     QApplication &app;
     QString backgrounds, out;
+    QString gameJar;  ///< 图标从这份游戏本体 jar 里画
     GameAskOverlay overlay;
 
     QImage background(const char *name) const {
@@ -161,17 +160,13 @@ struct Shots {
         const QRect part = tile.adjusted(-24, -24, wide ? 330 : 24, 24) & canvas.rect();
         return canvas.copy(part).scaled(part.size() * zoom, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     }
-    QImage take(const char *bg, const char *name, const GameAskView &view, bool icons = true,
+    QImage take(const char *bg, const char *name, const GameAskView &view,
                 const QPointF &at = GameAskOverlay::defaultTileRatio(), int ms = 1200) {
         QImage canvas = background(bg);
         overlay.setBounds(canvas.rect());
         overlay.setTileRatio(at);
-        QHash<QString, QImage> images;
-        if (icons) {
-            for (const QString &id : view.itemIds()) images.insert(id, fakeIcon(id));
-        }
+        overlay.setIcons(ItemIcons::render({gameJar}, view.itemIds(), GameAskOverlay::kIconSize));
         overlay.setView(view);
-        overlay.setIcons(images);
         overlay.setShown(true);
         pause(700);  // 等小方与卡片的过渡走完
         think(ms);
@@ -182,6 +177,11 @@ struct Shots {
             canvas.save(QStringLiteral("%1/%2.png").arg(out, QString::fromUtf8(name)));
             if (!view.card)
                 closeUp(canvas, !view.line.isEmpty()).save(QStringLiteral("%1/%2-放大.png").arg(out, QString::fromUtf8(name)));
+            else if (!view.recipes.isEmpty()) {  // 合成表：原样的像素放大 3 倍，看得出糊不糊
+                const QImage card = canvas.copy(overlay.cardRect());
+                card.scaled(card.size() * 3, Qt::KeepAspectRatio, Qt::FastTransformation)
+                    .save(QStringLiteral("%1/%2-放大.png").arg(out, QString::fromUtf8(name)));
+            }
         }
         return canvas;
     }
@@ -261,7 +261,7 @@ constexpr int kThinkFrames[] = {370, 1200, 1420};
 inline void thinkStrip(Shots &s, const GameAskView &view) {
     QList<QImage> frames;
     for (const int ms : kThinkFrames)
-        frames << s.closeUp(s.take("pack", "", view, true, GameAskOverlay::defaultTileRatio(), ms), false, 6);
+        frames << s.closeUp(s.take("pack", "", view, GameAskOverlay::defaultTileRatio(), ms), false, 6);
     QImage strip(frames[0].width() * 3 + 12, frames[0].height(), QImage::Format_RGB32);
     strip.fill(Qt::black);
     QPainter p(&strip);
@@ -280,7 +280,7 @@ inline void themeGrid(Shots &s) {
         s.theme(id);
         int row = 0;
         for (const Spot &spot : spots) {
-            const QImage cell = s.closeUp(s.take(spot.bg, "", GameAskView(), true, spot.at), false, 4);
+            const QImage cell = s.closeUp(s.take(spot.bg, "", GameAskView(), spot.at), false, 4);
             if (grid.isNull()) {
                 grid = QImage((cell.width() + 6) * 3 - 6, (cell.height() + 6) * 4 - 6, QImage::Format_RGB32);
                 grid.fill(Qt::black);
@@ -334,7 +334,7 @@ inline void sideBySide(Shots &s) {
 
 inline void runShots(QApplication &app, MainWindow &window, const QString &backgrounds, const QString &out) {
     window.hide();
-    Shots s{app, backgrounds, out, GameAskOverlay{}};
+    Shots s{app, backgrounds, out, qEnvironmentVariable("WTFML_GAME_JAR"), GameAskOverlay{}};
     QDir().mkpath(out);
     s.theme("dark");
     using Mood = GameAskView::Mood;
@@ -352,7 +352,8 @@ inline void runShots(QApplication &app, MainWindow &window, const QString &backg
     s.take("snow", "04-小方-等确认", mood(Mood::Confirm, QStringLiteral("需要确认，点击小方查看")));
     s.take("day", "05-卡片-第1步带结论", stepView(0));
     s.take("pack", "06-卡片-合成表-有图标", stepView(1));
-    s.take("pack", "07-卡片-合成表-写名字", stepView(1), false);
+    s.take("pack", "07-卡片-合成表-写名字", shieldView());
+    s.take("pack", "07b-卡片-合成表-材料写名字", skullView());
     s.take("dark", "08-卡片-最后一步带来源", stepView(2));
     s.take("snow", "08b-卡片-雪地", stepView(1));
     s.take("bag", "08c-卡片-开着背包", stepView(1));
@@ -375,7 +376,7 @@ inline void runShots(QApplication &app, MainWindow &window, const QString &backg
         followUp.summary = QStringLiteral("按三行摆，中间一格最要紧。");
         followUp.title = QStringLiteral("先放下界之星");
         followUp.body = QStringLiteral("打开工作台，把下界之星放在九格正中间那一格。");
-        s.take("day", "10b-卡片-追问后的新答案", followUp, true, QPointF(1.0, 0.30));
+        s.take("day", "10b-卡片-追问后的新答案", followUp, QPointF(1.0, 0.30));
     }
     dialogShot(s, "pack", "11-对话框", QStringLiteral("`"));
     morphStrip(s, "12-胶囊变小方");
