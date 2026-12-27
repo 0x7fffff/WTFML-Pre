@@ -561,7 +561,16 @@ HUD 是启动器的第二种窗口形态：一条全圆角半透明胶囊输入�
 
 ### 智能体（Agent）
 
-导航第五项是「智能体」，启动仍停在主页。关联目标菜单可搜索当前游戏目录里的客户端和服务端，按已记录的启动时间由新到旧排列。长列表在菜单内滚动。当前能力是单一会话与 7 个按需 skill（体检、崩溃急救、版本升级接入、模组维护、资源搜索安装与启动游戏都在同一个会话里）+ 三档权限（逐项确认 / 自动审批 / 完全访问）与「已自动执行」撤销卡 + 锁定实例内的受控文件工具 + 启动器只读/受控写工具 + stdio MCP + 联网搜索/抓取与固定诊断命令 + 崩溃快照与日志检索、模组兼容与文件修复、依赖感知二分、升级预检（目标版本下每个模组的替换发行版与依赖闭包）、事务工作区自动授权；不含任意命令（`command.run`）和 HTTP/SSE MCP。输入框支持粘贴（含多张）或上传图片和长文本附件。行为、工具上限与待人工验证见 [AGENT.md](features/AGENT.md)，安全边界见 [SECURITY_BOUNDARIES.md](features/SECURITY_BOUNDARIES.md)。
+导航第五项是「智能体」，启动仍停在主页。关联目标菜单可搜索当前游戏目录里的客户端和服务端，按已记录的启动时间由新到旧排列。长列表在菜单内滚动。当前能力是单一会话与 8 个按需 skill（体检、崩溃急救、版本升级接入、模组维护、资源搜索安装、启动游戏与游戏内提问都在同一个会话里）+ 三档权限（逐项确认 / 自动审批 / 完全访问）与「已自动执行」撤销卡 + 锁定实例内的受控文件工具 + 启动器只读/受控写工具 + stdio MCP + 联网搜索/抓取与固定诊断命令 + 崩溃快照与日志检索、模组兼容与文件修复、依赖感知二分、升级预检（目标版本下每个模组的替换发行版与依赖闭包）、事务工作区自动授权；不含任意命令（`command.run`）和 HTTP/SSE MCP。输入框支持粘贴（含多张）或上传图片和长文本附件。行为、工具上限与待人工验证见 [AGENT.md](features/AGENT.md)，安全边界见 [SECURITY_BOUNDARIES.md](features/SECURITY_BOUNDARIES.md)。
+
+**游戏内提问（#204）**
+
+- 怎么触发：点启动游戏后，模组跟着这一趟启动；游戏里默认 `` ` `` 打开聊天栏预填 `/wtf `，回车提问，答案按步出现（`,` 上一步、`.` 下一步、`;` 没看懂；可在游戏的按键设置里修改）。启动器不往玩家的 `mods` 目录放文件。
+- 什么条件下带模组：设置里「游戏内提问」开着（默认开）+ 模型接口已配置可用 + 程序资源里有这个加载器与 Minecraft 版本对应文件名的 jar（`wtfml-companion-<加载器>-<Minecraft 版本>.jar`，版本完全相同，Quilt 用 Fabric 的 jar）。三条缺一条就和没有这个功能一样，命令行与环境变量都不变。
+- 首批支持的版本：Fabric 26.2 / 1.21.1 / 1.20.1、NeoForge 1.21.1、Forge 1.20.1。别的加载器版本不带模组。
+- 纯原版实例不带模组（没有 `/wtf` 与游戏内取数），HUD 与其他功能照常。
+- 通信只在本机回环：启动器只监听 `127.0.0.1` 的随机端口，每次启动一条令牌（环境变量 `WTFML_BRIDGE_PORT` / `WTFML_BRIDGE_TOKEN`，不进命令行），会话结束令牌作废并断开。
+- Forge 1.20.1 及更早会把模组名单报给服务器（Fabric、Quilt、NeoForge 不报）；可在设置里关闭「游戏内提问」，关闭后不带头任何参数与环境变量。
 
 **聊天**
 
@@ -607,7 +616,7 @@ HUD 是启动器的第二种窗口形态：一条全圆角半透明胶囊输入�
 - 资源搜索与无界面安装：`resources.search` 不传 `source` 时同时搜 Modrinth 与 CurseForge，按归一化标题去重、下载量降序合并，带 `searchedSources`；单源失败保留另一源并标 `partial` / `failedSources`。`resources.install(installDependencies=true)` 在未打开过实例文件页的会话里按需反查实例 `mods/`，反查失败时按本地 JAR 声明兜底；无法确认时回 `dependency_unverified` 并给 `reason` / `suggestion`。下载到一半关闭启动器后，检查点会保留安装 id、实例和会话；下次重启补完文件时补写安装记录和 `resources.install` 撤销备份。
 - 依赖感知二分（Stage 5.5）：`mods.bisect` 在事务工作区里用依赖感知 delta debugging 反复启停并启动游戏；加载器/API 前置始终启用，嫌疑模组先试，每轮重置 `config/` 与 `options.txt`、清日志；结果按 `single`/`pair`/`set`/`not_found`/`not_reproducible`/`inconclusive` 报，默认 8 次、最多 20 次启动、45 分钟内；结束后恢复工作区基线。只定位不修复，不下载、不改世界、不写原实例。
 - 事务工作区自动授权（Stage 5.7，D12）：权限档在「自动审批」或「完全访问」时自动生效，放行同一事务工作区的写入、工作区内的测试启动、`repair.begin` 与 `backup.create`。工作区根据操作时的游戏目录创建和校验，未提交且无需恢复文件或设置的旧草稿可直接结束。验证失败自动回滚，事务结束清除事务绑定并写审计到 `agent/transactions/<id>/audit.json`，授权在切会话、换实例或关窗时失效。
-- 提示词与知识分层：常驻提示词 `assets/agent/prompts/core.md`（≤ 4 KB）+ skill 索引合计 ≤ 6 KB；7 个按需 skill 放在 `assets/agent/skills/<id>.md`（各 ≤ 8 KB）；崩溃签名与里程碑在 `assets/agent/knowledge/`；提示词不背崩溃类型清单。
+- 提示词与知识分层：常驻提示词 `assets/agent/prompts/core.md`（≤ 4 KB）+ skill 索引合计 ≤ 6 KB；8 个按需 skill 放在 `assets/agent/skills/<id>.md`（各 ≤ 8 KB）；崩溃签名与里程碑在 `assets/agent/knowledge/`；提示词不背崩溃类型清单。
 - 隔离测试启动：`instance.testLaunch` 将工作区复制到 `<当前游戏目录>/versions/.wtfml/cache/agent-workspaces/`，用启动器自己的参数生成与资产/库路径；离线测试身份，不刷新令牌、不连服务器、不下载 Java。等待 `process_started` / `main_menu` / `world_loaded` 里程碑，同时看进程退出码、新崩溃报告和 `hs_err_pid`；超时 1–600 秒、观察窗口 0–60 秒、重复 1–3 次，进程树用 Job Object 清理。测试结果在游戏进程退出后返回，取消后可以立即发起新的测试启动。原实例在启动期间不被写，世界验证只进工作区副本；工作区默认保留，事务结束 7 天后由启动时那趟保守回收删掉物理副本（登记与运行日志留着），也可在设置的「清理缓存」里手动删；日志留在本地。
 - 修复事务：`repair.begin` 复制隔离工作区并记录 `mods/config/defaultconfigs/options` 基线，`settings.set` 在事务内只记增量；`fs.write`/`mods.setEnabled`/`settings.set` 带 `workspaceId` 只改工作区。事务的磁盘预算按实测范围大小自动批（不写死 512 MB），预算超过 8 GB 自动上限时要用户确认，超过 32 GB 硬上限不批；准备工作区失败的事务不占实例，下一次可以直接重开。事务写工具与 `repair.verify` / `repair.finish` 省略的 `workspaceId` / `transactionId` 按锁定实例的活动事务自动注入，显式值不覆盖。`repair.diff` 列改动，`repair.verify` 在工作区跑测试启动（可选 `keepWorkspaceOnFailure: true` 在失败时保留工作区、跳过自动回滚，之后仍可回滚收尾），`repair.finish(commit)` 先核对源文件哈希、备份、原子重放差异，失败回滚；`repair.finish(rollback)` 不动原实例。事务活动期间不带 `workspaceId` 的直接写和 `backup.restore` 被拒绝；一个实例同时只允许一个活动事务。回滚成功后工作流回到收集阶段：失败的那份计划作废，写工具不再被「计划已停在这一步」拦着。
 - 大结果瘦身：`play.instances` 默认只回锁定实例、最近 5 个与收藏（按名称或版本找传 `query`，整份清单传 `detail=full`）；`upgrade.inspect` 默认每个目标只回 id、游戏版本、加载器与兼容性代码（`detail=full` 或 `targetId` 才给说明文字）；`mods.listVersions` 默认一页 10 条、每条只留 versionId、版本号、支持版本（前 3 个）、加载器、发布日期与主文件 sha1，用 `offset` 翻页；`artifact.search` 把相邻命中并成一段，单次结果默认 8000 字符，放不下时标 `truncated` 并给 `nextOffset`。

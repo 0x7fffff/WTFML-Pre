@@ -772,6 +772,29 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 
 工具结果带 `evidence: [{id, kind, source, capturedAt, sha256?, excerpt?}]`，id 从 `E1` 起；最终报告按 id 引用；无证据必须写"无法确认"并说明还需要什么。
 
+### 9.7 游戏内提问（#204）
+
+玩家在游戏里按 `` ` `` 打开聊天栏并按回车输入 `/wtf 问题`，问题经客户端模组与启动器的本机通信（`GameBridge`，只监听 `127.0.0.1` 的随机端口）交给智能体，答案按步显示在 HUD 上。默认按键：`` ` `` 提问、`,` 上一步、`.` 下一步、`;` 没看懂，可在游戏的按键设置里修改；界面显示的键名用模组 `hello` / `keys` 报来的那一份。
+
+**怎么触发**：点启动（或从 HUD / 完整界面启动）后，启动器按这一趟实例的加载器与 Minecraft 版本从程序资源里挑模组 jar 并带上（`src/launcher/CompanionMod.cpp`：资源前缀 `/companion-mod`，文件名 `wtfml-companion-<加载器>-<Minecraft 版本>.jar`，加载器取 `fabric` / `forge` / `neoforge`，Quilt 用 Fabric 的 jar）。启动器不往玩家的 `mods` 目录放文件。带上的参数只在 `LaunchController::onStartButtonClicked()` 里 `launchArguments()` 返回之后加：「导出启动脚本」导出的命令与隔离测试启动都不带模组。
+
+**什么条件下带模组**：
+- 设置里「游戏内提问」开关打开（`Agent/GameAsk`，默认开）；
+- 模型接口已配置可用（与发送前那道闸同一判据 `AgentController::configurationProblem()`）；
+- 程序资源里有这个加载器与 Minecraft 版本对应文件名的 jar（版本号要完全相同，不另写版本表；Quilt 用 Fabric 的 jar）。
+
+三条都满足才调 `GameBridge::beginLaunch()` 并把模组参数接到命令行上；缺一条就和没有这个功能一样，命令行与环境变量（`WTFML_BRIDGE_PORT` / `WTFML_BRIDGE_TOKEN`）都不变。
+
+**首批支持的版本**：Fabric 26.2 / 1.21.1 / 1.20.1、NeoForge 1.21.1、Forge 1.20.1。别的加载器版本没有对应的 jar，就不带模组。
+
+**参数与释放**：jar 释放到 `AppPaths::localDataRoot()` 下的 `companion-mod/`，按 Maven 目录摆：`<根>/wtfml/<文件名去掉 .jar>/<内容哈希前 8 位>/<文件名去掉 .jar>-<哈希>.jar`（已存在且大小一致就不重写）。Fabric 加 JVM 参数 `-Dfabric.addMods=<jar>`、Quilt 加 `-Dloader.addMods=<jar>`（排在主类之前，已有同名参数并成一条用 `;` 分隔）；Forge 1.20.1 与 NeoForge 1.21.1 在末尾加游戏参数 `--fml.mavenRoots <根> --fml.mods wtfml:<名>:<哈希>`（已有同名参数用逗号并进去）。路径含中文时照 authlib-injector 的 `-javaagent:` 现有做法：native 分隔符、整条一个参数，不加引号。释放失败只记日志，照常启动游戏，不弹窗。
+
+**纯原版不带模组**：没有加载器的实例没有对应的 jar，不带模组，也就没有 `/wtf` 与 `game.*` 取数。
+
+**通信只在本机回环**：启动器只监听 `127.0.0.1` 随机端口，每次启动发一条 32 字节十六进制令牌（环境变量 `WTFML_BRIDGE_PORT` / `WTFML_BRIDGE_TOKEN`，不进命令行），会话结束令牌作废并断开；模组主动来连，令牌不对就断开。
+
+**多人游戏**：Forge 1.20.1 及更早会把模组名单报给服务器（Fabric、Quilt 与 NeoForge 不报），可在设置里关闭「游戏内提问」；关闭后启动器一条参数、一个环境变量都不加，也不下发 `game.*`。
+
 ## 10. MCP（stdio，单独验收）
 
 ### 10.1 配置与确认闸
@@ -946,6 +969,7 @@ pwsh tools/check-agent-release.ps1                             # 发布检查（
 - 修复病例库：默认关闭时空转、落盘与读回、同键合并计数、本地排序、结果更新、键与条数上限。
 - 端到端回归夹具：`AgentRescueRegressionTests` 与 `wtfml_agent_rescue_eval --self-check` 覆盖 CASE-1（旧崩溃报告 + 缺失 Forge 核心库/profile + `repair.verify` 失败摘要与 artifact + 空变更 `repair.core`）与 CASE-2（双源搜索、求解已装约束、CurseForge 安装、EMF 自动替换 ETF、重复安装幂等、`amendPlan` 省略上下文执行）。
 - `play.*` 与 HUD 跟随：7 个工具的 schema 与上限、`play.instances` 不带路径、`play.launch` 未知或正在安装的 id 回 `InstanceUnavailable`、`play.install` 参数校验/确认卡/完全访问自动执行与删除撤销、整合包版本缓存不出现在返回给模型的 JSON 里；装完自动启动（成功启动一次，失败与取消不启动，同一任务重复终态只启动一次）；HUD 跟随智能体页当前会话、不可用会话回退并提示「已新建对话。」、换会话清浮层、终态续接同一会话、离页或切换窗口不取消运行中的回合。
+- 游戏内提问（#204）：`GameBridge` 的握手/令牌/提问/动作/查询回包与超时（真回环连接）、答案切分（流式半截、围栏代码块、第一个 `###` 之前的合成表标记）、`game.*` 三个只读工具的 schema 与截断、配方合并成材料表与 `raw` 截断、取消后迟到的回包不再交给循环、启动时按「开关 + 模型接口 + 有对应 jar」挑模组与释放到 Maven 目录、fabric/quilt/forge/neoforge 的参数拼接与同名参数并入、真窗口里一次游戏一条对话并锁运行中的实例（正忙与没配接口时回原因、不发送）。
 - 操作报告工具：列表字段与 `kind` / `instanceId` / `limit` 过滤、非 UUID 的 `reportId` 与路径参数直接拒、合法但盘上没有的 id 回 `not_found`、本机绝对路径换成 `<path>`、超过 16 KB 的原因报告落 artifact、未完成项只回前 50 条并给总数、逐项确认档的批准与拒绝。
 - 归档只读检查：条目表与 `limit` / `offset` / `nextOffset` 分页、读出 `pack.mcmeta` 正文、二进制条目与高压缩比条目拒读、条目名带 `..` 或绝对路径拒读、实例外路径拒读、不是 zip 的文件说清原因、`fs.read` 撞上 zip 时指到归档工具、逐项确认档的批准。
 
@@ -982,7 +1006,7 @@ pwsh tools/check-agent-release.ps1                             # 发布检查（
 
 ## 14. 现状、未覆盖与剩余计划
 
-已实现：聊天底座、文件工具、启动器工具、工作流、stdio MCP、联网与固定诊断命令、单一会话与 7 个按需 skill、三档权限与「已自动执行」撤销卡、隔离测试启动、修复事务、崩溃快照与日志检索、模组兼容与文件修复、依赖感知二分、事务工作区自动授权、资源搜索与安装、`play.*` 启动/安装游戏工具与 HUD 跟随当前会话、发布检查脚本。核心计数与最近一次自动化结果见 [TEST_RUN_HISTORY](../archive/TEST_RUN_HISTORY.md)，Stage 5 的交付与代码位置见 [AGENT_AUTONOMY](../dev/AGENT_AUTONOMY.md)。
+已实现：聊天底座、文件工具、启动器工具、工作流、stdio MCP、联网与固定诊断命令、单一会话与 8 个按需 skill、三档权限与「已自动执行」撤销卡、隔离测试启动、修复事务、崩溃快照与日志检索、模组兼容与文件修复、依赖感知二分、事务工作区自动授权、资源搜索与安装、`play.*` 启动/安装游戏工具、游戏内提问（`game.*` 与启动时自动带上模组）与 HUD 跟随当前会话、发布检查脚本。核心计数与最近一次自动化结果见 [TEST_RUN_HISTORY](../archive/TEST_RUN_HISTORY.md)，Stage 5 的交付与代码位置见 [AGENT_AUTONOMY](../dev/AGENT_AUTONOMY.md)。
 
 ### 14.1 自主修复能力与缺口
 
