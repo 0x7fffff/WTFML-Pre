@@ -202,6 +202,14 @@ inline QString launcherLogPath() {
     return launcherLogDir() + QStringLiteral("/wtfml.log");
 }
 
+/// 运行中游戏会话的账：`<启动器目录>/wtfml.game-sessions`（旧夹具 `<当前游戏目录>/wtfml.game-sessions`）。
+///
+/// 启动器关掉之后游戏还在跑，这本账是重开时把那些进程接回来的唯一依据（进程号、进程创建
+/// 时间、当初是哪个实例与身份）。跨游戏目录共用，所以每条记录自带它是在哪个游戏目录起的。
+inline QString gameSessionRecordsPath() {
+    return launcherRuntimeDir() + QStringLiteral("/wtfml.game-sessions");
+}
+
 /// 智能体测试启动的隔离工作区根：`<当前游戏目录>/versions/.wtfml/cache/agent-workspaces`
 /// （旧夹具 `<当前游戏目录>/cache/agent-workspaces`）。
 ///

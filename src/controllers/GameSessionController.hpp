@@ -177,6 +177,10 @@ public:
     /// 这一号会话在**真的起来之前**就被收回（`LauncherManager::sessionDiscarded`）——
     /// 把刚才那条报错顺手替它建出来的东西收干净（见实现里那段）。
     void onSessionDiscarded(int sessionId);
+    /// 接回来的那份会话结束了（`LauncherManager::adoptedSessionFinished`）：它不走
+    /// `onGameFinished()` 那条路（没有输出、没有启动事实），只把「用户停过」那一笔记掉、
+    /// 把界面重画一遍。
+    void onAdoptedSessionFinished(int sessionId);
     /// 游戏第一次出窗口之前最多等多久（毫秒）；过了就按首条输出那一刻算成功。
     static int gameWindowWaitMs() { return 120000; }
 
@@ -192,6 +196,10 @@ public:
     /// 用户点名看某一号会话的日志（底栏那一行那颗「日志」）。已经开着就抬到前面来；
     /// 没开着、而会话还在跑，就给他建一扇；会话已经结束了就照实说（日志只活在窗里）。
     void openGameLogForSession(int sessionId);
+
+    /// 接回来的会话没有输出管道（它随上一趟启动器一起没了）：日志只能看实例自己写的那一份
+    /// （`<实例目录>/logs/latest.log`）。文件不在就如实说一句，不开一扇空窗。
+    void openInstanceLogFile(const QString &versionId);
 
     // ---------- 启动中那两句、以及停止 ----------
 

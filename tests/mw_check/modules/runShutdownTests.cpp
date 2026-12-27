@@ -5,6 +5,9 @@
 #include "controllers/GameSessionController.hpp"
 #include "controllers/ResourcePageController.hpp"
 #include "util/LauncherInstance.hpp"
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QThread>
 #include <atomic>
 
@@ -367,6 +370,137 @@ void runShutdownTests() {
           QStringLiteral("等了 %1 ms").arg(closingMs));
 
     api.finish();
+
+    // ---------- ⑤⑥ 重开启动器：还在跑的游戏接回来；对不上的会话记录当场清掉 ----------
+    //
+    // 「关掉启动器之后游戏继续跑」那一段的另一半：重开之后那一行得回来（否则左下角运行
+    // 状态是空的，删除、改文件那些保护也一并失效）。同进程里再立一扇 MainWindow 就是
+    // 「重开启动器」——会话账落在启动器目录里，与窗口对象无关。
+    const auto recordHasPid = [](qint64 pid) {
+        QFile file(AppPaths::gameSessionRecordsPath());
+        if (!file.open(QIODevice::ReadOnly)) {
+            return false;
+        }
+        const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+        for (const QJsonValue &value : root.value(QStringLiteral("records")).toArray()) {
+            if (value.toObject().value(QStringLiteral("processId")).toInteger() == pid) {
+                return true;
+            }
+        }
+        return false;
+    };
+    QList<qint64> adoptPids;
+    {
+        MainWindow w;
+        w.show();
+        QApplication::processEvents();
+        LauncherManager *manager = w.findChild<LauncherManager *>();
+        check(manager != nullptr, "T43.5 前提：找得到那份 LauncherManager");
+        if (manager != nullptr) {
+            check(manager->runningGames().isEmpty(),
+                  "T43.5 前提：这一扇窗开起来时账上没有对得上的记录（前面几节的进程都退了）",
+                  QStringLiteral("在跑 %1 份").arg(manager->runningGames().size()));
+            EffectiveJavaSettings holderSettings;
+            holderSettings.javaPath = QCoreApplication::applicationFilePath();
+            const QStringList holderArgs{QStringLiteral("session-holder")};
+            const int first = manager->startGame(holderArgs, holderSettings, idV, QStringLiteral("1.98.1"));
+            pumpUntil([manager] { return manager->runningGames().size() == 1; }, 5000);
+            // 两份的启动时刻得差得开，序号才按时间排得出来（同一毫秒里只能靠创建时间兜）。
+            QThread::msleep(60);
+            const int second = manager->startGame(holderArgs, holderSettings, idV, QStringLiteral("1.98.1"));
+            pumpUntil([manager] { return manager->runningGames().size() == 2; }, 5000);
+            const QList<LauncherManager::GameSession> games = manager->runningGames();
+            check(first > 0 && second > 0 && games.size() == 2,
+                  "T43.5 前提：同一个实例真开了两份",
+                  QStringLiteral("会话 %1/%2 · 在跑 %3 份").arg(first).arg(second).arg(games.size()));
+            for (const LauncherManager::GameSession &game : games) {
+                adoptPids.append(game.processId);
+                check(game.processId > 0 && recordHasPid(game.processId),
+                      "T43.5 进程起来之后会话账上有它那一条");
+            }
+            g_modalTitle.clear();
+            answerNextPrompt(0);
+            w.close();
+            QApplication::processEvents();
+            check(!w.isVisible() && manager->runningGames().isEmpty() &&
+                      g_modalTitle == QStringLiteral("仍有程序正在运行"),
+                  "T43.5 关窗问的是那一句，答完会话表空了（两份都交出去）",
+                  g_modalTitle);
+        }
+    }
+    bool bothAlive = adoptPids.size() == 2;
+    for (const qint64 pid : adoptPids) {
+        bothAlive = bothAlive && processAlive(pid);
+    }
+    check(bothAlive, "T43.5 关窗之后那两个游戏进程还活着");
+
+    // ⑤ 重开：两份都接回来，多开序号按启动时间排（先起的 #1）。
+    {
+        MainWindow w;
+        w.show();
+        QApplication::processEvents();
+        LauncherManager *manager = w.findChild<LauncherManager *>();
+        const QList<LauncherManager::GameSession> games =
+            manager != nullptr ? manager->runningGames() : QList<LauncherManager::GameSession>();
+        check(games.size() == 2 && games.at(0).adopted && games.at(1).adopted,
+              "★ T43.5 重开启动器后两份都接回来了（运行状态不再为空）",
+              QStringLiteral("在跑 %1 份").arg(games.size()));
+        if (games.size() == 2) {
+            check(games.at(0).processId == adoptPids.at(0) && games.at(1).processId == adoptPids.at(1),
+                  "★ T43.5 接回来的顺序按启动时间（先起的会话号在前）");
+            check(games.at(0).instanceNumbered && games.at(0).instanceNumber == 1 &&
+                      games.at(1).instanceNumbered && games.at(1).instanceNumber == 2,
+                  "★ T43.5 多开序号按启动时间重排：先起的 #1、后起的 #2",
+                  QStringLiteral("#%1 / #%2")
+                      .arg(games.at(0).instanceNumber)
+                      .arg(games.at(1).instanceNumber));
+        }
+        // 底栏那一格要真的重画过：接回发生在构造函数半路，重画排在下一轮事件循环。
+        const bool repainted = pumpUntil([&] { return w.ui()->runPanelAvailable(); }, 3000);
+        QLabel *runState = w.findChild<QLabel *>(MainWindowUI::runStateLabelName());
+        check(repainted && runState != nullptr &&
+                  runState->text() == MainWindowUI::runStateRunningCountText(2),
+              "★ T43.5 左下角运行状态写着两份在跑",
+              runState != nullptr ? runState->text() : QString());
+        // 从运行面板那一行结束其中一份：接回的会话走 TerminateProcess，轮询那一趟收掉。
+        if (manager != nullptr && games.size() == 2) {
+            check(manager->stopGame(games.at(0).sessionId), "T43.5 接回来的会话能停");
+            pumpUntil([manager] { return manager->runningGames().size() == 1; }, 5000);
+            check(manager->runningGames().size() == 1 && !processAlive(adoptPids.at(0)),
+                  "★ T43.5 停掉之后那一行没了、进程也没了");
+            check(!recordHasPid(adoptPids.at(0)), "★ T43.5 结束的那一条已经不在会话账上");
+        }
+        // 另一份留着当 ⑥ 的现场：启动器关着的时候它自己退了。
+        g_modalTitle.clear();
+        answerNextPrompt(0);
+        w.close();
+        QApplication::processEvents();
+        check(!w.isVisible() && g_modalTitle == QStringLiteral("仍有程序正在运行"),
+              "T43.5 关窗时接回来的那一份也算「仍有程序正在运行」",
+              g_modalTitle);
+    }
+
+    // ⑥ 启动器关着的时候那个进程退了：重开之后不认它，账上那条记录当场清掉。
+    const qint64 stalePid = adoptPids.size() == 2 ? adoptPids.at(1) : 0;
+    killProcess(stalePid);
+    pumpUntil([stalePid] { return !processAlive(stalePid); }, 5000);
+    check(stalePid > 0 && !processAlive(stalePid),
+          "T43.6 前提：那个进程在启动器关着的时候退了");
+    {
+        MainWindow w;
+        w.show();
+        QApplication::processEvents();
+        LauncherManager *manager = w.findChild<LauncherManager *>();
+        check(manager != nullptr && manager->runningGames().isEmpty(),
+              "★ T43.6 重开之后不认它（进程已经没了）",
+              manager != nullptr ? QStringLiteral("在跑 %1 份").arg(manager->runningGames().size())
+                                 : QString());
+        check(!recordHasPid(stalePid), "★ T43.6 对不上的会话记录当场从账上清掉");
+    }
+    for (const qint64 pid : adoptPids) {
+        killProcess(pid);
+    }
+
     restoreSettings();
     check(AppPaths::minecraftDir() == originalDir, "T43.9 数据根目录换回来了");
 }
