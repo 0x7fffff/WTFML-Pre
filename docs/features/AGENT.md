@@ -67,7 +67,7 @@
 
 厂商目录只是界面侧的默认值，不参与策略判定：URL 仍过 `AgentProviderAdapters::validateBaseUrl()`，密钥仍只走 `AgentSecretStore`。订阅制/plan 类入口（OAuth）暂不支持。手调参数（上下文长度、单次最多输出、温度、等待超时、协议适配）收在设置页「高级」里，默认收起。
 
-思考强度是一颗循环胶囊（`off / low / medium / high`，写进 `profile.reasoningEffort`），只在目录标了 `supportsReasoning` 的模型上出现；发送时映射成 `reasoning_effort`，`off` 或不支持时整条不发。
+思考强度是一颗循环胶囊（`off / low / medium / high`，写进 `profile.reasoningEffort`），只在目录标了 `supportsReasoning` 的模型上出现；发送时映射成 `reasoning_effort`，`off` 或不支持时整条不发。对话请求与收尾轮按配置带上；摘要压缩请求不发（交接摘要只是机械转写）。
 
 ### 5.2 Provider 兼容子集
 
@@ -83,7 +83,7 @@
 | `sendTemperature` | on / off | on |
 | `sendToolChoice` | on / off | on |
 
-工具线上名必须匹配 `^[A-Za-z0-9_-]+$`；内部 `fs.read` 映射为 `fs_read`。错误分类：`NoConfiguration / Unauthorized / RateLimited / Quota / Network / Protocol / ContextOverflow / ToolError / EgressApprovalRequired / EgressBlocked / ApprovalDenied / Cancelled / Internal`；401/403/配额不重试，首字节前网络/429/5xx 最多 2 次（1 s / 4 s，尊重 Retry-After），流开始后失败保留部分文本不自动重发。
+工具线上名必须匹配 `^[A-Za-z0-9_-]+$`；内部 `fs.read` 映射为 `fs_read`。`send-back` 只回传最后一条用户消息之后（当前工具循环）那些 assistant 的 `reasoning_content`，历史轮的推理不再发回去；`display-only` 下只有推理、没有正文也没有调用的 assistant 整条不发。错误分类：`NoConfiguration / Unauthorized / RateLimited / Quota / Network / Protocol / ContextOverflow / ToolError / EgressApprovalRequired / EgressBlocked / ApprovalDenied / Cancelled / Internal`；401/403/配额不重试，首字节前网络/429/5xx 最多 2 次（1 s / 4 s，尊重 `Retry-After` 头给的秒数或 HTTP 日期），流开始后失败保留部分文本不自动重发。`"error": null` 与空串不算错误；HTTP 200 的 JSON 错误体与 SSE 里的 `error` 对象按错误体文本分类（额度 / 上下文超长 / 限流可重试 / 其余协议错误），不再一律报「空响应」或不可重试的协议错误。带 `stream_options` 的 400/422 去掉用量选项重试一次，错误体已明说输入超长时不重试。
 
 ### 5.3 凭据
 
@@ -227,12 +227,12 @@ agent/
 上下文接近上限时，先让模型把此前的对话写成交接摘要，再用摘要替换早先历史。压缩替代了按轮滑动与省略说明：两次压缩之间，请求开头保持不变，服务端前缀缓存能继续命中。
 
 - **触发**：发送前估算的输入达到输入预算的 85%，先压缩再发送；一轮之中（两次工具调用之间）同样适用，压缩后继续这一轮；端点返回上下文超长错误时压缩后重试一次。摘要覆盖点之后已经没有更早的消息可压时不再触发，直接按预算判断发不发。
-- **压缩请求**：用当前配置和模型发一次不带工具的请求，系统提示是 `assets/agent/prompts/compaction.md`。提示词是固定四节模板（`## Goal` / `## Diagnosis` / `## Pending` / `## Unresolved`）、硬上限 300 词、工具名一律点号形式；摘要正文只写诊断与待办，不复述机器状态。这次请求按 R14 记录，`purpose=compaction`；输出额度同时受模型配置上限和当前上下文预算限制。
-- **程序状态块**：压缩那一刻由控制器现算一段固定英文状态块（`AgentSessionStateBlock`），拼在摘要前缀最前面，压缩请求里也带同一份。内容：锁定的实例、活动事务与工作区 id、计划是否已批准与已执行/失败步数、已加载的 skill 列表（`Loaded skills`，注明细节已压缩、需要时可用 `skill.load` 重载）、**本会话写过的文件清单（工具 | 路径 | 事务；直写原实例的单独标明并带撤销备份 id）**、已采到的证据 id、已封口的调用签名、`mods.resolveProject` 里文件名与平台版本号不一致的条目。状态块由程序写，不进模型摘要、不被截断，两次压缩之间不变（保住前缀缓存）；模型被要求不重述、不推翻它。
+- **压缩请求**：用当前配置和模型发一次不带工具的请求，系统提示是 `assets/agent/prompts/compaction.md`。提示词是固定四节模板（`## Goal` / `## Diagnosis` / `## Pending` / `## Unresolved`）、硬上限 300 词、工具名一律点号形式；摘要正文只写诊断与待办，不复述机器状态。这次请求按 R14 记录，`purpose=compaction`；输出额度同时受模型配置上限和当前上下文预算限制。记录放不下时先把每类消息的字符上限逐级收紧（1/2、1/4、1/10），收紧到头仍放不下才失败。
+- **程序状态块**：压缩那一刻由控制器现算一段固定英文状态块（`AgentSessionStateBlock`），拼在摘要前缀最前面，压缩请求里也带同一份。内容：锁定的实例、活动事务与工作区 id、计划是否已批准与已执行/失败步数、已加载的 skill 列表（`Loaded skills`，注明正文随这次交接原样带回、另要别的用 `skill.load`）、**本会话写过的文件清单（工具 | 路径 | 事务；直写原实例的单独标明并带撤销备份 id）**、已采到的证据 id、已封口的调用签名、`mods.resolveProject` 里文件名与平台版本号不一致的条目。状态块由程序写，不进模型摘要、在投影里不被截断，两次压缩之间不变（保住前缀缓存）；模型被要求不重述、不推翻它。压缩时给状态块一个 token 上限（压缩时前缀预算的一半）：超了就对半砍写入流水、封口签名、证据 id 与不一致条目的条数，并写明还有多少条没列——不砍它就会把交接摘要挤成一个省略号。
 - **写入流水**：写类工具每成功一次，执行控制器往会话的处置状态追加一条（工具、相对路径、事务/工作区、撤销备份 id、时间），与证据、计划存在同一份 `sessions/<id>.state.json` 里，压缩时整段进状态块。加密会话落盘时路径与认领到的文件名同证据摘要一样不写。
-- **压缩后发给模型的内容**：系统提示（`core.md` + skill 索引）、工具定义（稳定前缀不变），然后是状态块、摘要与最近用户原话拼进的那条用户消息，再接摘要覆盖点之后的原始消息（包括最近一组完整的工具调用）。状态块不占 10% 额度、不截断；摘要加最近原话合计不超过输入预算的 10%。投影不产生 system 消息、不出现连续两条 user、不留孤立工具结果。
-- **会话文件**：保留完整原始消息，压缩只影响发给模型的内容。摘要存进会话正文的 `summary`（`schema=1`，含 `summary`、`coveredThroughId`、`compactCount`、`summarizedAt`、`stateBlock`），重启后继续使用，不重复压缩。
-- **兜底**：压缩请求遇上下文超长错误、返回空摘要，或压缩后仍放不下本轮内容时，本轮停止，提示「上下文已超出模型上限，请新建会话。」并给「新建会话」按钮；不再自动另起一段。压缩请求遇到 429、5xx、超时等其他错误按原分类报出，可重试的保留重试入口。
+- **压缩后发给模型的内容**：系统提示（`core.md` + skill 索引）、工具定义（稳定前缀不变），然后是状态块、摘要与最近用户原话拼进的那条用户消息，再接摘要覆盖点之后的原始消息（包括最近一组完整的工具调用）。前缀预算（摘要 + 最近原话 + 状态块）在压缩那一刻定下并随摘要状态存盘，之后不跟在线校准系数变（系数翻倍以上时改回现算，前缀缓存作废也无所谓）；摘要另有 600 token 保底，状态块占满时前缀可以越过 10% 这一档。轮中压缩补出的那条用户消息带着本轮用户消息的附件；捡回的 skill 正文按输入预算的一半封顶，放不下的整块留给 `skill.load` 重载。投影不产生 system 消息、不出现连续两条 user、不留孤立工具结果。
+- **会话文件**：保留完整原始消息，压缩只影响发给模型的内容。摘要存进会话正文的 `summary`（`schema=1`，含 `summary`、`coveredThroughId`、`compactCount`、`summarizedAt`、`stateBlock`、`prefixBudget`），重启后继续使用，不重复压缩。
+- **兜底**：压缩请求遇上下文超长错误、返回空摘要、摘要被单次输出上限截断（`finish_reason=length`，半份交接摘要会把没写完的部分当成结论），或压缩后仍放不下本轮内容时，本轮停止，提示「上下文已超出模型上限，请新建会话。」并给「新建会话」按钮；不再自动另起一段。压缩请求遇到 429、5xx、超时等其他错误按原分类报出，可重试的保留重试入口。
 - **提醒**：发生压缩时在对话里插一行「早先的对话已压缩为摘要。」；本会话压缩过，或上一次请求的输入达到预算的 70% 时，输入框上方显示提示条，右侧给「新建会话」按钮。新建会话后不再显示。HUD 不显示提示条。
 
 每轮发出去之前把用量报给控制器（`AgentLoop::contextBudgetUpdated`，0–100），供提示条判断。
@@ -249,7 +249,7 @@ agent/
 
 模组版本列表按会话、项目与实例的游戏版本和加载器缓存，版本类型筛选及分页在本地完成。已解析的版本号误填到项目号时，直接指出对应的项目号；平台找不到项目时返回可纠正的参数错误。依赖图按实例清单和目标环境复用，清单变化后重建。兼容性分析按排序、去重后的问题计数，优先返回前 20 条，文件清单通过 `filesArtifactId` 获取。问题分页省略 `offset` 时从最严重的问题开始。
 
-工具结果的上限按输入预算的 1/8 计算，夹在 2000～12000 token 范围内，再按可用预算和校准比值收紧。本批实际下发的工具含 `artifact_read` 时，超限结果可以整份写成模型可读 artifact。返回消息保留本次 `summary`，在 `data` 提供 `artifactId`、`chars`、`estimatedTokens`、`tool` 和 `suggestedLength`，并标 `truncated: true`。登记了关键字段的工具（`repair.verify`、`instance.testLaunch`、`mods.listVersions`、`mods.analyzeCompatibility`、`logs.readRange`、`logs.search`）另在 `data.keyFields` 给出 3–5 个关键值：路径 `a.b` 取嵌套对象，`a[].b` 取数组前 3 项，单格字符串截到 240 字符，紧凑 JSON 超过 240 字符的对象整格丢掉，取不到的字段不写。没登记的工具不带 `keyFields`。模型通过 `artifact_read` 按 `offset` 和 `length` 分页，省略长度或请求超过当前工具预算时按预算分页。回读通过 `nextOffset` 给出下一页的起点，末页返回空值。`artifact_search` 每条命中只回命中处前后 200 字符的片段（超长单行不再回行首 500 字符），并给命中处的绝对偏移 `matchOffset`，接着读就按它定位；同一超长行内相距超过片段半径的多处命中分别返回。相邻不同行命中的上下文窗口重叠时并成一段（`hitLines` / `hits` / `lines` 写清这一段覆盖哪几行），单次结果受 `maxChars`（默认 8000，1000–32000）约束：放不下的段不返回，`truncated=true` 并给 `nextOffset`（把 `nextOffset` 传给本工具的 `offset` 可继续翻页检索，或传给 `artifact.read` 精读原文）。回读页直接返回，每次重新脱敏并走当前外发策略。同一会话用规范调用与结果内容的指纹复用已存 artifact 的 ID 和大小，仍保留本次摘要与调用 ID。最多记住 64 条，写入或切换会话、模型、端点时清空。未下发回读工具或存储失败时返回原结果。
+工具结果的上限按输入预算的 1/8 计算，夹在 2000～12000 token 范围内，再按可用预算和校准比值收紧。本批实际下发的工具含 `artifact_read` 时，超限结果可以整份写成模型可读 artifact。返回消息保留本次 `summary`，在 `data` 提供 `artifactId`、`chars`、`estimatedTokens`、`tool` 和 `suggestedLength`（单位是 `artifact.read` 的 `length` 那个字符数，按 token 上限的 3 倍换算），并标 `truncated: true`。指针统一保留 `data.budget`、`evidenceIds`（`data.evidenceIds` 与 `data.evidence[].id` 的并集，最多 20 个）和 `errorCode`；结果里的正文已经存成模型可读 artifact（`fs.read` 的大文件）时不再裹第二层，指针直接指向那一份。登记了关键字段的工具（`repair.verify`、`instance.testLaunch`、`mods.listVersions`、`mods.analyzeCompatibility`、`logs.readRange`、`logs.search`、`fs.read`、`diagnostics.crashSnapshot`、`logs.tail`、`mods.dependencyGraph`、`mods.listIssues`、`mods.verifyFiles`、`mods.resolveCompatibleSet`）另在 `data.keyFields` 给出 3–8 个关键值：路径 `a.b` 取嵌套对象，`a[].b` 取数组前 3 项，单格字符串截到 240 字符，紧凑 JSON 超过 240 字符的对象整格丢掉，取不到的字段不写。没登记的工具不带 `keyFields`。模型通过 `artifact_read` 按 `offset` 和 `length` 分页，省略长度或请求超过当前上限时按上限分页。回读通过 `nextOffset` 给出下一页的起点，末页返回空值。`artifact_search` 每条命中只回命中处前后 200 字符的片段（超长单行不再回行首 500 字符），并给命中处的绝对偏移 `matchOffset`，接着读就按它定位；同一超长行内相距超过片段半径的多处命中分别返回。相邻不同行命中的上下文窗口重叠时并成一段（`hitLines` / `hits` / `lines` 写清这一段覆盖哪几行），单次结果受 `maxChars`（默认 8000，1000–32000）约束：放不下的段不返回，`truncated=true` 并给 `nextOffset`（把 `nextOffset` 传给本工具的 `offset` 可继续翻页检索，或传给 `artifact.read` 精读原文）。回读页直接返回，每次重新脱敏并走当前外发策略。同一会话用规范调用与结果内容的指纹复用已存 artifact 的 ID 和大小，仍保留本次摘要与调用 ID。最多记住 64 条，写入或切换会话、模型、端点时清空。未下发回读工具或存储失败时返回原结果。
 
 系统提示（`core.md` + skill 索引）先于历史消息。界面语言、工作流状态与启动器自动附上的 skill 正文在新用户轮记录，随该用户消息的 `modelContext` 追加。历史投影沿用已经发送的用户轮快照。压缩说明这类本地 system 消息只在界面显示，不进请求。
 
@@ -267,7 +267,7 @@ agent/
 | --- | --- |
 | 状态机 | `collecting → diagnosing → solution_ready → (verifying) → completed`，另有 `blocked`（模型显式上报缺能力/权限/信息）与 `failed`；状态行跟着对话显示 |
 | 参数校验 | 派发前按注册表 JSON Schema 判；错误指出具体字段与允许值，不派发。`minItems` / `items` 也照判。超长、越界、低于下限时把**实际值与上限**一起写进报错（`exceeds maxLength (2000 > 1024)` 这类），只说「超了」模型不知道要缩到多少。未知字段的报错除列出允许字段外，还给出编辑距离 ≤3 的最接近字段、这个字段实际属于哪个工具（`contextLines is a field of artifact.search, not of this tool.`），以及一份按 schema 生成的「改对后的完整参数」示例；工具登记了 `AgentToolSpec::argAliases` 的别名（`lines` → `lineCount`、`limit` → `maxMatches`）时，只读/联网读工具直接接受并在结果的 `data.argumentNotes` 记一笔，写类工具照旧拒绝并说清正名。计划提交时静态参数为空也要校（没有前置 `repair.begin` 而缺 `transactionId` 时提交即被拒，不拖到执行期）；前置 `repair.begin` 存在时省略 `workspaceId` / `transactionId` 视为合法，执行期按活动事务自动注入 |
-| 模型视图的 schema | 发给模型的那一份去掉 `maxLength` / `minLength` 与 0/1 的 `minimum` / `minItems`（#317 工具定义压缩），本地校验仍用完整 schema；≤ 2000 的长度上限改写进该字段的 `description`（`Max length: N characters.`），本来就填不满的大上限不写。`workflow.reportBlocked` 的 `task` / `detail` 上限 400 / 2000 字，计划 `goal` 1000 字、步骤 `reason` / `rollback` 600 字 |
+| 模型视图的 schema | 发给模型的那一份去掉 `maxLength` / `minLength` 与 0/1 的 `minimum` / `minItems`（#317 工具定义压缩），以及默认冗余的 `additionalProperties: false` 与空 `required: []`；本地校验仍用完整 schema（未知字段照旧拒收，报错里点名正确写法）。≤ 2000 的长度上限用最短的括号短语补进该字段的 `description`（` (max N)` / ` (non-empty)` / ` (min N)` / ` (min N item)`），本来就填不满的大上限不写。`workflow.reportBlocked` 的 `task` / `detail` 上限 400 / 2000 字，计划 `goal` 1000 字、步骤 `reason` / `rollback` 600 字 |
 | 调用预算 | 按工具计次。按**故障事件**计的（`diagnostics.crashSnapshot` / `diagnostics.crash` / `crash.readFull`）整个处置只给一次，现场指纹变了（又崩了一次、文件被改过）就当新现场、旧额度作废；按**状态**计的（`mods.analyzeCompatibility`、`logs.*`、`instance.testLaunch` 等）在写盘/启动/事务之后回额度。用完回一条带 `workflow.requestBudget` 提示的错误，不是硬拒绝。`repair.verify` / `instance.testLaunch` 失败时自动给 `diagnostics.crashSnapshot` 追加 1 次（现场已被这一轮改动过，原来那份快照不再代表现在），不用再走 `workflow.requestBudget`。**可见化**：`Limits` 里有预算的工具，每条结果（同步、审批放行、异步完成三个出口）都带 `data.budget {tool, used, limit, remaining}`，不限次的工具不带。**替代路径**：预算用尽的错误在申请额度之外再给一条不用额度就能走的路 —— `logs.search` 指向 `artifact.search`（上一次测试启动或验证的日志已经存成模型可读 artifact，id 在结果里的 `logArtifactId`），`mods.analyzeCompatibility` 指向 `mods.listIssues` / `mods.dependencyGraph` |
 | 追加预算 | `workflow.requestBudget({tool, reason, extraCalls})`：写明理由才批，批多少记进审计。只读工具（`ReadOnly` / `NetworkRead`）在「自动审批」/「完全访问」档自动放行，一次固定给 2 次，结果带 `autoApproved: true` 与 `requestedCalls`；「逐项确认」档与写类工具按请求的 `extraCalls` 批。执行控制器的权限档由 `AgentController` 从 `AgentSettings::permissionMode()` 同步，缺省 `Ask` |
 | 重复检测 | 工具名 + 规范化参数完全相同且 `epoch` 未变 → 直接回上次结果（`reusedRepeat=true`），不派发。只对只读/联网读成立；写与启动每次都真执行。同一个 assistant 消息里（同一批）同参的重复调用也只执行一次：后发的直接复用本批上一条结果，**成功失败都算**，不把同一个错再撞一遍。`missing_required_context` 例外（补上下文后要能重跑）；写工具一出现就清空本批复用表，`epoch` 变化时整表失效（读→写→读 不拿写之前的旧内容）。复用说明只带一句前缀，不随复用的复用一层层叠加 |
@@ -325,7 +325,7 @@ agent/
 
 `Idle → Preparing →（需要压缩时 Compacting → Preparing）→ Requesting → AwaitingApproval / ExecutingTool → Completed / Failed / Cancelled`。同会话只运行一轮请求。同一批工具调用里，连续的只读/联网读调用可以并发派发（见 §8.5），写操作之前一律等在飞的调用回来。重复提交正在执行的相同计划时返回当前进度。
 
-取消时，这一轮已经发出去、还没拿到结果的工具调用逐条补成 `status=error`、`data.notExecuted=true` 的消息写进会话；这种情况下可以重试。旧会话里缺失结果的调用只在请求里补一条「不可用」，不重新执行工具。
+取消时，这一轮已经发出去、还没拿到结果的工具调用逐条补成 `status=error`、`data.notExecuted=true` 的消息写进会话；这种情况下可以重试。旧会话里缺失结果的调用只在请求里补一条「不可用」，不重新执行工具。只有请求在途（这一条 assistant 还在流）时取消才把它标成中断；压缩、工具执行、待审批阶段取消时，上一步已完成的 assistant 保持原样，不改标、不覆盖历史与界面。
 
 ### 8.2 一轮的步骤
 
@@ -339,7 +339,7 @@ agent/
 
 流中断的那条消息给一颗「继续」：已收到的正文留在历史里当断点，再发一轮要模型从断点接着写，不重放已经跑完的工具调用（它们的结果也在历史里）。没有正文可接的只有「重试」。
 
-回复撞到单次输出上限（`finish_reason=length`）时，以这一发实际发出的输出上限为基线，按同一投影和更新后的校准估算判断剩余窗口，候选取 `min(2 × 已发上限, 可信硬上限, 窗口 − 估算输入 − 安全余量)`，必须严格大于已发值且不到压缩阈值才重发一次。可信硬上限优先用当前端点精确匹配的内置声明；用户手调或接口给过上限时以配置值为界。重发只在这一发提高输出上限，后续工具轮恢复配置值。重发被拒、失败或再次截断时保留第一次的正文、推理与工具调用配对，并提示「回复达到单次输出上限被截断」。截断那一发带的 `tool_calls` 一律不执行：逐条补一条 `status=error` 的结果说明参数可能不完整，模型下一轮自己重发。
+回复撞到单次输出上限（`finish_reason=length`）时，以这一发实际发出的输出上限为基线，按同一投影和更新后的校准估算判断剩余窗口，候选取 `min(2 × 已发上限, 可信硬上限, 窗口 − 估算输入 − 安全余量)`，必须严格大于已发值且不到压缩阈值才重发一次。可信硬上限优先用当前端点精确匹配的内置声明；用户手调或接口给过上限时以配置值为界。重发只在这一发提高输出上限，后续工具轮恢复配置值。重发被拒或失败时保留第一次的正文、推理与工具调用配对；再次截断时保留两份里更长的那一份，并提示「回复达到单次输出上限被截断」。截断那一发带的 `tool_calls` 一律不执行：逐条补一条 `status=error` 的结果说明参数可能不完整，模型下一轮自己重发。
 
 ### 8.4 持久化时机
 
