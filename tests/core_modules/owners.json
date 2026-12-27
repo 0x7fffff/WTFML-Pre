@@ -182,6 +182,7 @@
   "AgentGameAnswerStepsTests.cpp": "agent",
   "AgentGameToolsTests.cpp": "agent",
   "AgentGameAskTests.cpp": "agent",
+  "GameAskDeckTests.cpp": "agent",
   "DailyQuoteTests.cpp": "resources",
   "HomeGreetingTests.cpp": "resources"
 }

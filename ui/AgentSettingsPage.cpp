@@ -250,6 +250,13 @@ AgentSettingsPage::AgentSettingsPage(QWidget *parent) : QDialog(parent) {
                                     "「自动」会向接口确认这个模型收不收图片（模型列表里声明的，"
                                     "或发一张小图实测一次）；也可以在这里直接指定。"));
 
+    // ---------- 游戏内提问（#204） ----------
+    SettingsGroup *inGame = addGroup(QCoreApplication::translate("AgentSettingsPage", "游戏中"));
+    m_gameAskToggle = toggle("agentGameAskToggle", true);
+    row(inGame, QCoreApplication::translate("AgentSettingsPage", "游戏内提问"), m_gameAskToggle, Placement::Natural,
+        QCoreApplication::translate("AgentSettingsPage",
+                                    "启动游戏时附带辅助模组，可在游戏中使用 /wtf 提问。支持的版本见功能说明。"));
+
     // ---------- 隐私 ----------
     SettingsGroup *privacy = addGroup(QCoreApplication::translate("AgentSettingsPage", "隐私"));
     m_strict = toggle("agentEgressStrictCheck", false);
@@ -899,6 +906,14 @@ bool AgentSettingsPage::diagnoseCommands() const {
 
 void AgentSettingsPage::setRepairCases(bool enabled) {
     if (m_repairCasesToggle != nullptr) m_repairCasesToggle->setChecked(enabled);
+}
+
+void AgentSettingsPage::setGameAsk(bool enabled) {
+    if (m_gameAskToggle != nullptr) m_gameAskToggle->setChecked(enabled);
+}
+
+bool AgentSettingsPage::gameAsk() const {
+    return m_gameAskToggle != nullptr && m_gameAskToggle->isChecked();
 }
 
 bool AgentSettingsPage::repairCases() const {

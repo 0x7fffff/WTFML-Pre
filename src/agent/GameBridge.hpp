@@ -70,10 +70,16 @@ public:
     /// 会话结束：令牌作废、断开这个会话的连接、它挂着的查询按「连接断了」收尾。
     void endSession(const QString &sessionId);
 
+    /// 这一趟启动带没带模组（有这个会话的令牌；模组不一定已经连上）。
+    bool hasSession(const QString &sessionId) const;
     /// 这个会话现在有没有模组连着。
     bool isConnected(const QString &sessionId) const;
+    /// 这个会话的模组报来的键名（`ask` / `prev` / `next`）；没连上是空的。
+    QJsonObject keys(const QString &sessionId) const;
     /// 现在连着的启动会话（多份都在时取最后连上的那个）；一个都没有回空串。
     QString activeSessionId() const;
+    /// 同时开着几个游戏时，接下来的 `game.*` 查询问哪一个（刚提问的那个）。没连上就不变。
+    void activate(const QString &sessionId);
     /// 这一层在听的端口；没在听是 0。测试与日志用。
     quint16 port() const;
 
@@ -93,7 +99,7 @@ signals:
     /// 玩家在游戏里问了一句；@p context 是模组报的现场（维度、手持物品，加上 `hello` 里那份
     /// 版本与加载器，见 `handleAsk()`）。
     void asked(const QString &sessionId, const QString &text, const QJsonObject &context);
-    /// 玩家按了翻页键：`next` / `prev` / `explain`。
+    /// 玩家按了翻页键：`next` / `prev`。
     void actionTriggered(const QString &sessionId, const QString &action);
     /// 按键映射换了（`hello` 里那份或之后改键）。
     void keysChanged();

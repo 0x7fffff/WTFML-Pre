@@ -78,6 +78,7 @@ class AgentController;
 class AgentLauncherHostImpl;
 class AgentPlayHostImpl;
 class AgentGameHostImpl;
+class GameAskController;
 class GameBridge;
 class PlayAfterInstall;
 class ServerSettingsController;
@@ -226,6 +227,8 @@ public:
     /// 游戏内提问（#204）的通信服务：启动游戏时取那一趟的端口与令牌，游戏退出时收会话。
     /// 界面那一层（小方、分步卡片）接它的 `connected` / `asked` / `actionTriggered` 三发信号。
     GameBridge *gameBridge() const { return m_gameBridge.get(); }
+    /// 游戏内提问的界面接线（小方、分步卡片）。物品图标的加载口在它身上（`setIconLoader`）。
+    GameAskController *gameAsk() const { return m_gameAsk.get(); }
     /// 测试钩子：按设置里「启动后」那一档收窗（真实入口是启动成功那一刻）。
     void applyLauncherBehaviourAfterLaunchForTest() { applyLauncherBehaviourAfterLaunch(); }
 
@@ -2735,6 +2738,8 @@ private:
     std::unique_ptr<GameBridge> m_gameBridge;
     /// 游戏内提问的 `game.*` 工具宿主，包着 m_gameBridge。
     std::unique_ptr<AgentGameHostImpl> m_agentGameHost;
+    /// 游戏内提问的界面：小方、分步卡片、点开的对话框。用着上面两个和 HUD，析构时先走。
+    std::unique_ptr<GameAskController> m_gameAsk;
     /// play.install 装完就启动：只放内存，重启不接着启动（方案 §6.3）。
     PlayAfterInstall *m_playAfterInstall = nullptr;
     LauncherManager *m_launcherManager;

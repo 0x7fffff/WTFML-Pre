@@ -129,6 +129,11 @@ QString toHtml(const QString &markdown) {
             }
             continue;
         }
+        // 游戏内回答的合成表标记（`AgentAnswerSteps`）：只给游戏里的卡片用，不当正文显示；没写完的半截也不闪出来。
+        if (trimmed.startsWith(QLatin1String("[[recipe:"))) {
+            flushParagraph();
+            continue;
+        }
         if (trimmed.startsWith(QLatin1Char('|')) && trimmed.endsWith(QLatin1Char('|'))) {
             flushParagraph();
             closeList();

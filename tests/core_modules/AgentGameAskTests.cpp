@@ -1,6 +1,6 @@
 /**
  * @file AgentGameAskTests.cpp
- * @brief 游戏内提问（#204）的发送入口：现场行、`in-game` 手册自动附上、「没看懂」那一步。
+ * @brief 游戏内提问（#204）的发送入口：现场行、`in-game` 手册自动附上。
  *
  * `AgentController::sendFromGame()` 要一个真页面才建得出来（在 mw_check 那边验），这一节钉它
  * 依赖的三块：现场行怎么写、`in-game` 手册的正文是什么、手册附到用户消息上去了没有。
@@ -17,7 +17,7 @@
 #include <QStringList>
 
 void runAgentGameAskTests() {
-    section("game ask: 现场行、in-game 手册、「没看懂」的那一步");
+    section("game ask: 现场行、in-game 手册");
     {
         // ---- 现场行：版本、加载器、维度、手持物品 ----
         check(AgentGameAsk::contextLine(QJsonObject()).isEmpty(),
@@ -59,18 +59,13 @@ void runAgentGameAskTests() {
                   !one.contains(QStringLiteral("x1")),
               "现场行：只有一件时不写数量", one);
 
-        // ---- 「没看懂」的那一步 ----
-        const QString explain =
-            AgentGameAsk::explainLine(QStringLiteral("先做三个信标玻璃"),
-                                      QStringLiteral("挖三个玻璃，摆成一行放在水里。"));
-        check(explain.contains(QStringLiteral("did not understand")) &&
-                  explain.contains(QStringLiteral("only this step")),
-              "没看懂：要模型只把这一步讲细、不重复别的步骤", explain);
-        check(explain.contains(QStringLiteral("### \u5148\u505a\u4e09\u4e2a\u4fe1\u6807\u73bb\u7483")) &&
-                  explain.contains(QStringLiteral("\u6316\u4e09\u4e2a\u73bb\u7483")),
-              "没看懂：这一步的标题与正文都带上", explain);
-        check(AgentGameAsk::explainLine(QString(), QString()).isEmpty(),
-              "没看懂：标题和正文都空时什么都不加");
+        // ---- 正在看卡片的哪一步 ----
+        QJsonObject reading = context;
+        reading.insert(QStringLiteral("viewingStep"), QJsonObject{{QStringLiteral("number"), 2},
+                                                                  {QStringLiteral("title"), QStringLiteral("合成信标")}});
+        check(AgentGameAsk::contextLine(reading).contains(QStringLiteral("viewing step 2: 合成信标")),
+              "现场行：正在看的那一步", AgentGameAsk::contextLine(reading));
+        check(!line.contains(QStringLiteral("viewing step")), "现场行：没有摊开的卡片就不写", line);
 
         // ---- in-game 手册：登记、正文、自动附上 ----
         const QStringList registered = AgentSkillLibrary::registeredIds();
@@ -95,9 +90,6 @@ void runAgentGameAskTests() {
                       doc.text.contains(QStringLiteral("\u6765\u6e90\uff1a")) &&
                       doc.text.contains(QStringLiteral("do not split into steps")),
                   "in-game 手册：输出格式（结论、### 分步、聚合表标记、来源行、一句话不分步）");
-            check(doc.text.contains(QStringLiteral("did not understand")) &&
-                      doc.text.contains(QStringLiteral("leave the other steps alone")),
-                  "in-game 手册：点了「没看懂」只讲那一步");
             check(doc.text.contains(QStringLiteral("In-game context")),
                   "in-game 手册：写明只适用于带 In-game context 那一行的消息（退出游戏后不受限制）");
             check(doc.text.contains(QStringLiteral("complete")) &&

@@ -20,6 +20,7 @@
 #include "..\ui\GameLogWindow.hpp"
 #include "agent/GameBridge.hpp"
 #include "controllers/AgentController.hpp"
+#include "controllers/GameAskController.hpp"
 #include "controllers/GameSessionController.hpp"
 
 #include <QProcess>
@@ -37,6 +38,7 @@ void MainWindow::onSessionDiscarded(int sessionId) {
     if (m_gameBridge != nullptr) m_gameBridge->endSession(GameBridge::sessionKey(sessionId));
     // 这一趟游戏结束：「哪次游戏用哪条对话」的对应关系作废（对话本身留着）。
     if (m_agentController != nullptr) m_agentController->forgetGameSession(GameBridge::sessionKey(sessionId));
+    if (m_gameAsk != nullptr) m_gameAsk->gameEnded(sessionId);
     m_gameSessionController->onSessionDiscarded(sessionId);
 }
 
@@ -53,6 +55,7 @@ void MainWindow::onGameFinished(int sessionId, int exitCode, QProcess::ExitStatu
     if (m_gameBridge != nullptr) m_gameBridge->endSession(GameBridge::sessionKey(sessionId));
     // 这一趟游戏结束：「哪次游戏用哪条对话」的对应关系作废（对话本身留着）。
     if (m_agentController != nullptr) m_agentController->forgetGameSession(GameBridge::sessionKey(sessionId));
+    if (m_gameAsk != nullptr) m_gameAsk->gameEnded(sessionId);
     m_gameSessionController->onGameFinished(sessionId, exitCode, exitStatus);
 }
 

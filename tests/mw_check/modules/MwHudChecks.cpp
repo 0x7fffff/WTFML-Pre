@@ -39,6 +39,8 @@
 #include <QScreen>
 #include <QSystemTrayIcon>
 
+void runGameAskChecks(MainWindow &window);  // GameAskChecks.cpp
+
 namespace {
 
 bool waitUntil(const std::function<bool()> &done, int timeoutMs = 5000) {
@@ -1229,6 +1231,8 @@ int MwHudChecks(QApplication &app) {
 
         launch->setStartingForTest(false);
     }
+
+    runGameAskChecks(window);
 
     window.expandToFull();
     settle();

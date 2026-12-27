@@ -2,6 +2,7 @@
 #include "controllers/AgentController.hpp"
 #include "controllers/AgentLauncherHostImpl.hpp"
 #include "controllers/AgentGameHostImpl.hpp"
+#include "controllers/GameAskController.hpp"
 #include "controllers/AgentPlayHostImpl.hpp"
 #include "agent/GameBridge.hpp"
 #include "controllers/PlayAfterInstall.hpp"

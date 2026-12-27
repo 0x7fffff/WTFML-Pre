@@ -160,6 +160,8 @@ set(PROJECT_SOURCES
     ${REPO_ROOT}/src/agent/GameBridge.hpp
     ${REPO_ROOT}/src/agent/AgentAnswerSteps.cpp
     ${REPO_ROOT}/src/agent/AgentAnswerSteps.hpp
+    ${REPO_ROOT}/src/agent/GameAskDeck.cpp
+    ${REPO_ROOT}/src/agent/GameAskDeck.hpp
     ${REPO_ROOT}/src/agent/AgentGameAsk.cpp
     ${REPO_ROOT}/src/agent/AgentGameAsk.hpp
     ${REPO_ROOT}/src/agent/AgentGameHost.hpp

@@ -54,6 +54,9 @@ public:
     /// P2 修复病例库开关（默认关闭）。
     void setRepairCases(bool enabled);
     bool repairCases() const;
+    /// 「游戏内提问」（#204）：下次启动游戏生效。
+    void setGameAsk(bool enabled);
+    bool gameAsk() const;
     /// 厂商目录里拉到的模型（`GET /models` 的结果）；空 = 用内置清单。
     void setAvailableModels(const QList<AgentView::ModelInfo> &models);
     /// 列模型的状态（拉取中 / 拉到几个 / 出错），写在下拉下面；出错用危险色。
@@ -150,6 +153,7 @@ private:
     QLineEdit *m_searxng = nullptr;
     ToggleSwitch *m_diagnoseToggle = nullptr;
     ToggleSwitch *m_repairCasesToggle = nullptr;
+    ToggleSwitch *m_gameAskToggle = nullptr;
     QPushButton *m_save = nullptr;
     QPushButton *m_clearKeyButton = nullptr;
     QPushButton *m_deleteProfile = nullptr;

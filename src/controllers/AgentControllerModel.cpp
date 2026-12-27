@@ -334,6 +334,7 @@ void AgentController::openSettings() {
         m_settingsPage->setWebSearchEndpoint(AgentSettings::webSearchEndpoint());
         m_settingsPage->setDiagnoseCommands(AgentSettings::diagnoseCommandsEnabled());
         m_settingsPage->setRepairCases(AgentSettings::repairCasesEnabled());
+        m_settingsPage->setGameAsk(AgentSettings::gameAskEnabled());
         m_overlay->showPage(m_settingsPage, QCoreApplication::translate("AgentController", "API 与模型设置"));
         return;
     }
@@ -351,6 +352,7 @@ void AgentController::openSettings() {
     page->setWebSearchEndpoint(AgentSettings::webSearchEndpoint());
     page->setDiagnoseCommands(AgentSettings::diagnoseCommandsEnabled());
     page->setRepairCases(AgentSettings::repairCasesEnabled());
+    page->setGameAsk(AgentSettings::gameAskEnabled());
     connect(page, &AgentSettingsPage::saveRequested, this, &AgentController::onSettingsSave);
     connect(page, &AgentSettingsPage::testRequested, this, &AgentController::onSettingsTest);
     // #456：这条原先漏接，「拉取模型列表」点了什么都不发生；MwAgentCheck 有用例守着。
@@ -424,6 +426,7 @@ void AgentController::onSettingsSave() {
     AgentSettings::setWebSearchEndpoint(endpoint);
     AgentSettings::setDiagnoseCommandsEnabled(page->diagnoseCommands());
     AgentSettings::setRepairCasesEnabled(page->repairCases());
+    AgentSettings::setGameAskEnabled(page->gameAsk());
     if (m_toolEngine != nullptr) m_toolEngine->setStrictEgress(page->strictEgress());
     if (m_launcherTools != nullptr) m_launcherTools->setStrictEgress(page->strictEgress());
     if (m_compositeEngine != nullptr) m_compositeEngine->setStrictEgress(page->strictEgress());
