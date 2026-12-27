@@ -98,6 +98,13 @@ AgentToolResult pageProblem(const QUrl &url) {
     return {};
 }
 
+/// 「自动审批」档下没出现过的网址：不问玩家也不读，记成这一个网址读取失败。
+AgentToolResult unseenProblem() {
+    return errorResult(Agent::ErrorKind::ToolError,
+                       QCoreApplication::translate(
+                           "AgentWebTools", "此网址不是搜索结果，也未在对话中出现，未读取。"));
+}
+
 bool onHost(const QUrl &url, const QStringList &hosts) {
     const QString host = url.host().toLower();
     return std::any_of(hosts.cbegin(), hosts.cend(), [&host](const QString &entry) {
@@ -163,7 +170,7 @@ QList<AgentToolSpec> AgentWebTools::specs() {
         AgentRisk::NetworkRead,
         objectSchema({QStringLiteral("queries"), QStringLiteral("goal")},
                      {{QStringLiteral("queries"),
-                       // 一次最多 3 个：Exa 免费额度下同一刻发 4 个必有一个被拒（步 105 真题评测）。
+                       // 一次最多 3 个：实测 Exa 免费额度下同时发 4 个，每次都有被拒的。
                        listField(3, 400,
                                  QStringLiteral("Different wordings or languages of the same "
                                                 "question, searched in parallel."))},
@@ -172,7 +179,7 @@ QList<AgentToolSpec> AgentWebTools::specs() {
     list.append(AgentToolSpec{
         QStringLiteral("web.fetch"), QCoreApplication::translate("AgentWebTools", "读取网页"),
         QStringLiteral("Read web pages as text. Use URLs from search results, pages you have read, "
-                       "or the player; any other URL needs the player's confirmation."),
+                       "or the player; any other URL may be refused, so search for the page first."),
         AgentRisk::NetworkRead,
         objectSchema({QStringLiteral("urls")},
                      {{QStringLiteral("urls"),
@@ -337,6 +344,10 @@ AgentToolResult AgentWebTools::invoke(const Agent::ToolCall &call) {
         for (int i = 0; i < flight.inputs.size(); ++i) flight.todo.append(i);
     } else {
         const QList<Agent::Message> history = m_history ? m_history() : QList<Agent::Message>{};
+        // 「自动审批」档：没出现过的网址不问玩家也不读（防网页里的文字骗模型把信息拼进网址带出去），
+        // 记成这一个网址读取失败，同批其余的照常在下面发出去。
+        const bool silentUnseen = flight.context.permissionMode == AgentPermissionMode::Auto &&
+                                  !flight.context.strictEgress;
         for (const QJsonValue &value : call.arguments.value(QStringLiteral("urls")).toArray()) {
             QUrl url(value.toString().trimmed());
             url.setFragment(QString());
@@ -345,11 +356,17 @@ AgentToolResult AgentWebTools::invoke(const Agent::ToolCall &call) {
             flight.inputs.append(text);
             const int index = int(flight.inputs.size()) - 1;
             const AgentToolResult refused = pageProblem(url);
-            if (refused.error.isEmpty()) {
-                flight.todo.append(index);
-                if (!urlSeen(url, history)) unseen = true;
-            } else {
+            if (!refused.error.isEmpty()) {
                 flight.problems.insert(index, refused);
+                continue;
+            }
+            if (urlSeen(url, history)) {
+                flight.todo.append(index);
+            } else if (silentUnseen) {
+                flight.problems.insert(index, unseenProblem());
+            } else {
+                flight.todo.append(index);
+                unseen = true;
             }
         }
         if (flight.todo.isEmpty()) return fetchResult(flight);

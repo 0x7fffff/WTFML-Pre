@@ -648,20 +648,43 @@ void testApproval() {
         check(asks(bench.search({QStringLiteral("甲")})), "联网审批：放行不带到别的会话");
     }
     {
+        // 没出现过的那张卡点了「本会话允许」，也只放这一次。
+        Bench bench(Mode::Ask);
+        bench.playerSays(known);
+        bench.transport.respond = ok;
+        const AgentToolResult mixed = bench.fetch({known, unknown});
+        check(asks(mixed), "联网审批：逐项确认档没出现过的网址照旧要问");
+        bench.tools.resolveSessionApproval(approvalId(mixed));
+        check(asks(bench.fetch({known})), "联网审批：没出现过的那张卡换不来会话放行");
+        check(bench.tools.resolveApproval(QStringLiteral("nope"), true).status == AgentToolResult::Status::Error,
+              "联网审批：失效的审批被拒");
+    }
+    {
+        // 自动审批：没出现过的网址不问也不读，记成这一个读取失败，同批其余照读。
         Bench bench(Mode::Auto);
         bench.playerSays(known);
         bench.transport.respond = ok;
         check(!asks(bench.fetch({known})), "联网审批：自动审批档，出现过的网址直接读");
         bench.transport.requests.clear();
         const AgentToolResult mixed = bench.fetch({known, unknown});
-        check(asks(mixed) && bench.transport.requests.isEmpty(),
-              "联网审批：几个网址里有一个没出现过，整次都先问");
-        // 对着「没出现过」的卡点会话放行，也只放这一次。
-        bench.context.permissionMode = Mode::Ask;
-        bench.tools.resolveSessionApproval(approvalId(mixed));
-        check(asks(bench.fetch({known})), "联网审批：没出现过的那张卡换不来会话放行");
-        check(bench.tools.resolveApproval(QStringLiteral("nope"), true).status == AgentToolResult::Status::Error,
-              "联网审批：失效的审批被拒");
+        const QString sent =
+            bench.transport.requests.isEmpty() ? QString()
+                                               : bench.transport.requests.constFirst().body +
+                                                     bench.transport.requests.constFirst().url.toString();
+        check(!asks(mixed) && bench.transport.requests.size() == 1 && !sent.contains(QStringLiteral("evil.example")),
+              "联网审批：自动审批档不问没出现过的网址，一批里余下的照常读", sent);
+        const QJsonArray failed = bench.last().data.value(QStringLiteral("failed")).toArray();
+        check(bench.last().status == AgentToolResult::Status::Ok && pages(bench.last()).size() == 1 &&
+                  failed.size() == 1 &&
+                  failed.at(0).toObject().value(QStringLiteral("reason")).toString() ==
+                      QStringLiteral("此网址不是搜索结果，也未在对话中出现，未读取。"),
+              "联网审批：没出现过的网址记成这一个读取失败", bench.last().summary);
+        bench.transport.requests.clear();
+        const AgentToolResult none = bench.fetch({unknown, QStringLiteral("https://evil.example/b")});
+        check(!asks(none) && none.status == AgentToolResult::Status::Error &&
+                  bench.transport.requests.isEmpty() &&
+                  none.summary == QStringLiteral("此网址不是搜索结果，也未在对话中出现，未读取。"),
+              "联网审批：自动审批档全都没出现过时一个请求也不发", none.summary);
     }
     {
         Bench bench(Mode::Full);
