@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.function.BiFunction;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.commands.Commands;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.server.WorldLoader;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.*;
@@ -17,6 +18,9 @@ import net.minecraft.world.level.storage.LevelStorageSource;
 
 /** 和打开单人存档走同一套加载流程。 */
 final class Worlds {
+	/** 最近一次加载出来的注册表。 */
+	static RegistryAccess registries;
+
 	static KeyMapping vanillaKey() {
 		return new KeyMapping("key.wtftest", 32, KeyMapping.Category.MOVEMENT);
 	}
@@ -31,9 +35,10 @@ final class Worlds {
 		var validator = LevelStorageSource.parseValidator(packs.resolve("none"));
 		PackRepository repository = new PackRepository(new ServerPacksSource(validator), new FolderRepositorySource(packs, PackType.SERVER_DATA, PackSource.WORLD, validator));
 		var config = new WorldLoader.InitConfig(new WorldLoader.PackConfig(repository, WorldDataConfiguration.DEFAULT, false, true), Commands.CommandSelection.INTEGRATED, PermissionSet.ALL_PERMISSIONS);
-		return WorldLoader.<Object, BiFunction<String, Boolean, JsonArray>>load(config, data -> new WorldLoader.DataLoadOutput<>(null, data.datapackDimensions()), (resources, managers, registries, cookie) -> {
+		return WorldLoader.<Object, BiFunction<String, Boolean, JsonArray>>load(config, data -> new WorldLoader.DataLoadOutput<>(null, data.datapackDimensions()), (resources, managers, layers, cookie) -> {
 			resources.close();
-			var access = registries.compositeAccess();
+			var access = layers.compositeAccess();
+			registries = access;
 			ContextMap context = new ContextMap.Builder().withParameter(SlotDisplayContext.REGISTRIES, access).create(SlotDisplayContext.CONTEXT);
 			return (item, use) -> {
 				JsonArray found = new JsonArray();

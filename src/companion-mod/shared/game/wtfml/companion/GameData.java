@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.language.ClientLanguage;
@@ -64,14 +65,15 @@ final class GameData {
 		return mod;
 	}
 
-	/** name 是玩家屏幕上看到的名字；和中文名不同时另附 zh。 */
+	/** name 是玩家屏幕上看到的名字；游戏不是中文时另附中文名 zh。 */
 	static JsonObject item(ItemStack stack, boolean count) {
 		JsonObject json = new JsonObject();
 		json.addProperty("id", id(stack.getItem()));
 		String name = stack.getHoverName().getString();
 		json.addProperty("name", name);
 		String zh = chineseName(stack.getItem());
-		if (!zh.equals(name)) json.addProperty("zh", zh);
+		// 比的是物品本名：药水、改过名的物品屏幕上另有名字，中文游戏里不用再附
+		if (!zh.equals(Language.getInstance().getOrDefault(stack.getItem().getDescriptionId()))) json.addProperty("zh", zh);
 		if (count) json.addProperty("count", stack.getCount());
 		return json;
 	}
@@ -109,7 +111,7 @@ final class GameData {
 	}
 
 	/** use 为 false 查怎么做出它，为 true 查它能用来做什么。 */
-	static JsonObject recipes(String id, boolean use, int limit) {
+	static CompletableFuture<JsonObject> recipes(String id, boolean use, int limit) {
 		Item item = Version.item(id);
 		if (item == null) throw new IllegalArgumentException("没有这个物品：" + id);
 		if (Minecraft.getInstance().level == null) throw new IllegalStateException("还没有进入世界");
@@ -119,7 +121,9 @@ final class GameData {
 		JsonObject result = new JsonObject();
 		result.add("recipes", found);
 		result.addProperty("complete", complete);
-		return result;
+		// 做法有了就不混默认配方，服务器可能改过；用途只给了已解锁的几条，总要补
+		if (complete || found.size() >= limit || !use && found.size() > 0) return CompletableFuture.completedFuture(result);
+		return Version.addDefaults(Minecraft.getInstance(), item, use, limit, found).thenApply(done -> result);
 	}
 
 	static void addFromJei(Item item, boolean use, int limit, JsonArray found) {

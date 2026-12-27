@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.KeyMapping;
@@ -49,6 +50,11 @@ final class Version {
 		RecipeManager recipes = minecraft.level.getRecipeManager();
 		addRecipes(recipes, item, use, limit, minecraft.level.registryAccess(), found);
 		return !recipes.getRecipes().isEmpty();
+	}
+
+	/** 服务器会同步全部配方，不用补。 */
+	static CompletableFuture<Void> addDefaults(Minecraft minecraft, Item item, boolean use, int limit, JsonArray found) {
+		return CompletableFuture.completedFuture(null);
 	}
 
 	static void addRecipes(RecipeManager recipes, Item item, boolean use, int limit, RegistryAccess registries, JsonArray found) {
@@ -102,6 +108,8 @@ final class Version {
 	}
 
 	private static boolean uses(Recipe<?> recipe, ItemStack wanted) {
+		// 盔甲纹饰只算模板的用途：每种纹饰一份，会把红石、铁锭真正的用途挤到 limit 外
+		if (recipe instanceof SmithingTrimRecipe trim) return trim.isTemplateIngredient(wanted);
 		if (recipe instanceof SmithingRecipe table) return table.isTemplateIngredient(wanted) || table.isBaseIngredient(wanted) || table.isAdditionIngredient(wanted);
 		return recipe.getIngredients().stream().anyMatch(ingredient -> ingredient.test(wanted));
 	}

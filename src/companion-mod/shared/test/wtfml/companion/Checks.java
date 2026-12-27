@@ -38,7 +38,7 @@ final class Checks {
 		boolean type(String command) throws Exception;
 	}
 
-	private static final BlockingQueue<Runnable> TASKS = new LinkedBlockingQueue<>();
+	static final BlockingQueue<Runnable> TASKS = new LinkedBlockingQueue<>();
 	private static String chinese = "{\"block.minecraft.piston\":\"活塞\"}";
 
 	static void check(boolean ok, Object what) {
@@ -107,7 +107,7 @@ final class Checks {
 
 	/** options 已经走过各加载器自己的登记。打开按键设置时会按分组排序，分组没登记就崩在这里。 */
 	static void keysRegistered(Options options) {
-		check(Arrays.stream(options.keyMappings).filter(Companion.KEYS::contains).toList().equals(Companion.KEYS), "四个键各登记一次");
+		check(Arrays.stream(options.keyMappings).filter(Companion.KEYS::contains).toList().equals(Companion.KEYS), "三个键各登记一次");
 		KeyMapping[] sorted = Arrays.copyOf(options.keyMappings, options.keyMappings.length + 1);
 		sorted[sorted.length - 1] = Worlds.vanillaKey();
 		Arrays.sort(sorted);
@@ -147,6 +147,9 @@ final class Checks {
 			JsonArray sword = recipes.apply("minecraft:netherite_sword", false);
 			check(sword.size() == 1 && sword.get(0).getAsJsonObject().getAsJsonArray("slots").toString().matches(".*netherite_upgrade.*diamond_sword.*netherite_ingot.*"), sword);
 			check(recipes.apply("minecraft:iron_chestplate", false).size() == 1, "盔甲纹饰不算做法");
+			String redstone = recipes.apply("minecraft:redstone", true).toString();
+			check(redstone.contains("minecraft:repeater") && !redstone.contains("armor_trim"), "盔甲纹饰不算红石的用途");
+			check(recipes.apply("minecraft:coast_armor_trim_smithing_template", true).size() == 2, "纹饰模板的用途：上纹饰、复制自己");
 			check(recipes.apply("minecraft:bedrock", false).size() == 0, "没有配方的物品");
 		}
 	}
@@ -202,7 +205,7 @@ final class Checks {
 				System.out.println(hello);
 				check(hello.get("token").getAsString().equals(System.getenv("WTFML_BRIDGE_TOKEN")) && hello.get("protocol").getAsInt() == 1, hello);
 				check(hello.get("loader").getAsString().equals(loader) && hello.get("minecraft").getAsString().equals(System.getProperty("companion.minecraft")), hello);
-				check(hello.getAsJsonObject("keys").toString().equals("{\"ask\":\"`\",\"prev\":\",\",\"next\":\".\",\"explain\":\";\"}"), hello);
+				check(hello.getAsJsonObject("keys").toString().equals("{\"ask\":\"`\",\"prev\":\";\",\"next\":\"'\"}"), hello);
 
 				launcher.write("{\"type\":\"welcome\",\"protocol\":1}");
 				JsonObject items = launcher.query("\"name\":\"items\",\"args\":{\"text\":\"活塞\"}");

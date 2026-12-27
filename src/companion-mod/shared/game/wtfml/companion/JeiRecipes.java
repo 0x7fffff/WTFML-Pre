@@ -25,6 +25,8 @@ final class JeiRecipes {
 		IFocusFactory factory = runtime.getJeiHelpers().getFocusFactory();
 		IFocusGroup focus = factory.createFocusGroup(List.of(factory.createFocus(use ? RecipeIngredientRole.INPUT : RecipeIngredientRole.OUTPUT, VanillaTypes.ITEM_STACK, stack)));
 		runtime.getRecipeManager().createRecipeCategoryLookup().limitFocus(focus.getAllFocuses()).get().forEach(category -> {
+			// JEI 的铁砧页是修理和附魔，产物就是材料里的那一件，不算「怎么做出它」
+			if (!use && category.getRecipeType().getUid().toString().equals("minecraft:anvil")) return;
 			try {
 				addCategory(runtime, category, factory, focus, limit, known, found);
 			} catch (RuntimeException e) {

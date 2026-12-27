@@ -73,7 +73,7 @@ void runAgentGameAskTests() {
               "in-game 手册：进注册表（索引里有一行）", registered.join(QLatin1Char(',')));
         QString problem;
         const AgentSkillDoc doc = AgentSkillLibrary::load(QStringLiteral("in-game"), &problem);
-        check(doc.ok() && doc.version == 1 && !doc.when.isEmpty(),
+        check(doc.ok() && doc.version == 2 && !doc.when.isEmpty(),
               "in-game 手册：能加载、文件头合法", problem);
         if (doc.ok()) {
             check(doc.text.contains(QStringLiteral("do not install, remove, or change anything")) &&
@@ -90,14 +90,24 @@ void runAgentGameAskTests() {
                       doc.text.contains(QStringLiteral("\u6765\u6e90\uff1a")) &&
                       doc.text.contains(QStringLiteral("do not split into steps")),
                   "in-game 手册：输出格式（结论、### 分步、聚合表标记、来源行、一句话不分步）");
+            check(doc.text.contains(QStringLiteral("did not understand")) &&
+                      doc.text.contains(QStringLiteral("do not repeat the other steps")) &&
+                      doc.text.contains(QStringLiteral("viewing step 2: title")),
+                  "in-game 手册：哪一步没懂只讲那一步，「这步」指玩家正在看的那步");
             check(doc.text.contains(QStringLiteral("In-game context")),
                   "in-game 手册：写明只适用于带 In-game context 那一行的消息（退出游戏后不受限制）");
             check(doc.text.contains(QStringLiteral("complete")) &&
                       doc.text.contains(QStringLiteral("did not provide every recipe")),
                   "in-game 手册：complete 为假时要说明服务器未提供全部配方");
+            check(doc.text.contains(QStringLiteral("`source: \"default\"`")) &&
+                      doc.text.contains(QStringLiteral("the server may have changed it")),
+                  "in-game 手册：默认配方要说明服务器可能改过");
+            check(doc.text.contains(QStringLiteral("minecraft:nether_wart")) &&
+                      doc.text.contains(QStringLiteral("来源：原版常识，未与游戏核对")),
+                  "in-game 手册：药水、附魔书查不到时按常识答，来源行写明未核对");
         }
 
-        // 附到用户消息上：`modelContext` 里出现 `Attached skill: in-game (v1)`，正文跟着来。
+        // 附到用户消息上：`modelContext` 里出现 `Attached skill: in-game (v2)`，正文跟着来。
         Agent::Message message;
         message.role = Agent::Role::User;
         message.content = QStringLiteral("信标怎么做");
@@ -107,7 +117,7 @@ void runAgentGameAskTests() {
             AgentSkillLibrary::attachSkillsToUserMessage(&message, {QStringLiteral("in-game")}, &state);
         check(attached == QStringList{QStringLiteral("in-game")},
               "in-game 手册：附上了", attached.join(QLatin1Char(',')));
-        check(message.modelContext.contains(QStringLiteral("Attached skill: in-game (v1)")) &&
+        check(message.modelContext.contains(QStringLiteral("Attached skill: in-game (v2)")) &&
                   message.modelContext.contains(QStringLiteral("[[recipe:")),
               "in-game 手册：正文进了这条用户消息的 modelContext",
               message.modelContext.left(120));

@@ -3,7 +3,6 @@
 	"key.wtfml_companion.ask": "Ask a Question",
 	"key.wtfml_companion.prev": "Previous Step",
 	"key.wtfml_companion.next": "Next Step",
-	"key.wtfml_companion.explain": "Explain This Step",
 	"wtfml_companion.usage": "Usage: /wtf <question>",
 	"wtfml_companion.offline": "Not connected to the WTFML launcher. The question was not sent."
 }
