@@ -462,6 +462,8 @@ bool AgentCompositeToolEngine::pendingApprovalAllowsNow(const QString &approvalI
         internal == QStringLiteral("mods.verifyFiles")) {
         context.modHostAvailable = true;
     }
+    // 没出现过的网址：切到自动审批也不放行，只有完全访问放行。
+    context.webUrlUnseen = stored.value(QStringLiteral("webUrlUnseen")).toBool();
     // 外发只读卡要按**现在的** `m_strictEgress` 与 `m_permissionMode` 重算外发结论：
     // 直接照抄建卡当时存的 `decision == "confirm"` 会让切档 / 关严格外发永远放行不了只读卡。
     const QJsonObject egress = m_approvalRequests.value(approvalId)

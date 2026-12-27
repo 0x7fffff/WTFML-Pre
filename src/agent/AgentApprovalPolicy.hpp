@@ -4,7 +4,7 @@
  *
  * 放行只有三种来源：本地只读、已批准计划里的当前这一步（工具名与整份参数都对得上）、以及
  * Auto-safe 授权范围内的事务工作区写入。会话级放行给两档：联网工具（`web.search` / `web.fetch`
- * 的"本会话允许此来源"）与平台查询（`mods.*` / `resources.search` 这类只发标识的请求，
+ * 的"本会话允许联网"）与平台查询（`mods.*` / `resources.search` 这类只发标识的请求，
  * 严格外发下一律不给）。审批状态只存"请求"，不存"已批准"布尔；重启后必须重新确认。
  */
 
@@ -35,7 +35,7 @@ enum class Decision { Auto, PerAction, Blocked };
 enum class Tier {
     LocalRead,          ///< 本地只读诊断（含内置诊断命令）
     PlatformQuery,      ///< 外部平台查询（`mods.*` 这类启动器自己的请求）；非严格外发下可会话放行
-    WebSource,          ///< 联网读（`web.search` / `web.fetch`），本会话可按 host 放行
+    WebSource,          ///< 联网读（`web.search` / `web.fetch`），可按会话放行
     WorkspaceWrite,     ///< 事务工作区里的修改（改的是副本）
     ExternalMcp,        ///< 外部 MCP 工具：只存请求、永远逐次
     RealVersionWrite,   ///< 真实 `versions/` 写入（`loader.*`）
@@ -116,7 +116,9 @@ struct Context {
     QString autoSafeWorkspaceId;
 
     // 已放行缓存与外部条件
-    bool webHostSessionAllowed = false;
+    bool webSessionAllowed = false;  ///< 本会话已允许联网
+    /// `web.fetch` 的网址里有没出现过的（不在玩家消息里，也不在成功的 `web.*` 结果里）。
+    bool webUrlUnseen = false;
     bool modPlatformSessionApproved = false;
     bool modHostAvailable = false;
     bool diagnoseCommandsEnabled = false;

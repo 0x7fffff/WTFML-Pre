@@ -149,6 +149,13 @@ QStringList keyFieldPaths(const QString &internalToolName) {
                 QStringLiteral("unknown"), QStringLiteral("platformUnknown"),
                 QStringLiteral("truncated"), QStringLiteral("platform.complete")};
     }
+    if (internalToolName == QStringLiteral("web.search")) {
+        return {QStringLiteral("items[].title"), QStringLiteral("items[].url"),
+                QStringLiteral("independentSites")};
+    }
+    if (internalToolName == QStringLiteral("web.fetch")) {
+        return {QStringLiteral("pages[].title"), QStringLiteral("pages[].url")};
+    }
     if (internalToolName == QStringLiteral("mods.resolveCompatibleSet")) {
         return {QStringLiteral("solved"), QStringLiteral("exhausted"), QStringLiteral("explanation"),
                 QStringLiteral("verificationRequired"), QStringLiteral("candidateCount"),
@@ -1558,9 +1565,16 @@ void AgentLoop::handleToolOutcome(const Agent::ToolCall &call, const AgentToolRe
     // 只有本批实际下发的 tools 里有 artifact_read 才落盘（play 技能白名单没有它，模型读不回来）；
     // artifact.read 自己的返回不再二次落盘，避免一层套一层永远拿不到原文。
     // 落不成（没接 sink、没会话、配额满）就照原样发：宁可大一点，也不把结果弄丢。
-    const int cap = toolResultTokenCap(m_config.profile.contextWindow,
-                                       qMin(m_config.profile.maxOutput, outputHardCap()),
-                                       estimateCalibration());
+    int cap = toolResultTokenCap(m_config.profile.contextWindow,
+                                 qMin(m_config.profile.maxOutput, outputHardCap()),
+                                 estimateCalibration());
+    // 联网结果已经由工具自己裁过长度：中文网页按通用上限几乎每次都会落盘，模型得多跑一轮才读得到。
+    // 放宽到历史预算的三分之一，小上下文模型照旧落盘。
+    if (internalToolName.startsWith(QLatin1String("web."))) {
+        cap = qMax(cap, AgentContextBuilder::budgetFor(
+                            m_config.profile.contextWindow,
+                            qMin(m_config.profile.maxOutput, outputHardCap())) / 3);
+    }
     const bool isArtifactRead =
         internalToolName == QStringLiteral("artifact.read") ||
         internalToolName == QStringLiteral("artifact.search");

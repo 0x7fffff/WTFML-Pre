@@ -21,7 +21,7 @@ void runAgentSkillsTests() {
     check(general.id == QStringLiteral("general"), "技能：general 可查");
     check(general.name == QStringLiteral("智能体"), "技能：名字是智能体");
     check(general.promptId == QStringLiteral("core"), "提示词：常驻段是 core.md");
-    check(general.promptVersion == 13, "提示词：promptVersion 是 13",
+    check(general.promptVersion == 14, "提示词：promptVersion 是 14",
           QString::number(general.promptVersion));
     check(general.promptProblem.isEmpty(), "提示词：常驻段可加载", general.promptProblem);
     check(general.promptHash.size() == 64, "提示词：有 SHA-256", general.promptHash);
@@ -73,21 +73,18 @@ void runAgentSkillsTests() {
     // 按配置下发的例外（#317 E3、#204）：按当前设置算。
     {
         const bool diagnoseBefore = AgentSettings::diagnoseCommandsEnabled();
-        const QString webBefore = AgentSettings::webSearchEndpoint();
         const bool gameBefore = AgentSettings::gameAskEnabled();
         AgentSettings::setDiagnoseCommandsEnabled(false);
-        AgentSettings::setWebSearchEndpoint(QString());
         AgentSettings::setGameAskEnabled(false);
         const AgentSkill plain = AgentSkillRegistry::find(QStringLiteral("general"));
         check(!plain.allowedTools.contains(QStringLiteral("command.diagnose")) &&
-                  !plain.allowedTools.contains(QStringLiteral("web.search")) &&
-                  !plain.allowedTools.contains(QStringLiteral("web.fetch")) &&
+                  plain.allowedTools.contains(QStringLiteral("web.search")) &&
+                  plain.allowedTools.contains(QStringLiteral("web.fetch")) &&
                   !plain.allowedTools.contains(QStringLiteral("game.context")) &&
                   !plain.allowedTools.contains(QStringLiteral("game.items")) &&
                   !plain.allowedTools.contains(QStringLiteral("game.recipes")),
-              "技能：诊断命令、web.* 与 game.* 在设置关着时都不下发");
+              "技能：诊断命令与 game.* 在设置关着时不下发，web.* 默认就有");
         AgentSettings::setDiagnoseCommandsEnabled(true);
-        AgentSettings::setWebSearchEndpoint(QStringLiteral("http://127.0.0.1:8888"));
         AgentSettings::setGameAskEnabled(true);
         const AgentSkill full = AgentSkillRegistry::find(QStringLiteral("general"));
         check(full.allowedTools.contains(QStringLiteral("command.diagnose")) &&
@@ -96,9 +93,8 @@ void runAgentSkillsTests() {
                   full.allowedTools.contains(QStringLiteral("game.context")) &&
                   full.allowedTools.contains(QStringLiteral("game.items")) &&
                   full.allowedTools.contains(QStringLiteral("game.recipes")),
-              "技能：设置打开后下发诊断命令、web.* 与 game.*");
+              "技能：设置打开后下发诊断命令与 game.*，web.* 不变");
         AgentSettings::setDiagnoseCommandsEnabled(diagnoseBefore);
-        AgentSettings::setWebSearchEndpoint(webBefore);
         AgentSettings::setGameAskEnabled(gameBefore);
     }
 

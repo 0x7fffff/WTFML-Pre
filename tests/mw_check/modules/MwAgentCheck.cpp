@@ -869,7 +869,7 @@ int MwAgentChecks(QApplication &app) {
         }
     }
 
-    // Stage 3：联网与诊断命令都接上了；诊断命令默认关闭，联网工具每次都要审批。
+    // Stage 3：联网与诊断命令都接上了；诊断命令默认关闭，联网默认可用。
     {
         Agent::ToolCall commandCall;
         commandCall.id = QStringLiteral("mw-cmd-1");
@@ -882,12 +882,20 @@ int MwAgentChecks(QApplication &app) {
         Agent::ToolCall fetchCall;
         fetchCall.id = QStringLiteral("mw-web-1");
         fetchCall.name = QStringLiteral("web.fetch");
-        fetchCall.arguments = QJsonObject{{QStringLiteral("url"),
-                                           QStringLiteral("https://example.com/")}};
+        fetchCall.arguments = QJsonObject{{QStringLiteral("urls"),
+                                           QJsonArray{QStringLiteral("https://example.com/")}}};
         const AgentToolResult fetchResult = controller->compositeEngine()->invoke(fetchCall);
-        // #317 E3：`web.*` 只在配了 SearXNG 时下发；默认没配，这一发在白名单外被拒。
-        check(fetchResult.status != AgentToolResult::Status::Ok,
-              "真窗口：没配 SearXNG 时联网工具不下发", fetchResult.summary);
+        // 联网默认可用；这个网址在会话里没出现过，自动审批档也要问（审批前不发请求）。
+        check(fetchResult.status == AgentToolResult::Status::ApprovalRequired &&
+                  fetchResult.approval.value(QStringLiteral("autoSafeReason"))
+                      .toString()
+                      .contains(QStringLiteral("未在对话中出现")),
+              "真窗口：没出现过的网址要确认", fetchResult.summary);
+        // 设置页「搜索服务」的数据来源：第一项是自动，不需要密钥。
+        const auto services = AgentController::webSearchServices();
+        check(services.size() > 3 && services.constFirst().id == QStringLiteral("auto") &&
+                  !services.constFirst().keyRequired,
+              "真窗口：搜索服务清单以自动开头", QString::number(services.size()));
         controller->compositeEngine()->cancelPending();
     }
 

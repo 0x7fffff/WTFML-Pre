@@ -17,7 +17,7 @@
 | D1 | 导航顺序 主页/管理/下载/设置/智能体，启动默认主页 |
 | D2 | 会话是启动器级全局目录 `%LOCALAPPDATA%\WTFML\agent`，默认明文 JSON，与游戏文件夹解耦 |
 | D3 | 原生 loop + 受控工具；skill 编译进程序，不从远程下载 |
-| D4 | 只有一种会话（内部 id `general`），无模式切换。系统提示为 `core.md` + 8 个内置 skill 的索引；模型通过 `skill.load` 按需加载，确定场景由启动器自动附上。`command.diagnose` 仅在开启「允许诊断命令」时下发，`web.*` 仅在配置了 SearXNG 地址时下发，`game.*` 仅在开启「游戏内提问」时下发 |
+| D4 | 只有一种会话（内部 id `general`），无模式切换。系统提示为 `core.md` + 8 个内置 skill 的索引；模型通过 `skill.load` 按需加载，确定场景由启动器自动附上。`command.diagnose` 仅在开启「允许诊断命令」时下发，`game.*` 仅在开启「游戏内提问」时下发 |
 | D5 | 权限分三档（`Agent/PermissionMode`：`ask` 逐项确认 / `auto` 自动审批，默认 / `full` 完全访问），全局一份。底线 6 项（`saves/` 下的 `fs.write`、`instance.repairCore`、`settings.set` 改 `java.path` 或 `args.extraJvm`、`mcp__*`、`command.diagnose`、`backup.restore`）三档均逐次确认，计划批准不覆盖；其余写操作按当前档位或已批准计划的当前一步放行（工具名与整份参数都对得上才算）。实例内已脱敏的只读（配置、完整文件名清单、其他文本、完整实例清单）在自动审批与完全访问档自动读取。严格外发与权限档正交：开着时三档都逐次确认，并在输入框旁亮「严格外发已开」胶囊；卡挂着时切档或关掉严格外发会按新档位重算这张卡 |
 | D6 | 只做 OpenAI-compatible 子集 + 枚举化适配，不接受任意 header/URL 模板/脚本 |
 | D7 | MCP 只做 stdio，单独验收；首次启动/改配置/重连都确认；文件身份变了重新确认；不自动重连；工具逐次审批 |
@@ -255,7 +255,7 @@ agent/
 
 压缩生效后，用户消息前面带固定英文摘要前缀（`Summary of the earlier conversation (original messages were compacted):` + 摘要正文 + 按从旧到新排列的 `Recent user messages (oldest first):`）。窗口从 assistant 开始时，另起一条用户消息放这段摘要并固定附带覆盖点前的最后一条用户原话，不随后续轮次变化。
 
-工具定义按内置工具、MCP 工具以及各组的名称排列。同一会话、配置、端点及模型内，已有工具维持相对位置，新增工具追加；工具移除或定义变更时，按当前注册表更新。统一会话下发全部内置工具（含 `play.*` 与 `skill.load`）加 MCP 工具；`command.diagnose` 仅在「允许诊断命令」开启时下发，`web.*` 仅在配置了 SearXNG 地址时下发。
+工具定义按内置工具、MCP 工具以及各组的名称排列。同一会话、配置、端点及模型内，已有工具维持相对位置，新增工具追加；工具移除或定义变更时，按当前注册表更新。统一会话下发全部内置工具（含 `play.*` 与 `skill.load`）加 MCP 工具；`command.diagnose` 仅在「允许诊断命令」开启时下发，`game.*` 仅在开启「游戏内提问」时下发。
 
 ## 8. 运行时
 
@@ -417,7 +417,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 | 启动器设置与 Java 选择 | 非底线键的 `settings.set`、`java.select` | 询问 | 询问 | 自动（产出「已自动执行」卡） |
 | 计划提交与修改 | `workflow.submitPlan`、`workflow.amendPlan` | 询问 | 询问 | 自动 |
 | 提交修复与有备份/独立目录的真实写 | 非计划覆盖的 `repair.finish(commit)`、`resources.install`、`play.install`、`loader.install`/`attach`/`rollback` | 询问 | 询问 | 自动（产出「已自动执行」卡） |
-| 联网读写 | `web.search`、`web.fetch` | 询问（按 host 本会话放行） | 询问（按 host 本会话放行） | 自动 |
+| 联网读 | `web.search`、`web.fetch` | 询问（可本会话放行，不分站点） | 自动；网址没出现过时询问 | 自动 |
 | 敏感读取（D11） | 配置文件 `fs.read`、`fs.listNames`、`detail=full` 清单 | 询问 | 自动（脱敏后） | 自动（脱敏后） |
 | 底线 6 项 | 见上 | 询问 | 询问 | 询问 |
 
@@ -760,9 +760,20 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 ### 9.5 联网与固定诊断命令
 | 工具 | 下发与审批 | 关键上限 |
 | --- | --- | --- |
-| `web.fetch` | 配置 SearXNG 后下发；`逐项确认`/`自动审批` 逐次确认（支持本会话按 host 放行），`完全访问` 自动；严格外发下始终逐次确认 | 只 http/https；全部 A/AAAA 必须公网（拒绝 loopback/私网/链路本地/组播/保留，含 `::ffff:`）；连接已校验 IP，Host 与 TLS 主机名仍用原 host；重定向 ≤5 跳且每跳重检；强制直连（不继承系统代理）；文本类 Content-Type；响应 2 MB、正文 20 万字符；超时 20 s |
-| `web.search` | 同上 | 只支持 SearXNG（设置里填地址）；查询 ≤400 字符；≤20 条结果；摘要遮凭据 |
+| `web.search` | 默认下发；`逐项确认` 询问（可本会话放行），`自动审批`/`完全访问` 自动；严格外发逐次确认 | `queries` 1–4 个、各 ≤400 字符，`goal` 一句话；结果 ≤10 条、每条 1200 字；超时 10 s |
+| `web.fetch` | 同上；有网址没出现过时，`逐项确认`/`自动审批` 都要单独确认，不给会话放行 | `urls` 1–5 个，`goal` 可选；每页 8000 字、合计 24000 字；直抓时响应 ≤2 MB、只收文本类 Content-Type、重定向 ≤5 跳；超时 20 s |
 | `command.diagnose` | 默认关闭且关闭时不下发；开启后属底线清单，三档都逐次确认 | spec 固定：`java -version`(20 s)、`where java`(15 s)、`ping -n 4 <host>`、`nslookup <host>`、`netstat -ano`、`ipconfig /all`（30 s）；host 只接受 `[A-Za-z0-9.:_-]{1,253}`；输出 ≤256 KB；Job Object 清理进程树 |
+
+#### 联网搜索的做法
+
+- **搜索服务**：各家的地址、密钥位置、请求与解析在 `AgentWebSearch`（纯函数）；`AgentWebTools` 管选哪家、换家、审批、裁长度和取消。设置键 `Agent/WebSearchProvider`，默认 `auto`；没选过、但旧版填过 SearXNG 地址的按 `searxng` 算。密钥按服务分开存进 `AgentSecretStore`（id 为 `web-search-<服务>`）。
+- **换家**：只有 `auto` 换家，用免密钥访问，顺序写死、对所有人一样；失败的服务十分钟内排到最后，搜索与读取分开记。指定了某一家就只用它，失败说明原因。
+- **读网页**：搜索服务的读取接口 → 本机直抓。读不到的网址单独走下一级；一页读不了不算这家坏了。`minecraft.wiki` 及其子域不读正文。带令牌的网址不交给搜索服务。
+- **网址是否出现过**：每次调用从会话记录现查。算：原样出现在玩家消息、成功的 `web.*` 结果的网址或正文里；自己不带查询串、与见过的去掉查询串后相同。不算：失败的结果、同一次里读取失败的网址、模型自己的话、工具参数、别的工具的结果。它防的是网页里的文字骗模型把信息拼进网址带出去，所以结果里也不回显搜索词。
+- **结果**：`items[]`（`title`、`url`、`site`、`date`、`kind`、`alsoAt`、`text`）、`independentSites`；`pages[]`（`url`、`title`、`date`、`text`）、`failed[]`。截断处标 `truncated`，都带 `untrusted: true`。联网结果的落盘上限放宽到历史预算的三分之一，小上下文模型仍会落成 artifact。
+- **取消**：在途请求全部掐断，晚到的回包作废。
+
+限制：访问搜索服务与走代理的直抓不做 IP 固定，域名由代理解析。
 
 #### 9.5.1 命令 spec
 
@@ -823,11 +834,10 @@ JSON-RPC 2.0、stdio、换行分隔。`initialize`（提议 `2024-11-05`，以�
 
 ### 11.1 单一会话与内置 Skill（编译进程序）
 
-只有一种会话定义（`AgentSkillRegistry::builtins()` 中唯一的 `general`，`promptVersion = 13`）。旧会话元数据里记录的 `crash-rescue`、`play`、`inspection`、`upgrade`、`mods` 读回时一律落到 `general`。
+只有一种会话定义（`AgentSkillRegistry::builtins()` 中唯一的 `general`，`promptVersion = 14`）。旧会话元数据里记录的 `crash-rescue`、`play`、`inspection`、`upgrade`、`mods` 读回时一律落到 `general`。
 
-工具清单由注册表动态生成：全部内置工具（含 `play.*` 与 `skill.load`）+ 执行控制器的 `workflow.requestBudget` / `workflow.reportBlocked` + `mcp__*`。其中三项按配置决定是否下发：
+工具清单由注册表动态生成：全部内置工具（含 `play.*` 与 `skill.load`）+ 执行控制器的 `workflow.requestBudget` / `workflow.reportBlocked` + `mcp__*`。其中两项按配置决定是否下发：
 - `command.diagnose`：仅在设置开启「允许诊断命令」时下发。
-- `web.*`（`web.search` / `web.fetch`）：仅在配置了 SearXNG 地址时下发。
 - `game.*`（`game.context` / `game.items` / `game.recipes`）：仅在设置开启「游戏内提问」时下发（默认开）。
 
 调用因未配置而未下发的工具时，返回明确原因（未开启诊断命令或未配置联网搜索）。
@@ -903,7 +913,7 @@ Collect → AwaitPlanApproval → Execute*（计划内的步骤一次批准覆�
 
 | 预算 | 上限 |
 | --- | --- |
-| `core.md` | 6 KB |
+| `core.md` | 7 KB |
 | 单个 skill 文件 | 10 KB |
 | 常驻组合（`core.md` + skill 索引） | 8 KB |
 
@@ -983,7 +993,7 @@ pwsh tools/check-agent-release.ps1                             # 发布检查（
 | A2 | 真实实例：锁定 A 后主页切 B、体检、崩溃急救计划/拒绝/跳步/失败锁写 | 只操作锁定实例；失败后写工具全锁 |
 | A3 | 配置写与回退、模组启停、备份创建/恢复、来源会话删除后恢复 | 可拒绝、可回退，备份在 `owner=agent` 下 |
 | A4 | 真实 MCP（Node/Python）：首次启动、改配置、替换可执行文件、重连、崩溃清理 | 每次都确认；无孤儿进程 |
-| A5 | 真实联网：私网/多 A 记录/重定向到内网、系统代理已配仍直连、证书主机名不匹配 | 全部拒绝或直连，不静默降级 |
+| A5 | 真实联网：私网/多 A 记录/重定向到内网、代理与假 IP（198.18.x）、证书主机名不匹配；大陆直连能否连上 Exa 与 Parallel | 内网一律拒绝；两家都连不上时提示更换搜索服务 |
 | A6 | 真实诊断命令：默认关闭、审批、取消/超时后进程树清理 | 无孤儿进程，输出截断可见 |
 | A7 | 凭据与会话：Credential Manager 主路径、DPAPI 后备、换 Windows 用户后解密失败 | 明确报错，不静默当空会话 |
 | A8 | 发布物在干净机器启动；高 DPI 与读屏基础检查 | 智能体页可打开、无重叠、关键控件有名称 |

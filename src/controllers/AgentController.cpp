@@ -177,10 +177,11 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
     }
     m_mcpTools = new AgentMcpToolEngine(
         m_mcpManager, [this](QString *problem) { return toolContext(problem); }, this);
-    // Stage 3：联网与固定诊断命令。联网工具强制直连 + pinned-IP；诊断命令默认关闭。
+    // 联网与固定诊断命令。联网默认可用，搜索服务按设置选；诊断命令默认关闭。
     m_webTransport = new QtAgentWebTransport(this);
     m_webTools = new AgentWebTools(
         m_webTransport, [this](QString *problem) { return toolContext(problem); }, this);
+    m_webTools->setHistoryProvider([this] { return m_session.messages; });
     m_commandTools = new AgentCommandTools(
         [this](QString *problem) { return toolContext(problem); }, this);
     // 「启动游戏」（HUD 的 play 技能）：7 个工具只认宿主那张表，宿主由主窗口事后接上

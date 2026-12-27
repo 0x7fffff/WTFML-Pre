@@ -1,6 +1,6 @@
 /**
  * @file QtAgentWebTransport.cpp
- * @brief 直连 + pinned-IP 的 HTTP 实现（见 .hpp）。
+ * @brief 联网工具的 HTTP 实现（见 .hpp）。
  */
 
 #include "QtAgentWebTransport.hpp"
@@ -8,8 +8,10 @@
 #include <QHostInfo>
 #include <QNetworkAccessManager>
 #include <QNetworkProxy>
+#include <QNetworkProxyFactory>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QTimer>
 
 QString hostHeaderFor(const QUrl &url) {
     QString host = url.host();
@@ -21,11 +23,21 @@ QString hostHeaderFor(const QUrl &url) {
 }
 
 QtAgentWebTransport::QtAgentWebTransport(QObject *parent) : QObject(parent) {
-    m_manager = new QNetworkAccessManager(this);
-    // 第一版**不继承系统代理**：代理可能自行解析目标、绕过 pinned-IP 校验（§9.5）。
-    m_manager->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
-    m_manager->setRedirectPolicy(QNetworkRequest::ManualRedirectPolicy);
-    m_manager->setTransferTimeout(AgentWebPolicy::kTimeoutMs);
+    m_direct = new QNetworkAccessManager(this);
+    m_direct->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+    // 不设代理就是跟随进程级代理（`LauncherPreferencesController::syncDownloadProxy()` 装的那一份）。
+    m_proxied = new QNetworkAccessManager(this);
+}
+
+bool QtAgentWebTransport::usesProxy(const QUrl &url) {
+    const QList<QNetworkProxy> proxies = QNetworkProxyFactory::proxyForQuery(QNetworkProxyQuery(url));
+    return !proxies.isEmpty() && proxies.constFirst().type() != QNetworkProxy::NoProxy;
+}
+
+void QtAgentWebTransport::abortAll() {
+    for (const QNetworkAccessManager *manager : {m_direct, m_proxied}) {
+        for (QNetworkReply *reply : manager->findChildren<QNetworkReply *>()) reply->abort();
+    }
 }
 
 void QtAgentWebTransport::resolve(const QString &host, ResolveCallback done) {
@@ -43,21 +55,29 @@ void QtAgentWebTransport::resolve(const QString &host, ResolveCallback done) {
     });
 }
 
-void QtAgentWebTransport::get(const AgentHttpRequest &request, ResponseCallback done) {
-    QNetworkRequest networkRequest(request.pinnedUrl);
-    // Host 头用原 host；证书主机名也用原 host —— 连接的是已校验的 IP（pinned-IP）。
-    networkRequest.setRawHeader("Host", request.hostHeader.toUtf8());
+void QtAgentWebTransport::send(const AgentHttpRequest &request, ResponseCallback done) {
+    QNetworkRequest networkRequest(request.url);
     networkRequest.setRawHeader("User-Agent", "WTFML-Agent/1");
-    if (!request.accept.isEmpty()) {
-        networkRequest.setRawHeader("Accept", request.accept.toUtf8());
+    // 不写的话 Qt 会按 Windows 的语言设置自动补一条，等于把玩家的语言告诉对方。
+    networkRequest.setRawHeader("Accept-Language", "*");
+    for (const auto &header : request.headers) {
+        networkRequest.setRawHeader(header.first, header.second);
     }
-    // TLS 主机名校验用原 host（连接的是已校验的 IP）。
-    networkRequest.setPeerVerifyName(request.peerVerifyName);
+    // 连的是已校验的 IP 时，Host 头与 TLS 主机名校验都用原 host（pinned-IP）。
+    if (!request.hostHeader.isEmpty()) {
+        networkRequest.setRawHeader("Host", request.hostHeader.toUtf8());
+        networkRequest.setPeerVerifyName(request.peerVerifyName);
+    }
     networkRequest.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                                QNetworkRequest::ManualRedirectPolicy);
-    networkRequest.setTransferTimeout(request.timeoutMs);
+    // 不留 Cookie：各次请求之间不该能被对方串起来。
+    networkRequest.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
+    networkRequest.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
 
-    QNetworkReply *reply = m_manager->get(networkRequest);
+    QNetworkAccessManager *manager = request.followProxy ? m_proxied : m_direct;
+    QNetworkReply *reply = manager->sendCustomRequest(networkRequest, request.method, request.body);
+    // 总时限：`setTransferTimeout()` 只管「多久没收到数据」，慢慢滴字节的服务器能一直拖下去。
+    QTimer::singleShot(request.timeoutMs, reply, [reply] { reply->abort(); });
     auto shared = std::make_shared<AgentHttpResponse>();
     connect(reply, &QNetworkReply::readyRead, this, [reply, shared] {
         const QByteArray chunk = reply->readAll();
@@ -70,7 +90,7 @@ void QtAgentWebTransport::get(const AgentHttpRequest &request, ResponseCallback 
         }
         shared->body += chunk;
     });
-    connect(reply, &QNetworkReply::finished, this, [reply, shared, done, request] {
+    connect(reply, &QNetworkReply::finished, this, [reply, shared, done] {
         shared->body += reply->readAll();
         if (shared->body.size() > AgentWebPolicy::kMaxResponseBytes) {
             shared->body.truncate(int(AgentWebPolicy::kMaxResponseBytes));

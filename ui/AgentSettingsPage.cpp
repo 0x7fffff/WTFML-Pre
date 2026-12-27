@@ -268,7 +268,7 @@ AgentSettingsPage::AgentSettingsPage(QWidget *parent) : QDialog(parent) {
     m_searxng->setPlaceholderText(QStringLiteral("https://searx.example.com"));
     InputSizing::longValue(m_searxng, "网址：路径长度不定");  // i18n-ignore
     row(tools, QCoreApplication::translate("AgentSettingsPage", "SearXNG 地址"), m_searxng, Placement::Wide, QString(),
-        QCoreApplication::translate("AgentSettingsPage", "填写自建 SearXNG 实例地址后方可联网搜索，搜索词将发送至该实例。"));
+        QCoreApplication::translate("AgentSettingsPage", "填写后改用自建的 SearXNG 实例搜索；留空则自动选择搜索服务。"));
     m_diagnoseToggle = toggle("agentDiagnoseCommandsToggle", false);
     row(tools, QCoreApplication::translate("AgentSettingsPage", "允许诊断命令"), m_diagnoseToggle, Placement::Natural,
         QCoreApplication::translate("AgentSettingsPage", "默认关闭。开启后可执行固定诊断命令（java -version、ping、nslookup、netstat -ano 等），每次均须确认；不开放任意命令。"));

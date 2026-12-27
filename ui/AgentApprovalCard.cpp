@@ -230,7 +230,7 @@ AgentApprovalCard::AgentApprovalCard(QWidget *parent) : QWidget(parent) {
     layout->addWidget(m_elevation);
     auto *buttons = new QHBoxLayout;
     // 只有联网工具会让这个按钮出现，所以文案说“来源”而不是“目录”。
-    m_sessionAllow = new QPushButton(tr("本会话允许此来源"), this);
+    m_sessionAllow = new QPushButton(tr("本会话允许联网"), this);
     m_sessionAllow->setObjectName(QStringLiteral("agentApprovalSessionAllow"));
     m_sessionAllow->hide();
     m_allow = new QPushButton(tr("允许本次"), this);
@@ -353,7 +353,7 @@ void AgentApprovalCard::setRequest(const QJsonObject &request) {
     m_sessionAllow->setText(request.value(QStringLiteral("approvalTier")).toString() ==
                                     QStringLiteral("platform_query")
                                 ? tr("本会话允许平台查询")
-                                : tr("本会话允许此来源"));
+                                : tr("本会话允许联网"));
     m_sessionAllow->setVisible(
         request.value(QStringLiteral("sessionAllowAvailable")).toBool(false));
 }

@@ -63,6 +63,15 @@ struct SessionMeta {
     bool isValid() const { return !id.isEmpty(); }
 };
 
+/// 设置页「搜索服务」下拉框的一项。`auto` 与各家服务由控制器按显示顺序给出。
+struct WebSearchService {
+    QString id;
+    QString name;           ///< 品牌名不翻译
+    QString keyUrl;         ///< 申请密钥的网址；空 = 没有密钥这回事
+    bool keyRequired = false;
+    bool hasKey = false;    ///< 已存过密钥；密钥本身不回显
+};
+
 /// MCP 服务器列表一行（阶段 2A）。
 struct McpServerRow {
     QString id;

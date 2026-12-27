@@ -106,14 +106,14 @@ void runOfficialSkillChecks() {
               leaked.join(QStringLiteral("; ")));
     }
 
-    // 常驻段预算：core.md + 一个空行 + 索引 ≤ 6 KB。
+    // 常驻段预算：core.md + 一个空行 + 索引 ≤ 7 KB。
     QString problem;
     const AgentPrompt core = AgentPromptLibrary::load(QStringLiteral("core"), &problem);
     const QString index = AgentSkillLibrary::indexText();
     check(core.ok(), "常驻段：core.md 能加载", problem);
     check(index.count(QStringLiteral("\n- ")) == registered.size(), "常驻段：索引每个 skill 一行", index);
     const qsizetype resident = core.text.trimmed().toUtf8().size() + 2 + index.toUtf8().size();
-    check(core.ok() && resident <= 6144, "常驻段：core.md + 索引 ≤ 6 KB", QString::number(resident));
+    check(core.ok() && resident <= 7168, "常驻段：core.md + 索引 ≤ 7 KB", QString::number(resident));
 }
 
 }  // namespace

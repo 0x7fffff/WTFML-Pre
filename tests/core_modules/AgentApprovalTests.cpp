@@ -51,7 +51,7 @@ void runAgentApprovalTests() {
     check(webRequest.value(QStringLiteral("approvalTier")).toString() ==
                   QStringLiteral("web_source") &&
               webRequest.value(QStringLiteral("sessionAllowAvailable")).toBool(),
-          "审批：联网那一档给「本会话允许此来源」");
+          "审批：联网那一档给「本会话允许联网」");
     const QJsonObject strictWeb = AgentApprovalPolicy::request(
         QStringLiteral("web.fetch"), QStringLiteral("抓取网页"), QStringLiteral("example.com"),
         QStringLiteral("抓一次"), QStringLiteral("https://example.com"), QString(), QString(),

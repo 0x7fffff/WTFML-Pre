@@ -261,6 +261,16 @@ void AgentSettings::setPermissionMode(AgentPermissionMode mode) {
     settings.sync();
 }
 
+QString AgentSettings::webSearchProvider() {
+    const QString chosen = QSettings().value(webSearchProviderKey()).toString().trimmed();
+    if (!chosen.isEmpty()) return chosen;
+    return webSearchEndpoint().isEmpty() ? QStringLiteral("auto") : QStringLiteral("searxng");
+}
+
+void AgentSettings::setWebSearchProvider(const QString &providerId) {
+    QSettings().setValue(webSearchProviderKey(), providerId.trimmed());
+}
+
 QString AgentSettings::webSearchEndpoint() {
     return QSettings().value(webSearchKey()).toString().trimmed();
 }

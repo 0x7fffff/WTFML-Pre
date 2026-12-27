@@ -45,7 +45,9 @@ AgentWebPolicy::IpClass classifyV4(quint32 v) {
 
 AgentWebPolicy::IpClass classifyV6(const QHostAddress &address) {
     if (address.isLoopback()) return AgentWebPolicy::IpClass::Loopback;
-    if (address.isNull()) return AgentWebPolicy::IpClass::Unspecified;
+    if (address.isNull() || address == QHostAddress(QHostAddress::AnyIPv6)) {
+        return AgentWebPolicy::IpClass::Unspecified;
+    }
     if (address.isMulticast()) return AgentWebPolicy::IpClass::Multicast;
     // IPv4 映射地址：按内嵌的 v4 判。
     bool v4 = false;
@@ -121,13 +123,37 @@ UrlCheck validateUrl(const QUrl &url) {
     return check;
 }
 
+bool isLocalName(const QString &host) {
+    QString name = host.toLower();
+    while (name.endsWith(QLatin1Char('.'))) name.chop(1);
+    if (!QHostAddress(name).isNull()) return false;
+    if (!name.contains(QLatin1Char('.'))) return true;
+    for (const char *suffix : {".local", ".lan", ".internal", ".localhost"}) {
+        if (name.endsWith(QLatin1String(suffix))) return true;
+    }
+    return false;
+}
+
+UrlCheck validatePublicUrl(const QUrl &url) {
+    UrlCheck check = validateUrl(url);
+    if (!check.ok) return check;
+    QString name = check.host;  // `127.0.0.1.` 和 `127.0.0.1` 是同一个地方
+    while (name.endsWith(QLatin1Char('.'))) name.chop(1);
+    const QHostAddress literal(name);
+    if (isLocalName(check.host) || (!literal.isNull() && !addressAllowed(literal))) {
+        check.ok = false;
+        check.problem = QCoreApplication::translate("AgentWebPolicy", "%1 不是公网地址，拒绝连接。").arg(check.host);
+    }
+    return check;
+}
+
 bool allAddressesAllowed(const QList<QHostAddress> &addresses, QString *problem) {
     if (addresses.isEmpty()) {
         if (problem != nullptr) *problem = QCoreApplication::translate("AgentWebPolicy", "域名无法解析为任何地址。");
         return false;
     }
     for (const QHostAddress &address : addresses) {
-        if (!addressAllowed(address)) {
+        if (!addressAllowed(address) && !inV4Range(v4Value(address), 0xC6120000u, 15)) {
             if (problem != nullptr) {
                 *problem = QCoreApplication::translate("AgentWebPolicy", "目标地址 %1 属于 %2，拒绝连接。")
                                .arg(address.toString(), ipClassName(classify(address)));
@@ -192,13 +218,6 @@ QString htmlToText(const QString &html) {
     static const QRegularExpression blankLines(QStringLiteral("\\n{3,}"));
     text.replace(blankLines, QStringLiteral("\n\n"));
     return text.trimmed();
-}
-
-bool truncateText(QString *text, int maxChars) {
-    if (text == nullptr) return false;
-    if (text->size() <= maxChars) return false;
-    *text = text->left(maxChars) + QStringLiteral("\n...(truncated)");  // i18n-ignore
-    return true;
 }
 
 }  // namespace AgentWebPolicy

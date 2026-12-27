@@ -993,12 +993,13 @@ QStringList agentServedTools() {
 }
 
 /// 评测固定的两项设置（#317 E7b）：`command.diagnose` 只在「允许诊断命令」开着时下发，
-/// `web.*` 只在配了 SearXNG 端点时下发，而基线那 63 个工具里两者都有。端点只是让清单完整，
-/// 评测不联网；设置已经重定向到临时目录，不动本机启动器的那一份。
+/// 联网默认就在清单里，这里把搜索服务指到一个没人接的本机地址：评测不许搜到外网。
+/// 设置已经重定向到临时目录，不动本机启动器的那一份。
 QString fixtureSearxngEndpoint() { return QStringLiteral("http://127.0.0.1:9/searxng"); }
 
 void applyFixtureAgentSettings() {
     AgentSettings::setDiagnoseCommandsEnabled(true);
+    AgentSettings::setWebSearchProvider(QStringLiteral("searxng"));
     AgentSettings::setWebSearchEndpoint(fixtureSearxngEndpoint());
 }
 
@@ -2377,11 +2378,12 @@ int runSelfCheck(const QDir &catalog, const QString &promptOverridePath, bool fu
                u"工具清单：产品清单比夹具覆盖的工具多（%1）"_s.arg(full.size()));
         expect(plan.claimed.size() + plan.fixture.size() + plan.proposeOnly.size() == full.size() - 1,
                u"工具清单：产品清单 = 离线工具 + 待确认写工具 + 观察项越界工具 + 通配"_s);
-        // #317 E7b：评测固定「诊断命令打开 + 配了 SearXNG」，清单才和基线那 63 个对得上。
+        // #317 E7b：评测固定打开诊断命令，清单才和基线那 63 个对得上；联网默认就有。
         for (const QString &name : {u"command.diagnose"_s, u"web.search"_s, u"web.fetch"_s}) {
             expect(full.contains(name), u"工具清单：固定设置后下发 %1"_s.arg(name));
         }
-        expect(!AgentSettings::webSearchEndpoint().isEmpty() &&
+        expect(AgentSettings::webSearchProvider() == u"searxng"_s &&
+                   AgentSettings::webSearchEndpoint() == fixtureSearxngEndpoint() &&
                    AgentSettings::diagnoseCommandsEnabled(),
                u"工具清单：评测固定诊断命令与 SearXNG 端点"_s);
         // `skill.load` 由评测接上的引擎伺候，不再落进空引擎（那会回 unsupported_operation）。
