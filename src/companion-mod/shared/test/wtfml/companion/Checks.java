@@ -38,7 +38,7 @@ final class Checks {
 		boolean type(String command) throws Exception;
 	}
 
-	private static final BlockingQueue<Runnable> TASKS = new LinkedBlockingQueue<>();
+	static final BlockingQueue<Runnable> TASKS = new LinkedBlockingQueue<>();
 	private static String chinese = "{\"block.minecraft.piston\":\"活塞\"}";
 
 	static void check(boolean ok, Object what) {
@@ -107,7 +107,7 @@ final class Checks {
 
 	/** options 已经走过各加载器自己的登记。打开按键设置时会按分组排序，分组没登记就崩在这里。 */
 	static void keysRegistered(Options options) {
-		check(Arrays.stream(options.keyMappings).filter(Companion.KEYS::contains).toList().equals(Companion.KEYS), "四个键各登记一次");
+		check(Arrays.stream(options.keyMappings).filter(Companion.KEYS::contains).toList().equals(Companion.KEYS), "三个键各登记一次");
 		KeyMapping[] sorted = Arrays.copyOf(options.keyMappings, options.keyMappings.length + 1);
 		sorted[sorted.length - 1] = Worlds.vanillaKey();
 		Arrays.sort(sorted);
@@ -205,7 +205,7 @@ final class Checks {
 				System.out.println(hello);
 				check(hello.get("token").getAsString().equals(System.getenv("WTFML_BRIDGE_TOKEN")) && hello.get("protocol").getAsInt() == 1, hello);
 				check(hello.get("loader").getAsString().equals(loader) && hello.get("minecraft").getAsString().equals(System.getProperty("companion.minecraft")), hello);
-				check(hello.getAsJsonObject("keys").toString().equals("{\"ask\":\"`\",\"prev\":\",\",\"next\":\".\",\"explain\":\";\"}"), hello);
+				check(hello.getAsJsonObject("keys").toString().equals("{\"ask\":\"`\",\"prev\":\";\",\"next\":\"'\"}"), hello);
 
 				launcher.write("{\"type\":\"welcome\",\"protocol\":1}");
 				JsonObject items = launcher.query("\"name\":\"items\",\"args\":{\"text\":\"活塞\"}");

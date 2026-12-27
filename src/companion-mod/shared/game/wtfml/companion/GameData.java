@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.language.ClientLanguage;
@@ -110,7 +111,7 @@ final class GameData {
 	}
 
 	/** use 为 false 查怎么做出它，为 true 查它能用来做什么。 */
-	static JsonObject recipes(String id, boolean use, int limit) {
+	static CompletableFuture<JsonObject> recipes(String id, boolean use, int limit) {
 		Item item = Version.item(id);
 		if (item == null) throw new IllegalArgumentException("没有这个物品：" + id);
 		if (Minecraft.getInstance().level == null) throw new IllegalStateException("还没有进入世界");
@@ -120,7 +121,9 @@ final class GameData {
 		JsonObject result = new JsonObject();
 		result.add("recipes", found);
 		result.addProperty("complete", complete);
-		return result;
+		// 已经有结果就不混默认配方，服务器可能改过
+		if (complete || found.size() > 0) return CompletableFuture.completedFuture(result);
+		return Version.addDefaults(Minecraft.getInstance(), item, use, limit, found).thenApply(done -> result);
 	}
 
 	static void addFromJei(Item item, boolean use, int limit, JsonArray found) {

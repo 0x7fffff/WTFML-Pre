@@ -2,6 +2,9 @@ package wtfml.companion;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.List;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 
@@ -15,6 +18,13 @@ final class Loader {
 
 	private static String version(String id) {
 		return FabricLoader.getInstance().getModContainer(id).orElseThrow().getMetadata().getVersion().getFriendlyString();
+	}
+
+	/** 游戏和各模组自带文件的根目录，游戏排最前，模组改过的原版文件以模组为准。 */
+	static List<Path> roots() {
+		return FabricLoader.getInstance().getAllMods().stream()
+				.sorted(Comparator.comparing(mod -> !mod.getMetadata().getId().equals("minecraft")))
+				.flatMap(mod -> mod.getRootPaths().stream()).toList();
 	}
 
 	static JsonArray mods() {
