@@ -59,6 +59,11 @@ QString endpointFor(const QString &root);
 ///
 /// 至少起成功一条回 true。端点被别的进程占着（理论上不会：那条锁就在我们手里）时只记一句
 /// 警告、跳过那一条。监听对象挂在 `QCoreApplication` 上，随进程退出。
+///
+/// **同一个端点只起一次**：本进程里已经起过的那一条直接跳过并算成功。启动时对三把锁各起
+/// 一条；之后切换游戏文件夹会再握上一把新锁，那一趟要再调一次（见
+/// `ConnectionsController` 里 `currentFolderChanged` 那一段）。**只在握着那把锁的进程里起**
+/// —— 没握锁却应答转交，等于替别人的锁做了主。
 bool listen(const QStringList &roots, std::function<void(const QString &file)> onShow);
 
 /// 请持有 @p root 那把锁的那一份把界面摆出来。

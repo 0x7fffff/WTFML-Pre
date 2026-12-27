@@ -33,6 +33,8 @@
 #include "ItemViewContextMenu.hpp"
 #include "ListRowDelegate.hpp"
 #include "util/AppPaths.hpp"
+#include "util/DirectorySessionLock.hpp"
+#include "util/LauncherInstance.hpp"
 #include <QElapsedTimer>
 #include "launcher/LauncherManager.hpp"
 #include "manage/FolderManager.hpp"
@@ -230,6 +232,16 @@ void ConnectionsController::setup() {
             m_owner->refreshFolderList();
         });
     connect(m_owner->m_folderManager, &FolderManager::currentFolderChanged, m_owner, [this] {
+        // 换目录那一刻本进程多握了一把锁（`FolderManager::setCurrentFolder()` 里取的），那把
+        // 锁上也要有单实例通道：只剩游戏日志窗时再启动一次启动器，被挡住的正是这一把，没有
+        // 通道就又停在「启动器已在运行」那一屏（见 util/LauncherInstance.hpp）。
+        // 只在真握着这把锁时起 —— `forgetFolder()` 退回自带那一份那一趟不取锁。
+        const QString lockedFolder = m_owner->m_folderManager->currentFolder();
+        if (DirectorySessionLock::holds(lockedFolder)) {
+            LauncherInstance::listen(
+                {lockedFolder},
+                [this](const QString &file) { m_owner->showFromAnotherInstance(file); });
+        }
         m_owner->applyCurrentFolderToPaths();
         m_owner->refreshFolderList();
         // 换了一整份 .minecraft，三件跟着"上一份"走的事要重置：

@@ -256,6 +256,10 @@ void runShutdownTests() {
         const bool listening = LauncherInstance::listen(
             {channelRoot}, [&](const QString &file) { shownFile = file; ++shownCount; });
         check(listening, "T43.2c 前提：本地通道起得来");
+        // 同一把锁再起一次：已经在听的那一条直接跳过、算成功（切换游戏文件夹那一趟会再调
+        // 一次，见 ConnectionsController 里 currentFolderChanged 那一段）。
+        check(LauncherInstance::listen({channelRoot}, [](const QString &) {}),
+              "T43.2c 同一把锁重复起通道算成功（不撞上自己）");
 
         std::atomic<bool> finished{false};
         bool answered = false;

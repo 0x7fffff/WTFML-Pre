@@ -15,6 +15,7 @@
 #include <QLocalSocket>
 #include <QLockFile>
 #include <QPointer>
+#include <QSet>
 #include <QTimer>
 
 #ifdef Q_OS_WIN
@@ -37,6 +38,14 @@ constexpr int kMaxPendingConnections = 4;
 
 constexpr auto kShowAction = "show";
 constexpr auto kShownReply = "shown";
+
+/// 本进程已经起过通道的端点名。**同一把锁只起一条**：`listen()` 会在启动时调一次、
+/// 切换游戏文件夹时再调一次（那把锁是新握上的，见 `ConnectionsController` 里那段），
+/// 同一个名字起第二次只会撞上自己。服务端只在主线程上起，这张表不锁。
+QSet<QString> &listeningEndpoints() {
+    static QSet<QString> endpoints;
+    return endpoints;
+}
 
 /// @p pid 这个进程现在还在吗；@p recordedName 是锁文件里记着的进程名（不含路径与扩展名）。
 ///
@@ -116,6 +125,10 @@ bool listen(const QStringList &roots, std::function<void(const QString &file)> o
     for (const QString &root : roots) {
         if (root.trimmed().isEmpty()) continue;
         const QString name = endpointFor(root);
+        if (listeningEndpoints().contains(name)) {
+            any = true;  // 这一条已经在听了（重复调用），算成功
+            continue;
+        }
         auto *server = new QLocalServer(app);
         server->setSocketOptions(QLocalServer::UserAccessOption);
         server->setMaxPendingConnections(kMaxPendingConnections);
@@ -124,6 +137,7 @@ bool listen(const QStringList &roots, std::function<void(const QString &file)> o
             delete server;
             continue;
         }
+        listeningEndpoints().insert(name);
         any = true;
         QObject::connect(server, &QLocalServer::newConnection, server, [server, onShow] {
             while (QLocalSocket *socket = server->nextPendingConnection()) {
