@@ -134,7 +134,8 @@ AgentMessageView::AgentMessageView(const AgentView::Message &message, QWidget *p
     m_body->setWordWrap(true);
     m_body->setTextFormat(Qt::RichText);
     m_body->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::LinksAccessibleByMouse);
-    m_body->setOpenExternalLinks(false);
+    // `AgentMarkdown` 只产出 http/https 链接，点开交给系统浏览器。
+    m_body->setOpenExternalLinks(true);
     layout->addWidget(m_body);
 
     // #389：附件小卡摆在正文下面；没有附件时整排收着。
@@ -333,6 +334,15 @@ void AgentMessageView::refresh() {
     // 「继续」只给「流中断、且已经收到一段正文」的那一条：没有正文可接就只能重试。
     m_continue->setVisible(!user && m_message.status == AgentView::MessageStatus::Interrupted &&
                            !m_message.content.trimmed().isEmpty());
+    // 只调了工具、一个字没说的那几条不占位：联网合成一张卡后，它们会在卡下面叠出一段空白。
+    const bool blank = !user && status.isEmpty() && !hasReasoning && m_message.content.trimmed().isEmpty() &&
+                       m_message.attachments.isEmpty();
+    if (blank) {
+        hide();
+    } else if (m_blank) {
+        show();
+    }
+    m_blank = blank;
 }
 
 void AgentMessageView::paintEvent(QPaintEvent *) {

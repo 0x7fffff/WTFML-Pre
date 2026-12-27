@@ -716,6 +716,7 @@ set(SOURCE_FILES
     src/controllers/AgentController.cpp
     # AgentController 的七份实现：接线与审批、会话、实例与崩溃、发送、技能、MCP、模型设置。
     src/controllers/AgentControllerSessions.cpp
+    src/controllers/AgentWebCard.cpp
     src/controllers/AgentControllerInstances.cpp
     src/controllers/AgentControllerSend.cpp
     src/controllers/AgentControllerAttachments.cpp

@@ -5,6 +5,7 @@
 #include "Support.hpp"
 #include "AgentApprovalCard.hpp"
 #include "Animations.hpp"
+#include "ElidedLabel.hpp"
 #include "HudConversation.hpp"
 #include "HudWindow.hpp"
 #include "MicrosoftLoginPrompt.hpp"
@@ -836,6 +837,18 @@ int UiHudChecks(QApplication &app) {
         pump();
         check(conv->statusIndicator()->isVisible() && conv->statusIndicator()->toolTip() == QStringLiteral("搜索整合包"),
               "指示器：工具名放进悬停提示（不写字）", conv->statusIndicator()->toolTip());
+        check(!conv->statusLine()->isVisible(), "指示器：普通工具旁边不写字");
+        conv->setStatusHoldMs(0);
+        const QString searching = QStringLiteral("正在搜索「%1」").arg(QString(200, QChar(0x94c1)));
+        hud.showToolStatus(searching, false, true);
+        pump();
+        check(conv->statusLine()->isVisible() && conv->statusLine()->text() == searching &&
+                  conv->statusLine()->geometry().right() <= conv->width(),
+              "指示器：联网时旁边写出在查什么，太长不撑宽", QString::number(conv->statusLine()->geometry().right()));
+        hud.showToolStatus(QStringLiteral("搜索整合包"));
+        pump();
+        check(!conv->statusLine()->isVisible(), "指示器：换成普通工具，那句收起");
+        conv->setStatusHoldMs(800);
         check(conv->findChildren<QWidget *>(QStringLiteral("agentToolCard")).isEmpty(), "不画工具卡");
         // 停止：Thinking 时点 ▷ 发 stopRequested，不发 launchRequested；模型停下后 Cancelled
         play->click();

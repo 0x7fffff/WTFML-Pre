@@ -469,6 +469,7 @@ inline QString heightException(QWidget *widget) {
         // ---- 自有外形、用户认可过的界面
         {QStringLiteral("hudInput"), QStringLiteral("HUD 输入条：胶囊自有外形，不套输入框盒模型")},
         {QStringLiteral("agentApiKeyRevealButton"), QStringLiteral("密钥框右端的显示 / 隐藏钮，贴着输入框")},
+        {QStringLiteral("agentWebKeyRevealButton"), QStringLiteral("密钥框右端的显示 / 隐藏钮，贴着输入框")},
         {QStringLiteral("agentSessionsButton"), QStringLiteral("智能体顶行图标钮，和顶行 36 高的胶囊同高")},
         {QStringLiteral("agentNewSessionButton"), QStringLiteral("智能体顶行图标钮，和顶行 36 高的胶囊同高")},
         {QStringLiteral("agentMoreButton"), QStringLiteral("智能体顶行图标钮，和顶行 36 高的胶囊同高")},

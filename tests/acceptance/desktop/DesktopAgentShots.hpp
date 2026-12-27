@@ -412,7 +412,7 @@ inline QWidget *hudFixAgentToggle(MainWindow &w, bool toolCard, bool expanded) {
     return &w;
 }
 
-/// #525 界面小修样张：智能体设置「联网与诊断」分组。
+/// #525 界面小修样张：智能体设置「诊断」分组。
 inline QWidget *hudFixSettingsDiag(MainWindow &w) {
     w.ui()->getTabWidget()->setCurrentIndex(MainWindowUI::agentTabIndex());
     w.ui()->overlay()->evict();

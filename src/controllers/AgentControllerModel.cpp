@@ -296,12 +296,17 @@ void AgentController::refreshApiState() {
 
 QList<AgentView::WebSearchService> AgentController::webSearchServices() {
     QList<AgentView::WebSearchService> list;
-    list.append({QStringLiteral("auto"), QCoreApplication::translate("AgentController", "自动"), {}, false, false});
+    list.append({QStringLiteral("auto"), QCoreApplication::translate("AgentController", "自动"), {}, false, false, {}});
     for (const AgentWebSearch::Provider &provider : AgentWebSearch::providers()) {
-        list.append({provider.id, provider.name, provider.keyUrl,
-                     provider.keyMode == AgentWebSearch::KeyMode::Required,
-                     provider.keyMode != AgentWebSearch::KeyMode::None &&
-                         AgentSecretStore::hasSecret(AgentSettings::webSearchSecretId(provider.id))});
+        AgentView::WebSearchService service{provider.id, provider.name, provider.keyUrl,
+                                            provider.keyMode == AgentWebSearch::KeyMode::Required, false, {}};
+        if (provider.keyMode != AgentWebSearch::KeyMode::None) {
+            const AgentSecretStore::ReadResult secret =
+                AgentSecretStore::read(AgentSettings::webSearchSecretId(provider.id));
+            service.hasKey = secret.ok;
+            service.keyBackend = AgentSecretStore::backendKey(secret.backend);
+        }
+        list.append(service);
     }
     return list;
 }
@@ -344,7 +349,8 @@ void AgentController::openSettings() {
             m_profile.imageInput, m_profile.providerId, m_profile.baseUrl, m_profile.model,
             m_profile.authMode));
         // 复用窗口时这三项也按现在的设置重摆：漏掉的话页面显示的是上一次打开时的旧值。
-        m_settingsPage->setWebSearchEndpoint(AgentSettings::webSearchEndpoint());
+        m_settingsPage->setWebSearch(webSearchServices(), AgentSettings::webSearchProvider(),
+                                     AgentSettings::webSearchEndpoint());
         m_settingsPage->setDiagnoseCommands(AgentSettings::diagnoseCommandsEnabled());
         m_settingsPage->setRepairCases(AgentSettings::repairCasesEnabled());
         m_settingsPage->setGameAsk(AgentSettings::gameAskEnabled());
@@ -362,7 +368,8 @@ void AgentController::openSettings() {
     page->setImageSupportNote(imageSupportNote(m_profile.imageInput, m_profile.providerId,
                                                m_profile.baseUrl, m_profile.model,
                                                m_profile.authMode));
-    page->setWebSearchEndpoint(AgentSettings::webSearchEndpoint());
+    page->setWebSearch(webSearchServices(), AgentSettings::webSearchProvider(),
+                       AgentSettings::webSearchEndpoint());
     page->setDiagnoseCommands(AgentSettings::diagnoseCommandsEnabled());
     page->setRepairCases(AgentSettings::repairCasesEnabled());
     page->setGameAsk(AgentSettings::gameAskEnabled());
@@ -399,6 +406,20 @@ void AgentController::onSettingsSave() {
         page->setStatus(problem, true);
         return;
     }
+    // 搜索服务先查齐再动手：留在原页时，前面的密钥和配置也都还没写。
+    if (page->webSearchKeyMissing()) {
+        page->setStatus(QCoreApplication::translate("AgentController", "尚未填写搜索服务密钥。"), true);
+        return;
+    }
+    const bool searxng = page->webSearchService() == QLatin1String("searxng");
+    if (searxng) {
+        const QUrl url(page->webSearchEndpoint());
+        if (!url.isValid() || (url.scheme() != QStringLiteral("http") &&
+                               url.scheme() != QStringLiteral("https"))) {
+            page->setStatus(QCoreApplication::translate("AgentController", "SearXNG 地址须为 http/https。"), true);
+            return;
+        }
+    }
 
     const QString newKey = page->apiKey();
     if (!newKey.isEmpty()) {
@@ -420,23 +441,26 @@ void AgentController::onSettingsSave() {
         m_testApiKey.clear();
     }
 
+    const QHash<QString, QString> webKeys = page->webSearchKeyChanges();
+    for (auto it = webKeys.cbegin(); it != webKeys.cend(); ++it) {
+        const QString id = AgentSettings::webSearchSecretId(it.key());
+        AgentSecretStore::Backend backend = AgentSecretStore::Backend::Unavailable;
+        if (!(it->isEmpty() ? AgentSecretStore::clear(id, &problem)
+                            : AgentSecretStore::write(id, *it, &backend, &problem))) {
+            page->setStatus(problem, true);
+            return;
+        }
+    }
+
     if (!AgentSettings::saveProfile(profile, &problem)) {
         page->setStatus(problem, true);
         return;
     }
     AgentSettings::setActiveProfileId(profile.id);
     AgentSettings::setStrictEgress(page->strictEgress());
-    // 自建 SearXNG 的地址必须是 http/https；诊断命令开关原样保存（默认关闭）。
-    const QString endpoint = page->webSearchEndpoint();
-    if (!endpoint.isEmpty()) {
-        const QUrl url(endpoint);
-        if (!url.isValid() || (url.scheme() != QStringLiteral("http") &&
-                               url.scheme() != QStringLiteral("https"))) {
-            page->setStatus(QCoreApplication::translate("AgentController", "SearXNG 地址须为 http/https。"), true);
-            return;
-        }
-    }
-    AgentSettings::setWebSearchEndpoint(endpoint);
+    AgentSettings::setWebSearchProvider(page->webSearchService());
+    // 选着别家时地址那一行是收起的，没查过，保留上次存的。
+    if (searxng) AgentSettings::setWebSearchEndpoint(page->webSearchEndpoint());
     AgentSettings::setDiagnoseCommandsEnabled(page->diagnoseCommands());
     AgentSettings::setRepairCasesEnabled(page->repairCases());
     AgentSettings::setGameAskEnabled(page->gameAsk());

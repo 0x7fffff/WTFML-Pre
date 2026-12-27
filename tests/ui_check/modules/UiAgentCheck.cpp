@@ -33,6 +33,7 @@
 #include <QEnterEvent>
 #include <QFontDatabase>
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QGroupBox>
 #include <QHoverEvent>
 #include <QImage>
@@ -72,6 +73,15 @@ AgentView::Message messageFor(bool user, const QString &text, AgentView::Message
 struct ComposerProbe : AgentComposer {
     using AgentComposer::canInsertFromMimeData;
     using AgentComposer::insertFromMimeData;
+};
+
+/// 接管外链：记下要打开的网址，测试里不真的打开浏览器。
+class LinkProbe : public QObject {
+    Q_OBJECT
+public:
+    QStringList opened;
+public slots:
+    void open(const QUrl &url) { opened.append(url.toString()); }
 };
 }  // namespace
 
@@ -1280,6 +1290,95 @@ int UiAgentCheck() {
     check(toolView != nullptr &&
               toolView->findChild<QLabel *>(QStringLiteral("agentToolTitle")) != nullptr,
           "智能体 UI：工具卡有标题");
+    // 联网卡：收起一句话；展开逐行列搜索词与网页，标题转义，点网页交给系统浏览器。
+    {
+        AgentView::ToolCard web;
+        web.id = QStringLiteral("web:m1");
+        web.title = QStringLiteral("搜索 1 次，读取 1 个网页");
+        web.status = AgentView::ToolCardStatus::Done;
+        web.web = {{true, QStringLiteral("机械动力 刷铁机"), {}, {}},
+                   {false, QStringLiteral("mcmod.cn · <b>刷铁机</b>"), QStringLiteral("https://mcmod.cn/post/1.html"), {}},
+                   {false, QStringLiteral("a.example"), QStringLiteral("https://a.example/"), QStringLiteral("目标返回 HTTP 404。")}};
+        AgentToolCard view(web);
+        view.resize(600, 200);
+        view.show();
+        auto *title = view.findChild<QLabel *>(QStringLiteral("agentToolTitle"));
+        auto *detail = view.findChild<QLabel *>(QStringLiteral("agentToolDetail"));
+        auto *toggle = view.findChild<QToolButton *>(QStringLiteral("agentToolToggle"));
+        check(title->text() == web.title && !detail->isVisible() &&
+                  !view.findChild<QLabel *>(QStringLiteral("agentToolSummary"))->isVisible(),
+              "联网卡：收起时只有一句话", title->text());
+        toggle->click();
+        check(detail->isVisible() && detail->text().contains(QStringLiteral("机械动力 刷铁机")) &&
+                  detail->text().contains(QStringLiteral("&lt;b&gt;刷铁机")) &&
+                  detail->text().contains(QStringLiteral("href=\"https://mcmod.cn/post/1.html\"")) &&
+                  detail->text().contains(QStringLiteral("HTTP 404")) && detail->openExternalLinks(),
+              "联网卡：展开后有搜索词、可点的网页和没读到的原因", detail->text());
+    }
+    // 确认卡只占自己要的高度，不去分对话列的空余；去向写在「外发」一行，不再写一遍目标。
+    {
+        QWidget host;
+        auto *hostLayout = new QVBoxLayout(&host);
+        auto *card = new AgentApprovalCard(&host);
+        hostLayout->addWidget(card);
+        hostLayout->addStretch(0);
+        card->setRequest(QJsonObject{
+            {QStringLiteral("approvalId"), QStringLiteral("web")},
+            {QStringLiteral("target"), QStringLiteral("files.example.org")},
+            {QStringLiteral("preview"), QStringLiteral("https://files.example.org/")},
+            {QStringLiteral("webUrlUnseen"), true},
+            {QStringLiteral("autoSafeReason"), QStringLiteral("此网址不是搜索结果，也未在对话中出现。")},
+            {QStringLiteral("egress"), QJsonObject{{QStringLiteral("kind"), QStringLiteral("web")},
+                                                   {QStringLiteral("reason"), QStringLiteral("网址将发送至 Exa。")}}}});
+        host.resize(700, 700);
+        host.show();
+        QTest::qWait(50);
+        check(card->height() == card->heightForWidth(card->width()) &&
+                  !card->findChild<QLabel *>(QStringLiteral("agentApprovalTarget"))->isVisible() &&
+                  card->findChild<QLabel *>(QStringLiteral("agentApprovalReason"))->isVisible(),
+              "联网确认卡：不被拉高，写明没出现过的网址", QString::number(card->height()));
+    }
+    // 只调了工具、没说话的助手消息不占位；开始出字就回来。
+    {
+        QWidget host;
+        auto *hostLayout = new QVBoxLayout(&host);
+        AgentView::Message silent;
+        silent.id = QStringLiteral("silent");
+        auto *view = new AgentMessageView(silent, &host);
+        hostLayout->addWidget(view);
+        host.show();
+        QApplication::processEvents();
+        const bool collapsed = !view->isVisible();
+        silent.content = QStringLiteral("查到了");
+        view->setMessage(silent);
+        check(collapsed && view->isVisible(), "智能体 UI：没有内容的助手消息不占位，出字后显示");
+    }
+    // 回答里的链接：真点一下，交给系统浏览器的就是那个网址。测试里接管 https，不打开浏览器。
+    {
+        LinkProbe probe;
+        QDesktopServices::setUrlHandler(QStringLiteral("https"), &probe, "open");
+        QDesktopServices::setUrlHandler(QStringLiteral("file"), &probe, "open");
+        const auto clickBody = [&probe](const QString &content) {
+            probe.opened.clear();
+            AgentView::Message message;
+            message.id = QStringLiteral("link");
+            message.content = content;
+            AgentMessageView view(message);
+            view.resize(600, 120);
+            view.show();
+            QApplication::processEvents();
+            auto *body = view.findChild<QLabel *>(QStringLiteral("agentMessageBody"));
+            QTest::mouseMove(body, QPoint(24, body->height() / 2));
+            QTest::mouseClick(body, Qt::LeftButton, Qt::NoModifier, QPoint(24, body->height() / 2));
+            return probe.opened;
+        };
+        const QStringList web = clickBody(QStringLiteral("https://a.example/p"));
+        check(web == QStringList{QStringLiteral("https://a.example/p")}, "回答里的网址点了会去打开", web.join(QLatin1Char(' ')));
+        const QStringList local = clickBody(QStringLiteral("[打开文件](file:///C:/Windows/notepad.exe)"));
+        check(local.isEmpty(), "回答里非 http/https 的链接点了不打开", local.join(QLatin1Char(' ')));
+        QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+        QDesktopServices::unsetUrlHandler(QStringLiteral("file"));
+    }
     // #563 N8：用户取消的卡写「已取消」，失败的卡仍写「失败」；已取消不带字段罗列。
     {
         AgentView::ToolCard cancelled;
@@ -1513,7 +1612,17 @@ int UiAgentCheck() {
     }
     {
         AgentSettingsPage settingsPage;
-        settingsPage.setWebSearchEndpoint(QStringLiteral("https://searx.example.com"));
+        const AgentView::WebSearchService automatic{QStringLiteral("auto"), QStringLiteral("自动"), {}, false, false, {}};
+        const AgentView::WebSearchService exa{QStringLiteral("exa"), QStringLiteral("Exa"),
+                                              QStringLiteral("https://exa.example/keys"), false, false, {}};
+        const AgentView::WebSearchService tavily{QStringLiteral("tavily"), QStringLiteral("Tavily"),
+                                                 QStringLiteral("https://tavily.example/keys"), true, false, {}};
+        const AgentView::WebSearchService brave{QStringLiteral("brave"), QStringLiteral("Brave"),
+                                                QStringLiteral("https://brave.example/keys"), true, true,
+                                                QStringLiteral("credential-manager")};
+        const AgentView::WebSearchService own{QStringLiteral("searxng"), QStringLiteral("SearXNG"), {}, false, false, {}};
+        settingsPage.setWebSearch({automatic, exa, tavily, brave, own}, QStringLiteral("searxng"),
+                                  QStringLiteral("https://searx.example.com"));
         settingsPage.setDiagnoseCommands(true);
         settingsPage.show();
         QApplication::processEvents();
@@ -1521,6 +1630,44 @@ int UiAgentCheck() {
         check(searxng != nullptr &&
                   searxng->text() == QStringLiteral("https://searx.example.com"),
               "智能体 UI：设置页有 SearXNG 地址并回填");
+        {
+            auto *service = settingsPage.findChild<QComboBox *>(QStringLiteral("agentWebServiceCombo"));
+            auto *key = settingsPage.findChild<QLineEdit *>(QStringLiteral("agentWebKeyEdit"));
+            auto *clear = settingsPage.findChild<QPushButton *>(QStringLiteral("agentWebClearKeyButton"));
+            auto *note = settingsPage.findChild<QLabel *>(QStringLiteral("agentWebKeyNote"));
+            const auto pick = [service](const char *id) {
+                service->setCurrentIndex(service->findData(QString::fromLatin1(id)));
+                QApplication::processEvents();
+            };
+            check(searxng->isVisibleTo(&settingsPage) && !key->isVisibleTo(&settingsPage),
+                  "搜索服务：选中 SearXNG 只出地址，没有密钥");
+            pick("auto");
+            check(!searxng->isVisibleTo(&settingsPage) && !key->isVisibleTo(&settingsPage) &&
+                      !settingsPage.webSearchKeyMissing(),
+                  "搜索服务：自动不需要密钥和地址");
+            pick("exa");
+            check(key->isVisibleTo(&settingsPage) && note->text().contains(QStringLiteral("可不填写")) &&
+                      !settingsPage.webSearchKeyMissing(),
+                  "搜索服务：Exa 的密钥可以不填", note->text());
+            pick("tavily");
+            check(settingsPage.webSearchKeyMissing(), "搜索服务：要密钥的服务没填时算缺");
+            QTest::keyClicks(key, QStringLiteral("tvly-new"));
+            check(!settingsPage.webSearchKeyMissing(), "搜索服务：填上就不缺");
+            pick("brave");
+            check(key->text().isEmpty() && key->placeholderText().contains(QStringLiteral("已保存")) &&
+                      clear->isVisibleTo(&settingsPage) && !settingsPage.webSearchKeyMissing(),
+                  "搜索服务：已存的密钥不回显，只写「已保存」", key->text());
+            pick("tavily");
+            check(key->text() == QStringLiteral("tvly-new") &&
+                      settingsPage.webSearchKeyChanges() ==
+                          QHash<QString, QString>{{QStringLiteral("tavily"), QStringLiteral("tvly-new")}},
+                  "搜索服务：来回切换，这次填的密钥还在，也没有串到别家", key->text());
+            pick("brave");
+            clear->click();
+            check(settingsPage.webSearchKeyMissing() && !clear->isVisibleTo(&settingsPage) &&
+                      settingsPage.webSearchKeyChanges().value(QStringLiteral("brave"), QStringLiteral("-")).isEmpty(),
+                  "搜索服务：清除后算缺，保存时才真的删");
+        }
         auto *diagnose = settingsPage.findChild<QWidget *>(
             QStringLiteral("agentDiagnoseCommandsToggle"));
         check(diagnose != nullptr, "智能体 UI：设置页有诊断命令开关");
@@ -2821,3 +2968,5 @@ int UiAgentCheck() {
           "设置页：Stage 1A 不显示 MCP 一栏");
     return 0;
 }
+
+#include "UiAgentCheck.moc"

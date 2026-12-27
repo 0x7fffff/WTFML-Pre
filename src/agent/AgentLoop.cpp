@@ -35,6 +35,8 @@ bool canSendHistory(const QList<Agent::Message> &history, bool resumingToolRound
 /// 判断下一步（验证要不要继续修、列表要不要翻页），不必先 `artifact_search` 往返一趟。
 /// 路径写法：`a.b` 走嵌套对象；`a[].b` 取数组前 `kKeyFieldArrayLimit` 项的 `b`。
 constexpr int kKeyFieldArrayLimit = 3;
+/// 读过的网页要全列：联网卡重开会话后照它数网页，「网址出现过没有」也照它判。等于 `web.fetch` 一次的上限。
+constexpr int kKeyFieldPageLimit = 5;
 /// 单格上限（字符）：关键字段只要一眼结论，超长的截断，细节仍在 artifact 里。
 constexpr int kKeyFieldMaxChars = 240;
 /// 指针里最多带几个证据编号：与状态块的 `kMaxEvidenceIds` 同一口径。
@@ -58,7 +60,7 @@ QJsonValue fitKeyField(const QJsonValue &value) {
     return value;
 }
 
-QJsonValue resolveKeyFieldFrom(const QJsonValue &value, const QStringList &segments, int index) {
+QJsonValue resolveKeyFieldFrom(const QJsonValue &value, const QStringList &segments, int index, int limit) {
     if (index >= segments.size()) return fitKeyField(value);
     if (!value.isObject()) return QJsonValue(QJsonValue::Undefined);
     const QString segment = segments.at(index);
@@ -66,21 +68,21 @@ QJsonValue resolveKeyFieldFrom(const QJsonValue &value, const QStringList &segme
     const QString key = fromArray ? segment.left(segment.size() - 2) : segment;
     const QJsonValue next = value.toObject().value(key);
     if (next.isUndefined()) return QJsonValue(QJsonValue::Undefined);
-    if (!fromArray) return resolveKeyFieldFrom(next, segments, index + 1);
+    if (!fromArray) return resolveKeyFieldFrom(next, segments, index + 1, limit);
     if (!next.isArray()) return QJsonValue(QJsonValue::Undefined);
     // 数组只带前几项：整份列表留在 artifact 里。
     QJsonArray picked;
     const QJsonArray items = next.toArray();
-    for (int i = 0; i < items.size() && picked.size() < kKeyFieldArrayLimit; ++i) {
-        const QJsonValue item = resolveKeyFieldFrom(items.at(i), segments, index + 1);
+    for (int i = 0; i < items.size() && picked.size() < limit; ++i) {
+        const QJsonValue item = resolveKeyFieldFrom(items.at(i), segments, index + 1, limit);
         if (!item.isUndefined()) picked.append(item);
     }
     return QJsonValue(picked);
 }
 
-QJsonValue resolveKeyField(const QJsonObject &data, const QString &path) {
+QJsonValue resolveKeyField(const QJsonObject &data, const QString &path, int limit) {
     return resolveKeyFieldFrom(QJsonValue(data),
-                               path.split(QLatin1Char('.'), Qt::SkipEmptyParts), 0);
+                               path.split(QLatin1Char('.'), Qt::SkipEmptyParts), 0, limit);
 }
 
 /// 这个工具声明了哪些关键字段（内部工具名 → 字段路径）。没登记的工具指针里不带 `keyFields`。
@@ -154,7 +156,8 @@ QStringList keyFieldPaths(const QString &internalToolName) {
                 QStringLiteral("independentSites")};
     }
     if (internalToolName == QStringLiteral("web.fetch")) {
-        return {QStringLiteral("pages[].title"), QStringLiteral("pages[].url")};
+        return {QStringLiteral("pages[].title"), QStringLiteral("pages[].url"),
+                QStringLiteral("failed[].url"), QStringLiteral("failed[].reason")};
     }
     if (internalToolName == QStringLiteral("mods.resolveCompatibleSet")) {
         return {QStringLiteral("solved"), QStringLiteral("exhausted"), QStringLiteral("explanation"),
@@ -192,8 +195,9 @@ QJsonObject preservedPointerFields(const QJsonObject &data, int limit) {
 /// 结果 `data` 里这个工具声明的关键字段；取不到（字段不存在）的格子直接不写。
 QJsonObject keyFieldsFor(const QString &internalToolName, const QJsonObject &data) {
     QJsonObject fields;
+    const int limit = internalToolName == QStringLiteral("web.fetch") ? kKeyFieldPageLimit : kKeyFieldArrayLimit;
     for (const QString &path : keyFieldPaths(internalToolName)) {
-        const QJsonValue value = resolveKeyField(data, path);
+        const QJsonValue value = resolveKeyField(data, path, limit);
         if (!value.isUndefined()) fields.insert(path, value);
     }
     return fields;

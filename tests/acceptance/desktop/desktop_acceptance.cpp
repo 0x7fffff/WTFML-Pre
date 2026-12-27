@@ -26,6 +26,7 @@
 #include "DesktopInputAcceptance.hpp"
 #include "DesktopDesignShots.hpp"
 #include "DesktopPageShots.hpp"
+#include "DesktopWebShots.hpp"
 #include "DesktopLaunchCardShots.hpp"
 #include "DesktopHomeStripShots.hpp"
 #include "DesktopRailRunShots.hpp"
@@ -48,6 +49,8 @@ int main(int argc, char **argv) {
     bool hudShots = false;
     bool agentShots = false;
     bool gameAskShots = false;
+    bool webShots = false;
+    for (int i = 1; i < argc; ++i) webShots |= qstrcmp(argv[i], "--web-shots") == 0;
     for (int i = 1; i < argc; ++i) pageShots |= qstrcmp(argv[i], "--page-shots") == 0;
     for (int i = 1; i < argc; ++i) launchCardShots |= qstrcmp(argv[i], "--launch-card-shots") == 0;
     for (int i = 1; i < argc; ++i) homeStripShots |= qstrcmp(argv[i], "--home-strip-shots") == 0;
@@ -55,7 +58,7 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; ++i) hudShots |= qstrcmp(argv[i], "--hud-shots") == 0;
     for (int i = 1; i < argc; ++i) agentShots |= qstrcmp(argv[i], "--agent-shots") == 0;
     for (int i = 1; i < argc; ++i) gameAskShots |= qstrcmp(argv[i], "--game-ask-shots") == 0;
-    for (int i = 1; i < argc; ++i) designShots |= qstrcmp(argv[i], "--design-shots") == 0 || pageShots || launchCardShots || homeStripShots || railRunShots || hudShots || agentShots || gameAskShots;
+    for (int i = 1; i < argc; ++i) designShots |= qstrcmp(argv[i], "--design-shots") == 0 || pageShots || launchCardShots || homeStripShots || railRunShots || hudShots || agentShots || gameAskShots || webShots;
     // grab() 也要截到毛玻璃底下的风景；真屏抓边缘样张时可从外面指定别的档（如 acrylic）。
     if (designShots && qEnvironmentVariableIsEmpty("WTFML_BACKDROP")) qputenv("WTFML_BACKDROP", "scene");
     // 离屏平台在 Windows 上用 FreeType 字库，只扫 Qt 自己的 lib/fonts（没有这个目录）：系统字体一支
@@ -91,6 +94,7 @@ int main(int argc, char **argv) {
     parser.addOption({"agent-shots", "Agent page (#280): empty / rescue with Auto-safe / crash prompt / plan card / restore picker"});
     parser.addOption({"hud-shots", "HUD window (#432): collapsed / dropdown above and below / empty / unconfigured / login card / failed"});
     parser.addOption({"game-ask-shots", "In-game ask (#204): tile, step card and dialog composed over game screenshots", "backgrounds"});
+    parser.addOption({"web-shots", "Agent web search (#204): settings group, web card, links, approvals and status lines", "backgrounds"});
     parser.addOption({"game-ask-check", "In-game ask (#204): real mouse against a fake game window, about 25 seconds"});
     parser.process(app);
     const bool extended = parser.isSet("extended");
@@ -166,6 +170,10 @@ int main(int argc, char **argv) {
             Anim::setEnabled(true);  // 小方思考时的 W 要停在流墨途中
             QTimer::singleShot(0, &app, [&] {
                 GameAskAcceptance::runShots(app, window, parser.value("game-ask-shots"), root + "/ingame-ui");
+            });
+        } else if (webShots) {
+            QTimer::singleShot(0, &app, [&] {
+                WebShots::run(app, window, parser.value("web-shots"), root + "/web-search-ui");
             });
         } else if (agentShots) {
             AgentShots::run(app, window, root);

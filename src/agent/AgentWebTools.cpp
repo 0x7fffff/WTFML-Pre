@@ -385,12 +385,12 @@ AgentToolResult AgentWebTools::invoke(const Agent::ToolCall &call) {
     }
     QString preview = targets.join(QLatin1Char('\n'));
     if (!flight.goal.isEmpty()) preview += QLatin1Char('\n') + tr("目的：%1").arg(flight.goal);
-    const QString summary = flight.search ? tr("联网搜索：%1").arg(targets.join(QStringLiteral("；")))
+    // 搜索词与网址逐行列在预览里，这一句只写数目。
+    const QString summary = flight.search ? tr("搜索 %1 个关键词").arg(targets.size())
                                           : tr("读取 %1 个网页").arg(targets.size());
     QJsonObject request = AgentApprovalPolicy::request(
         call.name, toolSpec.displayName,
-        flight.search ? services : QUrl(targets.constFirst()).host(), summary, preview, QString(),
-        tr("结果按不可信内容处理。"),
+        flight.search ? services : QUrl(targets.constFirst()).host(), summary, preview, QString(), QString(),
         QJsonObject{{QStringLiteral("kind"), QStringLiteral("web")},
                     {QStringLiteral("decision"), QStringLiteral("confirm")},
                     {QStringLiteral("reason"), sentTo}},

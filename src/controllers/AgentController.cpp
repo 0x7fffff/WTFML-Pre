@@ -300,6 +300,10 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
         // 「忙」只认循环自己的定义（含工具执行、等确认），别在这里另写一份：
         // 否则每次调工具都会发一次「不忙」，HUD 小方收起、完整页「发送」亮起。
         setPageStreaming(m_loop->busy());
+        if (!m_webCallId.isEmpty() &&
+            (state == AgentLoop::State::AwaitingApproval || state == AgentLoop::State::ExecutingTool)) {
+            refreshWebCard(m_webCallId, QStringLiteral("web.search"));
+        }
         if (state == AgentLoop::State::Preparing || state == AgentLoop::State::Compacting ||
             state == AgentLoop::State::Requesting) {
             refreshApiState();
@@ -391,6 +395,8 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
     connect(m_loop, &AgentLoop::messageAdded, this, [this](const Agent::Message &message) {
         if (message.role == Agent::Role::Tool) {
             m_session.messages.append(message);
+            if (m_webCallId == message.toolCallId) m_webCallId.clear();
+            refreshWebCard(message.toolCallId, message.toolName);  // 停止、中断时只有这一处
             scheduleSave();
             return;
         }
@@ -410,6 +416,10 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
         m_session.meta.toolCalls += 1;
         scheduleSave();
         if (m_page == nullptr) return;
+        if (refreshWebCard(call.id, call.name)) {
+            m_webCallId = call.id;
+            return;
+        }
         AgentView::ToolCard card;
         card.id = call.id;
         card.afterMessageId = anchorForToolCall(m_session.messages, call.id);
@@ -427,7 +437,7 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
     });
     connect(m_loop, &AgentLoop::toolCallFinished, this,
             [this](const Agent::ToolCall &call, const AgentToolResult &result) {
-                if (m_page == nullptr) return;
+                if (m_page == nullptr || refreshWebCard(call.id, call.name)) return;
                 AgentView::ToolCard card;
                 card.id = call.id;
                 card.afterMessageId = anchorForToolCall(m_session.messages, call.id);

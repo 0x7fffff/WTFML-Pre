@@ -26,8 +26,10 @@
 #include "util/AppPaths.hpp"
 #include "agent/AgentSessionStore.hpp"
 #include "agent/AgentSessionLog.hpp"
+#include "agent/AgentSecretStore.hpp"
 #include "agent/AgentSettings.hpp"
 #include "controllers/AgentController.hpp"
+#include "controllers/AgentWebCard.hpp"
 #include "controllers/BackupController.hpp"
 #include "controllers/ActivityCenterController.hpp"
 #include "controllers/TaskDetailController.hpp"
@@ -1030,6 +1032,180 @@ int MwAgentChecks(QApplication &app) {
             overlay->evict();
             QCoreApplication::processEvents();
         }
+    }
+
+    // 联网卡（#204）：一轮里的联网调用合成一张；搜索走本机的假 SearXNG，不出本机。
+    {
+        const QString previousSession = controller->currentSessionId();
+        QTcpServer searx;
+        check(searx.listen(QHostAddress::LocalHost, 0), "联网卡：假 SearXNG 启动");
+        QObject::connect(&searx, &QTcpServer::newConnection, &searx, [&searx] {
+            QTcpSocket *socket = searx.nextPendingConnection();
+            QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket] {
+                if (!socket->readAll().contains("\r\n\r\n")) return;
+                const QByteArray body =
+                    R"({"results":[{"title":"Iron","url":"https://a.example/iron","content":"iron farm"}]})";
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n"
+                              "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+                socket->disconnectFromHost();
+            });
+        });
+        AgentSettings::setWebSearchProvider(QStringLiteral("searxng"));
+        AgentSettings::setWebSearchEndpoint(QStringLiteral("http://127.0.0.1:%1").arg(searx.serverPort()));
+        emit page->newSessionRequested();
+        QCoreApplication::processEvents();
+        const auto webCall = [](const char *id, const char *name, const char *key, const QStringList &inputs) {
+            Agent::ToolCall call;
+            call.id = QString::fromLatin1(id);
+            call.name = QString::fromLatin1(name);
+            call.arguments = {{QString::fromLatin1(key), QJsonArray::fromStringList(inputs)},
+                              {QStringLiteral("goal"), QStringLiteral("刷铁机")}};
+            return call;
+        };
+        QStringList statuses;
+        const auto connection = QObject::connect(controller, &AgentController::hudToolStatus, page,
+                                                 [&statuses](const QString &text, bool, bool spelledOut) {
+                                                     if (spelledOut) statuses.append(text);
+                                                 });
+        // 本机地址一律不读：这一发当场失败，不会真的联网。
+        fake.script = {webCall("mw-web-a", "web.search", "queries", {QStringLiteral("机械动力 刷铁机")}),
+                       webCall("mw-web-b", "web.search", "queries",
+                               {QStringLiteral("create iron farm"), QStringLiteral("iron farm 1.20.1")}),
+                       webCall("mw-web-c", "web.fetch", "urls", {QStringLiteral("http://127.0.0.1/secret")})};
+        controller->sendForTest(QStringLiteral("怎么造刷铁机"));
+        check(waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }, 8000),
+              "联网卡：脚本化的三次联网跑完");
+        QObject::disconnect(connection);
+        check(statuses.contains(QStringLiteral("正在搜索「机械动力 刷铁机」")) &&
+                  statuses.contains(QStringLiteral("正在读取 127.0.0.1")),
+              "联网卡：状态行写出搜索词与站点名", statuses.join(QStringLiteral(" | ")));
+        const auto liveCards = [page] {
+            QStringList list;
+            for (AgentToolCard *view : page->findChildren<AgentToolCard *>()) {
+                const AgentView::ToolCard card = view->card();
+                QString line = card.title + QLatin1Char('#') + QString::number(int(card.status));
+                for (const AgentView::WebStep &step : card.web) line += QLatin1Char('|') + step.text + step.note;
+                list.append(line);
+            }
+            return list;
+        };
+        const QStringList live = liveCards();
+        check(live.size() == 1 && live.constFirst().startsWith(QStringLiteral("搜索 3 次，1 个网页读取失败#")) &&
+                  live.constFirst().contains(QStringLiteral("127.0.0.1 · secret")),
+              "联网卡：多次联网合成一张卡，写明次数与没读到的网页", live.join(QLatin1Char('\n')));
+        const QString webSession = controller->currentSessionId();
+        emit page->newSessionRequested();
+        QCoreApplication::processEvents();
+        controller->selectSessionForTest(webSession);
+        QCoreApplication::processEvents();
+        check(liveCards() == live, "联网卡：重开会话后和当时一样", liveCards().join(QLatin1Char('\n')));
+
+        // 读到的网页：标题对不上号时不乱配；整份结果落成 artifact 的，照关键字段数；上一轮的不混进来。
+        const auto toolMessage = [](const char *id, const char *name, const QJsonObject &data) {
+            Agent::Message message;
+            message.role = Agent::Role::Tool;
+            message.toolCallId = QString::fromLatin1(id);
+            message.toolName = QString::fromLatin1(name);
+            message.content = QString::fromUtf8(QJsonDocument(QJsonObject{
+                {QStringLiteral("ok"), true}, {QStringLiteral("data"), data}}).toJson(QJsonDocument::Compact));
+            return message;
+        };
+        const auto asking = [](const char *id, const QList<Agent::ToolCall> &calls) {
+            Agent::Message message;
+            message.id = QString::fromLatin1(id);
+            message.role = Agent::Role::Assistant;
+            message.toolCalls = calls;
+            return message;
+        };
+        Agent::Message player;
+        player.role = Agent::Role::User;
+        const QJsonObject page1{{QStringLiteral("url"), QStringLiteral("https://www.mcmod.cn/post/1.html")},
+                                {QStringLiteral("title"), QStringLiteral("刷铁机")}};
+        const QJsonObject spilled{
+            {QStringLiteral("artifactId"), QStringLiteral("x")},
+            {QStringLiteral("keyFields"),
+             QJsonObject{{QStringLiteral("pages[].url"),
+                          QJsonArray{QStringLiteral("https://b.example/1"), QStringLiteral("https://b.example/2")}},
+                         {QStringLiteral("pages[].title"), QJsonArray{QStringLiteral("只有一个标题")}},
+                         {QStringLiteral("failed[].url"), QJsonArray{QStringLiteral("https://c.example/")}},
+                         {QStringLiteral("failed[].reason"), QJsonArray{QStringLiteral("目标返回 HTTP 404。")}}}}};
+        const QList<Agent::Message> history{
+            player, asking("m1", {webCall("old", "web.search", "queries", {QStringLiteral("上一轮")})}),
+            toolMessage("old", "web.search", {}), player,
+            asking("m2", {webCall("r1", "web.fetch", "urls", {QStringLiteral("https://www.mcmod.cn/post/1.html")})}),
+            toolMessage("r1", "web.fetch", {{QStringLiteral("pages"), QJsonArray{page1}}}),
+            asking("m3", {webCall("r2", "web.fetch", "urls", {QStringLiteral("https://b.example/1")}),
+                          webCall("r3", "web.search", "queries", {QStringLiteral("还在搜")})}),
+            toolMessage("r2", "web.fetch", spilled)};
+        const AgentView::ToolCard done = AgentWebCard::build(history, QStringLiteral("r2"), false, false);
+        check(done.title == QStringLiteral("读取 3 个网页") && done.afterMessageId == QStringLiteral("m2") &&
+                  done.web.size() == 4 && done.web.at(0).text == QStringLiteral("mcmod.cn · 刷铁机") &&
+                  done.web.at(1).text == QStringLiteral("b.example · 1") &&
+                  done.web.at(3).note == QStringLiteral("目标返回 HTTP 404。"),
+              "联网卡：读过的网页写站点与标题，落盘的结果也数得对", done.title);
+        Agent::Message refused = toolMessage("r1", "web.fetch", {});
+        refused.content = QStringLiteral(R"({"ok":false,"summary":"解析失败","error":{"kind":"network"}})");
+        const AgentView::ToolCard unread =
+            AgentWebCard::build({player, history.at(4), refused}, QStringLiteral("r1"), false, false);
+        check(unread.title == QStringLiteral("1 个网页读取失败") && unread.status == AgentView::ToolCardStatus::Done &&
+                  unread.web.size() == 1 && unread.web.constFirst().note == QStringLiteral("解析失败"),
+              "联网卡：一页都没读到时写明失败，不重复", unread.title);
+        const AgentView::ToolCard busy = AgentWebCard::build(history, QStringLiteral("r3"), true, false);
+        check(busy.id == done.id && busy.title == QStringLiteral("正在搜索「还在搜」") &&
+                  busy.status == AgentView::ToolCardStatus::Running &&
+                  AgentWebCard::build(history, QStringLiteral("r3"), true, true).title == QStringLiteral("等待确认"),
+              "联网卡：进行中与等确认各写各的", busy.title);
+
+        // 保存：没填密钥留在原页，什么都不写；填了才存，重开不回显。
+        qApp->setProperty("wtfml.testAgentDisableCredentialManager", true);
+        const QString secretId = AgentSettings::webSearchSecretId(QStringLiteral("tavily"));
+        AgentSecretStore::clear(secretId);
+        const auto openPage = [&]() -> AgentSettingsPage * {
+            controller->openSettingsFromHud();
+            waitFor([&] {
+                auto *settings = window.findChild<AgentSettingsPage *>();
+                return settings != nullptr && settings->isVisible();
+            });
+            return window.findChild<AgentSettingsPage *>();
+        };
+        AgentSettingsPage *settings = openPage();
+        check(settings != nullptr && settings->webSearchService() == QStringLiteral("searxng"),
+              "搜索服务：设置页显示当前选的服务");
+        if (settings != nullptr) {
+            auto *service = settings->findChild<QComboBox *>(QStringLiteral("agentWebServiceCombo"));
+            auto *save = settings->findChild<QPushButton *>(QStringLiteral("agentSaveButton"));
+            auto *status = settings->findChild<QLabel *>(QStringLiteral("agentSettingsStatus"));
+            service->setCurrentIndex(service->findData(QStringLiteral("tavily")));
+            save->click();
+            check(status->text() == QStringLiteral("尚未填写搜索服务密钥。") && settings->isVisible() &&
+                      AgentSettings::webSearchProvider() == QStringLiteral("searxng"),
+                  "搜索服务：没填密钥存不下去，留在原页", status->text());
+            settings->findChild<QLineEdit *>(QStringLiteral("agentWebKeyEdit"))
+                ->setText(QStringLiteral("tvly-0123456789"));
+            check(status->isHidden(), "搜索服务：填上密钥，上次那句提示就收起");
+            save->click();
+            check(AgentSettings::webSearchProvider() == QStringLiteral("tavily") &&
+                      AgentSecretStore::read(secretId).secret == QStringLiteral("tvly-0123456789"),
+                  "搜索服务：填了密钥就存下", status->text());
+            QCoreApplication::processEvents();
+            settings = openPage();
+            auto *key = settings != nullptr ? settings->findChild<QLineEdit *>(QStringLiteral("agentWebKeyEdit")) : nullptr;
+            check(key != nullptr && key->text().isEmpty() && !settings->webSearchKeyMissing(),
+                  "搜索服务：重开设置页不回显密钥，也不算没填");
+            if (settings != nullptr) {
+                service = settings->findChild<QComboBox *>(QStringLiteral("agentWebServiceCombo"));
+                service->setCurrentIndex(service->findData(QStringLiteral("auto")));
+                settings->findChild<QPushButton *>(QStringLiteral("agentSaveButton"))->click();
+            }
+            check(AgentSettings::webSearchProvider() == QStringLiteral("auto") && AgentSecretStore::read(secretId).ok,
+                  "搜索服务：换成别家保存，这家的密钥还在");
+        }
+        AgentSecretStore::clear(secretId);
+        qApp->setProperty("wtfml.testAgentDisableCredentialManager", QVariant());
+        AgentSettings::setWebSearchEndpoint(QString());
+        window.ui()->overlay()->evict();
+        controller->selectSessionForTest(previousSession);
+        QCoreApplication::processEvents();
     }
 
     // r109：空「新对话」被选中后切走即丢（108 加的功能在真 exe 上没生效）。

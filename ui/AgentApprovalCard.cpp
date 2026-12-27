@@ -155,6 +155,8 @@ AgentApprovalCard::AgentApprovalCard(QWidget *parent) : QWidget(parent) {
     m_preview->setReadOnly(true);
     m_preview->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_preview->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    // 高度由 updatePreviewHeight() 定；留着默认的可拉伸，整张卡会跟着去分对话列的空余高度。
+    m_preview->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_preview->installEventFilter(this);
     layout->addWidget(m_preview);
     m_previewToggle = new QPushButton(tr("展开全文"), this);
@@ -300,7 +302,10 @@ void AgentApprovalCard::setRequest(const QJsonObject &request) {
                                .toArray()
                                .isEmpty();
     m_target->setText((planCard ? tr("实例：%1") : tr("目标：%1")).arg(target));
-    m_target->setVisible(!target.isEmpty());
+    // 联网卡的去向在「外发」那一行写全了，不再写一遍目标。
+    const bool web = request.value(QStringLiteral("egress")).toObject().value(QStringLiteral("kind")).toString() ==
+                     QLatin1String("web");
+    m_target->setVisible(!target.isEmpty() && !web);
     m_summary->setText(request.value(QStringLiteral("summary")).toString());
     // 有序的「标签 值」行（resources.install），和 play 卡同一套画法；预览里那段拼接文字就不再显示。
     setRows(request.value(QStringLiteral("rows")).toArray(), QStringLiteral("agentApprovalRow_%1"));
@@ -366,6 +371,11 @@ void AgentApprovalCard::restyle() {
     setPlanSteps(steps, m_request.value(QStringLiteral("confirmEachTime")).toArray());
     m_preview->setPlainText(diff.isEmpty() ? preview : diff);
     if (!diff.isEmpty()) tintDiff(m_preview);
+    // 网址没出现过：这句是拦下来的原因，用警示色。
+    const Theme::Tokens t = Theme::tokens();
+    m_reason->setStyleSheet(m_request.value(QStringLiteral("webUrlUnseen")).toBool()
+                                ? QStringLiteral("color: %1;").arg(Theme::textTone(t.warnInk, t.warn).name())
+                                : QString());
     // 计划卡由步骤行替代预览：预览里那份「目标 + 步骤 + JSON」和步骤行一模一样。
     const bool rows = !m_request.value(QStringLiteral("rows")).toArray().isEmpty();
     m_preview->setVisible(steps.isEmpty() && !rows && (!diff.isEmpty() || !preview.isEmpty()));

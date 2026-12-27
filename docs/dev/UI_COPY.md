@@ -258,7 +258,9 @@
 | 诊断命令 / 允许诊断命令 | Diagnostic command / Allow diagnostic commands | 智能体固定诊断命令工具与设置项 |
 | MCP 服务器 / 外部 MCP 工具 | MCP server / External MCP tool | MCP 页面与审批提示（列表/标题复数 MCP servers） |
 | 工作目录（MCP） | Working folder | MCP 服务器配置项 |
-| 联网与诊断 | Web and diagnostics | 智能体设置分区名 |
+| 联网 | Web access | 智能体设置分区名 |
+| 诊断 | Diagnostics | 智能体设置分区名 |
+| 搜索服务 | Search service | 智能体设置「联网」组 |
 | 测试启动 | Test launch | 智能体隔离测试启动工具名 |
 | artifact | artifact | 智能体脱敏附件，保持英文不译 |
 | 临时文件 | Temp file | 与 Temp folder 统一用 temp，不写 temporary file |

@@ -21,11 +21,13 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QToolButton>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <initializer_list>
 #include <optional>
 
 using SettingsParts::ExpandSection;
@@ -55,8 +57,21 @@ QLabel *captionLabel(QWidget *parent, const QString &name) {
     return label;
 }
 
-/// Wide 行的控件格：上面一个输入框，下面一行说明（可再挂一颗文字按钮）。
-QWidget *fieldWithNote(QWidget *parent, QWidget *field, QLabel *note, QWidget *trailing = nullptr) {
+/// 已存密钥那一行的说明：存在哪、谁能读。
+QString storedKeyText(const QString &storageBackend) {
+    return storageBackend == QLatin1String("dpapi-fallback")
+               ? QCoreApplication::translate("AgentSettingsPage", "已加密保存在本机，"
+                                                                  "仅当前 Windows "
+                                                                  "账户可读取；"
+                                                                  "不会再次显示。")
+               : QCoreApplication::translate("AgentSettingsPage", "已保存在 Windows "
+                                                                  "凭据管理器，"
+                                                                  "仅当前账户可读取；"
+                                                                  "不会再次显示。");
+}
+
+/// Wide 行的控件格：上面一个输入框，下面一行说明（右边可再挂几颗文字按钮）。
+QWidget *fieldWithNote(QWidget *parent, QWidget *field, QLabel *note, std::initializer_list<QWidget *> trailing = {}) {
     auto *box = new QWidget(parent);
     auto *v = new QVBoxLayout(box);
     v->setContentsMargins(0, 0, 0, 0);
@@ -68,9 +83,9 @@ QWidget *fieldWithNote(QWidget *parent, QWidget *field, QLabel *note, QWidget *t
     line->setSpacing(8);
     note->setParent(box);
     line->addWidget(note, 1);
-    if (trailing != nullptr) {
-        trailing->setParent(box);
-        line->addWidget(trailing, 0, Qt::AlignVCenter);
+    for (QWidget *widget : trailing) {
+        widget->setParent(box);
+        line->addWidget(widget, 0, Qt::AlignVCenter);
     }
     v->addLayout(line);
     return box;
@@ -215,7 +230,7 @@ AgentSettingsPage::AgentSettingsPage(QWidget *parent) : QDialog(parent) {
     m_clearKeyButton = new QPushButton(QCoreApplication::translate("AgentSettingsPage", "清除已存密钥"), content);
     m_clearKeyButton->setObjectName(QStringLiteral("agentClearKeyButton"));
     Theme::markButton(m_clearKeyButton, Theme::ButtonKind::Ghost);
-    row(service, QStringLiteral("API Key"), fieldWithNote(content, m_secret, m_storage, m_clearKeyButton),
+    row(service, QStringLiteral("API Key"), fieldWithNote(content, m_secret, m_storage, {m_clearKeyButton}),
         Placement::Wide);
 
     // ---------- 生成：只留「思考强度」 ----------
@@ -250,6 +265,40 @@ AgentSettingsPage::AgentSettingsPage(QWidget *parent) : QDialog(parent) {
                                     "「自动」会向接口确认这个模型收不收图片（模型列表里声明的，"
                                     "或发一张小图实测一次）；也可以在这里直接指定。"));
 
+    // ---------- 联网：搜索服务 ----------
+    SettingsGroup *web = addGroup(QCoreApplication::translate("AgentSettingsPage", "联网"));
+    m_webService = new QComboBox(content);
+    m_webService->setObjectName(QStringLiteral("agentWebServiceCombo"));
+    m_webService->setMaxVisibleItems(16);
+    row(web, QCoreApplication::translate("AgentSettingsPage", "搜索服务"), m_webService, Placement::Column,
+        QCoreApplication::translate("AgentSettingsPage",
+                                    "智能体联网查找资料时使用。「自动」无需密钥，一个服务不可用时改用另一个。"));
+    m_webSecret = new AgentSecretEdit(content);
+    m_webSecret->lineEdit()->setObjectName(QStringLiteral("agentWebKeyEdit"));
+    m_webSecret->revealButton()->setObjectName(QStringLiteral("agentWebKeyRevealButton"));
+    m_webKeyNote = captionLabel(content, QStringLiteral("agentWebKeyNote"));
+    // 和「关于」页的外链同一种写法：键盘可聚焦，点开交给系统浏览器。
+    m_webKeyLink = new QLabel(content);
+    m_webKeyLink->setObjectName(QStringLiteral("agentWebKeyLink"));
+    m_webKeyLink->setTextFormat(Qt::RichText);
+    m_webKeyLink->setFont(m_webKeyNote->font());
+    m_webKeyLink->setOpenExternalLinks(true);
+    m_webKeyLink->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    m_webKeyLink->setFocusPolicy(Qt::StrongFocus);
+    m_webKeyLink->setAccessibleName(QCoreApplication::translate("AgentSettingsPage", "申请密钥"));
+    m_webClearKey = new QPushButton(QCoreApplication::translate("AgentSettingsPage", "清除已存密钥"), content);
+    m_webClearKey->setObjectName(QStringLiteral("agentWebClearKeyButton"));
+    Theme::markButton(m_webClearKey, Theme::ButtonKind::Ghost);
+    m_webKeyRow = row(web, QCoreApplication::translate("AgentSettingsPage", "搜索服务密钥"),
+                      fieldWithNote(content, m_webSecret, m_webKeyNote, {m_webKeyLink, m_webClearKey}),
+                      Placement::Wide);
+    m_searxng = new QLineEdit(content);
+    m_searxng->setObjectName(QStringLiteral("agentSearxngEdit"));
+    m_searxng->setPlaceholderText(QStringLiteral("https://searx.example.com"));
+    InputSizing::longValue(m_searxng, "网址：路径长度不定");  // i18n-ignore
+    m_searxngRow = row(web, QCoreApplication::translate("AgentSettingsPage", "SearXNG 地址"), m_searxng,
+                       Placement::Wide, QCoreApplication::translate("AgentSettingsPage", "实例须启用 JSON 输出格式。"));
+
     // ---------- 游戏内提问（#204） ----------
     SettingsGroup *inGame = addGroup(QCoreApplication::translate("AgentSettingsPage", "游戏中"));
     m_gameAskToggle = toggle("agentGameAskToggle", true);
@@ -271,14 +320,8 @@ AgentSettingsPage::AgentSettingsPage(QWidget *parent) : QDialog(parent) {
     // ---------- 高级：协议适配（默认收起） ----------
     m_advanced = new ExpandSection(QCoreApplication::translate("AgentSettingsPage", "高级"), content);
     m_advanced->setObjectName(QStringLiteral("agentAdvancedGroup"));
-    // ---------- 联网与诊断（Stage 3）----------
-    SettingsGroup *tools = addGroup(QCoreApplication::translate("AgentSettingsPage", "联网与诊断"));
-    m_searxng = new QLineEdit(content);
-    m_searxng->setObjectName(QStringLiteral("agentSearxngEdit"));
-    m_searxng->setPlaceholderText(QStringLiteral("https://searx.example.com"));
-    InputSizing::longValue(m_searxng, "网址：路径长度不定");  // i18n-ignore
-    row(tools, QCoreApplication::translate("AgentSettingsPage", "SearXNG 地址"), m_searxng, Placement::Wide, QString(),
-        QCoreApplication::translate("AgentSettingsPage", "填写后改用自建的 SearXNG 实例搜索；留空则自动选择搜索服务。"));
+    // ---------- 诊断 ----------
+    SettingsGroup *tools = addGroup(QCoreApplication::translate("AgentSettingsPage", "诊断"));
     m_diagnoseToggle = toggle("agentDiagnoseCommandsToggle", false);
     row(tools, QCoreApplication::translate("AgentSettingsPage", "允许诊断命令"), m_diagnoseToggle, Placement::Natural,
         QCoreApplication::translate("AgentSettingsPage", "默认关闭。开启后可执行固定诊断命令（java -version、ping、nslookup、netstat -ano 等），每次均须确认；不开放任意命令。"));
@@ -513,6 +556,21 @@ AgentSettingsPage::AgentSettingsPage(QWidget *parent) : QDialog(parent) {
     connect(m_secret, &AgentSecretEdit::textChanged, this, [this] {
         if (!m_secret->text().isEmpty()) m_clearKey = false;
     });
+    connect(m_webService, &QComboBox::currentIndexChanged, this, [this] { updateWebSearchRows(); });
+    connect(m_webSecret, &AgentSecretEdit::textChanged, this, [this] {
+        const QString key = m_webSecret->text().trimmed();
+        if (key == m_webKeys.value(webSearchService())) return;  // 换服务时程序放回来的草稿
+        if (key.isEmpty()) {
+            m_webKeys.remove(webSearchService());
+        } else {
+            m_webKeys.insert(webSearchService(), key);
+        }
+        updateWebSearchRows(false);
+    });
+    connect(m_webClearKey, &QPushButton::clicked, this, [this] {
+        m_webKeys.insert(webSearchService(), QString());
+        updateWebSearchRows();
+    });
     connect(m_deleteProfile, &QPushButton::clicked, this, &AgentSettingsPage::deleteProfileRequested);
     connect(m_authMode, &QComboBox::currentIndexChanged, this, [this] { updateKeyNote(); });
     m_secret->setStoredKey(false);
@@ -600,15 +658,7 @@ void AgentSettingsPage::setProfile(const AgentView::ProviderDraft &profile, bool
     m_limitsFromInterface = profile.modelLimitsFromInterface;
     m_limitsModel = profile.model;
     m_storage->setText(hasStoredKey
-                           ? (storageBackend == QLatin1String("dpapi-fallback")
-                                  ? QCoreApplication::translate("AgentSettingsPage", "已加密保存在本机，"
-                                                                                     "仅当前 Windows "
-                                                                                     "账户可读取；"
-                                                                                     "不会再次显示。")
-                                  : QCoreApplication::translate("AgentSettingsPage", "已保存在 Windows "
-                                                                                     "凭据管理器，"
-                                                                                     "仅当前账户可读取；"
-                                                                                     "不会再次显示。"))
+                           ? storedKeyText(storageBackend)
                            : QCoreApplication::translate("AgentSettingsPage", "尚未保存密钥。填写后选择「保存」。"));
     m_clearKeyButton->setVisible(hasStoredKey);
     updateKeyNote();
@@ -891,12 +941,58 @@ void AgentSettingsPage::setPrivacyText(const QString &text) {
     updatePrivacyText();
 }
 
-void AgentSettingsPage::setWebSearchEndpoint(const QString &endpoint) {
-    if (m_searxng != nullptr) m_searxng->setText(endpoint);
+void AgentSettingsPage::setWebSearch(const QList<AgentView::WebSearchService> &services, const QString &serviceId,
+                                     const QString &endpoint) {
+    m_webServices = services;
+    m_webKeys.clear();
+    m_searxng->setText(endpoint);
+    {
+        const QSignalBlocker blocker(m_webService);
+        m_webService->clear();
+        for (const AgentView::WebSearchService &service : services) m_webService->addItem(service.name, service.id);
+        m_webService->setCurrentIndex(qMax(0, m_webService->findData(serviceId)));  // 不认识的按「自动」算
+    }
+    updateWebSearchRows();
 }
 
-QString AgentSettingsPage::webSearchEndpoint() const {
-    return m_searxng != nullptr ? m_searxng->text().trimmed() : QString();
+QString AgentSettingsPage::webSearchService() const { return m_webService->currentData().toString(); }
+
+QString AgentSettingsPage::webSearchEndpoint() const { return m_searxng->text().trimmed(); }
+
+AgentView::WebSearchService AgentSettingsPage::currentWebService() const {
+    return m_webServices.value(m_webService->currentIndex());
+}
+
+bool AgentSettingsPage::webSearchKeyMissing() const {
+    const AgentView::WebSearchService service = currentWebService();
+    if (!service.keyRequired) return false;
+    const auto change = m_webKeys.constFind(service.id);
+    return change != m_webKeys.constEnd() ? change->isEmpty() : !service.hasKey;
+}
+
+void AgentSettingsPage::updateWebSearchRows(bool refill) {
+    const AgentView::WebSearchService service = currentWebService();
+    const auto change = m_webKeys.constFind(service.id);
+    const bool cleared = change != m_webKeys.constEnd() && change->isEmpty();
+    const bool stored = service.hasKey && !cleared;
+    setStatus(QString());  // 换了服务或改了密钥，上次「尚未填写…」那句就过时了
+    if (refill) m_webSecret->setText(m_webKeys.value(service.id));  // 只有这次填的，已存的不回显
+    m_webSecret->setStoredKey(stored);
+    if (!stored && !service.keyRequired) {
+        m_webSecret->lineEdit()->setPlaceholderText(QCoreApplication::translate("AgentSettingsPage", "可留空"));
+    }
+    m_webKeyNote->setText(
+        cleared              ? QCoreApplication::translate("AgentSettingsPage", "保存后清除已存密钥。")
+        : stored             ? storedKeyText(service.keyBackend)
+        : service.keyRequired ? QCoreApplication::translate("AgentSettingsPage", "尚未保存密钥。填写后选择「保存」。")
+                              : QCoreApplication::translate("AgentSettingsPage", "可不填写，使用该服务的免费额度。"));
+    m_webKeyLink->setText(QStringLiteral("<a href=\"%1\">%2</a>")
+                              .arg(service.keyUrl.toHtmlEscaped(),
+                                   QCoreApplication::translate("AgentSettingsPage", "申请密钥").toHtmlEscaped()));
+    m_webKeyLink->setToolTip(service.keyUrl);
+    m_webClearKey->setVisible(stored);
+    m_webKeyRow->setVisible(!service.keyUrl.isEmpty());
+    m_searxngRow->setVisible(service.id == QLatin1String("searxng"));
 }
 
 void AgentSettingsPage::setDiagnoseCommands(bool enabled) {

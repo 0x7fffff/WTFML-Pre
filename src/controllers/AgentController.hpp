@@ -239,7 +239,8 @@ signals:
     void hudMessage(AgentView::Message message);
     /// 一行工具状态（「正在查看实例…」）；结束时发空串，表示这一行收起。
     /// @p mutating 为真表示该工具的风险不是 ReadOnly / NetworkRead（含 ExternalMcp）。
-    void hudToolStatus(const QString &text, bool mutating = false);
+    /// @p spelledOut：这句写清了在做什么（正在搜索「…」），HUD 要写出来，不只放进悬停提示。
+    void hudToolStatus(const QString &text, bool mutating = false, bool spelledOut = false);
     void hudApproval(const QJsonObject &request);
     void hudApprovalHidden();
     void hudStreaming(bool streaming);
@@ -278,6 +279,9 @@ private:
     // 下面五个：界面那一份调用 + HUD 那一发信号，一处发完。
     void upsertPageMessage(const AgentView::Message &message);
     void upsertPageToolCard(const AgentView::ToolCard &card);
+    /// 重算 @p callId 所在那一轮的联网卡；不是联网调用、或会话里找不到它时返回 false。
+    bool refreshWebCard(const QString &callId, const QString &toolName);
+    QString m_webCallId;  ///< 还没有结果的那次联网：审批卡出现、放行时靠它更新那句话
     void showPageApproval(const QJsonObject &request);
     void hidePageApproval();
     void setPageStreaming(bool streaming);

@@ -23,6 +23,8 @@
 
 #include <optional>
 
+class ElidedLabel;
+
 class AgentApprovalCard;
 class QLabel;
 class QPushButton;
@@ -57,7 +59,8 @@ public:
     /// @p mutating 为真表示该工具可能改动状态（风险不是 ReadOnly / NetworkRead，含 ExternalMcp），用于决定结束后是否自动收起。
     /// 回车当下指示器就出现；每句至少停 statusHoldMs() 毫秒，期间来了多句只留最新的；
     /// 出字、确认卡、进度、收尾行、收流来了立刻收起（收起优先于停留）。
-    void setToolStatus(const QString &displayName, bool mutating = false);
+    /// @p spelledOut 为真（联网：正在搜索「…」、正在读取 …）时，这句另外写在指示器右边，太长省略。
+    void setToolStatus(const QString &displayName, bool mutating = false, bool spelledOut = false);
     /// 每句状态至少停多久（毫秒）；产品里是 800，测试可注入小一点的值。
     void setStatusHoldMs(int ms);
     int statusHoldMs() const { return m_statusHoldMs; }
@@ -93,6 +96,7 @@ public:
     TaskProgressBar *progressBar() const { return m_bar; }
     /// 「模型在忙」的小指示器；工具名在它的悬停提示里。
     QWidget *statusIndicator() const { return m_status; }
+    ElidedLabel *statusLine() const { return m_statusLine; }
     QLabel *endLine() const { return m_endText; }
     QWidget *loginRow() const { return m_loginRow; }
     QLabel *loginText() const { return m_loginText; }
@@ -137,6 +141,8 @@ private:
     QVBoxLayout *m_messagesLayout = nullptr;
     QHash<QString, QLabel *> m_bubbles;
     QWidget *m_status = nullptr;  ///< 指示器（文件内的 ThinkingIndicator）
+    ElidedLabel *m_statusLine = nullptr;
+    QString m_spelledOut;  ///< 最近一句要写出来的状态；屏上轮到它时才显示
     QTimer *m_statusHold = nullptr;
     QElapsedTimer m_statusClock;   ///< 当前这句上屏多久了
     std::optional<QString> m_statusPending;  ///< 停留期内等着换上的那句（空串也算一句）

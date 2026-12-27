@@ -183,6 +183,7 @@ set(SOURCE_FILES
     ${REPO_ROOT}/src/controllers/ThemeSettingsController.cpp
     ${REPO_ROOT}/src/controllers/AgentController.cpp
     ${REPO_ROOT}/src/controllers/AgentControllerSessions.cpp
+    ${REPO_ROOT}/src/controllers/AgentWebCard.cpp
     ${REPO_ROOT}/src/controllers/AgentControllerInstances.cpp
     ${REPO_ROOT}/src/controllers/AgentControllerSend.cpp
     ${REPO_ROOT}/src/controllers/AgentControllerAttachments.cpp

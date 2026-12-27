@@ -3,6 +3,7 @@
 #include "AgentApprovalCard.hpp"
 #include "AgentMarkdown.hpp"
 #include "Animations.hpp"
+#include "ElidedLabel.hpp"
 #include "HudMascot.hpp"
 #include "TaskProgressBar.hpp"
 #include "Theme.hpp"
@@ -100,8 +101,8 @@ protected:
         p.drawRoundedRect(QRectF(rect()), 8, 8);
     }
 };
-/// 「模型在忙」的小指示器（#541 U3）：不写字，放在助手回话将要长出来的位置（对话下面、左对齐、一行字高）。
-/// 回话一开始出字它就收起，正文接在原位置。工具运行时的显示名只放在悬停提示里。
+/// 「模型在忙」的小指示器（#541 U3）：自己不写字，放在助手回话将要长出来的位置（对话下面、左对齐、一行字高）。
+/// 回话一开始出字它就收起，正文接在原位置。工具运行时的显示名只放在悬停提示里；联网时由旁边的 `m_statusLine` 写出在查什么。
 /// 外形是「小方」，画法在 `HudMascot`（游戏里的小方也用它）；时间轴按一周 2400 ms 的毫秒数 timeMs() 算。
 /// 动画只在可见时跑（show 开始、hide 停止），HUD 闲着时不占 CPU；出现时只淡入 120 ms。
 /// `Anim::setEnabled(false)`（测试截图）时不起动画：停在 t = 0 那一帧（眼睛睁着、平视），淡入直接落到终态。
@@ -226,7 +227,17 @@ HudConversation::HudConversation(QWidget *parent) : QWidget(parent) {
         applyStatus(*m_statusPending);
         touched();
     });
-    m_flowLayout->addWidget(m_status, 0, Qt::AlignLeft);
+    m_statusLine = new ElidedLabel(m_flow);
+    m_statusLine->setObjectName(QStringLiteral("hudStatusLine"));
+    m_statusLine->setTextFormat(Qt::PlainText);
+    m_statusLine->setFont(pixelFont(m_statusLine->font(), Theme::textSize(Theme::TextRole::Caption)));
+    m_statusLine->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_statusLine->hide();
+    auto *statusRow = new QHBoxLayout;
+    statusRow->setSpacing(kSpacing);
+    statusRow->addWidget(m_status, 0, Qt::AlignLeft | Qt::AlignVCenter);
+    statusRow->addWidget(m_statusLine, 1, Qt::AlignVCenter);
+    m_flowLayout->addLayout(statusRow);
     m_card = new AgentApprovalCard(m_flow);
     m_card->hide();
     connect(m_card, &AgentApprovalCard::allowed, this, [this]() { answerApproval(true); });
@@ -313,6 +324,7 @@ void HudConversation::restyle() {
     tone(m_progressTitle, t.text);
     tone(m_progressStep, t.secondary);
     tone(m_loginText, t.secondary);
+    tone(m_statusLine, t.secondary);
     tone(m_endText, static_cast<EndRow *>(m_endRow)->failure ? Theme::textTone(t.dangerInk, t.danger) : t.secondary);
     for (QLabel *bubble : std::as_const(m_bubbles)) tone(bubble, t.text);
     update();
@@ -416,10 +428,11 @@ void HudConversation::upsertMessage(const AgentView::Message &message) {
     touched();
 }
 
-void HudConversation::setToolStatus(const QString &displayName, bool mutating) {
+void HudConversation::setToolStatus(const QString &displayName, bool mutating, bool spelledOut) {
     QString name = displayName.trimmed();
     if (name.endsWith(QChar(0x2026))) name.chop(1);  // 悬停提示里不带「…」
     if (!name.isEmpty() && mutating) m_toolUsed = true;
+    if (spelledOut) m_spelledOut = name;
     showStatus(name);  // 空串 = 工具跑完，回到只有动画、没有提示的「想着」
 }
 
@@ -451,6 +464,8 @@ void HudConversation::showStatus(const QString &tool) {
 
 void HudConversation::applyStatus(const QString &tool) {
     m_status->setToolTip(tool);
+    m_statusLine->setText(tool);
+    m_statusLine->setVisible(!tool.isEmpty() && tool == m_spelledOut);
     m_statusClock.restart();
     m_statusPending.reset();
     m_statusHold->stop();
@@ -459,6 +474,7 @@ void HudConversation::applyStatus(const QString &tool) {
 void HudConversation::hideStatus() {
     m_statusHold->stop();
     m_statusPending.reset();
+    m_statusLine->hide();
     m_status->hide();  // 收起优先于停留；调用方各自会 touched()
 }
 

@@ -3045,6 +3045,27 @@ void runAgentLoopTests() {
                   .arg(ids.size()));
     }
     {
+        // 读网页一次最多 5 个：落成 artifact 后仍全列，没读到的也留着，联网卡重开会话才数得对。
+        QJsonArray pages;
+        for (int i = 0; i < 5; ++i) {
+            pages.append(QJsonObject{{QStringLiteral("url"), QStringLiteral("https://p%1.example/").arg(i)},
+                                     {QStringLiteral("text"), QString(20000, QLatin1Char('z'))}});
+        }
+        AgentToolResult read;
+        read.status = AgentToolResult::Status::Ok;
+        read.data = QJsonObject{
+            {QStringLiteral("pages"), pages},
+            {QStringLiteral("failed"),
+             QJsonArray{QJsonObject{{QStringLiteral("url"), QStringLiteral("https://bad.example/")},
+                                    {QStringLiteral("reason"), QStringLiteral("目标返回 HTTP 404。")}}}}};
+        const QJsonObject keyFields = pointerOf(runOversizeTool(QStringLiteral("web_fetch"), read))
+                                          .value(QStringLiteral("keyFields")).toObject();
+        check(keyFields.value(QStringLiteral("pages[].url")).toArray().size() == 5 &&
+                  keyFields.value(QStringLiteral("failed[].reason")).toArray().size() == 1,
+              "B2 读网页的指针带全部网址与没读到的原因",
+              QString::fromUtf8(QJsonDocument(keyFields).toJson(QJsonDocument::Compact)));
+    }
+    {
         // B2 边界：没登记关键字段的工具不带 keyFields；超限的对象整格丢掉，null 照留（没有下一页）。
         AgentToolResult plain;
         plain.status = AgentToolResult::Status::Ok;

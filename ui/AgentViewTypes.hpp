@@ -70,6 +70,7 @@ struct WebSearchService {
     QString keyUrl;         ///< 申请密钥的网址；空 = 没有密钥这回事
     bool keyRequired = false;
     bool hasKey = false;    ///< 已存过密钥；密钥本身不回显
+    QString keyBackend;     ///< 密钥存在哪：credential-manager / dpapi-fallback
 };
 
 /// MCP 服务器列表一行（阶段 2A）。
@@ -146,6 +147,14 @@ struct ProviderDraft {
 /// Cancelled：用户在确认卡上点了「取消」，没执行、不算失败。
 enum class ToolCardStatus { Pending, Running, Done, Error, Cancelled };
 
+/// 联网卡展开后的一行：一个搜索词，或一个网页。
+struct WebStep {
+    bool search = false;
+    QString text;  ///< 搜索词；网页是「站点 · 标题」
+    QString url;   ///< 点开用，只会是 http/https；空 = 不可点
+    QString note;  ///< 没搜到、没读到的原因；空 = 正常
+};
+
 struct ToolCard {
     QString id;
     QString title;
@@ -155,6 +164,8 @@ struct ToolCard {
     /// 原始 JSON：界面那一层要展开看全时用。
     QString rawDetail;
     ToolCardStatus status = ToolCardStatus::Pending;
+    /// 一轮里的联网调用合成一张卡：非空时按这几行画明细，`title` 是「搜索 3 次，读取 6 个网页」那一句。
+    QList<WebStep> web = {};
     /// 该工具风险是否可能改动状态（不是 ReadOnly / NetworkRead，含 ExternalMcp）。
     bool mutating = false;
     /// 重绘会话时插在哪条可见消息之后；空 = 追加到流末尾（兼容旧数据）。
