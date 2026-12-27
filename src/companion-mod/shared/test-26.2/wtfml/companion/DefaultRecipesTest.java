@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -59,7 +61,11 @@ class DefaultRecipesTest {
 	}
 
 	private static JsonArray query(String item, boolean use) throws Exception {
-		var answer = GameData.recipes(item, use, 100);
+		return query(item, use, 100);
+	}
+
+	private static JsonArray query(String item, boolean use, int limit) throws Exception {
+		var answer = GameData.recipes(item, use, limit);
 		// 默认配方在后台读，读完回主线程作答
 		if (!answer.isDone()) Checks.TASKS.poll(30, TimeUnit.SECONDS).run();
 		JsonObject data = answer.getNow(null);
@@ -89,7 +95,22 @@ class DefaultRecipesTest {
 		assertEquals(1, known.size(), known::toString);
 		assertFalse(known.get(0).getAsJsonObject().has("source"));
 		assertTrue(known.toString().contains("minecraft:diamond"));
-		assertFalse(query("minecraft:diamond", true).toString().contains("default"), "use 查询同理");
+
+		// 用途只给了已解锁的，其余照补：服务器的在前，同一产物不重复
+		unlock(3, Items.REDSTONE, Items.REPEATER);
+		JsonArray uses = query("minecraft:redstone", true);
+		assertEquals(redstone.size(), uses.size(), uses::toString);
+		List<String> products = new ArrayList<>();
+		for (int i = 0; i < uses.size(); i++) {
+			JsonObject each = uses.get(i).getAsJsonObject();
+			assertEquals(i > 0, each.has("source"), each::toString);
+			products.add(each.getAsJsonObject("result").get("id").getAsString());
+		}
+		assertEquals("minecraft:repeater", products.get(0));
+		assertEquals(1, Collections.frequency(products, "minecraft:repeater"));
+		assertTrue(products.contains("minecraft:piston"), products::toString);
+		assertEquals(3, query("minecraft:redstone", true, 3).size());
+		assertFalse(query("minecraft:redstone", true, 1).toString().contains("default"));
 	}
 
 	@Test

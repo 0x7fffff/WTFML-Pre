@@ -121,8 +121,8 @@ final class GameData {
 		JsonObject result = new JsonObject();
 		result.add("recipes", found);
 		result.addProperty("complete", complete);
-		// 已经有结果就不混默认配方，服务器可能改过
-		if (complete || found.size() > 0) return CompletableFuture.completedFuture(result);
+		// 做法有了就不混默认配方，服务器可能改过；用途只给了已解锁的几条，总要补
+		if (complete || found.size() >= limit || !use && found.size() > 0) return CompletableFuture.completedFuture(result);
 		return Version.addDefaults(Minecraft.getInstance(), item, use, limit, found).thenApply(done -> result);
 	}
 
