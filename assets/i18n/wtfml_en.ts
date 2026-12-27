@@ -1011,10 +1011,6 @@ The current account's sign-in credentials were kept.</translation>
             <translation>Auto-executed: %1</translation>
         </message>
         <message>
-            <source>已新建对话。</source>
-            <translation>Started a new chat.</translation>
-        </message>
-        <message>
             <source>需要管理员权限</source>
             <translation>Administrator permission needed</translation>
         </message>
@@ -1151,7 +1147,11 @@ After you choose Grant, Windows asks for administrator confirmation once and the
             <translation>Checking whether the current model accepts images. Try again in a moment.</translation>
         </message>
         <message>
-            <source>无法新建对话，请稍后再试。</source>
+            <source>已新建会话。</source>
+            <translation>Started a new chat.</translation>
+        </message>
+        <message>
+            <source>无法新建会话，请稍后再试。</source>
             <translation>Couldn't start a new chat. Try again later.</translation>
         </message>
         <message>
@@ -2191,8 +2191,8 @@ This server runs with your Windows user privileges and can access local files an
     <context>
         <name>AgentGameHostImpl</name>
         <message>
-            <source>游戏未连接：游戏内提问只在游戏运行时可用，当前没有模组连上来。请改用已有资料（模组页面、实例里的文件、日志与崩溃信息）回答，资料里查不到就直说。</source>
-            <translation>Game not connected: in-game questions work only while the game is running, and no mod is connected right now. Answer from the information available (mod pages, instance files, logs, and crash info). If it isn't there, say so.</translation>
+            <source>游戏未连接：游戏内提问仅在游戏运行时可用，当前没有已连接的模组。请改用已有资料（模组页面、实例中的文件、日志与崩溃信息）回答；资料中查不到时，请如实说明。</source>
+            <translation>Game not connected: in-game questions work only while the game is running, and no mod is connected right now. Answer from the information available (mod pages, instance files, logs, and crash info). If the answer isn't there, say so plainly.</translation>
         </message>
     </context>
     <context>
@@ -2243,7 +2243,7 @@ This server runs with your Windows user privileges and can access local files an
         </message>
         <message>
             <source>服务器未提供全部配方。</source>
-            <translation> The server didn't provide every recipe.</translation>
+            <translation>The server didn't provide every recipe.</translation>
         </message>
         <message>
             <source>已读取游戏现场。</source>
@@ -5188,10 +5188,6 @@ Location: %4
             <translation>Chats</translation>
         </message>
         <message>
-            <source>新建对话</source>
-            <translation>New chat</translation>
-        </message>
-        <message>
             <source>搜索会话</source>
             <translation>Search chats…</translation>
         </message>
@@ -7123,11 +7119,11 @@ Start a new chat for each separate problem.</translation>
         <name>AgentWebCard</name>
         <message>
             <source>「%1」</source>
-            <translation> "%1"</translation>
+            <translation>"%1"</translation>
         </message>
         <message>
             <source>正在搜索%1</source>
-            <translation>Searching%1</translation>
+            <translation>Searching %1</translation>
         </message>
         <message>
             <source>正在读取 %1</source>
@@ -12486,7 +12482,7 @@ Files already moved can be restored from the Recycle Bin.</translation>
         </message>
         <message>
             <source>第 %1 步&#x3000;%2</source>
-            <translation>Step %1  %2</translation>
+            <translation>Step %1: %2</translation>
         </message>
         <message>
             <source>正在思考…</source>
@@ -19622,10 +19618,6 @@ Re-import the modpack with the same instance name to resume downloading.</transl
             <translation>Low available memory</translation>
         </message>
         <message>
-            <source>游戏内提问模组没能释放出来（%1），照常启动。</source>
-            <translation>Couldn't extract the in-game questions mod (%1). Launching without it.</translation>
-        </message>
-        <message>
             <source>已开始启动游戏，正在执行 JVM 参数...</source>
             <translation>Started launching the game; applying JVM arguments…</translation>
         </message>
@@ -19782,6 +19774,10 @@ Change its Java path in Instance settings or switch to Global.</translation>
         <message>
             <source>准备 Java 时账号已切换</source>
             <translation>Account switched while preparing Java</translation>
+        </message>
+        <message>
+            <source>无法释放游戏内提问模组（%1），将照常启动游戏。</source>
+            <translation>Couldn't extract the in-game questions mod (%1). The game will launch without it.</translation>
         </message>
         <message>
             <source>游戏进程未启动</source>

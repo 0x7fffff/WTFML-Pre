@@ -16,8 +16,8 @@ namespace {
 QString notConnectedText() {
     return QCoreApplication::translate(
         "AgentGameHostImpl",
-        "游戏未连接：游戏内提问只在游戏运行时可用，当前没有模组连上来。"
-        "请改用已有资料（模组页面、实例里的文件、日志与崩溃信息）回答，资料里查不到就直说。");
+        "游戏未连接：游戏内提问仅在游戏运行时可用，当前没有已连接的模组。"
+        "请改用已有资料（模组页面、实例中的文件、日志与崩溃信息）回答；资料中查不到时，请如实说明。");
 }
 
 }  // namespace

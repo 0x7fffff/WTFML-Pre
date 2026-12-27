@@ -5,6 +5,8 @@
 
 #include "AgentGameToolEngine.hpp"
 
+#include "util/SentenceJoin.hpp"
+
 #include <QCoreApplication>
 #include <QHash>
 #include <QJsonArray>
@@ -334,8 +336,9 @@ AgentToolResult AgentGameToolEngine::invoke(const Agent::ToolCall &call) {
                     QCoreApplication::translate("AgentGameToolEngine", "游戏内找到 %1 份配方。")
                         .arg(recipes.size());
                 if (!complete) {
-                    out.summary +=
-                        QCoreApplication::translate("AgentGameToolEngine", "服务器未提供全部配方。");
+                    out.summary = joinSentences(
+                        {out.summary,
+                         QCoreApplication::translate("AgentGameToolEngine", "服务器未提供全部配方。")});
                 }
             } else {
                 out.summary =

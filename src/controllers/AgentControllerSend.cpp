@@ -37,7 +37,7 @@ void AgentController::sendFromHud(const QString &text) {
     const QString trimmed = text.trimmed();
     if (trimmed.isEmpty() || m_loop->busy()) return;
     // #317 E6：HUD 跟随智能体页当前会话。无会话时新建一条；当前会话不可用（加密未解锁、
-    // 已归档、损坏等）时另建空会话并切过去，在 HUD 出一行「已新建对话。」。
+    // 已归档、损坏等）时另建空会话并切过去，在 HUD 出一行「已新建会话。」。
     if (m_session.meta.id.isEmpty()) {
         if (!ensureBlankSession(/*resetHud=*/false)) return;
         updateHeader();
@@ -47,7 +47,7 @@ void AgentController::sendFromHud(const QString &text) {
         if (!ensureBlankSession(/*resetHud=*/false)) return;
         updateHeader();
         refreshSessions();
-        emit hudNotice(QCoreApplication::translate("AgentController", "已新建对话。"));
+        emit hudNotice(QCoreApplication::translate("AgentController", "已新建会话。"));
     }
     // 去模式之后 HUD 不再切技能：同一套工具、同一份系统提示。常驻提示词不可用时照旧报错。
     if (!m_workflow.skill().promptAvailable()) {
@@ -99,12 +99,12 @@ QString AgentController::sendFromGame(const QString &gameSessionKey, const QStri
     if (!usable) {
         const QString previous = m_session.meta.id;
         if (!ensureBlankSession(/*resetHud=*/false)) {
-            return QCoreApplication::translate("AgentController", "无法新建对话，请稍后再试。");
+            return QCoreApplication::translate("AgentController", "无法新建会话，请稍后再试。");
         }
         updateHeader();
         refreshSessions();
         if (!previous.isEmpty() && previous != m_session.meta.id) {
-            emit hudNotice(QCoreApplication::translate("AgentController", "已新建对话。"));
+            emit hudNotice(QCoreApplication::translate("AgentController", "已新建会话。"));
         }
         m_gameSessions.insert(gameSessionKey, m_session.meta.id);
     }

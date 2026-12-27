@@ -1131,7 +1131,7 @@ void LaunchController::onStartButtonClicked() {
             const QString jarPath = CompanionMod::releaseJar(jarResource, &companionProblem);
             if (jarPath.isEmpty()) {
                 m_owner->appendLog(
-                    tr("游戏内提问模组没能释放出来（%1），照常启动。").arg(companionProblem));
+                    tr("无法释放游戏内提问模组（%1），将照常启动游戏。").arg(companionProblem));
             } else {
                 launchArgs = CompanionMod::applyArguments(launchArgs, instanceLoaderKey, jarPath);
                 companionAttached = true;

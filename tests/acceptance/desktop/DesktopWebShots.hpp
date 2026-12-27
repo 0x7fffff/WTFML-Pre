@@ -183,7 +183,7 @@ inline void run(QApplication &app, MainWindow &w, const QString &backgrounds, co
     GameAskAcceptance::Shots s{app, backgrounds, out, {}, GameAskOverlay{}};
     const QString reading = QCoreApplication::translate("AgentWebCard", "正在读取 %1").arg(QStringLiteral("mcmod.cn"));
     const QString searching = QCoreApplication::translate("AgentWebCard", "正在搜索%1")
-                                  .arg(QStringLiteral("「机械动力 刷铁机 1.20.1」「create mod iron farm 1.20.1」"));
+                                  .arg(QStringLiteral("「机械动力 刷铁机 1.20.1」、「create mod iron farm 1.20.1」"));
     for (const auto &[theme, suffix] : {std::pair{"dark", "深色"}, std::pair{"emerald", "浅色"}}) {
         s.theme(theme);
         GameAskView view;

@@ -258,9 +258,13 @@
 | 诊断命令 / 允许诊断命令 | Diagnostic command / Allow diagnostic commands | 智能体固定诊断命令工具与设置项 |
 | MCP 服务器 / 外部 MCP 工具 | MCP server / External MCP tool | MCP 页面与审批提示（列表/标题复数 MCP servers） |
 | 工作目录（MCP） | Working folder | MCP 服务器配置项 |
-| 联网 | Web access | 智能体设置分区名 |
+| 联网 | Web access | 智能体设置分区名；审批按钮写 Allow web access for this chat |
 | 诊断 | Diagnostics | 智能体设置分区名 |
-| 搜索服务 | Search service | 智能体设置「联网」组 |
+| 搜索服务 | Search service | 智能体设置「联网」组的下拉框与密钥 |
+| 游戏内提问 | In-game questions | 智能体设置「游戏中」组的开关名、启动日志（#204） |
+| 小方 | cube | HUD 与游戏画面上那只小方块：Back to cube、Click the cube；不另起专名 |
+| 辅助模组 | companion mod | 启动游戏时附带、承接 `/wtf` 的模组 |
+| 按键绑定 | Key Binds | 指游戏内「按键绑定」菜单时按官方大小写并加引号；启动器设置里的标题写 Key binds |
 | 测试启动 | Test launch | 智能体隔离测试启动工具名 |
 | artifact | artifact | 智能体脱敏附件，保持英文不译 |
 | 临时文件 | Temp file | 与 Temp folder 统一用 temp，不写 temporary file |

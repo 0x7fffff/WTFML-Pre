@@ -995,10 +995,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>已新建对话。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>需要管理员权限</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1133,7 +1129,11 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>无法新建对话，请稍后再试。</source>
+            <source>已新建会话。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法新建会话，请稍后再试。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2154,7 +2154,7 @@
     <context>
         <name>AgentGameHostImpl</name>
         <message>
-            <source>游戏未连接：游戏内提问只在游戏运行时可用，当前没有模组连上来。请改用已有资料（模组页面、实例里的文件、日志与崩溃信息）回答，资料里查不到就直说。</source>
+            <source>游戏未连接：游戏内提问仅在游戏运行时可用，当前没有已连接的模组。请改用已有资料（模组页面、实例中的文件、日志与崩溃信息）回答；资料中查不到时，请如实说明。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -5143,10 +5143,6 @@
         </message>
         <message>
             <source>会话</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>新建对话</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -19285,10 +19281,6 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>游戏内提问模组没能释放出来（%1），照常启动。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>已开始启动游戏，正在执行 JVM 参数...</source>
             <translation type="unfinished"></translation>
         </message>
@@ -19429,6 +19421,10 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>准备 Java 时账号已切换</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法释放游戏内提问模组（%1），将照常启动游戏。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

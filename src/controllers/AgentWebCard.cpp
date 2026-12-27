@@ -145,9 +145,9 @@ AgentView::ToolCard build(const QList<Agent::Message> &messages, const QString &
                                : siteOf(input);
                     if (!name.isEmpty() && !names.contains(name)) names.append(name);
                 }
-                running = search ? QCoreApplication::translate("AgentWebCard", "正在搜索%1").arg(names.join(QString()))
-                                 : QCoreApplication::translate("AgentWebCard", "正在读取 %1")
-                                       .arg(names.join(QCoreApplication::translate("AgentWebCard", "、")));
+                const QString joined = names.join(QCoreApplication::translate("AgentWebCard", "、"));
+                running = search ? QCoreApplication::translate("AgentWebCard", "正在搜索%1").arg(joined)
+                                 : QCoreApplication::translate("AgentWebCard", "正在读取 %1").arg(joined);
                 continue;
             }
             const QJsonObject data = found->value(QStringLiteral("data")).toObject();

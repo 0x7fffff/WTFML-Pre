@@ -246,7 +246,7 @@ signals:
     void hudStreaming(bool streaming);
     /// 这一句没能发出去（提示词不可用、线路没配好）：HUD 收尾成失败，原因就是这句话。
     void hudFailed(const QString &reason);
-    /// 一行提示（停止后「已停止生成，已保留收到的部分。」、不可用会话回退「已新建对话。」等）。
+    /// 一行提示（停止后「已停止生成，已保留收到的部分。」、不可用会话回退「已新建会话。」等）。
     void hudNotice(const QString &text);
     /// 智能体页切换会话、新建对话或删空会话时发出：通知 HUD 清空浮层，不回放旧消息。
     void hudConversationReset();

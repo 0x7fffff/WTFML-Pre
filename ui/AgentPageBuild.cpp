@@ -36,7 +36,7 @@
 using namespace AgentPageParts;
 
 void AgentPage::buildHeader(QWidget *chat, QVBoxLayout *chatLayout) {
-    // 顶上一行：会话列表 · 新建对话 · 标题 · 警示胶囊 · 实例 · ⋯ · ⚙（高 36）
+    // 顶上一行：会话列表 · 新建会话 · 标题 · 警示胶囊 · 实例 · ⋯ · ⚙（高 36）
     auto *header = new QWidget(chat);
     m_header = header;
     header->setObjectName(QStringLiteral("agentChatHeader"));
@@ -50,7 +50,7 @@ void AgentPage::buildHeader(QWidget *chat, QVBoxLayout *chatLayout) {
                                   QCoreApplication::translate("AgentPage", "会话列表"), 36, 18);
     headerLayout->addWidget(m_sessionsButton);
     m_newSession = iconButton(header, QStringLiteral("agentNewSessionButton"), QStringLiteral("plus"),
-                              QCoreApplication::translate("AgentPage", "新建对话"), 36, 18);
+                              QCoreApplication::translate("AgentPage", "新建会话"), 36, 18);
     headerLayout->addWidget(m_newSession);
     headerLayout->addSpacing(4);
     // 长标题装不下时收省略号，不让「实例」胶囊压住半个字。
