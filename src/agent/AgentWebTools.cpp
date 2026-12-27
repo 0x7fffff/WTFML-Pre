@@ -678,8 +678,8 @@ AgentToolResult AgentWebTools::searchResult(const Flight &flight) const {
     bool truncated = merged.items.size() > kMaxItems;
     for (const AgentWebSearch::Merged::Item &item : merged.items.mid(0, kMaxItems)) {
         bool cut = false;
-        QJsonObject row{{QStringLiteral("title"), clip(item.hit.title, 300, &cut)},
-                        {QStringLiteral("url"), item.hit.url}};
+        QJsonObject row{{QStringLiteral("url"), item.hit.url}};
+        put(&row, QStringLiteral("title"), clip(item.hit.title, 300, &cut));
         put(&row, QStringLiteral("site"), item.hit.site);
         put(&row, QStringLiteral("date"), item.hit.date);
         put(&row, QStringLiteral("kind"), item.kind);

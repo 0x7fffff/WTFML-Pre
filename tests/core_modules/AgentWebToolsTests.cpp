@@ -263,7 +263,9 @@ void testSearch() {
         Bench bench;
         bool parallelHas = true;
         bench.transport.respond = [&parallelHas](const AgentHttpRequest &request) {
-            if (request.url.host() == kExa) return sse(QString());
+            if (request.url.host() == kExa) {
+                return sse(QStringLiteral("No search results found. Please try a different query."));
+            }
             return sse(parallelResults(parallelHas ? QList<QPair<QString, QString>>{{QStringLiteral("https://c.example/3"),
                                                                                      QStringLiteral("丙")}}
                                                    : QList<QPair<QString, QString>>{}));
@@ -303,17 +305,21 @@ void testSearch() {
     {
         // 上限与遮凭据。
         Bench bench;
-        bench.transport.respond = [](const AgentHttpRequest &) {
+        bench.transport.respond = [&bench](const AgentHttpRequest &) {
+            // 三个搜索词各回五条，正文各不相同（相同的会并成转载）。
+            const int base = int(bench.transport.requests.size()) * 5;
             QList<QPair<QString, QString>> rows;
-            for (int i = 0; i < 15; ++i) {
-                rows.append({QStringLiteral("https://s%1.example/").arg(i),
-                             QStringLiteral("%1 token=sk-leak-abcdef123456 ").arg(i) + QString(3000, u'字')});
+            for (int i = base; i < base + 5; ++i) {
+                QString text = QStringLiteral("%1 token=sk-leak-abcdef123456 ").arg(i);
+                for (int k = 0; k < 3000; ++k) text.append(QChar(0x4E00 + (i * 97 + k * (i + 3)) % 20000));
+                rows.append({QStringLiteral("https://s%1.example/").arg(i), text});
             }
             QStringList text;
             for (const auto &row : std::as_const(rows)) text.append(exaHit(row.first, row.second));
             return sse(text.join(QStringLiteral("\n\n---\n\n")));
         };
-        bench.search({QStringLiteral("password=hunter2secret 模组")}, QStringLiteral("token=abcdef123456"));
+        bench.search({QStringLiteral("password=hunter2secret 模组"), QStringLiteral("乙"), QStringLiteral("丙")},
+                     QStringLiteral("token=abcdef123456"));
         check(!bench.transport.requests.constFirst().body.contains("hunter2secret") &&
                   !bench.transport.requests.constFirst().body.contains("abcdef123456"),
               "联网搜索：搜索词和目的里的凭据在发出前遮掉");

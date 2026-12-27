@@ -1001,6 +1001,28 @@ Essential hooks for modding with Fabric.
                       mcpSse(QStringLiteral("No content found for the provided URL(s).")));
         check(readNoContent.status == Status::Ok && readNoContent.pages.isEmpty(),
               "Exa 免密钥读网页：没有内容算 Ok 加空列表");
+        // 正文里恰好有这两句话：照常解析，不能把整批丢掉。
+        const SearchReply quoted = parseSearch(
+            QStringLiteral("exa"), false, 200,
+            mcpSse(QStringLiteral("Title: 搜索报错说明\nURL: https://a.example/1\nPublished: N/A\nAuthor: N/A\n"
+                                  "Highlights:\n页面显示 No search results found. Please try a different query. 时重试")));
+        const ReadReply quotedPage = parseRead(
+            QStringLiteral("exa"), false, 200,
+            mcpSse(QStringLiteral("# 读取报错说明\nURL: https://a.example/1\n\n"
+                                  "返回 No content found for the provided URL(s). 说明网页为空")));
+        // 2026-12-27 真实返回的样子：两页之间只隔一个空行，没有 `---`。
+        const ReadReply twoPages = parseRead(
+            QStringLiteral("exa"), false, 200,
+            mcpSse(QStringLiteral("# 机械动力 (Create)\nURL: https://www.mcmod.cn/class/2021.html\n\n### 机械动力\n\n正文甲\n\n"
+                                  "# Develop | Fabric\nURL: https://fabricmc.net/develop/\n\n# Develop\n\n正文乙")));
+        check(twoPages.pages.size() == 2 &&
+                  twoPages.pages.at(0).url == QStringLiteral("https://www.mcmod.cn/class/2021.html") &&
+                  !twoPages.pages.at(0).text.contains(QStringLiteral("正文乙")) &&
+                  twoPages.pages.at(1).title == QStringLiteral("Develop | Fabric") &&
+                  twoPages.pages.at(1).text.contains(QStringLiteral("正文乙")),
+              "Exa 免密钥：一次读两页，各归各的");
+        check(quoted.hits.size() == 1 && quotedPage.pages.size() == 1,
+              "Exa 免密钥：正文里提到「没有结果」不影响解析");
     }
 
     // Parallel 免密钥（真实返回裁短）和带密钥（官方示例）

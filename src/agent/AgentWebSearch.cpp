@@ -9,7 +9,8 @@
  * - 解析只信 http/https 网址，日期统一成 yyyy-MM-dd，失败一律落到 Unavailable / BadKey / Limited。
  *
  * 请求与返回字段的依据是 `任务书/智能体联网搜索-来源实测.md` 第十节与
- * `.tongxi/_websearch/docs/providers/` 里的官方文档原文；没有实际调用过任何一家。
+ * `.tongxi/_websearch/docs/providers/` 里的官方文档原文。实际调用过的只有免密钥的 Exa 与 Parallel，
+ * 带密钥的各家只按文档示例验过解析。
  */
 
 #include "AgentWebSearch.hpp"
@@ -697,6 +698,11 @@ QList<ExaBlock> splitExaBlocks(const QString &text) {
             flush();
             continue;
         }
+        // 一次读多个网页时页与页之间没有分隔线，直接就是下一页的「# 标题」加「URL:」。
+        if (lines.at(i).startsWith(QStringLiteral("# ")) && i + 1 < lines.size() &&
+            lines.at(i + 1).startsWith(QStringLiteral("URL: http"))) {
+            flush();
+        }
         current.append(lines.at(i));
     }
     flush();
@@ -839,9 +845,11 @@ AgentWebSearch::SearchReply parseSearchExa(bool withKey, int httpStatus, const Q
             return searchFailure(status, detail);
         }
         if (isError) return searchFailure(status, text);
-        if (text.contains(kExaNoResults)) return searchOk({});
+        // 先解析：网页正文里也可能出现「没有结果」这句话。
         QList<AgentWebSearch::Hit> hits = hitsFromExaBlocks(text);
-        if (hits.isEmpty()) return searchFailure(AgentWebSearch::Status::Unavailable, text);
+        if (hits.isEmpty() && !text.contains(kExaNoResults)) {
+            return searchFailure(AgentWebSearch::Status::Unavailable, text);
+        }
         return searchOk(std::move(hits));
     }
 
@@ -910,11 +918,10 @@ AgentWebSearch::ReadReply parseReadExa(bool withKey, int httpStatus, const QByte
             return readFailure(status, detail);
         }
         if (isError) return readFailure(status, text);
-        if (text.contains(kExaNoContent) || text.trimmed() == kExaNoContentShort) {
-            return readOk({});
-        }
         QList<AgentWebSearch::Page> pages = pagesFromExaBlocks(text, false);
-        if (pages.isEmpty()) return readFailure(AgentWebSearch::Status::Unavailable, text);
+        if (pages.isEmpty() && !text.contains(kExaNoContent) && text.trimmed() != kExaNoContentShort) {
+            return readFailure(AgentWebSearch::Status::Unavailable, text);
+        }
         return readOk(std::move(pages));
     }
 
