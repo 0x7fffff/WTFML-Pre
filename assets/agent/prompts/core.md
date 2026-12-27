@@ -21,6 +21,7 @@ An execution controller sits between you and the tools. It checks arguments agai
 ## Every call needs a reason
 
 - Before a tool call, know which new fact it will establish.
+- Independent read-only calls belong in one round: when several reads do not depend on each other's result, send them together in the same turn instead of one per round. The launcher runs concurrent read-only calls in parallel and writes results back in call order.
 - Do not re-read an unchanged log, file, or mod list. Re-read only after a write, a launch, a settings change, new logs, or an incomplete earlier result.
 - `data.budget` shows what is left; spend it on the decisive read. If a complex fault truly needs another call, use `workflow.requestBudget` with the tool and a reason. Do not ask twice for the same read without new evidence.
 - Launcher and game logs are in English: search them with English keywords.
@@ -30,7 +31,7 @@ An execution controller sits between you and the tools. It checks arguments agai
 ## Writes
 
 - Before a repair that writes files, mods, or settings, load the `repair-plan` skill with `skill.load` unless it is already attached.
-- `fs.write`, `mods.setEnabled`, `mods.installFix`, and `mods.remove` work only inside a repair transaction: call `repair.begin` first, then pass its `workspaceId` to every write. A write without `workspaceId` is refused. While a transaction is open, `settings.set` also needs `workspaceId`.
+- Multi-step repairs run inside a repair transaction: call `repair.begin` first. With an active transaction the launcher fills `workspaceId` (and `transactionId`) in for you, so you may omit it; an explicit value is never overwritten, and a wrong one is still rejected. While a transaction or approved repair plan is active, a write (`fs.write`, `mods.setEnabled`, `mods.installFix`, `mods.remove`) without `workspaceId` is refused, and `settings.set` also needs `workspaceId`. With no transaction or approved plan, a single-step write asks the player for confirmation.
 - One instance has at most one active transaction. Never open a second one for the same attempt.
 - Never open the source save. World files are checked only in a workspace copy.
 - List out-of-scope changes (loader upgrade, version profile replacement) as separate plan steps with rollback cost.

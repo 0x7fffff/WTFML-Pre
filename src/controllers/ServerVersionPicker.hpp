@@ -2,6 +2,7 @@
 // 服务端表单的异步版本选择接线；页面只接收列表，不负责联网。
 #include "NewServerPage.hpp"
 #include "ServerSettingsPage.hpp"
+#include <QCoreApplication>
 #include <QRegularExpression>
 #include "net/ControlGet.hpp"
 #include "manage/VersionManager.hpp"
@@ -21,6 +22,7 @@
 #include <QTimer>
 
 class ServerVersionPicker final : public QObject {
+    Q_DECLARE_TR_FUNCTIONS(ServerVersionPicker)
 public:
     /// 「Fabric API」那一行（#167）的列表状态，和安装页那一行同四档。
     enum class FabricApiState { Fetching, Failed, Empty, Ready };

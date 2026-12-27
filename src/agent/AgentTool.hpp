@@ -117,6 +117,11 @@ public:
     /// 复合引擎的技能/阶段闸要不要先于这个引擎判。只回固定「不提供」的引擎可以关掉：
     /// 否则同一个工具名会先被阶段闸改写成 `missing_required_context`，模型看到两种答复。
     virtual bool passesWorkflowGate() const { return true; }
+    /// 这一发能不能和同批里还在跑的只读调用并发（#499 第 2 项）。
+    /// 引擎内部只有单槽在飞状态（写任务、二分、暂存目录）时必须回 false —— 第二个并发调用
+    /// 要么被当场拒成 `transaction_conflict`，要么把前一个的回调顶掉。按 call.id 记账的
+    /// 异步引擎回 true。默认 false：没显式声明的引擎一律串行。
+    virtual bool allowsConcurrentRead(const Agent::ToolCall &) const { return false; }
     /// 只有会回 `Pending` 的引擎需要接这条线；同步引擎忽略。
     virtual void setCompletionSink(AgentToolSink sink) { Q_UNUSED(sink); }
     virtual bool allowsResultReuse(const Agent::ToolCall &) const { return true; }

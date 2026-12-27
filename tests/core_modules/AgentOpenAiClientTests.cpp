@@ -1192,5 +1192,55 @@ void runAgentOpenAiClientTests() {
                   !badArgs.message.toolCalls.first().argumentsError.isEmpty() &&
                   badArgs.message.toolCalls.first().rawArguments.contains(QStringLiteral("cut")),
               "P0：损坏的 arguments JSON 保留 parseError 与 rawArguments", describeReply(badArgs));
+
+        // 5. SSE 分片拆在 `data: ` 与 `{...}` 之间时，不在流中途误切到非流式 JSON 路径。
+        QTcpServer splitServer;
+        check(splitServer.listen(QHostAddress::LocalHost, 0), "客户端：SSE 拆包假服务器启动");
+        const QByteArray part1 = "data: ";
+        const QByteArray part2 =
+            "{\"choices\":[{\"delta\":{\"content\":\"split-ok\"},\"finish_reason\":\"stop\"}]}\n\n"
+            "data: [DONE]\n\n";
+        QObject::connect(&splitServer, &QTcpServer::newConnection, &splitServer, [&] {
+            QTcpSocket *socket = splitServer.nextPendingConnection();
+            if (socket == nullptr) return;
+            QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            QObject::connect(socket, &QTcpSocket::readyRead, socket,
+                             [socket, part1, part2, data = QByteArray(), responded = false]() mutable {
+                if (responded) return;
+                data.append(socket->readAll());
+                const qsizetype headerEnd = data.indexOf("\r\n\r\n");
+                if (headerEnd < 0) return;
+                int contentLength = 0;
+                for (const QByteArray &line : data.left(headerEnd).split('\n')) {
+                    if (line.toLower().startsWith("content-length:")) {
+                        contentLength = line.mid(15).trimmed().toInt();
+                    }
+                }
+                if (data.size() < headerEnd + 4 + contentLength) return;
+                responded = true;
+                const QByteArray header =
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n"
+                    "Content-Length: " + QByteArray::number(part1.size() + part2.size()) + "\r\n\r\n";
+                socket->write(header + part1);
+                socket->flush();
+                QTimer::singleShot(30, socket, [socket, part2] {
+                    socket->write(part2);
+                    socket->flush();
+                    socket->disconnectFromHost();
+                });
+            });
+        });
+        const QString savedBaseUrl = request.baseUrl;
+        request.baseUrl = QStringLiteral("http://127.0.0.1:%1").arg(splitServer.serverPort());
+        request.stream = true;
+        const Agent::ModelReply splitSse = runReply(QStringLiteral("req-sse-split-sniff"));
+        request.baseUrl = savedBaseUrl;
+        check(localSuccesses == 1 && failures == 0 &&
+                  splitSse.message.content == QStringLiteral("split-ok"),
+              "#502-3 SSE 分片拆在 data: 与 { 之间时仍按流式完成",
+              QStringLiteral("ok=%1 fail=%2 content=%3 err=%4")
+                  .arg(localSuccesses)
+                  .arg(failures)
+                  .arg(splitSse.message.content, captured.message));
     }
 }

@@ -126,13 +126,17 @@ QString requestProblem(const ResourceCatalog::Source source, const HttpClient::R
                        bool hasKey) {
     const QString platform = platformLabel(source);
     if (!reply.networkError.isEmpty()) {
-        QString text = tr("%1 版本列表没连上：%2").arg(platform, reply.networkError);
+        QString text = QCoreApplication::translate("AgentModPlatform",
+                                                   "无法连接 %1 的版本列表：%2")
+                           .arg(platform, reply.networkError);
         if (source == ResourceCatalog::Source::CurseForge && !hasKey) {
             text += QStringLiteral("\n\n") + ModpackImport::curseForgeKeyHint(false);
         }
         return text;
     }
-    return tr("%1 版本列表回了 HTTP %2。").arg(platform).arg(reply.status);
+    return QCoreApplication::translate("AgentModPlatform", "%1 的版本列表返回 HTTP %2。")
+        .arg(platform)
+        .arg(reply.status);
 }
 
 void logQueryFailure(const char *operation, const QUrl &url, const HttpClient::Reply &reply) {

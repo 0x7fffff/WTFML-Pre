@@ -706,6 +706,7 @@ void OpenAiCompatibleClient::begin(const Agent::ModelRequest &request, bool conn
 }
 
 void OpenAiCompatibleClient::sendAttempt(const QString &requestId, ActiveRequest &request) {
+    request.streamSniffed = false;
     const QByteArray body = request.isConnectionTest ? QByteArray()
                            : QJsonDocument(request.payload).toJson(QJsonDocument::Compact);
     request.timer.start();
@@ -947,18 +948,22 @@ void OpenAiCompatibleClient::feedReply(const QString &requestId, QNetworkReply *
         request->buffer.append(chunk);
         return;
     }
-    if (request->parser != nullptr) {
+    if (request->parser != nullptr && !request->streamSniffed) {
         // 流式请求却收到 JSON 体（HTTP 200 的 application/json：非流式补全或错误体）：SSE 解析器
         // 会把没有 `data:` 前缀的行全丢掉，最后只剩一句「空响应」，真实错误与分类都没了（#502-3）。
-        // 认出来就整份转给非流式那条路。形似 SSE 的开头一律不转，端点把 SSE 标错 Content-Type 时
-        // 也不会把好端端的流当成 JSON。
+        // 只在首个非空分片嗅探一次，避免 SSE 被拆在 `data: ` 与 `{...}` 之间时中途误切。
         const QByteArray probe = (request->buffer + chunk).trimmed();
+        if (probe.isEmpty()) {
+            request->buffer.append(chunk);
+            return;
+        }
+        request->streamSniffed = true;
         const QString contentType = reply->header(QNetworkRequest::ContentTypeHeader).toString();
         const bool jsonType = contentType.contains(QLatin1String("json"), Qt::CaseInsensitive) &&
                               !contentType.contains(QLatin1String("event-stream"), Qt::CaseInsensitive);
         const bool looksSse = probe.startsWith("data:") || probe.startsWith("event:") ||
                               probe.startsWith(':');
-        if (!probe.isEmpty() && !looksSse && (probe.startsWith('{') || jsonType)) {
+        if (!looksSse && (probe.startsWith('{') || jsonType)) {
             request->parser.reset();
             request->buffer.append(chunk);
             return;
