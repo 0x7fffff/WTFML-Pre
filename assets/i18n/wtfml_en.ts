@@ -444,8 +444,8 @@ The current account's sign-in credentials were kept.</translation>
             <translation>Show full text</translation>
         </message>
         <message>
-            <source>本会话允许此来源</source>
-            <translation>Allow source for this chat</translation>
+            <source>本会话允许联网</source>
+            <translation>Allow web access for this chat</translation>
         </message>
         <message>
             <source>允许本次</source>
@@ -543,10 +543,6 @@ The current account's sign-in credentials were kept.</translation>
             <translation>Diagnostic commands are off.</translation>
         </message>
         <message>
-            <source>未配置联网搜索。</source>
-            <translation>Web search isn't configured.</translation>
-        </message>
-        <message>
             <source>当前会话只读，不能修改。</source>
             <translation>This session is read-only; changes aren't allowed.</translation>
         </message>
@@ -593,6 +589,10 @@ The current account's sign-in credentials were kept.</translation>
         <message>
             <source>严格外发模式已开启，此操作需逐次确认；可在智能体设置中关闭严格模式。</source>
             <translation>Strict egress mode is on, so this action requires confirmation every time. You can turn off Strict mode in Agent settings.</translation>
+        </message>
+        <message>
+            <source>此网址不是搜索结果，也未在对话中出现。</source>
+            <translation>This URL isn't a search result and hasn't appeared in the chat.</translation>
         </message>
         <message>
             <source>只发送 SHA-1 / 项目号，不发文件名与路径。</source>
@@ -936,10 +936,6 @@ The current account's sign-in credentials were kept.</translation>
             <translation>Diagnostic commands are off: turn on "Allow diagnostic commands" in Agent settings.</translation>
         </message>
         <message>
-            <source>未配置联网搜索端点（SearXNG），联网工具不可用。</source>
-            <translation>No web search endpoint (SearXNG) is configured, so web tools aren't available.</translation>
-        </message>
-        <message>
             <source>此工具在当前会话中不可用。</source>
             <translation>This tool isn't available in this session.</translation>
         </message>
@@ -1145,6 +1141,18 @@ After you choose Grant, Windows asks for administrator confirmation once and the
         <message>
             <source>、</source>
             <translation>, </translation>
+        </message>
+        <message>
+            <source>智能体正忙，请稍候再试。</source>
+            <translation>The agent is busy. Try again in a moment.</translation>
+        </message>
+        <message>
+            <source>正在确认当前模型是否支持图片输入，请稍候再试。</source>
+            <translation>Checking whether the current model accepts images. Try again in a moment.</translation>
+        </message>
+        <message>
+            <source>无法新建对话，请稍后再试。</source>
+            <translation>Couldn't start a new chat. Try again later.</translation>
         </message>
         <message>
             <source>正在确认当前模型是否支持图片输入…</source>
@@ -1507,12 +1515,20 @@ This server runs with your Windows user privileges and can access local files an
             <translation>This model doesn't accept image input; later images are blocked before sending and aren't resent.</translation>
         </message>
         <message>
+            <source>自动</source>
+            <translation>Automatic</translation>
+        </message>
+        <message>
             <source>API 与模型设置</source>
             <translation>API and model settings</translation>
         </message>
         <message>
             <source>保存后清除；不会再回显旧 Key。</source>
             <translation>Will clear on save; the old key won't be shown again.</translation>
+        </message>
+        <message>
+            <source>尚未填写搜索服务密钥。</source>
+            <translation>Enter the search service key.</translation>
         </message>
         <message>
             <source>已保存。</source>
@@ -2170,6 +2186,76 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>写入后内容校验失败，备份已保留。</source>
             <translation>Post-write content verification failed; backup kept.</translation>
+        </message>
+    </context>
+    <context>
+        <name>AgentGameHostImpl</name>
+        <message>
+            <source>游戏未连接：游戏内提问只在游戏运行时可用，当前没有模组连上来。请改用已有资料（模组页面、实例里的文件、日志与崩溃信息）回答，资料里查不到就直说。</source>
+            <translation>Game not connected: in-game questions work only while the game is running, and no mod is connected right now. Answer from the information available (mod pages, instance files, logs, and crash info). If it isn't there, say so.</translation>
+        </message>
+    </context>
+    <context>
+        <name>AgentGameToolEngine</name>
+        <message>
+            <source>查看游戏现场</source>
+            <translation>Check game state</translation>
+        </message>
+        <message>
+            <source>在游戏里找物品</source>
+            <translation>Find items in game</translation>
+        </message>
+        <message>
+            <source>查游戏里的配方</source>
+            <translation>Look up in-game recipes</translation>
+        </message>
+        <message>
+            <source>本次游戏内查询已取消。</source>
+            <translation>In-game query canceled.</translation>
+        </message>
+        <message>
+            <source>审批请求已失效。</source>
+            <translation>Approval request expired.</translation>
+        </message>
+        <message>
+            <source>未知工具。</source>
+            <translation>Unknown tool.</translation>
+        </message>
+        <message>
+            <source>游戏内提问的宿主未接入。</source>
+            <translation>In-game query component not connected.</translation>
+        </message>
+        <message>
+            <source>游戏未连接（游戏内提问只在游戏运行时可用）。请改用已有资料回答，不要等待游戏。</source>
+            <translation>Game not connected (in-game questions work only while the game is running). Answer from the information available instead of waiting for the game.</translation>
+        </message>
+        <message>
+            <source>游戏未返回结果，请改用已有资料回答。</source>
+            <translation>The game returned no result. Answer from the information available.</translation>
+        </message>
+        <message>
+            <source>游戏内找到 %1 个物品。</source>
+            <translation>Items found in game: %1.</translation>
+        </message>
+        <message>
+            <source>游戏内找到 %1 份配方。</source>
+            <translation>Recipes found in game: %1.</translation>
+        </message>
+        <message>
+            <source>服务器未提供全部配方。</source>
+            <translation> The server didn't provide every recipe.</translation>
+        </message>
+        <message>
+            <source>已读取游戏现场。</source>
+            <translation>Game state read.</translation>
+        </message>
+        <message>
+            <source>游戏未连接。</source>
+            <translation>Game not connected.</translation>
+        </message>
+        <message>
+            <source>正在向游戏查询…</source>
+            <translation>Querying the game…</translation>
         </message>
     </context>
     <context>
@@ -3724,6 +3810,10 @@ Location: %4
         <message>
             <source>上下文已超出模型上限，请新建会话。</source>
             <translation>The context exceeds the model's limit. Start a new chat.</translation>
+        </message>
+        <message>
+            <source>压缩摘要被单次输出上限截断，无法安全交接，请新建会话。</source>
+            <translation>The compaction summary was cut off at the max output limit, so the chat can't be handed off safely. Start a new chat.</translation>
         </message>
         <message>
             <source>回复被单次输出上限截断，工具参数可能不完整。</source>
@@ -6251,6 +6341,50 @@ Start a new chat for each separate problem.</translation>
             <translation>What gets sent</translation>
         </message>
         <message>
+            <source>联网</source>
+            <translation>Web access</translation>
+        </message>
+        <message>
+            <source>搜索服务</source>
+            <translation>Search service</translation>
+        </message>
+        <message>
+            <source>联网查找资料时使用。「自动」无需密钥，服务不可用时自动更换。</source>
+            <translation>Used for web lookups. "Automatic" needs no key and switches services when one is unavailable.</translation>
+        </message>
+        <message>
+            <source>申请密钥</source>
+            <translation>Get a key</translation>
+        </message>
+        <message>
+            <source>搜索服务密钥</source>
+            <translation>Search service key</translation>
+        </message>
+        <message>
+            <source>实例须启用 JSON 输出格式。</source>
+            <translation>The instance must have JSON output enabled.</translation>
+        </message>
+        <message>
+            <source>游戏中</source>
+            <translation>In game</translation>
+        </message>
+        <message>
+            <source>游戏内提问</source>
+            <translation>In-game questions</translation>
+        </message>
+        <message>
+            <source>启动游戏时附带辅助模组，在游戏中输入 /wtf 或按「`」键提问。按键可在游戏的「按键绑定」中修改。</source>
+            <translation>Adds a companion mod when the game launches. In game, type /wtf or press the ` key to ask. Change the key under "Key Binds" in the game.</translation>
+        </message>
+        <message>
+            <source>支持 Fabric 1.20.1、1.21.1、26.2，Forge 1.20.1，NeoForge 1.21.1。</source>
+            <translation>Supports Fabric 1.20.1, 1.21.1, and 26.2, Forge 1.20.1, and NeoForge 1.21.1.</translation>
+        </message>
+        <message>
+            <source>诊断</source>
+            <translation>Diagnostics</translation>
+        </message>
+        <message>
             <source>选择模型后按该模型的上限自动填写，可手动修改。</source>
             <translation>Filled in from the selected model's limit. You can change it.</translation>
         </message>
@@ -6423,16 +6557,8 @@ Start a new chat for each separate problem.</translation>
             <translation>Advanced</translation>
         </message>
         <message>
-            <source>联网与诊断</source>
-            <translation>Web and diagnostics</translation>
-        </message>
-        <message>
             <source>SearXNG 地址</source>
             <translation>SearXNG URL</translation>
-        </message>
-        <message>
-            <source>填写自建 SearXNG 实例地址后方可联网搜索，搜索词将发送至该实例。</source>
-            <translation>Enter your self-hosted SearXNG instance URL to enable web search; queries are sent to that instance.</translation>
         </message>
         <message>
             <source>允许诊断命令</source>
@@ -6549,6 +6675,14 @@ Start a new chat for each separate problem.</translation>
         <message>
             <source>上下文上限 %1 token（来自内置清单），支持思考强度。</source>
             <translation>Context limit %1 tokens (from the built-in list). Supports thinking effort.</translation>
+        </message>
+        <message>
+            <source>可留空</source>
+            <translation>Optional</translation>
+        </message>
+        <message>
+            <source>可不填写，使用该服务的免费额度。</source>
+            <translation>Optional. Without a key, the service's free quota is used.</translation>
         </message>
         <message>
             <source>上下文上限 %1 token（来自接口），支持思考强度。</source>
@@ -6776,6 +6910,18 @@ Start a new chat for each separate problem.</translation>
     <context>
         <name>AgentToolCard</name>
         <message>
+            <source>搜索</source>
+            <translation>Search</translation>
+        </message>
+        <message>
+            <source>未读到</source>
+            <translation>Not read</translation>
+        </message>
+        <message>
+            <source>读取</source>
+            <translation>Read</translation>
+        </message>
+        <message>
             <source>详情</source>
             <translation>Details</translation>
         </message>
@@ -6974,6 +7120,45 @@ Start a new chat for each separate problem.</translation>
         </message>
     </context>
     <context>
+        <name>AgentWebCard</name>
+        <message>
+            <source>「%1」</source>
+            <translation> "%1"</translation>
+        </message>
+        <message>
+            <source>正在搜索%1</source>
+            <translation>Searching%1</translation>
+        </message>
+        <message>
+            <source>正在读取 %1</source>
+            <translation>Reading %1</translation>
+        </message>
+        <message>
+            <source>、</source>
+            <translation>, </translation>
+        </message>
+        <message>
+            <source>搜索 %1 次</source>
+            <translation>Searches: %1</translation>
+        </message>
+        <message>
+            <source>读取 %1 个网页</source>
+            <translation>Pages read: %1</translation>
+        </message>
+        <message>
+            <source>%1 个网页读取失败</source>
+            <translation>Pages failed: %1</translation>
+        </message>
+        <message>
+            <source>等待确认</source>
+            <translation>Awaiting confirmation</translation>
+        </message>
+        <message>
+            <source>，</source>
+            <translation>, </translation>
+        </message>
+    </context>
+    <context>
         <name>AgentWebPolicy</name>
         <message>
             <source>URL 无效。</source>
@@ -6996,6 +7181,10 @@ Start a new chat for each separate problem.</translation>
             <translation>URL is missing a hostname.</translation>
         </message>
         <message>
+            <source>%1 不是公网地址，拒绝连接。</source>
+            <translation>%1 isn't a public address. Connection refused.</translation>
+        </message>
+        <message>
             <source>域名无法解析为任何地址。</source>
             <translation>Hostname couldn't be resolved to any address.</translation>
         </message>
@@ -7005,22 +7194,69 @@ Start a new chat for each separate problem.</translation>
         </message>
     </context>
     <context>
+        <name>AgentWebSearch</name>
+        <message>
+            <source>博查</source>
+            <translation>Bocha</translation>
+        </message>
+        <message>
+            <source>智谱</source>
+            <translation>Zhipu</translation>
+        </message>
+        <message>
+            <source>百度千帆</source>
+            <translation>Baidu Qianfan</translation>
+        </message>
+        <message>
+            <source>阿里云 IQS</source>
+            <translation>Alibaba Cloud IQS</translation>
+        </message>
+        <message>
+            <source>腾讯云 TokenHub</source>
+            <translation>Tencent Cloud TokenHub</translation>
+        </message>
+        <message>
+            <source>火山引擎</source>
+            <translation>Volcengine</translation>
+        </message>
+    </context>
+    <context>
         <name>AgentWebTools</name>
         <message>
             <source>审批请求已失效。</source>
             <translation>Approval request expired.</translation>
         </message>
         <message>
-            <source>请求将发送至第三方站点 %1</source>
-            <translation>Request will be sent to third-party site %1</translation>
-        </message>
-        <message>
             <source>联网搜索</source>
             <translation>Web search</translation>
         </message>
         <message>
-            <source>抓取网页</source>
-            <translation>Fetch webpage</translation>
+            <source>该站暂不读取正文，请使用搜索结果中的摘要。</source>
+            <translation>Page text from this site isn't read for now. Use the snippet in the search results.</translation>
+        </message>
+        <message>
+            <source>此网址不是搜索结果，也未在对话中出现，未读取。</source>
+            <translation>This URL isn't a search result and hasn't appeared in the chat, so it wasn't read.</translation>
+        </message>
+        <message>
+            <source>%1 的密钥无效，请在设置中检查。</source>
+            <translation>The %1 key is invalid. Check it in Settings.</translation>
+        </message>
+        <message>
+            <source>%1 的额度已用尽或请求过于频繁。</source>
+            <translation>The %1 quota is used up, or requests are too frequent.</translation>
+        </message>
+        <message>
+            <source>%1 暂时无法访问。</source>
+            <translation>%1 is unavailable right now.</translation>
+        </message>
+        <message>
+            <source>读取网页</source>
+            <translation>Read web pages</translation>
+        </message>
+        <message>
+            <source>尚未填写 %1 的密钥，请在设置中填写或更换搜索服务。</source>
+            <translation>No key for %1. Add one in Settings or switch the search service.</translation>
         </message>
         <message>
             <source>联网组件未接入。</source>
@@ -7031,40 +7267,64 @@ Start a new chat for each separate problem.</translation>
             <translation>Search query can't be empty.</translation>
         </message>
         <message>
-            <source>需先在 API 与模型设置中填写 SearXNG 实例地址，再执行联网搜索。</source>
-            <translation>Enter a SearXNG instance URL in API and model settings before using web search.</translation>
+            <source>搜索词将发送至 %1。</source>
+            <translation>Search queries will be sent to %1.</translation>
+        </message>
+        <message>
+            <source>由本机直接访问网页。</source>
+            <translation>This computer accesses the web pages directly.</translation>
+        </message>
+        <message>
+            <source>网址将发送至 %1；读取失败时由本机直接访问。</source>
+            <translation>URLs will be sent to %1. If reading fails, this computer accesses them directly.</translation>
+        </message>
+        <message>
+            <source>目的：%1</source>
+            <translation>Goal: %1</translation>
+        </message>
+        <message>
+            <source>搜索 %1 个关键词</source>
+            <translation>Search queries: %1</translation>
+        </message>
+        <message>
+            <source>读取 %1 个网页</source>
+            <translation>Pages to read: %1</translation>
+        </message>
+        <message>
+            <source>正在搜索…</source>
+            <translation>Searching…</translation>
+        </message>
+        <message>
+            <source>正在读取网页…</source>
+            <translation>Reading web pages…</translation>
+        </message>
+        <message>
+            <source>联网搜索暂时不可用，请稍后重试或在设置中更换搜索服务。</source>
+            <translation>Web search is unavailable right now. Try again later or switch the search service in Settings.</translation>
+        </message>
+        <message>
+            <source>没有找到相关网页。</source>
+            <translation>No relevant pages found.</translation>
+        </message>
+        <message>
+            <source>找到 %1 个网页，来自 %2 个独立站点。</source>
+            <translation>Pages found: %1. Independent sites: %2.</translation>
+        </message>
+        <message>
+            <source>读取了 %1 个网页。</source>
+            <translation>Pages read: %1.</translation>
+        </message>
+        <message>
+            <source>读取了 %1 个网页，%2 个读取失败。</source>
+            <translation>Pages read: %1. Failed: %2.</translation>
         </message>
         <message>
             <source>SearXNG 地址不可用：%1</source>
             <translation>SearXNG URL unavailable: %1</translation>
         </message>
         <message>
-            <source>未知工具。</source>
-            <translation>Unknown tool.</translation>
-        </message>
-        <message>
-            <source>联网搜索：%1</source>
-            <translation>Web search: %1</translation>
-        </message>
-        <message>
-            <source>抓取网页：%1</source>
-            <translation>Fetch webpage: %1</translation>
-        </message>
-        <message>
-            <source>仅连接公网地址，不跟随至内网；结果按不可信内容处理。</source>
-            <translation>Connects only to public addresses, never follows redirects to local networks; treats content as untrusted.</translation>
-        </message>
-        <message>
             <source>用户拒绝了此次联网请求。</source>
             <translation>User denied this web request.</translation>
-        </message>
-        <message>
-            <source>本会话已放行 %1，正在联网获取…</source>
-            <translation>%1 is allowed for this chat; fetching…</translation>
-        </message>
-        <message>
-            <source>正在联网获取…</source>
-            <translation>Fetching online…</translation>
         </message>
         <message>
             <source>解析失败：%1</source>
@@ -7075,28 +7335,12 @@ Start a new chat for each separate problem.</translation>
             <translation>Too many redirects (max %1).</translation>
         </message>
         <message>
-            <source>重定向目标不可用：%1</source>
-            <translation>Redirect target unavailable: %1</translation>
-        </message>
-        <message>
             <source>目标返回 HTTP %1。</source>
             <translation>Target returned HTTP %1.</translation>
         </message>
         <message>
             <source>拒绝解析此 Content-Type：%1</source>
             <translation>Unsupported Content-Type: %1</translation>
-        </message>
-        <message>
-            <source>抓取完成：%1（HTTP %2，%3 字节）</source>
-            <translation>Fetched %1 (HTTP %2, %3 bytes)</translation>
-        </message>
-        <message>
-            <source>SearXNG 返回内容不是有效 JSON。</source>
-            <translation>SearXNG returned invalid JSON.</translation>
-        </message>
-        <message>
-            <source>搜索完成：%1 条结果</source>
-            <translation>Search completed: %1 results</translation>
         </message>
         <message>
             <source>已取消本次联网请求。</source>
@@ -10506,6 +10750,37 @@ Pre-restore snapshot saved at:
         </message>
     </context>
     <context>
+        <name>CompanionMod</name>
+        <message>
+            <source>没有要释放的模组 jar。</source>
+            <translation>No mod JAR to extract.</translation>
+        </message>
+        <message>
+            <source>读不到模组 jar：%1</source>
+            <translation>Can't read mod JAR: %1</translation>
+        </message>
+        <message>
+            <source>模组 jar 是空的。</source>
+            <translation>The mod JAR is empty.</translation>
+        </message>
+        <message>
+            <source>模组文件名不是 .jar：%1</source>
+            <translation>Mod file name doesn't end in .jar: %1</translation>
+        </message>
+        <message>
+            <source>无法创建模组目录：%1</source>
+            <translation>Can't create mod folder: %1</translation>
+        </message>
+        <message>
+            <source>无法写入模组 jar：%1</source>
+            <translation>Can't write mod JAR: %1</translation>
+        </message>
+        <message>
+            <source>写入模组 jar 失败：%1</source>
+            <translation>Couldn't write mod JAR: %1</translation>
+        </message>
+    </context>
+    <context>
         <name>ConfigEntries</name>
         <message>
             <source>布尔</source>
@@ -12196,6 +12471,91 @@ Files already moved can be restored from the Recycle Bin.</translation>
         </message>
     </context>
     <context>
+        <name>GameAskController</name>
+        <message>
+            <source>默认配方</source>
+            <translation>Default recipe</translation>
+        </message>
+        <message>
+            <source>智能体没有给出回答。</source>
+            <translation>The agent gave no answer.</translation>
+        </message>
+        <message>
+            <source>需要确认，点击小方查看</source>
+            <translation>Approval needed. Click the cube.</translation>
+        </message>
+        <message>
+            <source>第 %1 步&#x3000;%2</source>
+            <translation>Step %1  %2</translation>
+        </message>
+        <message>
+            <source>正在思考…</source>
+            <translation>Thinking…</translation>
+        </message>
+        <message>
+            <source>正在写第 1 步…</source>
+            <translation>Writing step 1…</translation>
+        </message>
+    </context>
+    <context>
+        <name>GameAskOverlay</name>
+        <message>
+            <source>来源：%1</source>
+            <translation>Source: %1</translation>
+        </message>
+        <message>
+            <source>第 %1 步</source>
+            <translation>Step %1</translation>
+        </message>
+        <message>
+            <source>正在写…</source>
+            <translation>Writing…</translation>
+        </message>
+        <message>
+            <source>收起</source>
+            <translation>Collapse</translation>
+        </message>
+        <message>
+            <source>上一步</source>
+            <translation>Back</translation>
+        </message>
+        <message>
+            <source>上一个回答</source>
+            <translation>Previous answer</translation>
+        </message>
+        <message>
+            <source>下一步</source>
+            <translation>Next</translation>
+        </message>
+        <message>
+            <source>下一个回答</source>
+            <translation>Next answer</translation>
+        </message>
+    </context>
+    <context>
+        <name>GameBridge</name>
+        <message>
+            <source>游戏已经退出。</source>
+            <translation>The game has already exited.</translation>
+        </message>
+        <message>
+            <source>游戏未连接。</source>
+            <translation>Game not connected.</translation>
+        </message>
+        <message>
+            <source>游戏在 %1 秒内未返回结果。</source>
+            <translation>The game didn't respond within %1 s.</translation>
+        </message>
+        <message>
+            <source>游戏断开了连接。</source>
+            <translation>The game disconnected.</translation>
+        </message>
+        <message>
+            <source>游戏没有给出原因。</source>
+            <translation>The game gave no reason.</translation>
+        </message>
+    </context>
+    <context>
         <name>GameExitDiagnosis</name>
         <message>
             <source>内存访问冲突</source>
@@ -13188,6 +13548,14 @@ Restore defaults?</translation>
         <message>
             <source>输入版本名或版本号</source>
             <translation>Enter version name or number</translation>
+        </message>
+        <message>
+            <source>收回小方</source>
+            <translation>Back to cube</translation>
+        </message>
+        <message>
+            <source>按「%1」键提问</source>
+            <translation>Press "%1" to ask</translation>
         </message>
         <message>
             <source>没有匹配的实例</source>
@@ -19252,6 +19620,10 @@ Re-import the modpack with the same instance name to resume downloading.</transl
         <message>
             <source>可用内存不足</source>
             <translation>Low available memory</translation>
+        </message>
+        <message>
+            <source>游戏内提问模组没能释放出来（%1），照常启动。</source>
+            <translation>Couldn't extract the in-game questions mod (%1). Launching without it.</translation>
         </message>
         <message>
             <source>已开始启动游戏，正在执行 JVM 参数...</source>
@@ -27189,6 +27561,14 @@ How to complete: Open the project page above, find the file matching the game ve
         <message>
             <source>模型服务返回 HTTP %1。</source>
             <translation>Model service returned HTTP %1.</translation>
+        </message>
+        <message>
+            <source>请求被限流。</source>
+            <translation>Rate limited.</translation>
+        </message>
+        <message>
+            <source>模型服务返回了错误。</source>
+            <translation>The model service returned an error.</translation>
         </message>
     </context>
     <context>

@@ -430,7 +430,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>本会话允许此来源</source>
+            <source>本会话允许联网</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -529,10 +529,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>未配置联网搜索。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>当前会话只读，不能修改。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -578,6 +574,10 @@
         </message>
         <message>
             <source>严格外发模式已开启，此操作需逐次确认；可在智能体设置中关闭严格模式。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>此网址不是搜索结果，也未在对话中出现。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -922,10 +922,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>未配置联网搜索端点（SearXNG），联网工具不可用。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>此工具在当前会话中不可用。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1126,6 +1122,18 @@
         </message>
         <message>
             <source>、</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>智能体正忙，请稍候再试。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在确认当前模型是否支持图片输入，请稍候再试。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法新建对话，请稍后再试。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1471,11 +1479,19 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>自动</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>API 与模型设置</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>保存后清除；不会再回显旧 Key。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>尚未填写搜索服务密钥。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -2132,6 +2148,76 @@
         </message>
         <message>
             <source>写入后内容校验失败，备份已保留。</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>AgentGameHostImpl</name>
+        <message>
+            <source>游戏未连接：游戏内提问只在游戏运行时可用，当前没有模组连上来。请改用已有资料（模组页面、实例里的文件、日志与崩溃信息）回答，资料里查不到就直说。</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>AgentGameToolEngine</name>
+        <message>
+            <source>查看游戏现场</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>在游戏里找物品</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>查游戏里的配方</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>本次游戏内查询已取消。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>审批请求已失效。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>未知工具。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>游戏内提问的宿主未接入。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>游戏未连接（游戏内提问只在游戏运行时可用）。请改用已有资料回答，不要等待游戏。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>游戏未返回结果，请改用已有资料回答。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>游戏内找到 %1 个物品。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>游戏内找到 %1 份配方。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务器未提供全部配方。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已读取游戏现场。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>游戏未连接。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在向游戏查询…</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -3681,6 +3767,10 @@
         </message>
         <message>
             <source>上下文已超出模型上限，请新建会话。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>压缩摘要被单次输出上限截断，无法安全交接，请新建会话。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -6207,6 +6297,50 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>联网</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>搜索服务</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>联网查找资料时使用。「自动」无需密钥，服务不可用时自动更换。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>申请密钥</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>搜索服务密钥</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例须启用 JSON 输出格式。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>游戏中</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>游戏内提问</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启动游戏时附带辅助模组，在游戏中输入 /wtf 或按「`」键提问。按键可在游戏的「按键绑定」中修改。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>支持 Fabric 1.20.1、1.21.1、26.2，Forge 1.20.1，NeoForge 1.21.1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>诊断</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>选择模型后按该模型的上限自动填写，可手动修改。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -6379,15 +6513,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>联网与诊断</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>SearXNG 地址</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>填写自建 SearXNG 实例地址后方可联网搜索，搜索词将发送至该实例。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -6504,6 +6630,14 @@
         </message>
         <message>
             <source>上下文上限 %1 token（来自内置清单），支持思考强度。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>可留空</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>可不填写，使用该服务的免费额度。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -6732,6 +6866,18 @@
     <context>
         <name>AgentToolCard</name>
         <message>
+            <source>搜索</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>未读到</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>读取</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>详情</source>
             <translation type="unfinished"></translation>
         </message>
@@ -6930,6 +7076,45 @@
         </message>
     </context>
     <context>
+        <name>AgentWebCard</name>
+        <message>
+            <source>「%1」</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在搜索%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在读取 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>、</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>搜索 %1 次</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>读取 %1 个网页</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 个网页读取失败</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>等待确认</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>，</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>AgentWebPolicy</name>
         <message>
             <source>URL 无效。</source>
@@ -6952,11 +7137,42 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>%1 不是公网地址，拒绝连接。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>域名无法解析为任何地址。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>目标地址 %1 属于 %2，拒绝连接。</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>AgentWebSearch</name>
+        <message>
+            <source>博查</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>智谱</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>百度千帆</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>阿里云 IQS</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>腾讯云 TokenHub</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>火山引擎</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -6967,15 +7183,35 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>请求将发送至第三方站点 %1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>联网搜索</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>抓取网页</source>
+            <source>该站暂不读取正文，请使用搜索结果中的摘要。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>此网址不是搜索结果，也未在对话中出现，未读取。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 的密钥无效，请在设置中检查。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 的额度已用尽或请求过于频繁。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 暂时无法访问。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>读取网页</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>尚未填写 %1 的密钥，请在设置中填写或更换搜索服务。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -6987,7 +7223,55 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>需先在 API 与模型设置中填写 SearXNG 实例地址，再执行联网搜索。</source>
+            <source>搜索词将发送至 %1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>由本机直接访问网页。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>网址将发送至 %1；读取失败时由本机直接访问。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>目的：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>搜索 %1 个关键词</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>读取 %1 个网页</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在搜索…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在读取网页…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>联网搜索暂时不可用，请稍后重试或在设置中更换搜索服务。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>没有找到相关网页。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>找到 %1 个网页，来自 %2 个独立站点。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>读取了 %1 个网页。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>读取了 %1 个网页，%2 个读取失败。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -6995,31 +7279,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>未知工具。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>联网搜索：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>抓取网页：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>仅连接公网地址，不跟随至内网；结果按不可信内容处理。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>用户拒绝了此次联网请求。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>本会话已放行 %1，正在联网获取…</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>正在联网获取…</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -7031,27 +7291,11 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>重定向目标不可用：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>目标返回 HTTP %1。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>拒绝解析此 Content-Type：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>抓取完成：%1（HTTP %2，%3 字节）</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>SearXNG 返回内容不是有效 JSON。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>搜索完成：%1 条结果</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -10408,6 +10652,37 @@
         </message>
     </context>
     <context>
+        <name>CompanionMod</name>
+        <message>
+            <source>没有要释放的模组 jar。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>读不到模组 jar：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>模组 jar 是空的。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>模组文件名不是 .jar：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法创建模组目录：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法写入模组 jar：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>写入模组 jar 失败：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>ConfigEntries</name>
         <message>
             <source>布尔</source>
@@ -12052,6 +12327,91 @@
         </message>
     </context>
     <context>
+        <name>GameAskController</name>
+        <message>
+            <source>默认配方</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>智能体没有给出回答。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>需要确认，点击小方查看</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>第 %1 步&#x3000;%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在思考…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在写第 1 步…</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>GameAskOverlay</name>
+        <message>
+            <source>来源：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>第 %1 步</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在写…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>收起</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>上一步</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>上一个回答</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>下一步</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>下一个回答</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>GameBridge</name>
+        <message>
+            <source>游戏已经退出。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>游戏未连接。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>游戏在 %1 秒内未返回结果。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>游戏断开了连接。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>游戏没有给出原因。</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>GameExitDiagnosis</name>
         <message>
             <source>内存访问冲突</source>
@@ -13024,6 +13384,14 @@
         </message>
         <message>
             <source>输入版本名或版本号</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>收回小方</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>按「%1」键提问</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -18914,6 +19282,10 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>可用内存不足</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>游戏内提问模组没能释放出来（%1），照常启动。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -26656,6 +27028,14 @@ SHA-256：%2
         </message>
         <message>
             <source>模型服务返回 HTTP %1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>请求被限流。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>模型服务返回了错误。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
