@@ -124,9 +124,45 @@ void click(QWidget *window, const QPoint &global) {
     QCoreApplication::sendEvent(window, &release);
 }
 
+/// 思考结束时小方停在哪：跳着的先落地，看着天的先收回眼睛；看不见就立刻停。
+void checkTileSettles() {
+    using Mood = GameAskView::Mood;
+    Anim::setEnabled(true);
+    GameAskOverlay overlay;
+    overlay.setBounds(QRect(0, 0, 1280, 720));
+    GameAskView view;
+    overlay.setView(view);
+    overlay.setShown(true);
+    auto *think = overlay.tileWindow()->findChild<QVariantAnimation *>(QStringLiteral("gameAskThink"));
+    const auto leaveAt = [&](int ms, Mood to) {
+        view.mood = Mood::Thinking;
+        overlay.setView(view);
+        think->setCurrentTime(ms);
+        view.mood = to;
+        overlay.setView(view);
+    };
+    const auto running = [&] { return think->state() == QAbstractAnimation::Running; };
+    for (const Mood to : {Mood::Idle, Mood::Failed, Mood::Confirm}) {
+        leaveAt(370, to);  // 跳到最高
+        const bool inAir = running() && think->currentLoopTime() < 760;
+        const bool stopped = waitUntil([&] { return !running(); });
+        check(inAir && stopped && think->currentLoopTime() >= 760 && think->currentLoopTime() < 900,
+              "游戏内提问：在半空时想完，先落地站稳再停", QString::number(think->currentLoopTime()));
+    }
+    leaveAt(1200, Mood::Idle);  // 正往上看
+    check(running() && think->currentLoopTime() >= 1800, "游戏内提问：往上看着时想完，直接把眼睛收回来",
+          QString::number(think->currentLoopTime()));
+    check(waitUntil([&] { return !running(); }), "游戏内提问：收完就停，不再转下一圈");
+    leaveAt(370, Mood::Idle);
+    overlay.setShown(false);
+    check(!running(), "游戏内提问：看不见时立刻停");
+    Anim::setEnabled(false);
+}
+
 }  // namespace
 
 void runGameAskChecks(MainWindow &window) {
+    checkTileSettles();
     using Mood = GameAskView::Mood;
     using Button = GameAskOverlay::Button;
     using Turn = GameAskView::Turn;
@@ -256,11 +292,14 @@ void runGameAskChecks(MainWindow &window) {
         check(GameAskController::pickRecipe({{QStringLiteral("recipes"), QJsonArray{shipped}}}, {}).station ==
                   QStringLiteral("工作台 · 默认配方"),
               "游戏内提问：游戏自带的默认配方，工作站名后面写明");
-        QStringList iconsAsked;
-        ask->setIconLoader([&iconsAsked](const QStringList &ids, std::function<void(const QHash<QString, QImage> &)> done) {
-            iconsAsked = ids;
-            done({});
-        });
+        // 主窗口接上的加载口：真的去那个实例的游戏 jar 里画。只放下界之星，别的画不出来。
+        const QString jar = InstanceFiles::jarPath(QStringLiteral("1.20.1-HudA"));
+        QDir().mkpath(QFileInfo(jar).absolutePath());
+        QFile::remove(jar);
+        check(makeFakeJar(jar, {{QStringLiteral("assets/minecraft/models/item/nether_star.json"),
+                                 R"({"parent":"item/generated","textures":{"layer0":"minecraft:item/nether_star"}})"},
+                                {QStringLiteral("assets/minecraft/textures/item/nether_star.png"), makePngBytes(Qt::red)}}),
+              "游戏内提问 前提：造得出一份游戏 jar");
         mod.send({{QStringLiteral("type"), QStringLiteral("result")},
                   {QStringLiteral("id"), mod.queries.constFirst().value(QStringLiteral("id"))},
                   {QStringLiteral("ok"), true},
@@ -268,8 +307,24 @@ void runGameAskChecks(MainWindow &window) {
         check(waitUntil([&] { return !view().recipes.isEmpty(); }) && view().recipes.constFirst().cells.size() == 9 &&
                   view().recipes.constFirst().station == QStringLiteral("工作台"),
               "游戏内提问：几张配方里画和这一步文字对得上的那张，没有格子的跳过");
-        check(iconsAsked.contains(QStringLiteral("minecraft:nether_star")) && iconsAsked.contains(QStringLiteral("minecraft:beacon")),
-              "游戏内提问：要用到的物品交给图标加载口", iconsAsked.join(QLatin1Char(' ')));
+        const QHash<QString, QImage> drawn = overlay->icons();
+        check(drawn.size() == 1 && drawn.value(QStringLiteral("minecraft:nether_star")).width() == GameAskOverlay::kIconSize,
+              "游戏内提问：合成表的图标从这个实例的游戏 jar 里画，画不出来的不给", QStringList(drawn.keys()).join(QLatin1Char(' ')));
+
+        // 图标没回来之前合成表先不出，不先闪一下名字；回来了（哪怕一个也画不出）就出。
+        QStringList iconsAsked;
+        std::function<void(const QHash<QString, QImage> &)> answer;
+        ask->setIconLoader([&](const QStringList &ids, std::function<void(const QHash<QString, QImage> &)> done) {
+            iconsAsked = ids;
+            answer = std::move(done);
+        });
+        mod.press("prev");
+        mod.press("next");
+        check(waitUntil([&] { return bool(answer); }) && view().page == 1 && view().card && view().recipes.isEmpty() &&
+                  iconsAsked.contains(QStringLiteral("minecraft:beacon")),
+              "游戏内提问：等图标时先不出合成表", iconsAsked.join(QLatin1Char(' ')));
+        if (answer) answer({});
+        check(view().recipes.size() == 1 && overlay->icons().isEmpty(), "游戏内提问：图标答复之后合成表才出，画不出来就写名字");
         ask->setIconLoader({});
     }
 

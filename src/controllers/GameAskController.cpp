@@ -218,9 +218,7 @@ void GameAskController::sync() {
     m_front = target.sessionId;
     if (m_iconSession != m_front) {  // 换了一个游戏：同一个物品 ID 在别的整合包里可能是另一张图
         m_iconSession = m_front;
-        m_iconCache.clear();
-        m_iconsAsked.clear();
-        m_overlay.setIcons({});
+        dropIcons();
     }
     m_overlay.setBounds(target.client);
     Session &session = *front();
@@ -431,19 +429,47 @@ void GameAskController::refresh() {
     Session *session = front();
     if (session == nullptr || session->dialog) return;
     fetchRecipes(*session);
-    const GameAskView view = viewOf(*session);
+    GameAskView view = viewOf(*session);
+    if (m_icons) {
+        fetchIcons(view.itemIds());
+        view.recipes.removeIf([this](const GameAskRecipe &recipe) {
+            GameAskView alone;
+            alone.recipes = {recipe};
+            const QStringList ids = alone.itemIds();
+            return !std::all_of(ids.cbegin(), ids.cend(), [this](const QString &id) { return m_iconsReady.contains(id); });
+        });
+    }
     m_overlay.setView(view);
-    if (!m_icons) return;
+}
+
+void GameAskController::setIconLoader(IconLoader loader) {
+    m_icons = std::move(loader);
+    dropIcons();
+}
+
+void GameAskController::dropIcons() {
+    m_iconCache.clear();
+    m_iconsAsked.clear();
+    m_iconsReady.clear();
+    ++m_iconSerial;
+    m_overlay.setIcons({});
+}
+
+void GameAskController::fetchIcons(const QStringList &itemIds) {
     QStringList wanted;
-    for (const QString &id : view.itemIds()) {
+    for (const QString &id : itemIds) {
         if (!m_iconsAsked.contains(id)) wanted.append(id);
     }
     if (wanted.isEmpty()) return;
-    m_iconsAsked.unite(QSet<QString>(wanted.cbegin(), wanted.cend()));
-    m_icons(wanted, [self = QPointer<GameAskController>(this), front = m_front](const QHash<QString, QImage> &icons) {
-        if (self.isNull() || self->m_iconSession != front) return;
+    const QSet<QString> batch(wanted.cbegin(), wanted.cend());
+    m_iconsAsked.unite(batch);
+    m_icons(wanted, [self = QPointer<GameAskController>(this), serial = m_iconSerial,
+                     batch](const QHash<QString, QImage> &icons) {
+        if (self.isNull() || self->m_iconSerial != serial) return;
         self->m_iconCache.insert(icons);
+        self->m_iconsReady.unite(batch);
         self->m_overlay.setIcons(self->m_iconCache);
+        self->refresh();
     });
 }
 

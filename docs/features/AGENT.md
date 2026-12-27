@@ -792,7 +792,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 - `src/controllers/GameAskController`：把 `AgentController` 的 `hud*` 信号按回合归到某一次游戏。`gameTurnStarting` 只在 `sendFromGame()` 真要发出时发，之后的回答归这次游戏，直到这一轮收尾或启动器里另发一句；没有这个信号的回合不出卡片。只服务带上了模组的那一趟启动（`GameBridge::hasSession()`，不等模组连上）。
 - `src/agent/GameAskDeck`：这次游戏的几份答案怎么翻页、收起，纯状态，只在内存里，游戏结束就清。
 - `ui/GameAskOverlay`：小方与卡片，只画 `GameAskView`。
-- 物品图标由 `GameAskController::setIconLoader()` 注入；没注入或没给到的物品写名称。
+- 物品图标由 `GameAskController::setIconLoader()` 注入，主窗口接的是 `ItemIcons`（`src/manage/ItemIcons.hpp`），按前台那个实例的 jar 后台画；没给到的物品写名称。
 - 同时开着几个游戏时，`GameBridge::activate()` 让 `game.*` 工具查刚提问的那一个。
 
 **参数与释放**：jar 释放到 `AppPaths::localDataRoot()` 下的 `companion-mod/`，按 Maven 目录摆：`<根>/wtfml/<文件名去掉 .jar>/<内容哈希前 8 位>/<文件名去掉 .jar>-<哈希>.jar`（已存在且大小一致就不重写）。Fabric 加 JVM 参数 `-Dfabric.addMods=<jar>`、Quilt 加 `-Dloader.addMods=<jar>`（排在主类之前，已有同名参数并成一条用 `;` 分隔）；Forge 1.20.1 与 NeoForge 1.21.1 在末尾加游戏参数 `--fml.mavenRoots <根> --fml.mods wtfml:<名>:<哈希>`（已有同名参数用逗号并进去）。路径含中文时照 authlib-injector 的 `-javaagent:` 现有做法：native 分隔符、整条一个参数，不加引号。释放失败只记日志，照常启动游戏，不弹窗。

@@ -19,6 +19,15 @@ constexpr int kWidth = 32;
 constexpr int kHeight = 20;
 constexpr int kCycleMs = 2400;
 constexpr qreal kRadius = 3.75;  ///< 身体的圆角
+// 那一周里的几个时刻（毫秒），收尾时要用。
+constexpr int kLandedMs = 760;    ///< 跳完落地、压扁回弹也做完
+constexpr int kGazeUpMs = 900;    ///< 开始抬眼
+constexpr int kGazeHeldMs = 1100; ///< 抬到最高
+constexpr int kGazeBackMs = 1800; ///< 开始收回；到 `kGazeLevelMs` 平视
+constexpr int kGazeLevelMs = 2000;
+constexpr int kBlinkMs = 1350;    ///< 开始眨眼；到 `kBlinkEndMs` 睁开
+constexpr int kBlinkEndMs = 1490;
+constexpr bool blinking(int ms) { return ms > kBlinkMs && ms < kBlinkEndMs; }
 
 enum class Face {
     Plain,  ///< 平视；眼神跟着 2400 ms 那一周走

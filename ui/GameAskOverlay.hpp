@@ -4,7 +4,7 @@
  *
  * 只是视图：显示什么由 `GameAskView` 给，点了什么以信号交出去，接线在 `src/controllers/GameAskController`。
  *
- * - **小方**：HUD 对话里「模型在忙」的那只（`HudMascot`），放大。平时睁眼不动、压低不透明度；思考时跑那一周动作；
+ * - **小方**：HUD 对话里「模型在忙」的那只（`HudMascot`），放大。平时睁眼不动、压低不透明度；思考时跑那一周动作，想完落稳了再停；
  *   出错、等确认换眼神并加一个角标。可拖动，位置按游戏画面的比例记（`tileRatio`）。
  * - **卡片**：固定用深色底（雪地、天空、夜里都压得住），一次一步。旁边只有一行字时是同一块面收短。
  *   窗口取卡片能占到的整条区域，面在里面变形；没画到的像素点得穿。
@@ -91,7 +91,11 @@ public:
 
     void setView(const GameAskView &view);
     const GameAskView &view() const { return m_view; }
+    /// 物品图标要多大（像素）：比画出来的大得多，画的时候再缩到格子的实际像素。直接按几十像素画，
+    /// 方块斜着的细边会断；这样窗口变大变小也不用重取。
+    static constexpr int kIconSize = 192;
     void setIcons(const QHash<QString, QImage> &icons);
+    const QHash<QString, QImage> &icons() const;
 
     void setShown(bool shown);
     bool isShown() const { return m_shown; }

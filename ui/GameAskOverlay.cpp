@@ -107,6 +107,7 @@ public:
         m_pulse.setLoopCount(-1);
         for (QVariantAnimation *run : {&m_think, &m_pulse})
             connect(run, &QVariantAnimation::valueChanged, this, [this] { update(); });
+        connect(&m_think, &QVariantAnimation::valueChanged, this, [this] { settle(); });
         m_fade.setTargetObject(this);
         m_fade.setPropertyName("windowOpacity");
         m_fade.setDuration(180);
@@ -156,7 +157,7 @@ protected:
         p.fillRect(r, QColor(0, 0, 0, 1));  // 整块方形都点得中：全透明的像素会漏给游戏
         const qreal scale = mascotScale(r.width());
         const bool failed = m_mood == Mood::Failed, confirm = m_mood == Mood::Confirm;
-        HudMascot::paint(p, mascotAt(r), scale, m_mood == Mood::Thinking ? m_think.currentValue().toReal() : 0.0,
+        HudMascot::paint(p, mascotAt(r), scale, m_mood == Mood::Thinking || m_settling ? m_think.currentValue().toReal() : 0.0,
                          failed    ? HudMascot::Face::Sad
                          : confirm ? HudMascot::Face::Alert
                                    : HudMascot::Face::Plain,
@@ -203,15 +204,32 @@ protected:
     }
 
 private:
-    /// 动画只在看得见、又用得上的时候跑。
+    /// 动画只在看得见、又用得上的时候跑。想完了先把这一下动作做稳（`settle()`）再停。
     void syncMotion() {
-        const auto run = [this](QVariantAnimation &animation, GameAskView::Mood mood) {
-            const bool on = isVisible() && Anim::enabled() && m_mood == mood;
+        const auto run = [](QVariantAnimation &animation, bool on) {
             if (on && animation.state() != QAbstractAnimation::Running) animation.start();
             else if (!on) animation.stop();
         };
-        run(m_think, GameAskView::Mood::Thinking);
-        run(m_pulse, GameAskView::Mood::Confirm);
+        const bool live = isVisible() && Anim::enabled();
+        const bool thinking = m_mood == GameAskView::Mood::Thinking;
+        m_settling = live && !thinking && m_think.state() == QAbstractAnimation::Running;
+        // 收尾时这一圈走完就停；不然一直转。
+        m_think.setLoopCount(m_settling ? m_think.currentLoop() + 1 : -1);
+        run(m_think, live && (thinking || m_settling));
+        run(m_pulse, live && m_mood == GameAskView::Mood::Confirm);
+        settle();
+    }
+    /// 收尾：跳着的落地站稳就停；眼睛往上看着的不再等，直接收回来。
+    void settle() {
+        if (!m_settling) return;
+        const int t = m_think.currentLoopTime();
+        const int loop = m_think.currentTime() - t;
+        if (t >= HudMascot::kLandedMs && t < HudMascot::kGazeUpMs) m_think.stop();
+        else if (t >= HudMascot::kGazeUpMs && t < HudMascot::kGazeHeldMs)  // 才抬到一半：从收回途中同样高的那一刻接着走
+            m_think.setCurrentTime(loop + HudMascot::kGazeBackMs + HudMascot::kGazeHeldMs - t);
+        else if (t > HudMascot::kGazeHeldMs && t < HudMascot::kGazeBackMs && !HudMascot::blinking(t))
+            m_think.setCurrentTime(loop + HudMascot::kGazeBackMs);
+        if (m_think.state() != QAbstractAnimation::Running) m_settling = false;
     }
 
     GameAskOverlay *m_owner;
@@ -220,6 +238,7 @@ private:
     QPropertyAnimation m_fade;
     GameAskView::Mood m_mood = GameAskView::Mood::Idle;
     qreal m_unit = 1.0;
+    bool m_settling = false;
     bool m_pressed = false;
     bool m_dragged = false;
     QPoint m_pressAt;
@@ -322,6 +341,7 @@ public:
         repaintInk();
         return true;
     }
+    const QHash<QString, QImage> &icons() const { return m_icons; }
     qreal viewHeight() const { return m_viewHeight; }
     QRectF target() const { return m_to; }
     QRectF hit(Button button) const {
@@ -500,11 +520,13 @@ private:
         const QImage icon = m_icons.value(item.id);
         if (!icon.isNull()) {
             const qreal inset = box.width() * 0.13;
-            const QRectF at = box.adjusted(inset, inset, -inset, -inset);
-            // 像素贴图放大用邻近取样，缩小才平滑，否则发糊。
-            p.setRenderHint(QPainter::SmoothPixmapTransform, icon.width() > at.width() * m_dpr);
-            p.drawImage(at, icon);
-            p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+            const int side = std::max(1, qRound((box.width() - 2 * inset) * m_dpr));
+            QImage fitted = icon.scaled(side, side, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            fitted.setDevicePixelRatio(m_dpr);
+            // 对齐到整像素，一个像素对一个像素地画，不再糊一遍。
+            const QTransform device = p.deviceTransform();
+            const QPointF corner = device.map(box.center()) - QPointF(side, side) / 2;
+            p.drawImage(device.inverted().map(QPointF(corner.toPoint())), fitted);
         } else {
             // 没有图标：写物品名，字号从大往小试，到最小一档还放不下就省略。
             const QRectF room = box.adjusted(3, 2, -3, -2);
@@ -592,7 +614,8 @@ private:
         paintItem(*p, result, r.result);
         if (!m_icons.value(r.result.id).isNull()) {
             const QFontMetricsF fm(small);
-            const qreal w = out + 28 * u;
+            // 名字可以比成品那一格宽：左边不碰到材料格，右边不出这块面。
+            const qreal w = std::min(out + 1.7 * arrow, 2 * (width - 6 * u - result.center().x()));
             p->setFont(small);
             p->setPen(m_t.text);
             p->drawText(QRectF(result.center().x() - w / 2, result.bottom() + 6 * u, w, caption),
@@ -958,6 +981,7 @@ void GameAskOverlay::setView(const GameAskView &view) {
 }
 
 void GameAskOverlay::setIcons(const QHash<QString, QImage> &icons) { m_card->setIcons(icons); }
+const QHash<QString, QImage> &GameAskOverlay::icons() const { return m_card->icons(); }
 
 void GameAskOverlay::setShown(bool shown) {
     if (!shown) m_morph.reset();  // 变到一半也停下

@@ -37,7 +37,8 @@ class GameAskController : public QObject {
     Q_OBJECT
 
 public:
-    /// 物品图标：给一批物品 ID，画得出来的交回去（异步，可以少给）。没设或没给到的格子写物品名。
+    /// 物品图标：给一批物品 ID，画得出来的交回去（边长 `GameAskOverlay::kIconSize`；异步，每批一定交一次，
+    /// 可以少给）。交回来之前那张合成表先不出，免得名字闪一下再换成图标；没给到的格子写物品名。
     using IconLoader = std::function<void(const QStringList &itemIds,
                                           std::function<void(const QHash<QString, QImage> &)> done)>;
 
@@ -46,7 +47,7 @@ public:
                       std::function<void()> restoreHud, QObject *parent = nullptr);
     ~GameAskController() override;
 
-    void setIconLoader(IconLoader loader) { m_icons = std::move(loader); }
+    void setIconLoader(IconLoader loader);
     /// 现在在前台的那个游戏跑的是哪个实例（图标加载按它找 jar）；没有是空串。
     QString frontInstanceId() const;
 
@@ -89,6 +90,8 @@ private:
     void refresh();
     GameAskView viewOf(const Session &session) const;
     void fetchRecipes(Session &session);
+    void fetchIcons(const QStringList &itemIds);
+    void dropIcons();
 
     void beginTurn(const QString &key);
     void onMessage(const AgentView::Message &message);
@@ -115,7 +118,9 @@ private:
     bool m_tookHud = false;      ///< 桌面上的 HUD 是我们收起来的
     QHash<QString, QImage> m_iconCache;
     QSet<QString> m_iconsAsked;
+    QSet<QString> m_iconsReady;  ///< 加载口已经答复过的（画不出来的也算）
     int m_iconSession = 0;
+    int m_iconSerial = 0;        ///< 换了游戏或加载口就加一，迟到的那批作废
 
     // ---- 正在跑的这一轮（智能体一次只跑一轮） ----
     QString m_turn;              ///< 归哪次游戏；空 = 没有，或者是启动器里问的

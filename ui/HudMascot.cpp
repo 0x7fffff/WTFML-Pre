@@ -97,15 +97,15 @@ void paint(QPainter &p, const QPointF &at, qreal scale, qreal ms, Face face, qre
     qreal sy = 1.0;
     if (t < 120) {
         sy = 1 - 0.10 * std::sin(kPi * seg(t, 0, 120));
-    } else if (t >= 620 && t < 760) {
-        sy = 1 - 0.10 * std::sin(kPi * seg(t, 620, 760));
-    } else if (t >= 760) {
-        sy = 1 + 0.02 * std::sin(2 * kPi * seg(t, 760, kCycleMs));  // 极轻的呼吸
+    } else if (t >= 620 && t < kLandedMs) {
+        sy = 1 - 0.10 * std::sin(kPi * seg(t, 620, kLandedMs));
+    } else if (t >= kLandedMs) {
+        sy = 1 + 0.02 * std::sin(2 * kPi * seg(t, kLandedMs, kCycleMs));  // 极轻的呼吸
     }
     const qreal sx = 1 + (1 - sy) * 0.8;
     // 眼神：900–1100 往右上看，停到 1800，1800–2000 回正；眨眼：1350–1490
-    const qreal gaze = sine(seg(t, 900, 1100)) - sine(seg(t, 1800, 2000));
-    const qreal eyeH = kEyeHeight + (kEyeShut - kEyeHeight) * std::sin(kPi * seg(t, 1350, 1490));
+    const qreal gaze = sine(seg(t, kGazeUpMs, kGazeHeldMs)) - sine(seg(t, kGazeBackMs, kGazeLevelMs));
+    const qreal eyeH = kEyeHeight + (kEyeShut - kEyeHeight) * std::sin(kPi * seg(t, kBlinkMs, kBlinkEndMs));
 
     p.save();
     p.translate(at);
