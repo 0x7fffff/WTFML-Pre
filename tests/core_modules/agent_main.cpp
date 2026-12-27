@@ -58,6 +58,7 @@ void runAgentMcpTrustTests();
 void runAgentMcpClientTests();
 void runAgentWebPolicyTests();
 void runAgentWebToolsTests();
+void runAgentWebSearchTests();
 void runAgentCommandToolsTests();
 void runAgentPerformanceTests();
 void runAgentInstancePathTests();
@@ -274,6 +275,7 @@ int main(int argc, char **argv) {
     runAgentMcpClientTests();
     runAgentWebPolicyTests();
     runAgentWebToolsTests();
+    runAgentWebSearchTests();
     runAgentCommandToolsTests();
     runAgentPerformanceTests();
     runAgentInstancePathTests();

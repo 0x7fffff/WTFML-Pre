@@ -297,6 +297,8 @@ set(PROJECT_SOURCES
     ${REPO_ROOT}/src/agent/AgentModToolEngineInternals.hpp
     ${REPO_ROOT}/src/agent/AgentWebPolicy.cpp
     ${REPO_ROOT}/src/agent/AgentWebPolicy.hpp
+    ${REPO_ROOT}/src/agent/AgentWebSearch.cpp
+    ${REPO_ROOT}/src/agent/AgentWebSearch.hpp
     ${REPO_ROOT}/src/agent/AgentWebTransport.hpp
     ${REPO_ROOT}/src/agent/QtAgentWebTransport.cpp
     ${REPO_ROOT}/src/agent/QtAgentWebTransport.hpp

@@ -280,6 +280,7 @@ set(HEADER_FILES
     src/agent/AgentModToolEngine.hpp
     src/agent/AgentModToolEngineInternals.hpp
     src/agent/AgentWebPolicy.hpp
+    src/agent/AgentWebSearch.hpp
     src/agent/AgentWebTransport.hpp
     src/agent/QtAgentWebTransport.hpp
     src/agent/AgentWebTools.hpp
@@ -708,6 +709,7 @@ set(SOURCE_FILES
     src/agent/AgentModToolEngineBisect.cpp
     src/agent/AgentModToolEngineVersion.cpp
     src/agent/AgentWebPolicy.cpp
+    src/agent/AgentWebSearch.cpp
     src/agent/QtAgentWebTransport.cpp
     src/agent/AgentWebTools.cpp
     src/agent/AgentCommandTools.cpp
