@@ -76,6 +76,7 @@ $env:QT_PLUGIN_PATH = 'D:\Qt\Qt\6.10.1\mingw_64\plugins'
 | `item-icons-1.20.1.png` | 1.20.1 的 27 个物品，size=64 | 25 个画出来；缺 `white_bed`、`shield` |
 | `item-icons-26.2.png` | 26.2 的同 27 个物品 | 26 个画出来；缺 `shield` |
 | `item-icons-mod-refurbished_furniture.png` | 26.2 + `refurbished_furniture` 的 12 个物品 | 12 个全画出来 |
+| `item-icons-26.2-composite.png` | 26.2 里用了 `composite` 的全部 33 个物品（16 种床 + 17 种收纳袋） | 33 个全画出来；`white_bed` 是连在一起的一整张（1 个连通块、1877 个不透明像素、不碰图标边） |
 | `compare-26.2.png` / `compare-1.20.1.png` | 13 个物品：上排真截图裁的、下排我们画的，都放大 6 倍 | 见下表 |
 
 对比表（重叠率 = 不透明区域的交并比，色差 = 两边都不透明的像素上 RGB 通道差的平均绝对值）：
@@ -99,3 +100,13 @@ $env:QT_PLUGIN_PATH = 'D:\Qt\Qt\6.10.1\mingw_64\plugins'
 - `piston` 那一格在真截图里被物品数量「3」盖着，多出来的 38 个像素全是那个数字（我的 672 个像素全落在截图里），避开那一块就是 1.000。
 - `chest` 的色差 10 比方块大：箱子的贴图每个面都有一圈 1 像素宽的暗边，游戏缩小 0.6 倍时走了 mipmap，边框糊开了；我们按最近邻取样，暗边框留着。轮廓完全一致。
 - 总图里没有 `grass_block`：这两张 JEI 截图里没有草方块那一格，换成了 `oak_door`、`oak_pressure_plate` 顶上。
+
+## composite 与 `transformation`
+
+26.2 的 `assets/minecraft/items/*.json` 里带 `transformation` 的共 67 条：
+
+- **16 种床**：`composite` 两个 `minecraft:model`（床头 + 床尾，床尾 `translation: [0,0,1]`）→ 画得出来；
+- **17 种收纳袋**（`bundle` 与 16 色）：`composite` 两个 `minecraft:model`，没有 `transformation` → 画得出来；
+- **16 种旗帜、17 种潜影盒、6 种头颅、盾、三叉戟、潮涌核心、8 种铜傀儡雕像**：`special` → 跳过（三叉戟那条是 `condition`，`special` 与 `model` 都在，取到可画的那支就画）。
+
+`transformation` 的平移单位是**格**（`[0,0,1]` = 挪 16 个模型单位）；四件套按 `平移 · 左旋 · 缩放 · 右旋` 合成矩阵，16 个数的写法按行主序读。同一个节点的 `transformation` 只算一次 —— 每层进 `collectItemModels()` 时把自己的那份并进累计值（`own`）再往下传，`composite` 循环里不再重复解析；否则 `minecraft:model` 子节点的变换会被叠两遍，床尾挪 2 格、两半之间空出一截（26.2 的 `item-icons-26.2.png` 上原来看得出来）。测试里对着「把平移直接写进 `elements` 坐标的单层模型」逐像素比，单层与嵌套两层各一条。
