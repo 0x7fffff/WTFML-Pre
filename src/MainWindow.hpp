@@ -212,6 +212,10 @@ public:
     void releaseHiddenCaches();
     /// 托盘左键：恢复收起前那个界面。
     void restoreFromTray();
+    /// 另一份启动器进程请我们把界面摆出来（它被目录锁挡住，见 util/LauncherInstance.hpp）：
+    /// 主窗关掉、只剩游戏日志窗时用户再双击启动器，走的就是这一条。@p file 是对方转过来的
+    /// 关联文件（没有就空串）。
+    void showFromAnotherInstance(const QString &file = QString());
     /// 账号就绪了（登录成功 / 选中离线账号）：收掉 HUD 那一行「登录后自动启动」，
     /// 装好等着启动的实例接着启动（HUD 修复 #2，只这一次）。
     void onAccountReady();
