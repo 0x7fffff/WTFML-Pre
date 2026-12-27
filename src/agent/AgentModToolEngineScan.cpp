@@ -935,23 +935,24 @@ AgentToolResult AgentModToolEngine::startAnalyzeOrVerify(const Pending &pending)
                            QCoreApplication::translate("AgentModToolEngine", "已有一个模组任务在运行。"),
                            QStringLiteral("transaction_conflict"));
     }
-    Run run;
-    run.pending = pending;
-    run.generation = ++m_generation;
-    m_run = run;
-    m_active = true;
+    // 只读分析按 call.id 记账：同批里两个分析可以并发，写任务在跑时上面那道闸照旧拒。
+    const Run run = beginReadRun(pending);
     if (pending.job == Job::Analyze) m_analysisClock.start();
     const Run captured = run;
     const QList<AgentHostModFile> mods = pending.mods;
     const QString modsDir = pending.modsDir;
     const AgentModCompat::Target target = pending.target;
     const QString sessionId = pending.context.sessionId;
-    (void)QtConcurrent::run([this, captured, mods, modsDir, target, sessionId] {
+    const QPointer<QObject> dispatcher = m_dispatcher;
+    const auto alive = m_alive;
+    (void)QtConcurrent::run([this, captured, mods, modsDir, target, sessionId, dispatcher, alive] {
+        if (!alive->load()) return;  // 引擎已随关窗销毁
         // 嵌套 JAR 也读：真要读时整批只起一个进程（内存里开嵌套条目），按会话与外层 SHA-1 缓存，
         // 第二次命中缓存零开销。不读的话 `fabric-api` 那些子模块会被成片报成“缺前置”。
         const LocalScan scan =
             scanMods(modsDir, mods, target, 60000, /*expandNested=*/true, sessionId);
-        post([this, captured, scan] {
+        if (!alive->load()) return;  // 扫描期间已关窗：不在后台线程碰 this
+        postGuarded(dispatcher, alive, [this, captured, scan] {
             if (!runAlive(captured)) return;
             if (captured.pending.job == Job::Analyze) {
                 if (!captured.pending.platform || m_modHost == nullptr) {
@@ -988,8 +989,9 @@ void AgentModToolEngine::beginPlatformLookup(Run run, const LocalScan &scan) {
     const bool started = m_modHost->lookupModPlatform(
         run.pending.context.instanceId, run.pending.target.gameVersion,
         run.pending.target.loaderVersion, run.pending.target.loader, sha1s,
-        [this, run, scan](const QList<AgentModCompat::PlatformEntry> &entries,
-                          const QString &problem) {
+        [this, run, scan, alive = m_alive](const QList<AgentModCompat::PlatformEntry> &entries,
+                                           const QString &problem) {
+            if (!alive->load()) return;  // 引擎已随关窗销毁
             post([this, run, scan, entries, problem] {
                 if (!runAlive(run)) return;
                 if (run.pending.job == Job::Analyze) {
@@ -1062,6 +1064,19 @@ void AgentModToolEngine::finishAnalyze(Run run, const LocalScan &scan,
     // 依赖图单独缓存：这里只放引用与指纹，边表走 mods.dependencyGraph 按需取。
     // 指纹绑这份清单（文件名 + 大小 + 启用状态），改了模组旧图就作废。
     const AgentModGraph::Graph graph = AgentModGraph::build(scan.files, run.pending.target);
+    // #498：图本身也缓存下来（键与 `mods.dependencyGraph` 现算的那一个同口径）。不缓存的话，
+    // 紧接着的 `mods.dependencyGraph` 必然未命中，在主线程同步重扫全部 JAR 并起 PowerShell 扫
+    // 嵌套包（最长卡 15 秒）。扫描被截断时不记键：下一次照旧重扫。
+    m_graph = graph;
+    m_graphTruncated = scan.truncated;
+    m_graphCacheKey = scan.truncated
+                          ? QString()
+                          : QString::fromUtf8(QJsonDocument(QJsonArray{
+                                run.pending.context.instanceId, run.pending.workspaceId,
+                                run.pending.listingHash, run.pending.target.gameVersion,
+                                run.pending.target.loader, run.pending.target.loaderVersion,
+                                run.pending.target.javaMajor})
+                                                   .toJson(QJsonDocument::Compact));
     // 问题列表与图绑同一个指纹：`mods.listIssues` 拿旧 graphRef 来问时整份作废。
     // 另存一份分析开始时的顶层清单指纹：graphRef 对得上但模组增删/启停变了，也按过期处理。
     m_issues = allIssues;

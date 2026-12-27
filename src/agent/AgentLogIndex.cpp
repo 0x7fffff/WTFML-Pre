@@ -70,7 +70,9 @@ QString lineText(const QByteArray &raw) {
 bool buildIndex(const QString &path, const QFileInfo &info, CacheEntry *entry, QString *problem) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        if (problem != nullptr) *problem = tr("日志读不动。");
+        if (problem != nullptr) {
+            *problem = QCoreApplication::translate("AgentLogIndex", "无法读取日志。");
+        }
         return false;
     }
     entry->offsets.clear();
@@ -92,7 +94,9 @@ bool buildIndex(const QString &path, const QFileInfo &info, CacheEntry *entry, Q
     // 丢掉文件末尾的偏移，空文件也计为零行。
     if (entry->offsets.constLast() >= info.size()) entry->offsets.removeLast();
     if (file.error() != QFileDevice::NoError) {
-        if (problem != nullptr) *problem = tr("日志读不动。");
+        if (problem != nullptr) {
+            *problem = QCoreApplication::translate("AgentLogIndex", "无法读取日志。");
+        }
         return false;
     }
     entry->complete = position >= info.size() && entry->offsets.size() <= kMaxIndexLines;
@@ -106,7 +110,9 @@ bool buildIndex(const QString &path, const QFileInfo &info, CacheEntry *entry, Q
 bool ensureIndex(const QString &path, CacheEntry *out, QString *problem) {
     const QFileInfo info(path);
     if (!info.exists() || !info.isFile()) {
-        if (problem != nullptr) *problem = tr("日志文件不存在。");
+        if (problem != nullptr) {
+            *problem = QCoreApplication::translate("AgentLogIndex", "日志文件不存在。");
+        }
         return false;
     }
     const qint64 size = info.size();
@@ -168,7 +174,7 @@ bool search(const QString &path, const SearchOptions &options, SearchResult *res
     }
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        if (problem != nullptr) *problem = tr("日志读不动。");
+        if (problem != nullptr) *problem = tr("无法读取日志。");
         return false;
     }
     const int before = qBound(0, options.before, 10);
@@ -333,7 +339,7 @@ bool readRange(const QString &path, int startLine, int lineCount, int maxChars, 
     }
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        if (problem != nullptr) *problem = tr("日志读不动。");
+        if (problem != nullptr) *problem = tr("无法读取日志。");
         return false;
     }
     const int lastRequestedLine = startLine + count - 1;
@@ -355,7 +361,7 @@ bool readRange(const QString &path, int startLine, int lineCount, int maxChars, 
         QByteArray raw = file.readLine(maxBytes);
         if (raw.isEmpty()) {
             if (file.error() != QFileDevice::NoError) {
-                if (problem != nullptr) *problem = tr("日志读不动。");
+                if (problem != nullptr) *problem = tr("无法读取日志。");
                 return false;
             }
             range->truncated = true;

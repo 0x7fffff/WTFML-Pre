@@ -23,12 +23,18 @@
 namespace {
 
 constexpr int kMaxCauseChain = 8;
+/// `Caused by:` 后面那段消息的上限：一眼够判断，细节留在 `crash.readFull`。
+constexpr int kMaxCauseMessageChars = 240;
 constexpr int kMaxStackClasses = 40;
+/// 给模型的关键帧数：只给前几帧非 JVM 的（`包.类.方法`，不带文件名与行号），
+/// 多了也只是多烧 token（#499 第 3 项）。
+constexpr int kMaxStackFrames = 12;
 constexpr int kMaxSuspects = 8;
 constexpr int kMaxRulesInReport = 8;
 constexpr int kMaxRecommendations = 8;
 constexpr int kMaxFailureRegionChars = 8000;
-constexpr int kMaxExcerptChars = 400;
+/// 证据摘录：400 字只够看个开头，`Caused by` 那句常常被截在中间（#499 第 3 项）。
+constexpr int kMaxExcerptChars = 1200;
 constexpr int kMaxModList = 2000;
 constexpr int kMaxModLoadingFailures = 20;
 constexpr int kMaxMissingPaths = 20;
@@ -58,6 +64,29 @@ QString uncaughtExceptionType(const QString &trimmed) {
     const auto match = pattern.match(trimmed);
     if (!match.hasMatch()) return QString();
     return exceptionType(match.captured(1));
+}
+
+/// `<类型>: <消息>` 里类型后面那段；没有消息就回空串。
+QString exceptionMessage(const QString &text, const QString &type) {
+    const QString trimmed = text.trimmed();
+    const int at = type.isEmpty() ? -1 : trimmed.indexOf(type);
+    if (at < 0) return QString();
+    QString rest = trimmed.mid(at + type.size()).trimmed();
+    while (rest.startsWith(QLatin1Char(':')) || rest.startsWith(QLatin1Char(';'))) {
+        rest = rest.mid(1).trimmed();
+    }
+    return rest.left(kMaxCauseMessageChars);
+}
+
+/// JVM 自己的帧：给模型看关键帧时先滤掉，不然前几帧全是 `java.util` 的样板。
+bool isJvmFrame(const QString &frame) {
+    static const QStringList prefixes{QStringLiteral("java."), QStringLiteral("javax."),
+                                     QStringLiteral("jdk."), QStringLiteral("sun."),
+                                     QStringLiteral("com.sun.")};
+    for (const QString &prefix : prefixes) {
+        if (frame.startsWith(prefix)) return true;
+    }
+    return false;
 }
 
 bool looksLikeReportHeader(const QString &trimmed) {
@@ -189,6 +218,7 @@ struct FailureLine {
     QString trimmed;
     QString level;      ///< 所在块的级别（INFO / WARN / ERROR / FATAL；认不出为空）
     QString type;       ///< 这一行点名的异常类型（没有就空）
+    QString message;    ///< 与 `type` 对应的异常消息（已截断，没有就空）
     bool causedBy = false;
     bool frame = false;
     bool uncaught = false;
@@ -460,11 +490,16 @@ Parsed parse(const QString &text, bool truncated) {
             if (trimmed.startsWith(QStringLiteral("Caused by:"))) {
                 record.causedBy = true;
                 record.type = exceptionType(trimmed.mid(10));
+                if (!record.type.isEmpty()) {
+                    record.message = exceptionMessage(trimmed.mid(10), record.type);
+                }
             } else if (trimmed.startsWith(QStringLiteral("Exception in thread"))) {
                 record.uncaught = true;
                 record.type = uncaughtExceptionType(trimmed);
+                if (!record.type.isEmpty()) record.message = exceptionMessage(trimmed, record.type);
             } else if (!record.frame) {
                 record.type = exceptionType(trimmed);
+                if (!record.type.isEmpty()) record.message = exceptionMessage(trimmed, record.type);
             }
             if (!record.type.isEmpty()) {
                 record.noise = !AgentDiagnosticProjection::nonFatalLaunchKind(
@@ -634,13 +669,17 @@ Parsed parse(const QString &text, bool truncated) {
         if (!anchorType.isEmpty()) {
             parsed.exception = anchorType;
             parsed.causeChain.prepend(anchorType);
+            parsed.causeMessages.prepend(failureLines.at(anchor).message);
         }
         // 异常链：报告里 `Caused by:` 在 `-- Head --` 段里（失败区之外），整份都要收；日志里只收
         // 锚点之后那几行，早先无害块里的原因不混进来。
         for (int i = logMode ? anchor : 0; i < failureLines.size(); ++i) {
             const FailureLine &item = failureLines.at(i);
             if (!item.causedBy || item.type.isEmpty()) continue;
+            const bool fresh = !parsed.causeChain.contains(item.type) &&
+                               parsed.causeChain.size() < kMaxCauseChain;
             addUnique(&parsed.causeChain, item.type, kMaxCauseChain);
+            if (fresh) parsed.causeMessages.append(item.message);
         }
         // 失败区与栈帧：从锚点到下一个 "-- " 段之前 —— 报告尾部的模组清单不算"在这段失败里提到过"。
         for (int i = anchor; i < failureLines.size(); ++i) {
@@ -855,6 +894,7 @@ Snapshot build(const SnapshotInput &input) {
     struct Row {
         QString modId;
         QString version;
+        QString fileName;
         QString role;
         double confidence = 0.0;
         QString basis;
@@ -881,6 +921,19 @@ Snapshot build(const SnapshotInput &input) {
         }
         Row row;
         row.modId = draft.modId;
+        // 文件名与版本同源：报告里的模组清单优先，其次是调用方给的映射。
+        // `useCurrent` 时若调用方还没按当前日志解析，只查 `activeParsed.modList`，避免混入旧报告文件名。
+        const bool sameSource = !useCurrent || input.parsed.rawText == input.currentLaunchText;
+        for (const ModEntry &entry : activeParsed.modList) {
+            if (entry.fileName.isEmpty()) continue;
+            if (entry.modId.compare(draft.modId, Qt::CaseInsensitive) == 0) {
+                row.fileName = entry.fileName;
+                break;
+            }
+        }
+        if (row.fileName.isEmpty() && sameSource) {
+            row.fileName = input.modFileNames.value(draft.modId.toLower());
+        }
         if (useCurrent) {
             row.version = currentVersions.value(draft.modId.toLower());
         } else {
@@ -953,17 +1006,44 @@ Snapshot build(const SnapshotInput &input) {
     for (const Row &row : rows) {
         QJsonArray refs{sourceEvidenceId};
         if (row.tier == 2 && !mappingEvidenceId.isEmpty()) refs.append(mappingEvidenceId);
-        suspects.append(QJsonObject{
-            {QStringLiteral("modId"), row.modId},
-            {QStringLiteral("version"), row.version},
-            {QStringLiteral("role"), row.role},
-            {QStringLiteral("confidence"), row.confidence},
-            {QStringLiteral("confidenceBasis"), row.basis},
-            {QStringLiteral("evidence"), refs}});
+        QJsonObject suspect{{QStringLiteral("modId"), row.modId},
+                            {QStringLiteral("version"), row.version},
+                            {QStringLiteral("role"), row.role},
+                            {QStringLiteral("confidence"), row.confidence},
+                            {QStringLiteral("confidenceBasis"), row.basis},
+                            {QStringLiteral("evidence"), refs}};
+        // 文件名给全：`mods.setEnabled` / `mods.resolveProject` 认的是文件名，
+        // 没有它模型得再跑一次需用户确认的 `mods.list(detail: full)`（#499 第 3 项）。
+        if (!row.fileName.isEmpty()) suspect.insert(QStringLiteral("fileName"), row.fileName);
+        suspects.append(suspect);
     }
 
     QJsonArray causeChain;
     for (const QString &type : activeParsed.causeChain) causeChain.append(type);
+    // 类型名 + 消息一起给：只有类型名时模型得再跑 crash.readFull 才能说清“错在哪”。
+    QJsonArray causes;
+    for (int i = 0; i < activeParsed.causeChain.size(); ++i) {
+        QJsonObject cause{{QStringLiteral("type"), activeParsed.causeChain.at(i)}};
+        if (i < activeParsed.causeMessages.size() && !activeParsed.causeMessages.at(i).isEmpty()) {
+            cause.insert(QStringLiteral("message"), activeParsed.causeMessages.at(i));
+        }
+        causes.append(cause);
+    }
+    // 关键帧：`包.类.方法`，不带文件名与行号，也不带本机路径。
+    QJsonArray stackFrames;
+    for (const QString &frame : activeParsed.stackClasses) {
+        if (stackFrames.size() >= kMaxStackFrames) break;
+        if (isJvmFrame(frame)) continue;
+        stackFrames.append(frame);
+    }
+    // mixin 配置归属：配置名 → {模组 id, 文件名}。`repair.verify` 的 `mixinOwners` 是同一形状。
+    QJsonObject mixinOwners;
+    for (auto it = input.mixinOwners.constBegin(); it != input.mixinOwners.constEnd(); ++it) {
+        QJsonObject owner{{QStringLiteral("modId"), it.value()}};
+        const QString fileName = input.mixinOwnerFiles.value(it.key());
+        if (!fileName.isEmpty()) owner.insert(QStringLiteral("fileName"), fileName);
+        mixinOwners.insert(it.key(), owner);
+    }
     QJsonArray missingPaths;
     for (const QString &path : activeParsed.missingPaths) missingPaths.append(path);
     QJsonArray recommended;
@@ -998,9 +1078,12 @@ Snapshot build(const SnapshotInput &input) {
                      {QStringLiteral("description"), activeParsed.description},
                      {QStringLiteral("exception"), activeParsed.exception},
                      {QStringLiteral("causeChain"), causeChain},
+                     {QStringLiteral("causes"), causes},
                      {QStringLiteral("stackFrameCount"), int(activeParsed.stackClasses.size())},
+                     {QStringLiteral("stackFrames"), stackFrames},
                      {QStringLiteral("missingPaths"), missingPaths}}},
         {QStringLiteral("suspects"), suspects},
+        {QStringLiteral("mixinOwners"), mixinOwners},
         {QStringLiteral("matchedRules"), ruleIds},
         {QStringLiteral("recommendedTests"), recommended},
         {QStringLiteral("suggestedAction"), suggestedAction},

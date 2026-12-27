@@ -409,6 +409,52 @@ bool AgentLauncherTools::isLauncherTool(const QString &internalName) {
 
 AgentLauncherTools::AgentLauncherTools(AgentLauncherHost *host, ContextProvider provider)
     : m_host(host), m_provider(std::move(provider)) {}
+
+AgentLauncherTools::~AgentLauncherTools() { m_alive->store(false); }
+
+AgentToolResult AgentLauncherTools::runHostAsync(
+    const Agent::ToolCall &call, const QString &pendingSummary, const QString &startErrorCode,
+    const std::function<bool(const AgentToolSink &sink, QString *problem)> &begin) {
+    struct Slot {
+        bool returned = false;  ///< begin() 已经返回（之后的回调才是异步交付）
+        bool has = false;
+        AgentToolResult result;
+    };
+    const auto slot = std::make_shared<Slot>();
+    const auto alive = m_alive;
+    m_async.insert(call.id, call);
+    const AgentToolSink sink = [this, call, slot, alive](const Agent::ToolCall &,
+                                                         const AgentToolResult &result) {
+        if (!alive->load()) return;  // 引擎已随关窗销毁
+        if (!slot->returned) {
+            // 宿主当场就给了答案：等 begin() 返回后由调用方直接交回，不走 sink。
+            slot->has = true;
+            slot->result = result;
+            return;
+        }
+        if (!m_async.contains(call.id)) return;  // 已取消
+        deliver(call, result);
+    };
+    QString problem;
+    const bool started = begin(sink, &problem);
+    slot->returned = true;
+    if (!started) {
+        m_async.remove(call.id);
+        return errorResult(Agent::ErrorKind::ToolError,
+                           problem.isEmpty()
+                               ? QCoreApplication::translate("AgentLauncherTools", "操作没有开始。")
+                               : problem,
+                           startErrorCode);
+    }
+    if (slot->has) {
+        m_async.remove(call.id);
+        return slot->result;
+    }
+    AgentToolResult pending;
+    pending.status = AgentToolResult::Status::Pending;
+    pending.summary = pendingSummary;
+    return pending;
+}
 QJsonArray AgentLauncherTools::schemas() const {
     QJsonArray result;
     for (const AgentToolSpec &item : specs()) {
@@ -426,6 +472,13 @@ bool AgentLauncherTools::handles(const QString &internalName) const {
     return isLauncherTool(internalName);
 }
 
+bool AgentLauncherTools::allowsConcurrentRead(const Agent::ToolCall &call) const {
+    // 只读调用之间不共享在飞状态：`m_async` 按 call.id 记账，`resources.search` 的那一份
+    // 汇总也是每次调用自己的。写类工具到不了这里（Loop 只对只读/联网读问这一句）。
+    Q_UNUSED(call);
+    return true;
+}
+
 void AgentLauncherTools::cancelPending() {
     // 卡片作废：宿主里那几份 plan 一并丢掉（含下载地址，不留到下一次新预览）。
     for (const Pending &pending : std::as_const(m_pending)) {
@@ -441,7 +494,7 @@ void AgentLauncherTools::cancelPending() {
     for (const Agent::ToolCall &call : calls) {
         m_sink(call, errorResult(Agent::ErrorKind::Cancelled,
                                  QCoreApplication::translate("AgentLauncherTools",
-                                                             "本次资源操作已取消。")));
+                                                             "本次操作已取消。")));
     }
 }
 

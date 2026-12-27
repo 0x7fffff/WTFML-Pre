@@ -75,7 +75,8 @@ QJsonObject InstanceFacts::toJson() const {
                        {QStringLiteral("autoMemory"), autoMemory},
                        {QStringLiteral("modCount"), modCount},
                        {QStringLiteral("disabledModCount"), disabledModCount},
-                       {QStringLiteral("running"), running}};
+                       {QStringLiteral("running"), running},
+                       {QStringLiteral("installing"), installing}};
     if (requiredJavaMajor > 0) object.insert(QStringLiteral("requiredJavaMajor"), requiredJavaMajor);
     if (usedJavaMajor > 0) object.insert(QStringLiteral("usedJavaMajor"), usedJavaMajor);
     // 来源与冲突跟版本一起给：模型不必猜这个数字是用户确认过的还是从目录名推出来的。
@@ -833,6 +834,7 @@ QJsonObject integrity(const VersionIntegrity::Report &report, const InstanceFact
     QJsonObject object{{QStringLiteral("kind"), QStringLiteral("integrity")},
                        {QStringLiteral("instance"), facts.toJson()},
                        {QStringLiteral("checked"), report.checked},
+                       {QStringLiteral("truncated"), report.truncated},
                        {QStringLiteral("missing"), report.missing()},
                        {QStringLiteral("corrupt"), report.corrupt()},
                        {QStringLiteral("ok"), report.ok()},

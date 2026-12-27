@@ -292,11 +292,21 @@ void AgentExecutionController::recordEvidence(const Agent::ToolCall &call,
             if (!result.data.contains(key)) continue;
             diagnosis.insert(key, result.data.value(key));
         }
+        // `diagnostics.crashSnapshot` 把 `phase` 放在 `data.crash.phase` 里（#501 第 7 节）。
+        if (!diagnosis.contains(QStringLiteral("phase"))) {
+            const QString crashPhase = result.data.value(QStringLiteral("crash"))
+                                           .toObject()
+                                           .value(QStringLiteral("phase"))
+                                           .toString();
+            if (!crashPhase.isEmpty()) diagnosis.insert(QStringLiteral("phase"), crashPhase);
+        }
         if (!diagnosis.isEmpty()) {
             m_repairState.diagnosis = diagnosis;
             const QString faultType = AgentRepairState::faultTypeOf(diagnosis);
+            const QString stage = diagnosis.value(QStringLiteral("stage")).toString();
             m_repairState.requiredMilestone = AgentRepairState::milestoneForFault(
-                faultType, diagnosis.value(QStringLiteral("stage")).toString());
+                faultType,
+                stage.isEmpty() ? diagnosis.value(QStringLiteral("phase")).toString() : stage);
         }
     }
     if (onRepairStateChanged) onRepairStateChanged(m_repairState);

@@ -97,6 +97,8 @@ AgentTestLaunchToolEngine::AgentTestLaunchToolEngine(AgentLaunchHost *host,
                                                      ContextProvider provider)
     : m_host(host), m_provider(std::move(provider)) {}
 
+AgentTestLaunchToolEngine::~AgentTestLaunchToolEngine() { m_alive->store(false); }
+
 QList<AgentToolSpec> AgentTestLaunchToolEngine::specs() {
     return {spec()};
 }
@@ -497,7 +499,8 @@ AgentToolResult AgentTestLaunchToolEngine::resolveApproval(const QString &approv
     options.sessionId = pending.context.sessionId;
     const bool started = m_host->startTestLaunch(
         pending.context.instanceId, pending.workspaceId, options,
-        [this, activeCall](const AgentTestLaunchSummary &summary) {
+        [this, activeCall, alive = m_alive](const AgentTestLaunchSummary &summary) {
+            if (!alive->load()) return;  // 引擎已随关窗销毁
             if (!m_active) return;  // 已取消/换代  // i18n-ignore
             m_active = false;
             m_activeCall = {};

@@ -473,7 +473,7 @@ AgentToolResult AgentLauncherTools::handleLogsTail(const Agent::ToolCall &call,
         }
         if (!readTailCapped(source->path, kSnapshotLogTailBytes, &text, nullptr, nullptr)) {
             return errorResult(Agent::ErrorKind::ToolError,
-                               QCoreApplication::translate("AgentLauncherTools", "日志读不动。"),
+                               QCoreApplication::translate("AgentLauncherTools", "无法读取日志。"),
                                QStringLiteral("not_found"));
         }
         text = lastLogLines(text, bounded).join(QLatin1Char('\n'));
@@ -737,7 +737,7 @@ AgentToolResult AgentLauncherTools::handleLogsReadRange(const Agent::ToolCall &c
                                         .toInt(kLogRangeLinesDefault),
                                  AgentLogIndex::maxLinesLimit());
     // 字符预算的上限跟着索引走（256 KB）：schema 与 handler 两边都不再夹在默认值上，
-    // 默认值仍是 4096 —— 模型不写就一页 4 KB，写了就能一次读完。
+    // 默认值见 `kLogRangeCharsDefault` —— 模型不写就按默认页读，写了就能一次读完。
     const int charBudget = qBound(1, call.arguments.value(QStringLiteral("maxChars"))
                                          .toInt(kLogRangeCharsDefault),
                                   AgentLogIndex::maxCharsLimit());
@@ -822,8 +822,9 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
     }
     QString problem;
     AgentDiagnosticProjection::InstanceFacts facts;
+    bool hasInstanceFacts = false;
     if (context.serverPath.isEmpty()) {
-        m_host->instanceFacts(context.instanceId, &facts, &problem);
+        hasInstanceFacts = m_host->instanceFacts(context.instanceId, &facts, &problem);
         facts.instanceId = context.instanceId;
     } else {
         facts.instanceId = context.serverId;
@@ -869,7 +870,7 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
         const AgentHostLogSource &source = sources.constFirst();
         if (!readTailCapped(source.path, kSnapshotLogTailBytes, &text, &bytes, &truncated)) {
             return errorResult(Agent::ErrorKind::ToolError,
-                               QCoreApplication::translate("AgentLauncherTools", "日志读不动。"),
+                               QCoreApplication::translate("AgentLauncherTools", "无法读取日志。"),
                                QStringLiteral("not_found"));
         }
         label = source.label;
@@ -999,6 +1000,9 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
     input.currentLaunchText = currentLaunchText;
     for (const AgentCrashSnapshot::ModEntry &entry : input.parsed.modList) {
         input.modVersions.insert(entry.modId.toLower(), entry.version);
+        if (!entry.fileName.isEmpty()) {
+            input.modFileNames.insert(entry.modId.toLower(), entry.fileName);
+        }
     }
     // 只在文本真的点名了 mixin 配置时才扫 JAR：那是这个工具里唯一要起外部进程的一步。
     if (!context.instanceId.isEmpty() && !input.parsed.mixinConfigs.isEmpty()) {
@@ -1009,7 +1013,17 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
             const QList<AgentMixinOwnership::Entry> owners =
                 AgentMixinOwnership::scan(modsPath, kMixinScanMaxJars, &skipped, &mixinProblem);
             for (const AgentMixinOwnership::Entry &entry : owners) {
-                if (!entry.modId.isEmpty()) input.mixinOwners.insert(entry.config, entry.modId);
+                if (entry.modId.isEmpty()) continue;
+                input.mixinOwners.insert(entry.config, entry.modId);
+                if (!entry.fileName.isEmpty()) {
+                    input.mixinOwnerFiles.insert(entry.config, entry.fileName);
+                    // mixin 扫到的 JAR 文件名也能给 `suspects[].fileName` 兜底：
+                    // Fabric / 日志里的模组清单不带文件名。
+                    const QString key = entry.modId.toLower();
+                    if (!input.modFileNames.contains(key)) {
+                        input.modFileNames.insert(key, entry.fileName);
+                    }
+                }
             }
         }
     }
@@ -1017,6 +1031,10 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
     QJsonObject data = snapshot.json;
     if (context.serverPath.isEmpty()) data.insert(QStringLiteral("instanceId"), context.instanceId);
     else data.insert(QStringLiteral("serverId"), context.serverId);
+    // 已查得的实例事实直接带上：OOM 与 Java 崩溃原本还要再跑一次 `instance.context` / `settings.get`
+    // 才能拿到内存与 Java 需求（#499 第 3 项）。读不到实例事实时不给这个键 —— 一份全 0 的摘要
+    // 会被读成「没装模组」。服务端会话没有实例事实，同样不给。
+    if (hasInstanceFacts) data.insert(QStringLiteral("instance"), facts.toJson());
     if (sourceKind == QStringLiteral("game-log") &&
         input.parsed.kind == QStringLiteral("game-log")) {
         // 来源为普通游戏日志时，须上一次启动确实异常退出（与 diagnostics.crash 同判据）才算崩溃。

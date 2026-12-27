@@ -100,13 +100,17 @@ void AgentController::onSend(const QString &text,
             m_page->showNotice(QCoreApplication::translate("AgentController",
                                                           "正在确认当前模型是否支持图片输入…"));
         }
+        // #498：发起时的会话记下来；实测回来时已经换过会话就作废，不能把旧会话的消息与附件
+        // 发进新打开的那一条。
+        const QString probeSessionId = m_session.meta.id;
         requestImageProbe(
             m_profile.baseUrl, m_profile.model, m_profile.authMode, currentApiKey(),
             qMin(m_profile.timeoutSec, 30),
-            [this, trimmed, encoded, fromHud, attachSkills](bool ok, bool supported,
-                                                           const QString &summary) {
+            [this, trimmed, encoded, fromHud, attachSkills, probeSessionId](
+                bool ok, bool supported, const QString &summary) {
                 Q_UNUSED(supported);  // 结论已经记进缓存，预检那边按缓存判
                 m_imageProbePending = false;
+                if (!probeSessionId.isEmpty() && probeSessionId != m_session.meta.id) return;
                 if (!ok) {
                     showImageProbeBlocked(summary);
                     return;
@@ -239,6 +243,14 @@ void AgentController::proceedSend(const QString &trimmed, const QList<EncodedAtt
             "diagnostics.crashSnapshot.")
             .arg(unavailable.join(QStringLiteral(", ")));
     }
+    // 首轮带上锁定实例的概况（#499 第 4 项）：非崩溃提问的第一轮必跑一次 `instance.context`
+    // 才能拿到 MC 版本与加载器。只在本会话的第一条用户消息上给一次，读不到实例事实就不给。
+    if (m_session.messages.isEmpty()) {
+        const QString summary = lockedInstanceSummary();
+        if (!summary.isEmpty()) {
+            user.modelContext += QLatin1Char('\n') + summary;
+        }
+    }
     // 上一次处置还没收尾（重启过、或者用户隔了一会儿又说"继续"）：把已知状态带给模型，
     // 它就不必靠聊天记忆猜下一步，也不会把同一份证据重采一遍。这段只进 `modelContext`，
     // 用户气泡里看到的还是他自己写的那句话；发一次就清，之后的消息不再重复带（#221 第 4 项）。
@@ -316,7 +328,25 @@ void AgentController::proceedSend(const QString &trimmed, const QList<EncodedAtt
 }
 
 void AgentController::onStop() {
+    // #498：实测没回来之前循环并不忙（看门狗最长 35 秒），停止键要收掉这次实测，
+    // 否则附件会自己发出去。
+    if (m_imageProbePending) {
+        cancelImageProbe();
+        const QString notice = QCoreApplication::translate(
+            "AgentController", "已取消图片输入实测，附件仍保留在输入框。");
+        if (m_page != nullptr) m_page->showNotice(notice);
+        emit hudNotice(notice);
+        return;
+    }
     if (!m_loop->busy()) return;
+    // #498：提交正在写回实例文件时拒绝停止（引擎那一侧也拒），强杀会留下半份事务。
+    if (m_compositeEngine != nullptr && m_compositeEngine->committing()) {
+        const QString notice = QCoreApplication::translate(
+            "AgentController", "文件正在提交，无法安全停止；提交结束后会照常给出结果。");
+        if (m_page != nullptr) m_page->showNotice(notice);
+        emit hudNotice(notice);
+        return;
+    }
     m_loop->cancel();
     m_saveTimer->stop();
     flushSave(true);

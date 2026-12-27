@@ -35,6 +35,7 @@
 #include <QSet>
 #include <QString>
 
+#include <atomic>
 #include <functional>
 #include <memory>
 
@@ -49,6 +50,7 @@ public:
     AgentModToolEngine(AgentLauncherHost *launcherHost, AgentModHost *modHost,
                        ContextProvider provider, QObject *dispatcher = nullptr,
                        AgentLaunchHost *launchHost = nullptr);
+    ~AgentModToolEngine() override;
 
     static QList<AgentToolSpec> specs();
     void setArtifactStore(AgentArtifactStore *store) { m_artifacts = store; }
@@ -63,6 +65,8 @@ public:
     void cancelPending() override;
     bool handles(const QString &internalName) const override;
     void setCompletionSink(AgentToolSink sink) override { m_sink = std::move(sink); }
+    /// 只读联网查询按 call.id 记账，可以同批并发；写任务与二分不在其中（#499 第 2 项）。
+    bool allowsConcurrentRead(const Agent::ToolCall &call) const override;
 
     void setHosts(AgentLauncherHost *launcherHost, AgentModHost *modHost,
                   AgentLaunchHost *launchHost = nullptr) {
@@ -218,7 +222,8 @@ private:
         QString problem;
     };
 
-    /// 一次已开始的作业（同时最多一个）。
+    /// 一次已开始的作业。写任务（安装、二分、核心修复）同时最多一个；只读联网任务按
+    /// `call.id` 记账，同批里可以并发（#499 第 2 项）。
     struct Run {
         Pending pending;
         QString stagingDir;
@@ -237,6 +242,8 @@ private:
         QHash<QString, QString> workspaceSha1ToFile;
         QHash<QString, QString> keptBySameSha1;
         QJsonArray preSkippedDependencies;
+        /// 只读联网任务：存活与否按 `m_readRuns` 里的 call.id 记，不占 `m_active` 那个单槽。
+        bool concurrent = false;
     };
 
     /// 这一发会不会把标识（SHA-1 / 项目号）发给平台：会话放行只记这几类。
@@ -276,16 +283,18 @@ private:
     AgentToolResult handleDependencyGraph(const Agent::ToolCall &call,
                                           const AgentToolContext &context);
     AgentToolResult handleListIssues(const Agent::ToolCall &call, const AgentToolContext &context);
-    void startInstall(const Pending &pending);
+    /// 放行之后真正开工的三条路（#498）：返回 Pending 或当场就有的终态 —— 已有作业在跑时
+    /// 直接回 `transaction_conflict`，不再假挂起等一个永远不会来的回调。
+    AgentToolResult startInstall(const Pending &pending);
     AgentToolResult versionPage(const Pending &pending, const QJsonArray &versions) const;
     /// `mods.listVersions`：异步拉平台版本列表（不含下载地址）。
     AgentToolResult startVersionList(const Pending &pending);
     /// `mods.projectInfo`：异步按项目号问平台的项目身份（标题、slug、支持的加载器与游戏版本）。
     AgentToolResult startProjectInfo(const Pending &pending);
-    void startRepairCore(const Pending &pending);
+    AgentToolResult startRepairCore(const Pending &pending);
     /// `instance.repairCore` 的审批请求（实现在 `AgentModToolEngineInstall.cpp`）。
     AgentToolResult requestRepairCore(const Agent::ToolCall &call, const AgentToolContext &context);
-    void startBisect(const Pending &pending);
+    AgentToolResult startBisect(const Pending &pending);
     void bisectNext();
     void onBisectLaunchDone(const AgentTestLaunchSummary &summary, const QString &problem);
     void finishBisect();
@@ -313,12 +322,21 @@ private:
     static QString listingFingerprint(const QList<AgentHostModEntry> &entries);
 
     void deliver(const Agent::ToolCall &call, const AgentToolResult &result);
+    /// 挂起结果里那句「正在…」；@p summary 为空时用默认那句。
+    static AgentToolResult pendingResult(const QString &summary);
     void finishWithError(Run run, Agent::ErrorKind kind, const QString &message,
                          const QString &errorCode = QString(),
                          const QJsonObject &extra = QJsonObject());
     void finishWithData(Run run, const QJsonObject &data, const QString &summary);
+    static void postGuarded(const QPointer<QObject> &dispatcher,
+                            const std::shared_ptr<std::atomic_bool> &alive,
+                            const std::function<void()> &work);
     void post(const std::function<void()> &work);
     bool runAlive(const Run &run) const;
+    /// 起一个并发的只读任务：按 call.id 记账，别的只读任务照样能起；写任务在跑时由调用方先拒。
+    Run beginReadRun(const Pending &pending);
+    /// 结束在飞的任务：并发的那一发按 call.id 销账，写任务才动 `m_active`。
+    void endRun(const Run &run);
     void cleanupStaging(const QString &stagingDir);
     QString workspaceModsDir(const AgentWorkspaceRecord &workspace) const;
 
@@ -359,4 +377,10 @@ private:
     bool m_active = false;
     Run m_run;
     int m_generation = 0;
+    /// 并发的只读联网任务：call.id → generation。取消时整张清空，迟到的回调按 `runAlive` 丢弃。
+    QHash<QString, int> m_readRuns;
+    int m_readGeneration = 0;
+    /// 存活令牌（#498）：宿主回调是异步的，引擎在 `AgentController::shutdown()` 里被删掉之后
+    /// 晚到的回调靠它直接返回，不去碰已销毁的成员。
+    std::shared_ptr<std::atomic_bool> m_alive = std::make_shared<std::atomic_bool>(true);
 };

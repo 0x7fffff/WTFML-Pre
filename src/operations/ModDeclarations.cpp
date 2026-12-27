@@ -80,12 +80,16 @@ QJsonValue quiltRange(const QJsonArray &list, const QString &id, QString *proble
                 if (one.isString()) ranges.append(one.toString());
             }
         } else if (problem != nullptr) {
-            *problem = tr("Quilt 的 %1 依赖版本不是字符串或数组").arg(id);
+            *problem = QCoreApplication::translate("ModDeclarations",
+                                                   "Quilt 的 %1 依赖版本不是字符串或数组").arg(id);
         }
     }
     ranges.removeDuplicates();
     if (ranges.size() > 1) {
-        if (problem != nullptr) *problem = tr("Quilt 的 %1 有多个不同的版本范围").arg(id);
+        if (problem != nullptr) {
+            *problem = QCoreApplication::translate("ModDeclarations",
+                                                   "Quilt 的 %1 有多个不同的版本范围").arg(id);
+        }
         return QJsonValue();
     }
     return ranges.isEmpty() ? QJsonValue() : QJsonValue(ranges.constFirst());
@@ -137,18 +141,21 @@ TomlRequirements tomlRequirements(const QByteArray &bytes, const QString &loader
         const auto range = QRegularExpression(
             QStringLiteral("(?m)^\\s*versionRange\\s*=\\s*[\"']([^\"']+)[\"']")).match(block);
         if (!range.hasMatch()) {
-            result.problem = tr("依赖块缺少 versionRange");
+            result.problem = QCoreApplication::translate("ModDeclarations",
+                                                          "依赖块缺少 versionRange");
             continue;
         }
         const QString value = range.captured(1).trimmed();
         if (key.toLower() == QStringLiteral("minecraft") || key == loaderId ||
             key.toLower() == QStringLiteral("java")) {
             if (!value.startsWith('[') && !value.startsWith('(')) {
-                result.problem = tr("%1 的版本范围语法无效：%2").arg(key, value);
+                result.problem = QCoreApplication::translate("ModDeclarations",
+                                                              "%1 的版本范围语法无效：%2").arg(key, value);
                 continue;
             }
             if (ranges.contains(key) && ranges.value(key) != value) {
-                result.problem = tr("%1 有多个不同的版本范围").arg(key);
+                result.problem = QCoreApplication::translate("ModDeclarations",
+                                                              "%1 有多个不同的版本范围").arg(key);
                 continue;
             }
             ranges.insert(key, value);

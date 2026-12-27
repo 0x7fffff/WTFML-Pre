@@ -166,6 +166,8 @@ public:
     void beginToolBatch() override;
     /// 重复检测在这一层做（要按状态失效），所以让 Loop 别再自己缓存一份。
     bool allowsResultReuse(const Agent::ToolCall &) const override { return false; }
+    /// 并发只读看内层引擎怎么记账：内层按 call.id 记账才放行（#499 第 2 项）。
+    bool allowsConcurrentRead(const Agent::ToolCall &call) const override;
 
     static QString budgetToolName() { return QStringLiteral("workflow.requestBudget"); }
     static QString blockedToolName() { return QStringLiteral("workflow.reportBlocked"); }

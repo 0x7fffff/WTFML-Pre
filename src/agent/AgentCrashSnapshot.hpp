@@ -10,8 +10,9 @@
  * 2. `build()`：把事实 + 命中规则 + mixin 配置归属组装成工具输出的 JSON，并按证据类型算
  *    嫌疑模组的 `role` 与 `confidence`（封顶 0.95；只被提到的模组不超过 0.4）。
  *
- * 约束（和整个 agent 层一致）：不返回绝对路径、不返回原始 stack trace，只给类型名、行数、
- * 计数和脱敏后的摘录。报告头里的 `Suspected Mods` 只算线索，不当根因。
+ * 约束（和整个 agent 层一致）：不返回绝对路径、不返回带文件名与行号的原始 stack trace，
+ * 只给类型名、帧数、`包.类.方法` 形态的关键帧、计数和脱敏后的摘录。报告头里的
+ * `Suspected Mods` 只算线索，不当根因。
  */
 
 #pragma once
@@ -58,6 +59,9 @@ struct Parsed {
     QString description;   ///< 报告头的 `Description:`
     QString exception;     ///< 顶层异常类型（全限定名）
     QStringList causeChain;///< 顶层 + `Caused by:` 的类型名
+    /// 与 `causeChain` 一一对应的消息（`Caused by: <类型>: <消息>` 冒号后面那段，已截断）。
+    /// 类型名只说得出“谁的错”，消息才说得出“错在哪”；#499 第 3 项要求两者一起给。
+    QStringList causeMessages;
     QStringList suspectedMods;  ///< 报告头 `Suspected Mods` 里的 mod id
     QList<ModEntry> modList;
     QList<ModLoadingFailure> modLoadingFailures;  ///< Forge/NeoForge `-- MOD <id> --` 里的失败条目
@@ -66,7 +70,7 @@ struct Parsed {
     /// `Invalid paths argument, contained no existing paths: [...]` 里的缺失路径，
     /// 归一成 `libraries/...` 相对路径或 maven 坐标（不含盘符、用户名、绝对路径）。
     QStringList missingPaths;
-    QStringList stackClasses;  ///< 失败区栈帧的类名（去重，最多 40）
+    QStringList stackClasses;  ///< 失败区栈帧（`包.类.方法`，去重，最多 40）
     QString failureRegion;     ///< 失败锚点起的一小段文本（给“被提到”判定用，已截断）
     int totalLines = 0;
     qint64 totalBytes = 0;
@@ -81,6 +85,11 @@ struct SnapshotInput {
     AgentKnowledge::CrashRuleSet rules;
     /// mixin 配置名（归一化后）→ mod id；读不到归属时不要放进来。
     QHash<QString, QString> mixinOwners;
+    /// mixin 配置名（归一化后）→ 声明它的 JAR 文件名；`mixinOwners` 里的每一条都有对应的文件名。
+    QHash<QString, QString> mixinOwnerFiles;
+    /// mod id（**小写**）→ 文件名（报告里的模组清单 / mixin 扫描）；`suspects[].fileName` 用它，
+    /// 模型拿到就能直接 `mods.setEnabled` / `mods.resolveProject`，不必再跑一次 `mods.list(detail: full)`。
+    QHash<QString, QString> modFileNames;
     /// mod id（**小写**）→ 版本（报告里的模组清单；解析不到就不放）
     QHash<QString, QString> modVersions;
     /// 环境里报告缺的部分用会话事实补（例如实例声明的加载器）。

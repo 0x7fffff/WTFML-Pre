@@ -47,6 +47,11 @@ QString sha256Hex(const QByteArray &bytes) {
 
 int snapshotCount() { return 3; }
 
+/// 加密正文在盘上比明文多出 magic 前缀与 DPAPI 头（固定几百字节，不随正文增长）。
+/// 8 MB 上限按**明文**判（`save()` 与 `load()` 同一口径），读盘时给这一段余量，
+/// 真正的判定在解密之后 —— 按 `.enc` 的字节数判会让贴近上限的会话存得进去、载不回来。
+constexpr qint64 kEncryptedBodyOverheadBytes = 64 * 1024;
+
 bool samePath(const QString &a, const QString &b) {
     return QString::compare(QDir::cleanPath(QFileInfo(a).absoluteFilePath()),
                             QDir::cleanPath(QFileInfo(b).absoluteFilePath()),
@@ -433,7 +438,11 @@ bool AgentSessionStore::load(const QString &sessionId, AgentSession *session, QS
         }
         return false;
     }
-    if (file.size() > maxBodyBytes()) {
+    // 读盘前的粗闸：明文正文就是文件本身；加密正文多一段固定开销，放宽到上限 + 开销。
+    const qint64 storedLimit = meta.encrypted
+                                   ? qint64(maxBodyBytes()) + kEncryptedBodyOverheadBytes
+                                   : qint64(maxBodyBytes());
+    if (file.size() > storedLimit) {
         if (problem != nullptr) *problem = QCoreApplication::translate("AgentSessionStore", "会话正文超过大小上限，拒绝载入。");
         return false;
     }
@@ -448,6 +457,11 @@ bool AgentSessionStore::load(const QString &sessionId, AgentSession *session, QS
             if (problem != nullptr) *problem = QCoreApplication::translate("AgentSessionStore", "无法解密该会话（账户变更、设备变更或内容损坏）。");
             return false;
         }
+    }
+    // 与 `save()` 同一口径：上限判的是明文大小。
+    if (plain.size() > maxBodyBytes()) {
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentSessionStore", "会话正文超过大小上限，拒绝载入。");
+        return false;
     }
 
     QJsonParseError parseError;
@@ -598,7 +612,7 @@ bool AgentSessionStore::completeDeletion(const QString &sessionId, QString *prob
             record.state == QLatin1String("rolling_back")) {
             if (problem != nullptr) {
                 *problem = QCoreApplication::translate("AgentSessionStore",
-                                                       "关联事务仍在提交或回滚，暂不删除会话：%1")
+                                                       "关联事务 %1 仍在提交或回滚，暂不删除会话。")
                                .arg(record.id);
             }
             if (stageOut != nullptr) *stageOut = QStringLiteral("transactions");
