@@ -42,6 +42,7 @@
 #include "controllers/PlayAfterInstall.hpp"
 #include "agent/GameBridge.hpp"
 #include "launcher/LauncherManager.hpp"
+#include "manage/ItemIcons.hpp"
 #include "settings/LauncherSettings.hpp"
 #include "tasks/TaskManager.hpp"
 
@@ -260,6 +261,11 @@ void MainWindow::setupGameAsk() {
 
     m_gameAsk = std::make_unique<GameAskController>(m_agentController, bridge, m_hud, m_settings, [this] {
         if (activeSurface() == m_hud && !m_hud->isVisible()) showHud();
+    });
+    // 合成表上的物品图标：从前台那个实例的游戏本体与模组 jar 里画。
+    m_gameAsk->setIconLoader([this](const QStringList &itemIds, std::function<void(const QHash<QString, QImage> &)> done) {
+        ItemIcons::load(ItemIcons::jarsFor(m_gameAsk->frontInstanceId()), itemIds, GameAskOverlay::kIconSize, this,
+                        std::move(done));
     });
     connect(m_launcherManager, &LauncherManager::gameStarted, this, [this](int sessionId) {
         const LauncherManager::GameSession game = m_launcherManager->session(sessionId);
