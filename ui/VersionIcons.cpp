@@ -445,9 +445,15 @@ QPixmap VersionIcons::serverFlavorMark(const QString &token, int size) {
         return grassBlock(size);  // 原版那一档装出来的就是原版
     }
     for (const auto &row : kServerFlavorLoaders) {
-        if (token == QLatin1String(row.token)) {
-            return loaderMark(row.index, size);  // Forge 在深色主题下照旧按文字色重描
+        if (token != QLatin1String(row.token)) {
+            continue;
         }
+        // 资源没编进来（漏了 assets/icons.qrc）：空图。loaderMark() 自己会退回草方块，
+        // 那一档在端类别列表里和原版长得一模一样，「少了一张图」就看不出来了。
+        if (loaderLogoPixmap(row.index, size).isNull()) {
+            return QPixmap();
+        }
+        return loaderMark(row.index, size);  // Forge 在深色主题下照旧按文字色重描
     }
     for (const auto &row : kServerFlavorLogos) {
         if (token != QLatin1String(row.token)) {
