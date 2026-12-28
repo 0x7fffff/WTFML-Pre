@@ -26577,7 +26577,7 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>组件可能损坏或被安全软件拦截。重新安装组件，或将其加入安全软件的信任列表。</source>
+            <source>具体原因在下方。检查安全软件是否拦了启动器或联机组件的网络访问，放行后重试。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

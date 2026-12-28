@@ -451,18 +451,30 @@ int UiMultiplayerCheck(QApplication &) {
         check(allTexts && leaked.isEmpty(), "报错：每个错误码都有原因和办法，不出现技术词", leaked.join(QLatin1Char('/')));
         Network::SessionError error;
         error.code = MultiplayerErrorCode::CoreStartFailed;
+        error.message = QStringLiteral("本机没有可用的 UDP 端口");
         page.setState(SessionState::Error);
         page.setError(error);
         int installs = 0, retries = 0;
         QObject::connect(&page, &Page::installRequested, [&] { ++installs; });
         QObject::connect(&page, &Page::retryRequested, [&] { ++retries; });
         part(page, "multiplayerRetry")->click();
+        QStringList bodyTexts;
+        const QLabel *rawLabel = part<QLabel>(page, "multiplayerErrorRaw");
+        for (const QLabel *l : page.findChildren<QLabel *>())
+            if (l != rawLabel) bodyTexts << l->text();
+        check(bodyTexts.join(QLatin1Char('/')).contains(QStringLiteral("本机没有可用的 UDP 端口")) &&
+                  part(page, "multiplayerRetry")->text() != QStringLiteral("重新安装"),
+              "报错：组件在位却起不来时正文写原因，按钮不是重新安装", bodyTexts.join(QLatin1Char('/')));
+        error.code = MultiplayerErrorCode::CoreChecksumMismatch;
+        error.message.clear();
+        page.setError(error);
+        part(page, "multiplayerRetry")->click();
         error.code = MultiplayerErrorCode::DirectConnectFailed;
         error.selfNat = QStringLiteral("Symmetric");
         error.hostNat = QStringLiteral("PortRestricted");
         page.setError(error);
         part(page, "multiplayerRetry")->click();
-        check(installs == 1 && retries == 1, "报错：组件类重新安装，其余重试");
+        check(installs == 1 && retries == 2, "报错：组件缺失或校验失败才重新安装，其余重试");
         const QString raw = textOf(page, "multiplayerErrorRaw");
         check(raw.contains(QStringLiteral("Symmetric")) && raw.contains(QStringLiteral("PortRestricted")) &&
                   !shown(page, "multiplayerErrorRaw"),
