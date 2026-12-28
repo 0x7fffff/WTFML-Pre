@@ -476,8 +476,8 @@ The current account's sign-in credentials were kept.</translation>
             <translation>Instance: %1</translation>
         </message>
         <message>
-            <source>本批共 %1 条只读调用，批准后一起放行。</source>
-            <translation>Read-only calls in this batch: %1. Approving allows them all together.</translation>
+            <source>本批共 %1 条符合条件的可合并只读调用，批准后一起放行。</source>
+            <translation>Approving allows all %1 eligible read-only calls in this batch.</translation>
         </message>
         <message>
             <source>外发：%1</source>
@@ -636,6 +636,10 @@ The current account's sign-in credentials were kept.</translation>
         <message>
             <source>artifact 检索关键词无效。</source>
             <translation>Invalid artifact search keyword.</translation>
+        </message>
+        <message>
+            <source>artifact 检索偏移无效。</source>
+            <translation>Invalid artifact search offset.</translation>
         </message>
         <message>
             <source>artifact 不存在或不可读。</source>
@@ -1163,6 +1167,14 @@ Retry later, or set "Image input" to "Supported" in API and model settings.</tra
             <translation>New chat</translation>
         </message>
         <message>
+            <source>已取消图片输入实测，附件仍保留在输入框。</source>
+            <translation>Image input test canceled; attachments are still in the input box.</translation>
+        </message>
+        <message>
+            <source>文件正在提交，无法安全停止；提交结束后会照常给出结果。</source>
+            <translation>Files are being committed, so this can't be stopped safely. The result will appear once the commit finishes.</translation>
+        </message>
+        <message>
             <source>已停止生成，已保留收到的部分。</source>
             <translation>Generation stopped; partial reply kept.</translation>
         </message>
@@ -1305,8 +1317,8 @@ First part:
             <translation>This chat now follows the Home instance.</translation>
         </message>
         <message>
-            <source>只会删除会话正文、恢复快照、本会话 artifacts 和该会话的日志；文件维护备份会保留。确认删除？</source>
-            <translation>Only deletes the chat messages, recovery snapshots, chat artifacts, and this chat's log; file maintenance backups are kept. Delete this chat?</translation>
+            <source>将删除本会话的正文、恢复快照、附件、缓存、artifacts、关联事务、工作区和日志；文件维护备份会保留。确认删除？</source>
+            <translation>Deletes this chat's messages, recovery snapshots, attachments, cache, artifacts, linked transactions, workspaces, and logs; file maintenance backups are kept. Delete this chat?</translation>
         </message>
         <message>
             <source>导出失败</source>
@@ -1700,6 +1712,14 @@ This server runs with your Windows user privileges and can access local files an
             <translation>This tool isn't available in this chat; skipped.</translation>
         </message>
         <message>
+            <source>工具参数 JSON 无法解析：%1</source>
+            <translation>Can't parse tool arguments JSON: %1</translation>
+        </message>
+        <message>
+            <source>请输出合法的 JSON 对象作为工具参数后重试。</source>
+            <translation>Output a valid JSON object as the tool arguments, then try again.</translation>
+        </message>
+        <message>
             <source>计划已连续 %1 次未通过本地校验，不再接受重新提交。请先用只读工具补齐信息；无法继续时，调用 workflow.reportBlocked 说明缺少什么。</source>
             <translation>The plan has failed local validation %1 times in a row; resubmission is no longer accepted. Gather more information with read-only tools first; when you can't continue, call workflow.reportBlocked to state what's missing.</translation>
         </message>
@@ -1983,6 +2003,10 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Read artifact (re-redacted).</translation>
         </message>
         <message>
+            <source>artifact 检索偏移无效。</source>
+            <translation>Invalid artifact search offset.</translation>
+        </message>
+        <message>
             <source>检索 artifact：命中 %1 条（已脱敏）。</source>
             <translation>Artifact search matches: %1 (redacted).</translation>
         </message>
@@ -2201,10 +2225,6 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Missing mod file path.</translation>
         </message>
         <message>
-            <source>上一次地址解析尚未结束。</source>
-            <translation>Previous URL lookup is still running.</translation>
-        </message>
-        <message>
             <source>实例的 Minecraft 版本来源互相矛盾，已停止解析下载地址。</source>
             <translation>The instance's Minecraft version sources conflict, so download URLs weren't resolved.</translation>
         </message>
@@ -2317,12 +2337,28 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Minecraft version or loader version is empty.</translation>
         </message>
         <message>
+            <source>已有安装或下载正在进行，请等结束后再试。</source>
+            <translation>An installation or download is already in progress. Wait for it to finish and try again.</translation>
+        </message>
+        <message>
+            <source>已有一次加载器安装正在进行。</source>
+            <translation>A loader installation is already in progress.</translation>
+        </message>
+        <message>
             <source>已尝试本机检测到的 Java 与启动器管理的 Java %1 运行时，但未能启动安装器：%2</source>
             <translation>Tried the Java detected on this PC and the launcher-managed Java %1 runtime, but the installer couldn't start: %2</translation>
         </message>
         <message>
             <source>加载器安装没有回报终态（可能已中断）。</source>
             <translation>The loader install never reported a final state (it may have been interrupted).</translation>
+        </message>
+        <message>
+            <source>加载器安装没能开始（版本管理器正忙，或这种加载器暂不支持）。</source>
+            <translation>Couldn't start the loader installation (the version manager is busy, or this loader isn't supported).</translation>
+        </message>
+        <message>
+            <source>此宿主只提供异步的加载器版本列表入口。</source>
+            <translation>This host only provides the loader version list asynchronously.</translation>
         </message>
         <message>
             <source>无法识别加载器类型：%1。</source>
@@ -2339,10 +2375,6 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>获取加载器版本列表超时（35 秒）。</source>
             <translation>Fetching the loader version list timed out (35 seconds).</translation>
-        </message>
-        <message>
-            <source>获取加载器版本列表失败。</source>
-            <translation>Couldn't fetch the loader version list.</translation>
         </message>
         <message>
             <source>实例目录不存在。</source>
@@ -2488,6 +2520,14 @@ This server runs with your Windows user privileges and can access local files an
             <translation>That log isn't available. source takes a log source key; available keys: %1.</translation>
         </message>
         <message>
+            <source>启动诊断未发现问题（0 个问题、0 条提醒）。</source>
+            <translation>Startup diagnostics found no issues (0 problems, 0 warnings).</translation>
+        </message>
+        <message>
+            <source>最近一次启动正常退出，没有发现崩溃或异常。</source>
+            <translation>Last launch exited normally; no crashes or issues found.</translation>
+        </message>
+        <message>
             <source>日志搜索：命中 %1 处（返回 %2 处）</source>
             <translation>Log search: %1 matches (%2 returned)</translation>
         </message>
@@ -2612,8 +2652,12 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Open launcher page</translation>
         </message>
         <message>
-            <source>本次资源操作已取消。</source>
-            <translation>This resource operation was canceled.</translation>
+            <source>操作没有开始。</source>
+            <translation>The operation didn't start.</translation>
+        </message>
+        <message>
+            <source>本次操作已取消。</source>
+            <translation>Operation canceled.</translation>
         </message>
         <message>
             <source>本会话内不再询问。</source>
@@ -2672,20 +2716,16 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Locked instance</translation>
         </message>
         <message>
-            <source>诊断未得出可用结论，建议打开实例设置自行排查。</source>
-            <translation>Diagnostics produced no actionable result; open instance settings to check.</translation>
-        </message>
-        <message>
             <source>启动诊断：%1 个问题、%2 条提醒</source>
             <translation>Startup diagnostics: %1 problems, %2 warnings</translation>
         </message>
         <message>
-            <source>最近一次启动正常退出，没有可诊断的异常。</source>
-            <translation>Last launch exited normally; no issues to diagnose.</translation>
-        </message>
-        <message>
             <source>服务端目录下没有可读的 logs/latest.log。</source>
             <translation>No readable logs/latest.log in the server folder.</translation>
+        </message>
+        <message>
+            <source>无法读取日志。</source>
+            <translation>Can't read the log.</translation>
         </message>
         <message>
             <source>日志结尾：%1（%2 行）</source>
@@ -2734,10 +2774,6 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>没有崩溃报告，也没有可读的游戏日志。</source>
             <translation>No crash reports or readable game logs found.</translation>
-        </message>
-        <message>
-            <source>日志读不动。</source>
-            <translation>Can't read log.</translation>
         </message>
         <message>
             <source>崩溃快照：%1，阶段 %2，命中 %3 条规则，嫌疑 %4 个</source>
@@ -2888,8 +2924,16 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Couldn't write %1: %2</translation>
         </message>
         <message>
+            <source>正在获取加载器版本列表…</source>
+            <translation>Getting loader versions…</translation>
+        </message>
+        <message>
             <source>实例不存在，或无法读取其版本信息。</source>
             <translation>The instance doesn't exist, or its version info can't be read.</translation>
+        </message>
+        <message>
+            <source>正在比对加载器版本…</source>
+            <translation>Comparing loader versions…</translation>
         </message>
         <message>
             <source> 扁平 Forge 实例：loader.install 可安装加载器并补齐自包含 profile。</source>
@@ -3290,12 +3334,20 @@ Location: %4
             <translation>Deleted from workspace: %1 (original instance untouched until committed)</translation>
         </message>
         <message>
+            <source>正在创建备份…</source>
+            <translation>Creating backup…</translation>
+        </message>
+        <message>
             <source>备份完成：%1（%2 个文件）</source>
             <translation>Backup complete: %1 (%2 files)</translation>
         </message>
         <message>
             <source>以下文件未能读取，未进入备份：%1</source>
             <translation>These files couldn't be read and aren't in the backup: %1</translation>
+        </message>
+        <message>
+            <source>正在还原备份…</source>
+            <translation>Restoring backup…</translation>
         </message>
         <message>
             <source>已恢复备份 %1（恢复前快照 %2）</source>
@@ -3332,6 +3384,10 @@ Location: %4
         <message>
             <source>loader.attach（同版本 attach 是空操作；要重建档案得装不同版本再 attach）</source>
             <translation>loader.attach (attaching the same version is a no-op; to rebuild the profile, install a different version and attach it)</translation>
+        </message>
+        <message>
+            <source>正在安装加载器…</source>
+            <translation>Installing loader…</translation>
         </message>
         <message>
             <source>已经恢复过了（状态一致，无需再改）。</source>
@@ -3619,16 +3675,20 @@ Location: %4
     <context>
         <name>AgentLogIndex</name>
         <message>
+            <source>无法读取日志。</source>
+            <translation>Can't read the log.</translation>
+        </message>
+        <message>
+            <source>日志文件不存在。</source>
+            <translation>Log file doesn't exist.</translation>
+        </message>
+        <message>
             <source>搜索词不能为空。</source>
             <translation>Search query can't be empty.</translation>
         </message>
         <message>
             <source>搜索词超过 %1 个字符。</source>
             <translation>Search query exceeds %1 characters.</translation>
-        </message>
-        <message>
-            <source>日志读不动。</source>
-            <translation>Can't read log.</translation>
         </message>
         <message>
             <source>startLine 从 1 开始。</source>
@@ -3678,6 +3738,10 @@ Location: %4
             <translation>This turn has ended; the call wasn't executed.</translation>
         </message>
         <message>
+            <source>工具参数 JSON 无法解析（%1）。请输出合法的 JSON 对象后重试。</source>
+            <translation>Can't parse tool arguments JSON (%1). Output a valid JSON object, then try again.</translation>
+        </message>
+        <message>
             <source>工具调用已中断。</source>
             <translation>The tool call was interrupted.</translation>
         </message>
@@ -3692,6 +3756,18 @@ Location: %4
         <message>
             <source>智能体因重复调用已停止。可基于现有结果继续提问。</source>
             <translation>Agent stopped after repeated identical calls. You can keep asking based on the existing results.</translation>
+        </message>
+        <message>
+            <source>工具连续 %1 轮全部调用失败，已停止重试。可基于现有结果继续提问。</source>
+            <translation>Stopped retrying after every tool call failed for %1 rounds in a row. You can keep asking based on the existing results.</translation>
+        </message>
+        <message>
+            <source>工具 %1 连续失败 %2 次，已停止重试。可基于现有结果继续提问。</source>
+            <translation>Stopped retrying after tool %1 failed %2 times in a row. You can keep asking based on the existing results.</translation>
+        </message>
+        <message>
+            <source>智能体连续 %1 轮未获得新的有效工具结果，已停止重试。可基于现有结果继续提问。</source>
+            <translation>Agent stopped retrying after %1 rounds in a row without new valid tool results. You can keep asking based on the existing results.</translation>
         </message>
         <message>
             <source>超过最大工具步数，已停止。</source>
@@ -4060,6 +4136,30 @@ Location: %4
             <translation>Requires dependency %1 %2 (currently %3)</translation>
         </message>
         <message>
+            <source>嵌套模组 %1 声明不支持 Minecraft %2（要求 %3）</source>
+            <translation>Nested mod %1: metadata doesn't support Minecraft %2 (requires %3)</translation>
+        </message>
+        <message>
+            <source>嵌套模组 %1 缺少前置 %2（未安装）</source>
+            <translation>Nested mod %1: missing dependency %2 (not installed)</translation>
+        </message>
+        <message>
+            <source>嵌套模组 %1 缺少前置 %2（只有停用文件：%3）</source>
+            <translation>Nested mod %1: missing dependency %2 (disabled files only: %3)</translation>
+        </message>
+        <message>
+            <source>嵌套模组 %1 需要前置 %2 %3（当前 %4）</source>
+            <translation>Nested mod %1 requires dependency %2 %3 (currently %4)</translation>
+        </message>
+        <message>
+            <source>嵌套模组 %1 与 Minecraft %2 冲突（breaks %3）</source>
+            <translation>Nested mod %1 conflicts with Minecraft %2 (breaks %3)</translation>
+        </message>
+        <message>
+            <source>嵌套模组 %1 与已启用的 %2 冲突（%3）</source>
+            <translation>Nested mod %1 conflicts with enabled %2 (%3)</translation>
+        </message>
+        <message>
             <source>平台没有这个哈希的记录（可能是自行构建的版本）</source>
             <translation>No platform record for this hash (may be a custom build)</translation>
         </message>
@@ -4085,6 +4185,14 @@ Location: %4
     </context>
     <context>
         <name>AgentModPlatform</name>
+        <message>
+            <source>无法连接 %1 的版本列表：%2</source>
+            <translation>Couldn't connect to the %1 version list: %2</translation>
+        </message>
+        <message>
+            <source>%1 的版本列表返回 HTTP %2。</source>
+            <translation>The %1 version list returned HTTP %2.</translation>
+        </message>
         <message>
             <source>平台查询超过 %1 秒，已返回部分结果。</source>
             <translation>Platform query exceeded %1 s; partial results returned.</translation>
@@ -4284,24 +4392,16 @@ Location: %4
             <translation>Solve compatible version set</translation>
         </message>
         <message>
+            <source>正在处理…</source>
+            <translation>Processing…</translation>
+        </message>
+        <message>
             <source>source 只收 modrinth 或 curseforge。</source>
             <translation>source only accepts modrinth or curseforge.</translation>
         </message>
         <message>
             <source>向 %1 查这个项目的版本列表（只发项目号与版本筛选条件，不发文件名与哈希）</source>
             <translation>Queries %1 for this project's version list (sends only the project ID and version filters, never file names or hashes)</translation>
-        </message>
-        <message>
-            <source>projectIds 里至少要有一个项目号。</source>
-            <translation>projectIds must contain at least one project ID.</translation>
-        </message>
-        <message>
-            <source>向 %1 查 %2 个项目号的名称与支持范围（只发项目号，不发文件名与哈希）</source>
-            <translation>Queries %1 for names and supported ranges, project IDs: %2 (sends only project IDs, never file names or hashes)</translation>
-        </message>
-        <message>
-            <source>查询 %1 个项目号的项目信息</source>
-            <translation>Look up project info (project IDs: %1)</translation>
         </message>
         <message>
             <source>给 modId 或 fileName 之一。</source>
@@ -4318,10 +4418,6 @@ Location: %4
         <message>
             <source>该 mod id 对应的文件</source>
             <translation>the file for this mod id</translation>
-        </message>
-        <message>
-            <source>mods/ 里只有已禁用的 %1；禁用文件不参与哈希认领，先启用或按文件名解析。</source>
-            <translation>mods/ only contains disabled %1; disabled files aren't looked up by hash. Enable it first or resolve by file name.</translation>
         </message>
         <message>
             <source>算不出这个文件的 SHA-1，无法按哈希认领项目号。</source>
@@ -4406,6 +4502,22 @@ Location: %4
         <message>
             <source>修复模组文件</source>
             <translation>Repair mod files</translation>
+        </message>
+        <message>
+            <source>projectIds 里至少要有一个项目号。</source>
+            <translation>projectIds must contain at least one project ID.</translation>
+        </message>
+        <message>
+            <source>向 %1 查 %2 个项目号的名称与支持范围（只发项目号，不发文件名与哈希）</source>
+            <translation>Queries %1 for names and supported ranges, project IDs: %2 (sends only project IDs, never file names or hashes)</translation>
+        </message>
+        <message>
+            <source>查询 %1 个项目号的项目信息</source>
+            <translation>Look up project info (project IDs: %1)</translation>
+        </message>
+        <message>
+            <source>mods/ 里只有已禁用的 %1（%2）；默认不参与哈希认领，可传 includeDisabled=true、启用它或按文件名解析。</source>
+            <translation>mods/ only contains disabled %1 (%2); disabled files aren't looked up by hash by default. Pass includeDisabled=true, enable it, or resolve by file name.</translation>
         </message>
         <message>
             <source>实例的 Minecraft 版本不可用（缺失或来源冲突），不能求解兼容版本集；要按别的版本求解请传 gameVersion。</source>
@@ -4514,6 +4626,10 @@ Location: %4
         <message>
             <source>只从官方源重下</source>
             <translation>Downloads from official sources only</translation>
+        </message>
+        <message>
+            <source>工作区路径不在登记目录下，拒绝读取。</source>
+            <translation>Workspace path is outside the registered folder; read blocked.</translation>
         </message>
         <message>
             <source>detail 只收 summary 或 full。</source>
@@ -5845,6 +5961,30 @@ Start a new chat for each separate problem.</translation>
     <context>
         <name>AgentSessionStore</name>
         <message>
+            <source>暂存目录删除失败：%1</source>
+            <translation>Couldn't delete the staging folder: %1</translation>
+        </message>
+        <message>
+            <source>事务附属目录删除失败：%1</source>
+            <translation>Couldn't delete the transaction auxiliary folder: %1</translation>
+        </message>
+        <message>
+            <source>事务记录删除失败：%1</source>
+            <translation>Couldn't delete the transaction record: %1</translation>
+        </message>
+        <message>
+            <source>工作区副本删除失败：%1</source>
+            <translation>Couldn't delete the workspace copy: %1</translation>
+        </message>
+        <message>
+            <source>工作区日志目录删除失败：%1</source>
+            <translation>Couldn't delete the workspace log folder: %1</translation>
+        </message>
+        <message>
+            <source>工作区记录删除失败：%1</source>
+            <translation>Couldn't delete the workspace record: %1</translation>
+        </message>
+        <message>
             <source>无法创建目录：%1</source>
             <translation>Can't create folder: %1</translation>
         </message>
@@ -5929,6 +6069,10 @@ Start a new chat for each separate problem.</translation>
             <translation>Chat isn't marked for deletion.</translation>
         </message>
         <message>
+            <source>关联事务 %1 仍在提交或回滚，暂不删除会话。</source>
+            <translation>Linked transaction %1 is still committing or rolling back; chat wasn't deleted.</translation>
+        </message>
+        <message>
             <source>正文删除失败：%1</source>
             <translation>Couldn't delete chat body: %1</translation>
         </message>
@@ -5937,12 +6081,44 @@ Start a new chat for each separate problem.</translation>
             <translation>Couldn't delete chat auxiliary files: %1</translation>
         </message>
         <message>
+            <source>加载器事务删除失败：%1</source>
+            <translation>Couldn't delete the loader transaction: %1</translation>
+        </message>
+        <message>
+            <source>加载器安装记录删除失败：%1</source>
+            <translation>Couldn't delete the loader install record: %1</translation>
+        </message>
+        <message>
             <source>会话日志删除失败：%1</source>
             <translation>Couldn't delete the chat log: %1</translation>
         </message>
         <message>
             <source>元数据删除失败：%1</source>
             <translation>Couldn't delete metadata: %1</translation>
+        </message>
+        <message>
+            <source>旧缓存目录删除失败：%1</source>
+            <translation>Couldn't delete the old cache folder: %1</translation>
+        </message>
+        <message>
+            <source>孤立会话目录删除失败：%1</source>
+            <translation>Couldn't delete the orphaned chat folder: %1</translation>
+        </message>
+        <message>
+            <source>孤立处置状态删除失败：%1</source>
+            <translation>Couldn't delete the orphaned incident state: %1</translation>
+        </message>
+        <message>
+            <source>孤立会话日志删除失败：%1</source>
+            <translation>Couldn't delete the orphaned chat log: %1</translation>
+        </message>
+        <message>
+            <source>孤立加载器事务删除失败：%1</source>
+            <translation>Couldn't delete the orphaned loader transaction: %1</translation>
+        </message>
+        <message>
+            <source>孤立加载器安装记录删除失败：%1</source>
+            <translation>Couldn't delete the orphaned loader install record: %1</translation>
         </message>
         <message>
             <source>%1（%2）：%3</source>
@@ -6591,6 +6767,10 @@ Start a new chat for each separate problem.</translation>
         <message>
             <source>试启动只在本机工作区进行，不发送文件内容</source>
             <translation>Test launches stay in the local workspace; file contents are not sent.</translation>
+        </message>
+        <message>
+            <source>触发失败判定：%1</source>
+            <translation>Failure conditions triggered: %1</translation>
         </message>
     </context>
     <context>
@@ -8617,8 +8797,8 @@ Sign in with an account that owns the game and has a profile.</translation>
             <translation>The auth server didn't provide a signing public key and can't be used.</translation>
         </message>
         <message>
-            <source>连不上认证服务器：%1</source>
-            <translation>Can't connect to the auth server: %1</translation>
+            <source>连不上认证服务器</source>
+            <translation>Can't connect to the auth server</translation>
         </message>
         <message>
             <source>认证服务器地址跳转次数过多，已停止。</source>
@@ -8669,8 +8849,8 @@ Sign in with an account that owns the game and has a profile.</translation>
             <translation>Couldn't download authlib-injector: redirected to a non-HTTPS address.</translation>
         </message>
         <message>
-            <source>下载 authlib-injector 失败：%1</source>
-            <translation>Couldn't download authlib-injector: %1</translation>
+            <source>下载 authlib-injector 失败</source>
+            <translation>Couldn't download authlib-injector</translation>
         </message>
         <message>
             <source>下载 authlib-injector 失败（HTTP %1）。</source>
@@ -12965,6 +13145,55 @@ Restore defaults?</translation>
         </message>
     </context>
     <context>
+        <name>HttpClient</name>
+        <message>
+            <source>%1：%2</source>
+            <translation>%1: %2</translation>
+        </message>
+        <message>
+            <source>连接超时</source>
+            <translation>Connection timed out</translation>
+        </message>
+        <message>
+            <source>找不到服务器（域名解析失败）</source>
+            <translation>Server not found (DNS lookup failed)</translation>
+        </message>
+        <message>
+            <source>服务器拒绝连接</source>
+            <translation>Connection refused by the server</translation>
+        </message>
+        <message>
+            <source>连接被对方关闭</source>
+            <translation>Connection closed by the remote side</translation>
+        </message>
+        <message>
+            <source>代理不可用</source>
+            <translation>Proxy unavailable</translation>
+        </message>
+        <message>
+            <source>TLS 握手失败</source>
+            <translation>TLS handshake failed</translation>
+        </message>
+        <message>
+            <source>网络暂时不可用</source>
+            <translation>Network temporarily unavailable</translation>
+        </message>
+        <message>
+            <source>网络连接失败</source>
+            <translation>Couldn't connect to the network</translation>
+        </message>
+        <message>
+            <source>（%1）</source>
+            <translation> (%1)</translation>
+        </message>
+        <message>
+            <source>%1：%2%3。
+请检查网络连接或代理设置（设置 → 下载 → 代理）后重试。</source>
+            <translation>%1: %2%3.
+Check your network connection or proxy settings (Settings → Download → Proxy), then try again.</translation>
+        </message>
+    </context>
+    <context>
         <name>HudConversation</name>
         <message>
             <source>登录</source>
@@ -14584,12 +14813,14 @@ Target file: %3
         <message>
             <source>目标实例的游戏版本或加载器与当前实例不同，
 直接移动的模组可能无法加载。</source>
-            <translation>The target instance uses a different game version or loader. Mods moved as-is may not load.</translation>
+            <translation>The target instance uses a different game version or loader.
+Mods moved as-is may not load.</translation>
         </message>
         <message>
             <source>目标实例的游戏版本或加载器与当前实例不同，
 直接复制的模组可能无法加载。</source>
-            <translation>The target instance uses a different game version or loader. Mods copied as-is may not load.</translation>
+            <translation>The target instance uses a different game version or loader.
+Mods copied as-is may not load.</translation>
         </message>
         <message>
             <source>复制</source>
@@ -18944,6 +19175,14 @@ Re-import the modpack with the same instance name to resume downloading.</transl
             <translation>Don't ask again</translation>
         </message>
         <message>
+            <source>无法刷新登录凭据（%1），已沿用现有登录（剩余约 %2 分钟）。</source>
+            <translation>Couldn't refresh sign-in credentials (%1). Kept the current sign-in (about %2 min left).</translation>
+        </message>
+        <message>
+            <source>无法刷新登录凭据（%1），已沿用现有登录。</source>
+            <translation>Couldn't refresh sign-in credentials (%1). Kept the current sign-in.</translation>
+        </message>
+        <message>
             <source>无法刷新登录凭据</source>
             <translation>Couldn't refresh sign-in credentials</translation>
         </message>
@@ -18978,6 +19217,10 @@ Re-import the modpack with the same instance name to resume downloading.</transl
         <message>
             <source>离线游玩（使用本地档案）</source>
             <translation>Play offline (local profile)</translation>
+        </message>
+        <message>
+            <source>沿用现有登录（未刷新）</source>
+            <translation>Kept current sign-in (not refreshed)</translation>
         </message>
         <message>
             <source>找不到版本 %1 的 version.json</source>
@@ -21382,6 +21625,14 @@ The rollback point is kept so you can retry.</translation>
             <translation>Fetching cape list…</translation>
         </message>
         <message>
+            <source>登录凭据已失效，请重新登录微软账号。</source>
+            <translation>Sign-in credentials are no longer valid. Sign in to your Microsoft account again.</translation>
+        </message>
+        <message>
+            <source>网络连接失败，无法刷新登录凭据：%1</source>
+            <translation>Network problem; couldn't refresh sign-in credentials: %1</translation>
+        </message>
+        <message>
             <source>正在校验认证服务器…</source>
             <translation>Verifying auth server…</translation>
         </message>
@@ -23080,6 +23331,78 @@ Exit details: %4
         <message>
             <source>启动服务端时自动打开，手动关闭</source>
             <translation>Open automatically when the server starts; close manually</translation>
+        </message>
+        <message>
+            <source>安装服务端包</source>
+            <translation>Install server pack</translation>
+        </message>
+        <message>
+            <source>服务端包「%1」将下载并解压为当前游戏目录下的一台服务端，请确认名称。</source>
+            <translation>The server pack for “%1” will be downloaded and extracted as a server in the current game directory. Confirm the name.</translation>
+        </message>
+        <message>
+            <source>%1 %2 服务端包</source>
+            <translation>%1 %2 server pack</translation>
+        </message>
+        <message>
+            <source>安装服务端包 %1</source>
+            <translation>Install server pack %1</translation>
+        </message>
+        <message>
+            <source>「%1」的服务端包已加入队列，轮到后开始下载。</source>
+            <translation>The server pack for “%1” is queued and starts downloading when its turn comes.</translation>
+        </message>
+        <message>
+            <source>已开始下载「%1」的服务端包，可在任务中心查看进度。</source>
+            <translation>Started downloading the server pack for “%1”. Check progress in the task center.</translation>
+        </message>
+        <message>
+            <source>服务端包安装失败</source>
+            <translation>Server pack installation failed</translation>
+        </message>
+        <message>
+            <source>服务端包「%1」安装失败：%2</source>
+            <translation>Server pack “%1” installation failed: %2</translation>
+        </message>
+        <message>
+            <source>游戏目录已切换，未解压服务端包。</source>
+            <translation>The game directory changed, so the server pack was not extracted.</translation>
+        </message>
+        <message>
+            <source>服务端包文件不在：%1</source>
+            <translation>Server pack file not found: %1</translation>
+        </message>
+        <message>
+            <source>此名称不能用作目录名，请重新下载并更换名称。</source>
+            <translation>This name can't be used as a directory name. Download again with a different name.</translation>
+        </message>
+        <message>
+            <source>读取服务端包条目列表</source>
+            <translation>Read server pack entry list</translation>
+        </message>
+        <message>
+            <source>解压服务端包失败。</source>
+            <translation>Extracting the server pack failed.</translation>
+        </message>
+        <message>
+            <source>服务端包不是可读的压缩包。</source>
+            <translation>The server pack is not a readable archive.</translation>
+        </message>
+        <message>
+            <source>正在核对启动入口…</source>
+            <translation>Checking the launch entry…</translation>
+        </message>
+        <message>
+            <source>解压后没有找到可启动的服务端入口。</source>
+            <translation>No launchable server entry was found after extraction.</translation>
+        </message>
+        <message>
+            <source>服务端包「%1」已解压为服务端「%2」（%3 个文件）。</source>
+            <translation>Server pack “%1” extracted as server “%2” (%3 files).</translation>
+        </message>
+        <message>
+            <source>服务端包「%1」已解压为服务端「%2」。</source>
+            <translation>Server pack “%1” extracted as server “%2”.</translation>
         </message>
     </context>
     <context>
@@ -25474,6 +25797,26 @@ File ID: %1</translation>
     </context>
     <context>
         <name>ModDeclarations</name>
+        <message>
+            <source>Quilt 的 %1 依赖版本不是字符串或数组</source>
+            <translation>Quilt dependency version for %1 isn't a string or array</translation>
+        </message>
+        <message>
+            <source>Quilt 的 %1 有多个不同的版本范围</source>
+            <translation>Quilt dependency %1 has multiple different version ranges</translation>
+        </message>
+        <message>
+            <source>依赖块缺少 versionRange</source>
+            <translation>Dependency block is missing versionRange</translation>
+        </message>
+        <message>
+            <source>%1 的版本范围语法无效：%2</source>
+            <translation>Invalid version range syntax for %1: %2</translation>
+        </message>
+        <message>
+            <source>%1 有多个不同的版本范围</source>
+            <translation>%1 has multiple different version ranges</translation>
+        </message>
         <message>
             <source>Fabric 声明不是有效 JSON 对象</source>
             <translation>Fabric metadata isn't a valid JSON object</translation>
@@ -35630,6 +35973,18 @@ Wait a minute or two and retry.</translation>
             <source>CurseForge 获取图标时连接失败：%1</source>
             <translation>Couldn't reach CurseForge when fetching icon: %1</translation>
         </message>
+        <message>
+            <source>下载服务端包</source>
+            <translation>Download server pack</translation>
+        </message>
+        <message>
+            <source>解压到服务端目录</source>
+            <translation>Extract to server directory</translation>
+        </message>
+        <message>
+            <source>核对启动入口</source>
+            <translation>Check launch entry</translation>
+        </message>
     </context>
     <context>
         <name>QtAgentWebTransport</name>
@@ -36156,6 +36511,10 @@ Wait a minute or two and retry.</translation>
             <source>下载地址未公开，请在项目主页确认或手动补齐。</source>
             <translation>Download URL isn't public. Check the project page or add the file manually.</translation>
         </message>
+        <message>
+            <source>返回内容不是文件信息（缺少 data）</source>
+            <translation>Response is not file information (missing data)</translation>
+        </message>
     </context>
     <context>
         <name>ResourceDetailPage</name>
@@ -36406,6 +36765,30 @@ Wait a minute or two and retry.</translation>
             <source>下载完成</source>
             <translation>Download complete</translation>
         </message>
+        <message>
+            <source>服务端包</source>
+            <translation>Server pack</translation>
+        </message>
+        <message>
+            <source>点击后获取这一版的服务端包并解压为服务端</source>
+            <translation>Click to fetch this version's server pack and extract it as a server</translation>
+        </message>
+        <message>
+            <source>未获取到「%1」的服务端包：%2</source>
+            <translation>Could not get the server pack for “%1”: %2</translation>
+        </message>
+        <message>
+            <source>无法下载服务端包</source>
+            <translation>Can't download server pack</translation>
+        </message>
+        <message>
+            <source>服务端包已下载，正在解压…</source>
+            <translation>Server pack downloaded, extracting…</translation>
+        </message>
+        <message>
+            <source>正在解压服务端包…</source>
+            <translation>Extracting server pack…</translation>
+        </message>
     </context>
     <context>
         <name>ResourceSearchController</name>
@@ -36511,6 +36894,18 @@ Wait a minute or two and retry.</translation>
         <message>
             <source>读取资源信息</source>
             <translation>Read resource info</translation>
+        </message>
+        <message>
+            <source>读取服务端包文件</source>
+            <translation>Read server pack file</translation>
+        </message>
+        <message>
+            <source>CurseForge 项目或文件 ID 无效。</source>
+            <translation>Invalid CurseForge project or file ID.</translation>
+        </message>
+        <message>
+            <source>服务端包响应与请求的文件不一致。</source>
+            <translation>The server pack response does not match the requested file.</translation>
         </message>
     </context>
     <context>
@@ -41357,6 +41752,10 @@ Back up the instance first. Continue anyway?</translation>
             <translation>; the loader profile is missing declarations: %1, files: %2</translation>
         </message>
         <message>
+            <source>；超过时间预算，只核对了前 %1 个文件</source>
+            <translation>; time limit reached, only the first %1 files were checked</translation>
+        </message>
+        <message>
             <source>资源对象 %1</source>
             <translation>Asset object %1</translation>
         </message>
@@ -43326,6 +43725,22 @@ This world can only be viewed and backed up because its save data couldn't be re
 %1</source>
             <translation>The lock file is still in use by the system and could not be deleted:
 %1</translation>
+        </message>
+        <message>
+            <source>另一份启动器仍在运行（进程号 %1），它占着这个数据目录。
+
+本程序已经请它把窗口摆出来，但没有收到应答。请在任务栏或游戏日志窗口里找到它；它若已经卡死，可在任务管理器结束进程 %1 后重试。</source>
+            <translation>Another launcher is still running (process %1) and holds this data directory.
+
+This copy already asked it to bring its window up but got no answer. Find it on the taskbar or in a game log window; if it is stuck, end process %1 in Task Manager and try again.</translation>
+        </message>
+        <message>
+            <source>另一份启动器仍在运行，它占着这个数据目录。
+
+本程序已经请它把窗口摆出来，但没有收到应答。请在任务栏或游戏日志窗口里找到它。</source>
+            <translation>Another launcher is still running and holds this data directory.
+
+This copy already asked it to bring its window up but got no answer. Find it on the taskbar or in a game log window.</translation>
         </message>
     </context>
     </TS>

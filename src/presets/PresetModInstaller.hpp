@@ -2,6 +2,7 @@
 
 #include "ModInstallPlan.hpp"
 #include "InstalledModInventory.hpp"
+#include <QCoreApplication>
 #include <QHash>
 #include <QSet>
 #include <QStringList>
@@ -22,6 +23,7 @@ class QTimer;
 namespace Presets {
 // One installation operation owns its requests and staging files. No nested event loop.
 class PresetModInstaller : public QObject {
+    Q_DECLARE_TR_FUNCTIONS(Presets::PresetModInstaller)
 public:
     /// 一条失败项的「前置」那一格：报告要能直接回答「缺哪个前置、这个前置支持哪些加载器」。
     struct DependencyNote {

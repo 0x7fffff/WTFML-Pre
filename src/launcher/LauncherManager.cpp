@@ -19,8 +19,10 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
+#include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTimer>
@@ -248,6 +250,199 @@ void applyProcessPriority(QProcess *process, ProcessPriority priority) {
     Q_UNUSED(priority);
 #endif
 }
+
+// ---------------------------------------------------------------------------
+// 会话账：启动器关掉之后游戏还在跑，重开时靠这本账把它接回来。
+//
+// 记录里**没有令牌**：只有进程号、进程创建时间、当初是哪个实例与身份、哪个游戏目录、
+// 哪个程序。接回的判据是三道（进程活着、创建时间对得上、映像路径就是当初那个程序），
+// 少一道都不认 —— 进程号会被系统复用，只认进程号会把别人的进程当成游戏。
+// ---------------------------------------------------------------------------
+
+/// 账的格式标记。认不出来就当空账：宁可少接回几份，也别把别的版本写的账读成自己的。
+QString sessionRecordsFormat() {
+    return QStringLiteral("wtfml-game-sessions/1");
+}
+
+struct SessionRecord {
+    qint64 processId = 0;
+    /// 进程创建时间（Unix 毫秒）。接回时拿它挡进程号复用。
+    qint64 createdAtMs = 0;
+    /// 启动器记的启动时刻（Unix 毫秒）。接回后按它排多开序号、算已运行时长。
+    qint64 startedAtMs = 0;
+    QString versionId;
+    QString displayName;
+    QString accountName;
+    QString accountUuid;
+    /// 这一个是在哪个游戏目录起的。接回只认当前游戏目录的那几条。
+    QString gameDir;
+    /// 实际启动的那个程序（配了包装器时是包装器）。
+    QString program;
+    int xmxMb = 0;
+};
+
+QJsonObject sessionRecordToJson(const SessionRecord &record) {
+    return {{QStringLiteral("processId"), record.processId},
+            {QStringLiteral("createdAtMs"), record.createdAtMs},
+            {QStringLiteral("startedAtMs"), record.startedAtMs},
+            {QStringLiteral("versionId"), record.versionId},
+            {QStringLiteral("displayName"), record.displayName},
+            {QStringLiteral("accountName"), record.accountName},
+            {QStringLiteral("accountUuid"), record.accountUuid},
+            {QStringLiteral("gameDir"), record.gameDir},
+            {QStringLiteral("program"), record.program},
+            {QStringLiteral("xmxMb"), record.xmxMb}};
+}
+
+SessionRecord sessionRecordFromJson(const QJsonObject &object) {
+    SessionRecord record;
+    record.processId = object.value(QStringLiteral("processId")).toInteger();
+    record.createdAtMs = object.value(QStringLiteral("createdAtMs")).toInteger();
+    record.startedAtMs = object.value(QStringLiteral("startedAtMs")).toInteger();
+    record.versionId = object.value(QStringLiteral("versionId")).toString();
+    record.displayName = object.value(QStringLiteral("displayName")).toString();
+    record.accountName = object.value(QStringLiteral("accountName")).toString();
+    record.accountUuid = object.value(QStringLiteral("accountUuid")).toString();
+    record.gameDir = object.value(QStringLiteral("gameDir")).toString();
+    record.program = object.value(QStringLiteral("program")).toString();
+    record.xmxMb = object.value(QStringLiteral("xmxMb")).toInt();
+    return record;
+}
+
+QList<SessionRecord> loadSessionRecords() {
+    QList<SessionRecord> records;
+    QFile file(AppPaths::gameSessionRecordsPath());
+    if (!file.open(QIODevice::ReadOnly)) {
+        return records;
+    }
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+    if (!document.isObject()) {
+        return records;
+    }
+    const QJsonObject root = document.object();
+    if (root.value(QStringLiteral("format")).toString() != sessionRecordsFormat()) {
+        return records;
+    }
+    for (const QJsonValue &value : root.value(QStringLiteral("records")).toArray()) {
+        if (!value.isObject()) {
+            continue;
+        }
+        const SessionRecord record = sessionRecordFromJson(value.toObject());
+        // 没有进程号或创建时间的条目接回时必然对不上，留在账上只会一直占着。
+        if (record.processId <= 0 || record.createdAtMs <= 0) {
+            continue;
+        }
+        records.append(record);
+    }
+    return records;
+}
+
+bool saveSessionRecords(const QList<SessionRecord> &records) {
+    const QString path = AppPaths::gameSessionRecordsPath();
+    // 写启动器目录里的账要先过目录锁（见 docs/features/DIRECTORY_SESSION_LOCK.md 第 5 节）：
+    // 另一份启动器持着这把锁时不能改这份文件 —— 两边各读各写会把对方的记录盖掉。
+    QString lockProblem;
+    if (!WriteDirectoryGuard::acquire(path, &lockProblem)) {
+        return false;
+    }
+    const QFileInfo info(path);
+    if (!info.absoluteDir().exists() && !QDir().mkpath(info.absolutePath())) {
+        return false;
+    }
+    QJsonArray array;
+    for (const SessionRecord &record : records) {
+        array.append(sessionRecordToJson(record));
+    }
+    const QJsonObject root{{QStringLiteral("format"), sessionRecordsFormat()},
+                           {QStringLiteral("records"), array}};
+    const QByteArray bytes = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        return false;
+    }
+    if (file.write(bytes) != bytes.size()) {
+        file.cancelWriting();
+        return false;
+    }
+    return file.commit();
+}
+
+#if defined(Q_OS_WIN)
+qint64 fileTimeToMs(const FILETIME &time) {
+    const quint64 ticks = (quint64(time.dwHighDateTime) << 32) | quint64(time.dwLowDateTime);
+    return qint64(ticks / 10000) - 11644473600000LL;
+}
+
+/// 进程的创建时间（Unix 毫秒）；读不到返回 0 —— 读不到就记不了账，接回时也没有判据。
+qint64 processCreationMs(qint64 pid) {
+    if (pid <= 0) {
+        return 0;
+    }
+    HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+    if (handle == nullptr) {
+        return 0;
+    }
+    FILETIME creation{}, exited{}, kernel{}, user{};
+    const bool ok = GetProcessTimes(handle, &creation, &exited, &kernel, &user) != 0;
+    CloseHandle(handle);
+    return ok ? fileTimeToMs(creation) : 0;
+}
+
+/// 按记录核对那个进程：通过时返回句柄（调用方负责关），`canTerminate` 说明能不能强杀。
+struct VerifiedProcess {
+    HANDLE handle = nullptr;
+    bool canTerminate = false;
+};
+
+VerifiedProcess openVerified(const SessionRecord &record) {
+    VerifiedProcess verified;
+    if (record.processId <= 0 || record.createdAtMs <= 0) {
+        return verified;
+    }
+    const DWORD pid = static_cast<DWORD>(record.processId);
+    HANDLE handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE | PROCESS_TERMINATE,
+                                FALSE, pid);
+    bool canTerminate = handle != nullptr;
+    if (handle == nullptr) {
+        // 要不到终止权（权限不足）时退一步：只读活着与创建时间仍然够接回，只是停不了。
+        handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid);
+    }
+    if (handle == nullptr) {
+        return verified;
+    }
+    const auto reject = [handle] {
+        CloseHandle(handle);
+    };
+    FILETIME creation{}, exited{}, kernel{}, user{};
+    if (GetProcessTimes(handle, &creation, &exited, &kernel, &user) == 0 ||
+        fileTimeToMs(creation) != record.createdAtMs) {
+        reject();  // 创建时间对不上：这个进程号已经被别的进程用了
+        return verified;
+    }
+    if (WaitForSingleObject(handle, 0) == WAIT_OBJECT_0) {
+        reject();  // 进程已经退了
+        return verified;
+    }
+    if (!record.program.isEmpty()) {
+        // 第三道：映像得是当初那个程序。只比**文件名**、不比整条路径 —— 同一个文件在盘上
+        // 可以有长短名、大小写两种写法，整条路径比对会把好端端的进程判成"不是它"。
+        // 读不到映像名（权限不够）时不当对不上：创建时间已经对上了，那一道足够认人。
+        wchar_t buffer[4096];
+        DWORD size = 4096;
+        if (QueryFullProcessImageNameW(handle, 0, buffer, &size) != 0) {
+            const QString image = QString::fromWCharArray(buffer, int(size));
+            if (QFileInfo(image).fileName().compare(QFileInfo(record.program).fileName(),
+                                                     Qt::CaseInsensitive) != 0) {
+                reject();  // 同一个进程号、同一个创建时间，但不是当初那个程序
+                return verified;
+            }
+        }
+    }
+    verified.handle = handle;
+    verified.canTerminate = canTerminate;
+    return verified;
+}
+#endif
 
 }  // namespace
 
@@ -1466,30 +1661,9 @@ int LauncherManager::startGame(const QStringList &arguments, const EffectiveJava
     // 所以下面这两笔只可能落在**活着**的会话上。
     m_sessions[sessionId].info.processId = static_cast<qint64>(process->processId());
     m_sessions[sessionId].info.startedAtMs = QDateTime::currentMSecsSinceEpoch();
-    {
-        QList<int> activeIds;
-        QList<RunningProcesses::InstanceSlot> activeSlots;
-        for (auto it = m_sessions.constBegin(); it != m_sessions.constEnd(); ++it) {
-            if (it.key() == sessionId) {
-                continue;
-            }
-            const Entry &other = it.value();
-            if (other.process != nullptr && other.process->state() != QProcess::NotRunning) {
-                activeIds.append(it.key());
-                activeSlots.append({other.info.versionId, other.info.instanceNumber,
-                                    other.info.instanceNumbered});
-            }
-        }
-        const RunningProcesses::InstanceNumberAssignment assignment =
-            RunningProcesses::assignNextInstanceNumber(activeSlots, versionId);
-        for (int i = 0; i < activeIds.size(); ++i) {
-            Entry &target = m_sessions[activeIds.at(i)];
-            target.info.instanceNumber = activeSlots.at(i).instanceNumber;
-            target.info.instanceNumbered = activeSlots.at(i).instanceNumbered;
-        }
-        m_sessions[sessionId].info.instanceNumber = assignment.instanceNumber;
-        m_sessions[sessionId].info.instanceNumbered = assignment.instanceNumbered;
-    }
+    assignInstanceNumber(sessionId, versionId);
+    // 账上记一条：启动器关掉之后这个进程还会跑，重开时靠它接回来（见 adoptRecordedSessions）。
+    rememberSessionRecord(sessionId, invocation.program);
     emit gameStarted(sessionId);
     emit processOutput(sessionId, tr("游戏已启动（进程 ID：%1）").arg(process->processId()));
     return sessionId;
@@ -1501,8 +1675,7 @@ QList<LauncherManager::GameSession> LauncherManager::runningGames() const {
     QList<int> ids;
     ids.reserve(m_sessions.size());
     for (auto it = m_sessions.constBegin(); it != m_sessions.constEnd(); ++it) {
-        const Entry &entry = it.value();
-        if (entry.process != nullptr && entry.process->state() != QProcess::NotRunning) {
+        if (entryRunning(it.value())) {
             ids.append(it.key());
         }
     }
@@ -1540,8 +1713,23 @@ LauncherManager::GameSession LauncherManager::session(int sessionId) const {
 
 bool LauncherManager::stopGame(int sessionId) {
     const auto it = m_sessions.constFind(sessionId);
-    if (it == m_sessions.constEnd() || it->process == nullptr ||
-        it->process->state() == QProcess::NotRunning) {
+    if (it == m_sessions.constEnd()) {
+        return false;
+    }
+#if defined(Q_OS_WIN)
+    if (it->process == nullptr) {
+        // 接回来的会话只有进程句柄：强杀走 TerminateProcess，退出由轮询那一趟收（见
+        // pollAdoptedSessions）。句柄没要到终止权时停不了，如实报 false。
+        if (it->adoptedHandle == nullptr || !it->adoptedCanTerminate ||
+            TerminateProcess(static_cast<HANDLE>(it->adoptedHandle), 1) == 0) {
+            return false;
+        }
+        qInfo() << "用户要求停止接回的实例:" << it->info.displayName // i18n-ignore
+                << "PID:" << it->info.processId;
+        return true;
+    }
+#endif
+    if (it->process == nullptr || it->process->state() == QProcess::NotRunning) {
         return false;  // 已经结束了（或者刚被交出去）：没有可停的东西
     }
     qInfo() << "用户要求停止实例:" << it->info.displayName
@@ -1560,7 +1748,19 @@ void LauncherManager::detachRunningGame() {
     }
     for (const GameSession &game : games) {
         const auto it = m_sessions.find(game.sessionId);
-        if (it == m_sessions.end() || it->process == nullptr) {
+        if (it == m_sessions.end()) {
+            continue;
+        }
+        if (it->process == nullptr) {
+            // 接回来的那一份：账上那条记录**留着**（下次重开还要靠它接回），只把句柄放掉。
+            qInfo() << "接回来的游戏还在跑：交出去，会话账上那条记录留着。实例:" // i18n-ignore
+                    << game.displayName << "PID:" << game.processId;
+#if defined(Q_OS_WIN)
+            if (it->adoptedHandle != nullptr) {
+                CloseHandle(static_cast<HANDLE>(it->adoptedHandle));
+                it->adoptedHandle = nullptr;
+            }
+#endif
             continue;
         }
         qInfo() << "游戏还在跑：把进程交出去，关掉启动器不会把它杀掉。实例:"
@@ -1577,6 +1777,238 @@ void LauncherManager::detachRunningGame() {
         // （这条路只在退出前走一次）。清表只是本类不再认它们。
     }
     m_sessions.clear();
+    if (m_adoptedPoll != nullptr) {
+        m_adoptedPoll->stop();
+    }
+}
+
+bool LauncherManager::entryRunning(const Entry &entry) const {
+    if (entry.process != nullptr) {
+        return entry.process->state() != QProcess::NotRunning;
+    }
+    // 接回来的会话：句柄在就当它在跑（真退出了由 pollAdoptedSessions 那一趟收）。
+    return entry.adoptedHandle != nullptr;
+}
+
+void LauncherManager::assignInstanceNumber(int sessionId, const QString &versionId) {
+    QList<int> activeIds;
+    QList<RunningProcesses::InstanceSlot> activeSlots;
+    for (auto it = m_sessions.constBegin(); it != m_sessions.constEnd(); ++it) {
+        if (it.key() == sessionId || !entryRunning(it.value())) {
+            continue;
+        }
+        activeIds.append(it.key());
+        activeSlots.append({it->info.versionId, it->info.instanceNumber, it->info.instanceNumbered});
+    }
+    const RunningProcesses::InstanceNumberAssignment assignment =
+        RunningProcesses::assignNextInstanceNumber(activeSlots, versionId);
+    for (int i = 0; i < activeIds.size(); ++i) {
+        Entry &target = m_sessions[activeIds.at(i)];
+        target.info.instanceNumber = activeSlots.at(i).instanceNumber;
+        target.info.instanceNumbered = activeSlots.at(i).instanceNumbered;
+    }
+    m_sessions[sessionId].info.instanceNumber = assignment.instanceNumber;
+    m_sessions[sessionId].info.instanceNumbered = assignment.instanceNumbered;
+}
+
+void LauncherManager::rememberSessionRecord(int sessionId, const QString &program) {
+#if defined(Q_OS_WIN)
+    const auto it = m_sessions.constFind(sessionId);
+    if (it == m_sessions.constEnd() || it->info.processId <= 0) {
+        return;
+    }
+    SessionRecord record;
+    record.processId = it->info.processId;
+    record.createdAtMs = processCreationMs(record.processId);
+    if (record.createdAtMs <= 0) {
+        // 读不到创建时间就记不了账：接回时没有判据，宁可不记（那一份重开后就是看不见的）。
+        qWarning() << "读不到游戏进程的创建时间，这一趟不记会话账。PID:" << record.processId; // i18n-ignore
+        return;
+    }
+    record.startedAtMs = it->info.startedAtMs;
+    record.versionId = it->info.versionId;
+    record.displayName = it->info.displayName;
+    record.accountName = it->info.accountName;
+    record.accountUuid = it->info.accountUuid;
+    record.gameDir = AppPaths::minecraftDir();
+    record.program = program;
+    record.xmxMb = it->info.xmxMb;
+    QList<SessionRecord> records = loadSessionRecords();
+    for (int i = records.size() - 1; i >= 0; --i) {
+        if (records.at(i).processId == record.processId &&
+            records.at(i).createdAtMs == record.createdAtMs) {
+            records.removeAt(i);
+        }
+    }
+    records.append(record);
+    if (!saveSessionRecords(records)) {
+        qWarning() << "会话账写不进去：" << AppPaths::gameSessionRecordsPath(); // i18n-ignore
+        return;
+    }
+    m_sessions[sessionId].recordProcessId = record.processId;
+    m_sessions[sessionId].recordCreatedAtMs = record.createdAtMs;
+#else
+    Q_UNUSED(sessionId);
+    Q_UNUSED(program);
+#endif
+}
+
+void LauncherManager::forgetSessionRecord(const Entry &entry) {
+    if (entry.recordProcessId <= 0 || entry.recordCreatedAtMs <= 0) {
+        return;
+    }
+    QList<SessionRecord> records = loadSessionRecords();
+    bool changed = false;
+    for (int i = records.size() - 1; i >= 0; --i) {
+        if (records.at(i).processId == entry.recordProcessId &&
+            records.at(i).createdAtMs == entry.recordCreatedAtMs) {
+            records.removeAt(i);
+            changed = true;
+        }
+    }
+    if (changed && !saveSessionRecords(records)) {
+        qWarning() << "会话账上那条记录删不掉：" << AppPaths::gameSessionRecordsPath(); // i18n-ignore
+    }
+}
+
+void LauncherManager::pollAdoptedSessions() {
+#if defined(Q_OS_WIN)
+    QList<int> finished;
+    for (auto it = m_sessions.constBegin(); it != m_sessions.constEnd(); ++it) {
+        if (it->adoptedHandle == nullptr) {
+            continue;
+        }
+        if (WaitForSingleObject(static_cast<HANDLE>(it->adoptedHandle), 0) == WAIT_OBJECT_0) {
+            finished.append(it.key());
+        }
+    }
+    for (const int sessionId : finished) {
+        const auto it = m_sessions.constFind(sessionId);
+        if (it == m_sessions.constEnd()) {
+            continue;
+        }
+        DWORD code = 0;
+        GetExitCodeProcess(static_cast<HANDLE>(it->adoptedHandle), &code);
+        const QString displayName = it->info.displayName;
+        discardSession(sessionId);  // 账上那条记录跟着删
+        emit adoptedSessionFinished(sessionId, displayName, int(code));
+    }
+    bool anyAdopted = false;
+    for (auto it = m_sessions.constBegin(); it != m_sessions.constEnd(); ++it) {
+        if (it->adoptedHandle != nullptr) {
+            anyAdopted = true;
+            break;
+        }
+    }
+    if (!anyAdopted && m_adoptedPoll != nullptr) {
+        m_adoptedPoll->stop();
+    }
+#else
+    if (m_adoptedPoll != nullptr) {
+        m_adoptedPoll->stop();
+    }
+#endif
+}
+
+int LauncherManager::adoptRecordedSessions() {
+#if defined(Q_OS_WIN)
+    const QList<SessionRecord> records = loadSessionRecords();
+    if (records.isEmpty()) {
+        return 0;
+    }
+    const QString gameDir = QDir::cleanPath(AppPaths::minecraftDir());
+    QList<SessionRecord> kept;
+    QList<QPair<SessionRecord, VerifiedProcess>> candidates;
+    for (const SessionRecord &record : records) {
+        const VerifiedProcess verified = openVerified(record);
+        if (verified.handle == nullptr) {
+            continue;  // 进程没了、进程号被复用、或者根本不是当初那个程序：这条记录当场作废
+        }
+        kept.append(record);
+        // 同一个目录在盘上有大小写两种写法（用户自己加的那一条、盘符大小写），Windows 认的是
+        // 同一条路径 —— 按大小写不敏感比，和 FolderManager 判"是不是同一个文件夹"用同一把尺。
+        if (QDir::cleanPath(record.gameDir).compare(gameDir, Qt::CaseInsensitive) != 0) {
+            CloseHandle(verified.handle);  // 别的游戏目录起的：账留着，等用户切过去再接
+            continue;
+        }
+        bool known = false;
+        for (auto it = m_sessions.constBegin(); it != m_sessions.constEnd(); ++it) {
+            if (it->recordProcessId == record.processId &&
+                it->recordCreatedAtMs == record.createdAtMs) {
+                known = true;
+                break;
+            }
+        }
+        if (known) {
+            CloseHandle(verified.handle);  // 已经在表里（这一趟自己起的，或者上次接回的）
+            continue;
+        }
+        candidates.append({record, verified});
+    }
+    if (kept.size() != records.size() && !saveSessionRecords(kept)) {
+        qWarning() << "会话账清理写不进去：" << AppPaths::gameSessionRecordsPath(); // i18n-ignore
+    }
+    // 多开序号按**启动时间**重排：先起的排前面（会话号也按这个顺序给，runningGames() 才稳定）。
+    std::sort(candidates.begin(), candidates.end(), [](const auto &left, const auto &right) {
+        if (left.first.startedAtMs != right.first.startedAtMs) {
+            return left.first.startedAtMs < right.first.startedAtMs;
+        }
+        if (left.first.createdAtMs != right.first.createdAtMs) {
+            return left.first.createdAtMs < right.first.createdAtMs;
+        }
+        return left.first.processId < right.first.processId;
+    });
+    int adopted = 0;
+    for (const auto &candidate : candidates) {
+        const SessionRecord &record = candidate.first;
+        bool duplicate = false;
+        for (auto it = m_sessions.constBegin(); it != m_sessions.constEnd(); ++it) {
+            if (it->recordProcessId == record.processId &&
+                it->recordCreatedAtMs == record.createdAtMs) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (duplicate) {
+            CloseHandle(candidate.second.handle);  // 账上同一个进程写了两条：只认一份
+            continue;
+        }
+        if (m_nextSessionId <= 0) {
+            m_nextSessionId = 1;
+        }
+        const int sessionId = m_nextSessionId++;
+        Entry entry;
+        entry.info.sessionId = sessionId;
+        entry.info.versionId = record.versionId;
+        entry.info.displayName = record.displayName.isEmpty() ? record.versionId : record.displayName;
+        entry.info.accountName = record.accountName;
+        entry.info.accountUuid = record.accountUuid;
+        entry.info.processId = record.processId;
+        entry.info.startedAtMs = record.startedAtMs;
+        entry.info.xmxMb = record.xmxMb;
+        entry.info.adopted = true;
+        entry.adoptedHandle = candidate.second.handle;
+        entry.adoptedCanTerminate = candidate.second.canTerminate;
+        entry.recordProcessId = record.processId;
+        entry.recordCreatedAtMs = record.createdAtMs;
+        m_sessions.insert(sessionId, entry);
+        assignInstanceNumber(sessionId, record.versionId);
+        ++adopted;
+        qInfo() << "接回仍在运行的游戏进程。实例:" << record.displayName // i18n-ignore
+                << "PID:" << record.processId;
+    }
+    if (adopted > 0) {
+        if (m_adoptedPoll == nullptr) {
+            m_adoptedPoll = new QTimer(this);
+            m_adoptedPoll->setInterval(1000);
+            connect(m_adoptedPoll, &QTimer::timeout, this, &LauncherManager::pollAdoptedSessions);
+        }
+        m_adoptedPoll->start();
+    }
+    return adopted;
+#else
+    return 0;
+#endif
 }
 
 bool LauncherManager::commandDeclaresUtf8Output(const QStringList &arguments) {
@@ -1624,6 +2056,14 @@ void LauncherManager::discardSession(int sessionId, bool abandoned) {
         return;
     }
     QProcess *process = it->process;
+    // 账上那条记录跟着这份会话一起走：进程结束了，重开时就没有可接的东西。
+    forgetSessionRecord(*it);
+#if defined(Q_OS_WIN)
+    if (it->adoptedHandle != nullptr) {
+        CloseHandle(static_cast<HANDLE>(it->adoptedHandle));
+        it->adoptedHandle = nullptr;
+    }
+#endif
     m_sessions.erase(it);
     if (process != nullptr) {
         // 先断信号再删：deleteLater() 是"回到事件循环再释放"，这中间那个进程对象还活着，

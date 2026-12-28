@@ -81,6 +81,45 @@ public:
     static QString throttledText(const QString &what);
 
     /**
+     * @brief 网络层失败的一句中文（**唯一出处**）：按 Qt 的错误码分档，带上主机名和下一步。
+     * @param reply 失败的那一发。@param url 请求地址（只取主机名给用户看）。
+     * @param what 这一步在做什么（"XSTS 授权失败"这种），拼在最前头。
+     * @return 一句能直接给用户看的话。`reply.errorCode` 为 0（本层自己写的那几句：排队超时、
+     * 正文超限）时原样给出 `networkError`。
+     *
+     * NOTE: Qt 那句英文原文（`reply.networkError`）只留给日志，不端给用户 —— 用户照着
+     * "Connection timed out" 什么都做不了；他要的是"卡在哪台机器、接下来该查什么"。
+     */
+    static QString networkFailureText(const Reply &reply, const QUrl &url, const QString &what);
+
+    /**
+     * @brief 这一发失败值不值得再试一次（`send()` / `sendRetrying()` / `sendWithRetries()` 共用）。
+     *
+     * 取消、4xx、证书失败、超限都不重试；429 也不重试（限流窗口要等下一次用户动作）。
+     * 拿到响应头之后才断的传输超时（`status > 0`）不重试：半截正文重发没有意义；
+     * 连接阶段的超时（`status <= 0`）按瞬时失败重试。
+     */
+    static bool isTransientReply(const Reply &reply);
+
+    /**
+     * @brief `send()` 的重试版：**每次尝试各自**用 @p timeoutMs，按 isTransientReply() 退避重试。
+     * @param maxAttempts 最多发几发（>= 1）。
+     *
+     * 和 `sendRetrying()` 的区别就在预算怎么分：那一条是**整趟**一个预算（第一发能把它吃光，
+     * 后面连试都没得试），这一条每一发都拿满自己的超时 —— 被丢包的机器上三发都发得出去。
+     * 退避等待走事件循环（界面照常重画），不用 `QThread::msleep`。
+     * 登录链和第三方认证那几发用它。
+     */
+    static Reply sendWithRetries(QNetworkAccessManager *manager, const QUrl &url, Verb verb,
+                                 const QByteArray &body = QByteArray(),
+                                 const QByteArray &contentType = QByteArray(),
+                                 const QByteArray &bearer = QByteArray(),
+                                 int timeoutMs = kDefaultTimeoutMs, int maxAttempts = 3,
+                                 const QList<QPair<QByteArray, QByteArray>> &extraHeaders = {},
+                                 int maxBodyBytes = kDefaultMaxBodyBytes,
+                                 ResponseFormat format = ResponseFormat::Json);
+
+    /**
      * @brief 发一个请求并同步等结果。
      * @param manager 用谁的 QNetworkAccessManager（调用方持有）。
      * @param url 地址。

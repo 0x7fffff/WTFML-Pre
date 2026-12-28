@@ -213,6 +213,10 @@ public:
     void releaseHiddenCaches();
     /// 托盘左键：恢复收起前那个界面。
     void restoreFromTray();
+    /// 另一份启动器进程请我们把界面摆出来（它被目录锁挡住，见 util/LauncherInstance.hpp）：
+    /// 主窗关掉、只剩游戏日志窗时用户再双击启动器，走的就是这一条。@p file 是对方转过来的
+    /// 关联文件（没有就空串）。
+    void showFromAnotherInstance(const QString &file = QString());
     /// 账号就绪了（登录成功 / 选中离线账号）：收掉 HUD 那一行「登录后自动启动」，
     /// 装好等着启动的实例接着启动（HUD 修复 #2，只这一次）。
     void onAccountReady();
@@ -1163,6 +1167,9 @@ private slots:
     /// 那一扇日志窗和按号记的底账收掉（见 GameSessionController::onSessionDiscarded()）。
     void onSessionDiscarded(int sessionId);
     void onGameFinished(int sessionId, int exitCode, QProcess::ExitStatus exitStatus);
+    /// 重开启动器后接回来的那份会话结束了（进程自己退了，或者被用户从运行面板停掉）。
+    /// @param displayName 那一份的实例显示名（发信号时它已经从会话表里摘掉了）。
+    void onAdoptedSessionFinished(int sessionId, const QString &displayName, int exitCode);
     /// 停掉**一份**会话（**现在只有底栏左面板里那行电源走它**）：先问、再停 ——
     /// @param sessionId 那一行是谁（面板弹出来时抄下来的会话号，见 PanelRow::key）。
     ///
@@ -1491,6 +1498,24 @@ private:
     void installResourceVersion(ResourceCatalog::Kind kind, const QString &displayTitle,
                                 ResourceCatalog::VersionEntry version,
                                 ResourceCatalog::Source source, const QString &projectIconId = {});
+
+    /// 下载页「整合包」详情页上某一版的**服务端包**（CurseForge 的 "Server Packs"）：
+    /// 问名字 → 入队下载 → 下完解压成 `<数据目录>/servers` 底下的一台服务端。
+    ///
+    /// 薄壳：问名字、入队、登记那一单全在 `ResourceInstallController`（见那边头文件）；
+    /// 下完之后的解压与核对在 `installServerPackArchive()`。
+    /// @param version 这一版（拼 label 用它的版本号；服务端包自己的文件号在 `serverPack` 里）。
+    /// @param file 服务端包那个文件（地址 / 文件名 / sha1 / 大小）。
+    void installModpackServerPack(const QString &displayTitle,
+                                  const ResourceCatalog::VersionEntry &version,
+                                  const ResourceCatalog::FileEntry &file);
+    /// 服务端包已经下到缓存里：建目录、**后台**解压、核对启动入口，收尾任务中心那一项。
+    ///
+    /// @param gameRoot 开始下载那一刻的游戏目录；换了就不解压（和整合包那一单同一条规矩）。
+    /// @param task 任务中心里那一项（无效号 = 没有那一项，照样做完，只是不记账）。
+    void installServerPackArchive(const QString &archivePath, const QString &serverName,
+                                  const QString &packTitle, const QString &gameRoot,
+                                  Tasks::TaskId task);
 
     // ---------- 资源详情页----------
     //
@@ -2980,6 +3005,19 @@ private:
         QString packTitle;
     };
     QHash<QString, PendingModpackImport> m_pendingModpackImports;
+    /// 下载页「整合包」详情页上某一版的**服务端包**下回来落在哪 —— 下完之后要接着解压成
+    /// 一台服务端（`installServerPackArchive()`）。
+    ///
+    /// 和上面那张表同一条规矩：键是**那一单的 label**，只活一次（成功那一支才 `take()`），
+    /// 失败时留着（点「重试」重下回来还认得），用户主动取消时清掉。
+    struct PendingServerPackInstall {
+        QString path;       ///< 缓存里那个 .zip 的绝对路径
+        QString serverName; ///< 用户确认的服务端名字（解压那一刻洗成目录名并去重）
+        Tasks::TaskId taskId = Tasks::invalidTaskId();
+        QString gameRoot;
+        QString packTitle;
+    };
+    QHash<QString, PendingServerPackInstall> m_pendingServerPackInstalls;
     QSet<QString> m_oneClickModpackIds;
     /// 树上每一个资源**完整**的那一条（按 `Hit::iconCacheId()` 存，也就是条目上
     /// `resourceIconIdRole()` 里那串）。

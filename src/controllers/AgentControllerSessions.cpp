@@ -80,6 +80,7 @@ bool hasUnfinishedTransaction(AgentRepairState::Store &states,
 void AgentController::loadInitialSession() {
     QStringList problems;
     m_store.finalizePendingDeletions(&problems);
+    m_store.pruneOrphanedSessionData(&problems);
     QList<AgentSessionMeta> metas;
     m_store.list(&metas, nullptr);
     if (!problems.isEmpty() && m_page != nullptr) {
@@ -97,8 +98,17 @@ void AgentController::loadInitialSession() {
     if (m_page != nullptr) m_page->setSessions(viewMetas(metas));
     // 启动后落在空白新对话（#10）：会话文件留到玩家真发第一句话时才建（`ensureBlankSession()`），
     // 旧会话都在左侧列表里。只有最近那条还有没收尾的修复事务时才打开它 —— 玩家得找得到正在修的东西。
-    const QString latest = metas.constFirst().id;
-    if (hasUnfinishedTransaction(m_repairState, m_transactions, latest)) {
+    // 列表把置顶会话排在最前，`constFirst()` 不一定是最近更新的那条：按 `updatedAt` 现算。
+    QString latest;
+    QDateTime latestAt;
+    for (const AgentSessionMeta &meta : metas) {
+        if (!hasUnfinishedTransaction(m_repairState, m_transactions, meta.id)) continue;
+        if (latest.isEmpty() || meta.updatedAt > latestAt) {
+            latest = meta.id;
+            latestAt = meta.updatedAt;
+        }
+    }
+    if (!latest.isEmpty()) {
         selectSession(latest);
         return;
     }
@@ -144,6 +154,8 @@ void AgentController::selectSession(const QString &sessionId) {
 
 void AgentController::openSession(const QString &sessionId, bool resetHud) {
     if (sessionId.isEmpty()) return;
+    // #498：换会话先把挂起的图片实测收掉，否则它回来时会把这边的消息与附件发进新会话。
+    cancelImageProbe();
     // 上一会话还没排上去的那段正文先刷进它自己，再切换。
     flushAssistantUpdate();
     // #389：缩略图与 data URL 按会话缓存，换会话就清。
@@ -169,8 +181,9 @@ void AgentController::openSession(const QString &sessionId, bool resetHud) {
     }
     if (!m_session.pendingApproval.isEmpty()) {
         // 重启/切回后旧审批不能自动执行，只能作废并重新请求。
+        // 只是看一眼旧会话：作废过期审批不该把它顶到列表最上面（`keepUpdatedAt`）。
         m_session.pendingApproval = {};
-        m_store.save(m_session, false, nullptr);
+        m_store.save(m_session, false, nullptr, /*keepUpdatedAt=*/true);
         if (m_page != nullptr) {
             m_page->showNotice(QCoreApplication::translate("AgentController", "上次未完成的审批已作废；需要重新请求并确认。"));
         }
@@ -376,6 +389,7 @@ bool AgentController::ensureBlankSession(bool resetHud) {
 }
 
 bool AgentController::onNewSession() {
+    cancelImageProbe();
     if (!ensureBlankSession(/*resetHud=*/true)) return false;
     emit hudConversationReset();
     m_lastContextPercent = 0;
@@ -414,10 +428,13 @@ void AgentController::onDelete(const QString &sessionId) {
     if (sessionId.isEmpty()) return;
     const int choice = InlineMessage::ask(
         m_overlay, MessageKind::Question, QCoreApplication::translate("AgentController", "删除会话"),
-        QCoreApplication::translate("AgentController", "只会删除会话正文、恢复快照、本会话 artifacts "
-                                                       "和该会话的日志；文件维护备份会保留。确认删除？"),
+        QCoreApplication::translate("AgentController",
+                                    "将删除本会话的正文、恢复快照、附件、缓存、artifacts、"
+                                    "关联事务、工作区和日志；文件维护备份会保留。确认删除？"),
         QStringList{QCoreApplication::translate("AgentController", "删除"), QCoreApplication::translate("AgentController", "取消")}, 1, 0);
     if (choice != 0) return;
+    // #498：删的正是当前会话时，挂起的图片实测要一并收掉。
+    if (m_session.meta.id == sessionId) cancelImageProbe();
 
     if (m_session.meta.id == sessionId && m_loop->busy()) {
         m_loop->cancel();

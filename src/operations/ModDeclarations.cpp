@@ -80,12 +80,16 @@ QJsonValue quiltRange(const QJsonArray &list, const QString &id, QString *proble
                 if (one.isString()) ranges.append(one.toString());
             }
         } else if (problem != nullptr) {
-            *problem = tr("Quilt 的 %1 依赖版本不是字符串或数组").arg(id);
+            *problem = QCoreApplication::translate("ModDeclarations",
+                                                   "Quilt 的 %1 依赖版本不是字符串或数组").arg(id);
         }
     }
     ranges.removeDuplicates();
     if (ranges.size() > 1) {
-        if (problem != nullptr) *problem = tr("Quilt 的 %1 有多个不同的版本范围").arg(id);
+        if (problem != nullptr) {
+            *problem = QCoreApplication::translate("ModDeclarations",
+                                                   "Quilt 的 %1 有多个不同的版本范围").arg(id);
+        }
         return QJsonValue();
     }
     return ranges.isEmpty() ? QJsonValue() : QJsonValue(ranges.constFirst());
@@ -137,18 +141,21 @@ TomlRequirements tomlRequirements(const QByteArray &bytes, const QString &loader
         const auto range = QRegularExpression(
             QStringLiteral("(?m)^\\s*versionRange\\s*=\\s*[\"']([^\"']+)[\"']")).match(block);
         if (!range.hasMatch()) {
-            result.problem = tr("依赖块缺少 versionRange");
+            result.problem = QCoreApplication::translate("ModDeclarations",
+                                                          "依赖块缺少 versionRange");
             continue;
         }
         const QString value = range.captured(1).trimmed();
         if (key.toLower() == QStringLiteral("minecraft") || key == loaderId ||
             key.toLower() == QStringLiteral("java")) {
             if (!value.startsWith('[') && !value.startsWith('(')) {
-                result.problem = tr("%1 的版本范围语法无效：%2").arg(key, value);
+                result.problem = QCoreApplication::translate("ModDeclarations",
+                                                              "%1 的版本范围语法无效：%2").arg(key, value);
                 continue;
             }
             if (ranges.contains(key) && ranges.value(key) != value) {
-                result.problem = tr("%1 有多个不同的版本范围").arg(key);
+                result.problem = QCoreApplication::translate("ModDeclarations",
+                                                              "%1 有多个不同的版本范围").arg(key);
                 continue;
             }
             ranges.insert(key, value);
@@ -255,6 +262,12 @@ bool parseEntry(const QString &entryName, const QByteArray &bytes, Declaration *
         declaration->javaBasis = declaration->basis + QStringLiteral(" / java");
         declaration->breaks =
             object.value(QStringLiteral("breaks")).toObject().value(QStringLiteral("minecraft"));
+        const QJsonObject breaksObject = object.value(QStringLiteral("breaks")).toObject();
+        for (auto it = breaksObject.constBegin(); it != breaksObject.constEnd(); ++it) {
+            const QString id = it.key().trimmed().toLower();
+            if (id.isEmpty() || id == QStringLiteral("minecraft")) continue;
+            declaration->breaksById.insert(id, dependencyRangeText(it.value()));
+        }
         collectObjectDependencies(depends, requiredModIds, &declaration->requiredDependencies);
         if (requiredLoaderIds != nullptr) requiredLoaderIds->append(QStringLiteral("fabricloader"));
         // `provides`：别名 id，不是依赖。依赖判定要认它，否则"提供了但没装"会被误报成缺前置。
@@ -300,6 +313,14 @@ bool parseEntry(const QString &entryName, const QByteArray &bytes, Declaration *
         declaration->breaks =
             quiltRange(object.value(QStringLiteral("breaks")).toArray(),
                        QStringLiteral("minecraft"), &problem);
+        for (const QJsonValue &value : object.value(QStringLiteral("breaks")).toArray()) {
+            const QJsonObject entry = value.toObject();
+            const QString id = entry.value(QStringLiteral("id")).toString().trimmed().toLower();
+            if (id.isEmpty() || id == QStringLiteral("minecraft")) continue;
+            // 同一个 id 写了两条时只留第一条，不替用户挑哪一条是真的。
+            if (declaration->breaksById.contains(id)) continue;
+            declaration->breaksById.insert(id, dependencyRangeText(entry.value(QStringLiteral("versions"))));
+        }
         declaration->problem = problem;
         collectQuiltDependencies(depends, requiredModIds, &declaration->requiredDependencies);
         if (requiredLoaderIds != nullptr) requiredLoaderIds->append(QStringLiteral("quilt_loader"));

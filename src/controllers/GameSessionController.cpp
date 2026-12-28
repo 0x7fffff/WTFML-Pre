@@ -107,16 +107,45 @@ void GameSessionController::beginSession(int sessionId, const QString &displayNa
     }
 }
 
+bool GameSessionController::liveLogWindowsOpen() const {
+    if (m_launcherManager == nullptr) return false;
+    for (const auto &game : m_launcherManager->runningGames()) {
+        const GameLogWindow *window = m_gameLogWindows.value(game.sessionId, nullptr);
+        if (window != nullptr && window->isVisible()) return true;
+    }
+    return false;
+}
+
 bool GameSessionController::keepLiveLogsOnClose() {
+    // 先清掉再按此刻的现场重算：调用点只在「真要关主窗」那一刻来一次，旗子不留陈旧值。
+    m_keepLiveLogs = false;
     for (const auto &game : m_launcherManager->runningGames()) {
         if (auto *window = m_gameLogWindows.value(game.sessionId); window && window->isVisible()) {
-            // 保留 Qt 事件循环来读取游戏进程的输出，最后一扇日志关闭时再退出。
+            // 留着这几扇窗让事件循环继续跑（顶层 QDialog 构造时就带着 WA_QuitOnClose；这里再钉
+            // 一次，是把「最后一扇日志关掉才退出」这件事写在这一层）。
             window->setAttribute(Qt::WA_QuitOnClose);
             m_keepLiveLogs = true;
         }
     }
     if (m_keepLiveLogs) m_hiddenForGame = false;
     return m_keepLiveLogs;
+}
+
+void GameSessionController::closeIdleLogWindows() {
+    // 会话还在跑的那几扇留着（它们的输出还要接着收）；其余的——已经结束的那几扇和文件
+    // 查看器——跟着主窗一起收掉：它们同样带 WA_QuitOnClose，留着只会让进程继续跑。
+    const QList<int> ids = m_gameLogWindows.keys();
+    for (const int id : ids) {
+        GameLogWindow *window = m_gameLogWindows.value(id, nullptr);
+        if (window == nullptr) continue;
+        const bool running = m_launcherManager != nullptr && m_launcherManager->session(id).sessionId > 0;
+        if (!running) window->close();
+    }
+    const QList<QPointer<GameLogWindow>> viewers = m_logFileWindows.values();
+    m_logFileWindows.clear();
+    for (const QPointer<GameLogWindow> &viewer : viewers) {
+        if (viewer) viewer->close();
+    }
 }
 
 void GameSessionController::closeAllGameLogWindows() {
@@ -498,6 +527,25 @@ void GameSessionController::openGameLogForSession(int sessionId) {
     window->activateWindow();
 }
 
+void GameSessionController::onAdoptedSessionFinished(int sessionId) {
+    // 用户从运行面板停过它的话，那一笔没人来收（onGameFinished 才收）：在这里补上。
+    m_userStoppedSessions.remove(sessionId);
+    m_host.updateInstanceTreeRunState();
+    m_host.updateBottomBar();
+}
+
+void GameSessionController::openInstanceLogFile(const QString &versionId) {
+    if (versionId.isEmpty()) {
+        return;
+    }
+    const QString path = AppPaths::versionDir(versionId) + QStringLiteral("/logs/latest.log");
+    if (!QFileInfo::exists(path)) {
+        m_host.log(tr("未找到该实例的日志文件：%1").arg(QDir::toNativeSeparators(path)));
+        return;
+    }
+    openLogFile(path);
+}
+
 void GameSessionController::onGameFinished(int sessionId, int exitCode, QProcess::ExitStatus exitStatus) {
     m_launchHistory->finishPlayTime(sessionId);
     // 必须在任何“是否异常”的判断之前取走：QProcess::kill() 在 Windows 上通常表现为
@@ -726,8 +774,18 @@ void GameSessionController::stopGameSession(int sessionId) {
     m_userStoppedSessions.insert(sessionId);
     if (!m_launcherManager->stopGame(sessionId)) {
         m_userStoppedSessions.remove(sessionId);
-        // 上面那一问期间它退出了（游戏自己崩了/被别处停了）。
-        m_host.log(tr("「%1」已结束。").arg(titledName));
+        // 停不掉分两种：上面那一问期间它退出了（游戏自己崩了/被别处停了）；或者这一份是
+        // 接回来的、句柄没要到终止权 —— 进程还活着、那一行也还在，照实说，别报成"已结束"。
+        bool stillRunning = false;
+        const QList<LauncherManager::GameSession> games = m_launcherManager->runningGames();
+        for (const LauncherManager::GameSession &other : games) {
+            if (other.sessionId == sessionId) {
+                stillRunning = true;
+                break;
+            }
+        }
+        m_host.log(stillRunning ? tr("无法结束「%1」：没有结束该进程的权限。").arg(titledName)
+                                : tr("「%1」已结束。").arg(titledName));
         return;
     }
     m_host.log(tr("已停止「%1」。").arg(titledName));

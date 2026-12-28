@@ -60,6 +60,8 @@ public:
 
     QJsonArray schemas() const override;
     bool allowsResultReuse(const Agent::ToolCall &call) const override;
+    /// 这一发能不能和同批里还在跑的只读调用并发：看它落在哪个子引擎上（#499 第 2 项）。
+    bool allowsConcurrentRead(const Agent::ToolCall &call) const override;
     AgentToolResult invoke(const Agent::ToolCall &call) override;
     AgentToolResult resolveApproval(const QString &approvalId, bool approved) override;
     AgentToolResult resolveSessionApproval(const QString &approvalId) override;

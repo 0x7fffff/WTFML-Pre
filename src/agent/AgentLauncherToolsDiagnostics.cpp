@@ -348,11 +348,20 @@ AgentToolResult AgentLauncherTools::handleStartupDiagnosis(const Agent::ToolCall
     QJsonObject data =
         AgentDiagnosticProjection::startup(report, facts, &evidence);
     if (!AgentDiagnosticProjection::hasContent(data) && evidence.isEmpty()) {
-        // 空结果不许当成功（§9.4.1）：告诉模型“这次没拿到东西”。
-        return errorResult(Agent::ErrorKind::ToolError,
-                           QCoreApplication::translate("AgentLauncherTools", "诊断未得出可用结论，建议打开实例设置自行排查。"),
-                           QStringLiteral("not_found"));
+        data.insert(QStringLiteral("abnormal"), false);
+        addEvidence(&evidence, QStringLiteral("diagnostic"), QStringLiteral("diagnostics.startup"),
+                    QStringLiteral("Startup diagnosis found 0 problems and 0 warnings"));
+        data.insert(QStringLiteral("evidence"), evidenceJson(evidence));
+        data.insert(QStringLiteral("evidenceIds"), QJsonArray{evidence.constFirst().id});
+        const QString summary =
+            QCoreApplication::translate("AgentLauncherTools",
+                                        "启动诊断未发现问题（0 个问题、0 条提醒）。");
+        return deliverRead(context, call, AgentEgressPolicy::Kind::InstanceMetadata, QString(),
+                           QString::fromUtf8(QJsonDocument(data).toJson(QJsonDocument::Compact)),
+                           QCoreApplication::translate("AgentLauncherTools", "启动诊断"), summary,
+                           summary, data);
     }
+    data.insert(QStringLiteral("abnormal"), report.problems > 0 || report.warnings > 0);
     data.insert(QStringLiteral("evidence"), evidenceJson(evidence));
     const QString summary = QCoreApplication::translate("AgentLauncherTools", "启动诊断：%1 个问题、%2 条提醒")
                                 .arg(report.problems)
@@ -385,9 +394,13 @@ AgentToolResult AgentLauncherTools::handleCrashDiagnosis(const Agent::ToolCall &
     QList<AgentDiagnosticProjection::Evidence> evidence;
     QJsonObject data = AgentDiagnosticProjection::crash(facts, hints, instance, &evidence);
     if (!GameExitDiagnosis::isAbnormal(facts) && hints.isEmpty()) {
-        return errorResult(Agent::ErrorKind::ToolError,
-                           QCoreApplication::translate("AgentLauncherTools", "最近一次启动正常退出，没有可诊断的异常。"),
-                           QStringLiteral("not_found"));
+        data.insert(QStringLiteral("crashDetected"), false);
+        data.insert(QStringLiteral("evidence"), evidenceJson(evidence));
+        const QString summary = QCoreApplication::translate(
+            "AgentLauncherTools", "最近一次启动正常退出，没有发现崩溃或异常。");
+        return deliverRead(context, call, AgentEgressPolicy::Kind::InstanceMetadata, QString(),
+                           summary, QCoreApplication::translate("AgentLauncherTools", "崩溃诊断"),
+                           summary, summary, data);
     }
     data.insert(QStringLiteral("crashDetected"), GameExitDiagnosis::isAbnormal(facts));
     if (GameExitDiagnosis::isAbnormal(facts)) {
@@ -460,7 +473,7 @@ AgentToolResult AgentLauncherTools::handleLogsTail(const Agent::ToolCall &call,
         }
         if (!readTailCapped(source->path, kSnapshotLogTailBytes, &text, nullptr, nullptr)) {
             return errorResult(Agent::ErrorKind::ToolError,
-                               QCoreApplication::translate("AgentLauncherTools", "日志读不动。"),
+                               QCoreApplication::translate("AgentLauncherTools", "无法读取日志。"),
                                QStringLiteral("not_found"));
         }
         text = lastLogLines(text, bounded).join(QLatin1Char('\n'));
@@ -724,7 +737,7 @@ AgentToolResult AgentLauncherTools::handleLogsReadRange(const Agent::ToolCall &c
                                         .toInt(kLogRangeLinesDefault),
                                  AgentLogIndex::maxLinesLimit());
     // 字符预算的上限跟着索引走（256 KB）：schema 与 handler 两边都不再夹在默认值上，
-    // 默认值仍是 4096 —— 模型不写就一页 4 KB，写了就能一次读完。
+    // 默认值见 `kLogRangeCharsDefault` —— 模型不写就按默认页读，写了就能一次读完。
     const int charBudget = qBound(1, call.arguments.value(QStringLiteral("maxChars"))
                                          .toInt(kLogRangeCharsDefault),
                                   AgentLogIndex::maxCharsLimit());
@@ -809,8 +822,9 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
     }
     QString problem;
     AgentDiagnosticProjection::InstanceFacts facts;
+    bool hasInstanceFacts = false;
     if (context.serverPath.isEmpty()) {
-        m_host->instanceFacts(context.instanceId, &facts, &problem);
+        hasInstanceFacts = m_host->instanceFacts(context.instanceId, &facts, &problem);
         facts.instanceId = context.instanceId;
     } else {
         facts.instanceId = context.serverId;
@@ -856,7 +870,7 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
         const AgentHostLogSource &source = sources.constFirst();
         if (!readTailCapped(source.path, kSnapshotLogTailBytes, &text, &bytes, &truncated)) {
             return errorResult(Agent::ErrorKind::ToolError,
-                               QCoreApplication::translate("AgentLauncherTools", "日志读不动。"),
+                               QCoreApplication::translate("AgentLauncherTools", "无法读取日志。"),
                                QStringLiteral("not_found"));
         }
         label = source.label;
@@ -866,8 +880,8 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
 
     QStringList staleReasons;
     QJsonObject latestLaunch;
-    QString analysisText = text;
     QString currentLaunchText;
+    bool currentLaunchTruncated = false;
     // 报告属于哪个实例：读得到 id 且没有一个等于锁定实例，这份报告就不是本次现场。
     // 不看最近一次启动记录在不在 —— 记录丢了也照样认得出「报告是别的实例的」。
     // 报告里顺带提到别的实例时，报的仍是它所属的那一个：命中锁定实例就报锁定实例的 id。
@@ -935,6 +949,7 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
                                        &launcherBytes, &launcherTruncated)) {
                         latestLaunch.insert(QStringLiteral("logSource"), launcher->key);
                         currentLaunchText = launcherText;
+                        currentLaunchTruncated = launcherTruncated;
                         // 与 logs.tail、repair.verify 同一份 A6 分类：authlib 401 / DNS /
                         // 更新检查这类环境噪音只进 nonFatalSignals，不当本次失败。
                         const AgentDiagnosticProjection::LaunchFailureFindings finding =
@@ -945,7 +960,6 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
                                              finding.nonFatalSignals);
                         if (!finding.summary.isEmpty()) {
                             latestLaunch.insert(QStringLiteral("summary"), finding.summary);
-                            analysisText = text + QLatin1Char('\n') + launcherText;
                         }
                     }
                 }
@@ -964,8 +978,14 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
         }
     }
 
+    // 报告陈旧且读得到最新启动日志：解析源就是这一份日志，旧报告只是历史。旧报告拼在前面会让
+    // `parsed` 锁死在旧报告的异常与前 40 帧堆栈上，Mixin 归属扫描也只看得到旧配置（#501 第 1 条）。
+    const bool analyzeCurrentLaunch =
+        !staleReasons.isEmpty() && !currentLaunchText.trimmed().isEmpty();
     AgentCrashSnapshot::SnapshotInput input;
-    input.parsed = AgentCrashSnapshot::parse(analysisText, truncated);
+    input.parsed = analyzeCurrentLaunch
+                       ? AgentCrashSnapshot::parse(currentLaunchText, currentLaunchTruncated)
+                       : AgentCrashSnapshot::parse(text, truncated);
     input.rules = AgentKnowledge::loadCrashRules();
     input.fallback.minecraftVersion = facts.minecraftVersion;
     input.fallback.loader = facts.loaderName;
@@ -980,6 +1000,9 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
     input.currentLaunchText = currentLaunchText;
     for (const AgentCrashSnapshot::ModEntry &entry : input.parsed.modList) {
         input.modVersions.insert(entry.modId.toLower(), entry.version);
+        if (!entry.fileName.isEmpty()) {
+            input.modFileNames.insert(entry.modId.toLower(), entry.fileName);
+        }
     }
     // 只在文本真的点名了 mixin 配置时才扫 JAR：那是这个工具里唯一要起外部进程的一步。
     if (!context.instanceId.isEmpty() && !input.parsed.mixinConfigs.isEmpty()) {
@@ -990,7 +1013,17 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
             const QList<AgentMixinOwnership::Entry> owners =
                 AgentMixinOwnership::scan(modsPath, kMixinScanMaxJars, &skipped, &mixinProblem);
             for (const AgentMixinOwnership::Entry &entry : owners) {
-                if (!entry.modId.isEmpty()) input.mixinOwners.insert(entry.config, entry.modId);
+                if (entry.modId.isEmpty()) continue;
+                input.mixinOwners.insert(entry.config, entry.modId);
+                if (!entry.fileName.isEmpty()) {
+                    input.mixinOwnerFiles.insert(entry.config, entry.fileName);
+                    // mixin 扫到的 JAR 文件名也能给 `suspects[].fileName` 兜底：
+                    // Fabric / 日志里的模组清单不带文件名。
+                    const QString key = entry.modId.toLower();
+                    if (!input.modFileNames.contains(key)) {
+                        input.modFileNames.insert(key, entry.fileName);
+                    }
+                }
             }
         }
     }
@@ -998,6 +1031,10 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
     QJsonObject data = snapshot.json;
     if (context.serverPath.isEmpty()) data.insert(QStringLiteral("instanceId"), context.instanceId);
     else data.insert(QStringLiteral("serverId"), context.serverId);
+    // 已查得的实例事实直接带上：OOM 与 Java 崩溃原本还要再跑一次 `instance.context` / `settings.get`
+    // 才能拿到内存与 Java 需求（#499 第 3 项）。读不到实例事实时不给这个键 —— 一份全 0 的摘要
+    // 会被读成「没装模组」。服务端会话没有实例事实，同样不给。
+    if (hasInstanceFacts) data.insert(QStringLiteral("instance"), facts.toJson());
     if (sourceKind == QStringLiteral("game-log") &&
         input.parsed.kind == QStringLiteral("game-log")) {
         // 来源为普通游戏日志时，须上一次启动确实异常退出（与 diagnostics.crash 同判据）才算崩溃。

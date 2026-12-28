@@ -37,17 +37,31 @@ QJsonObject boundedIntegerField(int minimum, int maximum) {
                        {QStringLiteral("maximum"), maximum}};
 }
 
-/// 日志来源键：`source` 收的是键，不是文件路径 —— 返回值里的路径标签不能原样传回来。
+/// 日志来源键：`source` 收的是键（客户端 5 个键，或服务端会话的 `latest` / `server/<file>`），
+/// 不是文件路径 —— 返回值里的路径标签不能原样传回来。
 QJsonObject logSourceField() {
     return QJsonObject{
         {QStringLiteral("type"), QStringLiteral("string")},
-        {QStringLiteral("enum"), QJsonArray::fromStringList({QStringLiteral("auto"),
-                                                             QStringLiteral("instance"),
-                                                             QStringLiteral("instance-debug"),
-                                                             QStringLiteral("shared"),
-                                                             QStringLiteral("launcher")})},
+        {QStringLiteral("maxLength"), 128},
         {QStringLiteral("description"),
-         QStringLiteral("Source key, not a file path; reuse resolvedSource.")}};
+         QStringLiteral("Source key (auto, instance, instance-debug, shared, launcher; "
+                        "or latest / server/<file> in server sessions), not a file path; "
+                        "reuse resolvedSource.")}};
+}
+
+bool isValidLogSourceKey(const QString &source) {
+    if (source.isEmpty()) return true;
+    static const QStringList known{QStringLiteral("auto"), QStringLiteral("instance"),
+                                   QStringLiteral("instance-debug"), QStringLiteral("shared"),
+                                   QStringLiteral("launcher"), QStringLiteral("latest")};
+    if (known.contains(source)) return true;
+    if (source.startsWith(QStringLiteral("server/"))) {
+        const QString file = source.mid(int(qstrlen("server/")));
+        return !file.isEmpty() && file.size() <= 120 && file != QStringLiteral(".") &&
+               file != QStringLiteral("..") && !file.contains(QLatin1Char('/')) &&
+               !file.contains(QLatin1Char('\\')) && !file.contains(QLatin1Char(':'));
+    }
+    return false;
 }
 
 QJsonObject stringField(const QString &type, int maxLength) {
@@ -108,7 +122,10 @@ QList<AgentToolSpec> AgentLauncherTools::specs() {
                      objectSchema({}, {{QStringLiteral("lines"),
                                         QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
                                                     {QStringLiteral("maximum"), kLogTailLinesMax}}},
-                                       {QStringLiteral("source"), logSourceField()}})));
+                                       {QStringLiteral("source"), logSourceField()}}),
+                     {{QStringLiteral("limit"), QStringLiteral("lines")},
+                      {QStringLiteral("lineCount"), QStringLiteral("lines")},
+                      {QStringLiteral("maxLines"), QStringLiteral("lines")}}));
     list.append(spec(QStringLiteral("crash.list"),
                      QCoreApplication::translate("AgentLauncherTools", "列崩溃报告"),
                      QStringLiteral("默认只给条数与最新一份的概况；detail=full 列文件名，需要逐次确认。"),
@@ -147,7 +164,8 @@ QList<AgentToolSpec> AgentLauncherTools::specs() {
                                     boundedIntegerField(kLogSearchCharsMin, kLogSearchCharsMax)},
                                    {QStringLiteral("countOnly"),
                                     QJsonObject{{QStringLiteral("type"), QStringLiteral("boolean")}}}}),
-                     {{QStringLiteral("limit"), QStringLiteral("maxMatches")}}));
+                     {{QStringLiteral("limit"), QStringLiteral("maxMatches")},
+                      {QStringLiteral("maxResults"), QStringLiteral("maxMatches")}}));
     list.append(spec(QStringLiteral("logs.readRange"),
                      QCoreApplication::translate("AgentLauncherTools", "按行读日志"),
                      QStringLiteral("从 startLine（从 1 起）读 lineCount 行脱敏日志，默认 %1 行、最多 %2 行，"  // i18n-ignore
@@ -170,7 +188,9 @@ QList<AgentToolSpec> AgentLauncherTools::specs() {
                                     integerField(AgentLogIndex::maxLinesLimit())},
                                    {QStringLiteral("maxChars"),
                                     integerField(AgentLogIndex::maxCharsLimit())}}),
-                     {{QStringLiteral("lines"), QStringLiteral("lineCount")}}));
+                     {{QStringLiteral("lines"), QStringLiteral("lineCount")},
+                      {QStringLiteral("limit"), QStringLiteral("lineCount")},
+                      {QStringLiteral("count"), QStringLiteral("lineCount")}}));
     list.append(spec(QStringLiteral("crash.readFull"),
                      QCoreApplication::translate("AgentLauncherTools", "读崩溃报告全文"),
                      QStringLiteral("把整份崩溃报告脱敏后存成 artifact，只返回分段目录与摘要；"  // i18n-ignore
@@ -232,7 +252,9 @@ QList<AgentToolSpec> AgentLauncherTools::specs() {
                                   {{QStringLiteral("key"), enumField(settingsKeys())},
                                    {QStringLiteral("value"),
                                     QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
-                                                {QStringLiteral("maxLength"), 2048}}},
+                                                {QStringLiteral("maxLength"), 2048},
+                                                {QStringLiteral("description"),
+                                                 QStringLiteral("Setting value as a string (e.g. \"true\", \"4096\").")}}},
                                    {QStringLiteral("workspaceId"),
                                     stringField(QStringLiteral("string"), 80)}})));
     list.append(spec(QStringLiteral("java.list"),
@@ -387,6 +409,52 @@ bool AgentLauncherTools::isLauncherTool(const QString &internalName) {
 
 AgentLauncherTools::AgentLauncherTools(AgentLauncherHost *host, ContextProvider provider)
     : m_host(host), m_provider(std::move(provider)) {}
+
+AgentLauncherTools::~AgentLauncherTools() { m_alive->store(false); }
+
+AgentToolResult AgentLauncherTools::runHostAsync(
+    const Agent::ToolCall &call, const QString &pendingSummary, const QString &startErrorCode,
+    const std::function<bool(const AgentToolSink &sink, QString *problem)> &begin) {
+    struct Slot {
+        bool returned = false;  ///< begin() 已经返回（之后的回调才是异步交付）
+        bool has = false;
+        AgentToolResult result;
+    };
+    const auto slot = std::make_shared<Slot>();
+    const auto alive = m_alive;
+    m_async.insert(call.id, call);
+    const AgentToolSink sink = [this, call, slot, alive](const Agent::ToolCall &,
+                                                         const AgentToolResult &result) {
+        if (!alive->load()) return;  // 引擎已随关窗销毁
+        if (!slot->returned) {
+            // 宿主当场就给了答案：等 begin() 返回后由调用方直接交回，不走 sink。
+            slot->has = true;
+            slot->result = result;
+            return;
+        }
+        if (!m_async.contains(call.id)) return;  // 已取消
+        deliver(call, result);
+    };
+    QString problem;
+    const bool started = begin(sink, &problem);
+    slot->returned = true;
+    if (!started) {
+        m_async.remove(call.id);
+        return errorResult(Agent::ErrorKind::ToolError,
+                           problem.isEmpty()
+                               ? QCoreApplication::translate("AgentLauncherTools", "操作没有开始。")
+                               : problem,
+                           startErrorCode);
+    }
+    if (slot->has) {
+        m_async.remove(call.id);
+        return slot->result;
+    }
+    AgentToolResult pending;
+    pending.status = AgentToolResult::Status::Pending;
+    pending.summary = pendingSummary;
+    return pending;
+}
 QJsonArray AgentLauncherTools::schemas() const {
     QJsonArray result;
     for (const AgentToolSpec &item : specs()) {
@@ -404,6 +472,13 @@ bool AgentLauncherTools::handles(const QString &internalName) const {
     return isLauncherTool(internalName);
 }
 
+bool AgentLauncherTools::allowsConcurrentRead(const Agent::ToolCall &call) const {
+    // 只读调用之间不共享在飞状态：`m_async` 按 call.id 记账，`resources.search` 的那一份
+    // 汇总也是每次调用自己的。写类工具到不了这里（Loop 只对只读/联网读问这一句）。
+    Q_UNUSED(call);
+    return true;
+}
+
 void AgentLauncherTools::cancelPending() {
     // 卡片作废：宿主里那几份 plan 一并丢掉（含下载地址，不留到下一次新预览）。
     for (const Pending &pending : std::as_const(m_pending)) {
@@ -419,7 +494,7 @@ void AgentLauncherTools::cancelPending() {
     for (const Agent::ToolCall &call : calls) {
         m_sink(call, errorResult(Agent::ErrorKind::Cancelled,
                                  QCoreApplication::translate("AgentLauncherTools",
-                                                             "本次资源操作已取消。")));
+                                                             "本次操作已取消。")));
     }
 }
 
@@ -582,10 +657,25 @@ AgentToolResult AgentLauncherTools::invoke(const Agent::ToolCall &call) {
     // `resources.*` 不收实例 id：没锁定实例由宿主按会话锁回答（`no_instance`），
     // 所以上下文里实例为空不算「上下文没准备好」。
     const bool resourceTool = internal.startsWith(QStringLiteral("resources."));
+    const bool sessionScoped = AgentToolRegistry::scopeOf(internal) == AgentToolScope::Session;
+    const QJsonObject cleanedArgs = AgentToolRegistry::normalizeToolArguments(
+        internal, AgentToolRegistry::stripNullOptionals(toolSpec.schema, call.arguments));
+    const QJsonObject normalizedArgs = AgentToolRegistry::canonicalArguments(toolSpec, cleanedArgs);
     QString problem;
-    if (!AgentToolRegistry::validateArguments(toolSpec.schema, call.arguments, &problem)) {
+    if (!AgentToolRegistry::validateArguments(toolSpec.schema, normalizedArgs, &problem)) {
         return errorResult(Agent::ErrorKind::ToolError, problem,
                            QStringLiteral("invalid_arguments"));
+    }
+    if (internal == QStringLiteral("logs.tail") || internal == QStringLiteral("logs.search") ||
+        internal == QStringLiteral("logs.readRange")) {
+        const QString source = normalizedArgs.value(QStringLiteral("source")).toString();
+        if (!isValidLogSourceKey(source)) {
+            return errorResult(
+                Agent::ErrorKind::ToolError,
+                QStringLiteral("arguments.source must be one of: auto, instance, instance-debug, "
+                               "shared, launcher, latest, or server/<file>."),
+                QStringLiteral("invalid_arguments"));
+        }
     }
     if (m_host == nullptr) {
         return errorResult(Agent::ErrorKind::ToolError,
@@ -596,13 +686,14 @@ AgentToolResult AgentLauncherTools::invoke(const Agent::ToolCall &call) {
     const AgentToolContext context =
         m_provider != nullptr ? m_provider(&contextProblem) : AgentToolContext{};
     if (!contextProblem.isEmpty() &&
-        !(resourceTool && !context.sessionId.isEmpty())) {
+        !((resourceTool || sessionScoped) && !context.sessionId.isEmpty())) {
         // 工具上下文（会话/锁定实例/游戏目录）没准备好：先补上这一步，重试同一发才有意义。
         return errorResult(Agent::ErrorKind::ToolError, contextProblem,
                            QStringLiteral("missing_required_context"));
     }
     Agent::ToolCall routed = call;
     routed.name = internal;
+    routed.arguments = normalizedArgs;
     if (resourceTool && internal == QStringLiteral("resources.search")) {
         return handleResourcesSearch(routed, context);
     }

@@ -58,6 +58,15 @@ void runAgentTestLaunchTests() {
           "测试启动：纹理图集日志不算主菜单");
     check(M::isWorldLoadedLine(QStringLiteral("Preparing spawn area: 100%")),
           "测试启动：世界加载标记");
+    check(M::isWorldLoadedLine(
+              QStringLiteral("Steve[/127.0.0.1:51234] logged in with entity id 42 at (0.0, 64.0, 0.0)")),
+          "测试启动：logged in with entity id 算进入世界");
+    check(M::isWorldLoadedLine(QStringLiteral("Steve joined the game")),
+          "测试启动：joined the game 算进入世界");
+    check(M::isWorldLoadedLine(QStringLiteral("Loaded 142 advancements")),
+          "测试启动：Loaded 142 advancements 算进入世界");
+    check(!M::isWorldLoadedLine(QStringLiteral("Loaded 142 recipes")),
+          "测试启动：recipes 日志不算进入世界");
     check(M::isCrashLine(QStringLiteral("---- Minecraft Crash Report ----")),
           "测试启动：崩溃报告标记");
     check(M::isCrashLine(QStringLiteral("java.lang.OutOfMemoryError: Java heap space")),

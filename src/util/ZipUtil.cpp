@@ -897,6 +897,152 @@ try {
     return result;
 }
 
+QHash<QString, QList<ZipUtil::NestedArchiveMetadata>> ZipUtil::readNestedMetadataBatch(
+    const QStringList &archives, const QStringList &entryNames, int maxJars, qint64 maxEntryBytes,
+    QString *problem, const std::function<bool()> &cancelled) {
+    QHash<QString, QList<NestedArchiveMetadata>> result;
+    if (problem != nullptr) problem->clear();
+    if (archives.isEmpty()) return result;
+    if (archives.size() > 10000 || entryNames.size() > 16 || maxJars <= 0 || maxEntryBytes <= 0) {
+        if (problem != nullptr) {
+            *problem = QCoreApplication::translate("ZipUtil", "嵌套声明批次过大，未读取。");
+        }
+        return result;
+    }
+    QTemporaryDir scratch;
+    const QString input = scratch.filePath("input.json"), output = scratch.filePath("output.jsonl");
+    QFile manifest(input);
+    QJsonArray archivePaths;
+    for (const auto &path : archives) {
+        archivePaths.append(QJsonObject{{QStringLiteral("path"), path},
+                                        {QStringLiteral("ioPath"), processIoPath(path)}});
+    }
+    const QByteArray bytes =
+        QJsonDocument(QJsonObject{{QStringLiteral("archives"), archivePaths},
+                                  {QStringLiteral("entries"), QJsonArray::fromStringList(entryNames)},
+                                  {QStringLiteral("maxJars"), maxJars},
+                                  {QStringLiteral("maxEntryBytes"), maxEntryBytes}})
+            .toJson(QJsonDocument::Compact);
+    if (!scratch.isValid() || !manifest.open(QIODevice::WriteOnly) ||
+        manifest.write(bytes) != bytes.size()) {
+        if (problem != nullptr) {
+            *problem = QCoreApplication::translate("ZipUtil", "无法准备嵌套声明读取。");
+        }
+        return result;
+    }
+    manifest.close();
+    // 整个批次一个进程：每个嵌套条目读进 MemoryStream 再开一层 ZipArchive，全程不落盘。
+    // 声明怎么解析留给调用方（C++ 那一侧），这里只把字节带回来。
+    const QString script = QStringLiteral(R"PS(
+$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$inputData=[IO.File]::ReadAllText(%1,[Text.Encoding]::UTF8) | ConvertFrom-Json
+$writer=[IO.StreamWriter]::new(%2,$false,[Text.UTF8Encoding]::new($false))
+$watch=[Diagnostics.Stopwatch]::StartNew()
+function Add-DeclaredJars($json, $list) {
+ if($null -eq $json){return}
+ $jars=$null
+ if($json.PSObject.Properties.Name -contains 'jars'){$jars=$json.jars}
+ elseif($json.quilt_loader -and $json.quilt_loader.jars){$jars=$json.quilt_loader.jars}
+ if($null -eq $jars){return}
+ foreach($jar in $jars){ if($jar -and $jar.file){ $list.Add([string]$jar.file) } }
+}
+function Get-NestedPaths($zip) {
+ $list=[Collections.Generic.List[string]]::new()
+ foreach($name in @('fabric.mod.json','quilt.mod.json')) {
+  $entry=$zip.GetEntry($name)
+  if(!$entry -or $entry.Length -gt 1048576){continue}
+  $reader=$null
+  try { $reader=[IO.StreamReader]::new($entry.Open()); Add-DeclaredJars (ConvertFrom-Json -InputObject $reader.ReadToEnd()) $list }
+  catch {} finally { if($reader){$reader.Dispose()} }
+ }
+ $meta=$zip.GetEntry('META-INF/jarjar/metadata.json')
+ if($meta -and $meta.Length -le 1048576) {
+  $reader=$null
+  try {
+   $reader=[IO.StreamReader]::new($meta.Open())
+   $json=ConvertFrom-Json -InputObject $reader.ReadToEnd()
+   if($json -and $json.jars){ foreach($jar in $json.jars){ if($jar -and $jar.path){ $list.Add([string]$jar.path) } } }
+  } catch {} finally { if($reader){$reader.Dispose()} }
+ }
+ foreach($entry in $zip.Entries){ if($entry.FullName -match '(?i)^META-INF/jars/.+\.jar$'){ $list.Add($entry.FullName) } }
+ return $list
+}
+try {
+ foreach($archivePath in $inputData.archives) {
+  $path=$archivePath.path
+  $row=@{path=$path; nested=@(); problem=''}
+  $zip=$null
+  try {
+   $zip=[IO.Compression.ZipFile]::OpenRead($archivePath.ioPath)
+   $seen=[Collections.Generic.HashSet[string]]::new()
+   [int]$read=0
+   foreach($name in (Get-NestedPaths $zip)) {
+    if($read -ge $inputData.maxJars){break}
+    if($watch.Elapsed.TotalSeconds -gt 55){$row.problem='budget-exhausted'; break}
+    if(-not $seen.Add($name)){continue}
+    $entry=$zip.GetEntry($name)
+    if(!$entry -or $entry.Length -gt $inputData.maxEntryBytes){continue}
+    $stream=$null; $memory=$null; $nested=$null
+    try {
+     $stream=$entry.Open(); $memory=[IO.MemoryStream]::new()
+     $buffer=New-Object byte[] 65536
+     while(($count=$stream.Read($buffer,0,$buffer.Length)) -gt 0){ $memory.Write($buffer,0,$count) }
+     $memory.Position=0
+     $nested=[IO.Compression.ZipArchive]::new($memory,[IO.Compression.ZipArchiveMode]::Read,$true)
+     $read++
+     $entries=@{}
+     foreach($wanted in $inputData.entries) {
+      $inner=$nested.GetEntry($wanted)
+      if(!$inner -or $inner.Length -gt 1048576){continue}
+      $innerStream=$null; $innerMemory=$null
+      try {
+       $innerStream=$inner.Open(); $innerMemory=[IO.MemoryStream]::new()
+       while(($count=$innerStream.Read($buffer,0,$buffer.Length)) -gt 0){ $innerMemory.Write($buffer,0,$count) }
+       $entries[$wanted]=[Convert]::ToBase64String($innerMemory.ToArray())
+      } catch {} finally { if($innerStream){$innerStream.Dispose()}; if($innerMemory){$innerMemory.Dispose()} }
+     }
+     if($entries.Count -gt 0){ $row.nested += @{entry=$name; entries=$entries} }
+    } catch {} finally { if($nested){$nested.Dispose()}; if($memory){$memory.Dispose()}; if($stream){$stream.Dispose()} }
+   }
+  } catch { $row.problem=$_.Exception.Message }
+  finally { if($zip){$zip.Dispose()} }
+  $writer.WriteLine((ConvertTo-Json -InputObject $row -Depth 6 -Compress)); $writer.Flush()
+ }
+} finally {$writer.Dispose()}
+)PS").arg(psFilePath(input), psFilePath(output));
+    QByteArray ignored;
+    runPowershell(script, 120000, &ignored, problem,
+                  QCoreApplication::translate("ZipUtil", "读取嵌套模组声明"), cancelled);
+    QFile file(output);
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 32 * 1024 * 1024) return result;
+    const QSet<QString> requested(archives.cbegin(), archives.cend());
+    while (!file.atEnd()) {
+        QJsonParseError error;
+        const auto object = QJsonDocument::fromJson(file.readLine(32 * 1024 * 1024), &error).object();
+        const QString path = object.value(QStringLiteral("path")).toString();
+        if (error.error != QJsonParseError::NoError || !requested.contains(path)) continue;
+        QList<NestedArchiveMetadata> nestedList;
+        for (const QJsonValue &value : object.value(QStringLiteral("nested")).toArray()) {
+            const QJsonObject item = value.toObject();
+            NestedArchiveMetadata metadata;
+            metadata.entryName = item.value(QStringLiteral("entry")).toString();
+            if (metadata.entryName.isEmpty()) continue;
+            const QJsonObject entries = item.value(QStringLiteral("entries")).toObject();
+            for (const QString &name : entryNames) {
+                if (!entries.contains(name)) continue;
+                const QByteArray decoded =
+                    QByteArray::fromBase64(entries.value(name).toString().toLatin1());
+                if (decoded.size() <= 1024 * 1024) metadata.entries.insert(name, decoded);
+            }
+            if (!metadata.entries.isEmpty()) nestedList.append(metadata);
+        }
+        if (!nestedList.isEmpty()) result.insert(path, nestedList);
+    }
+    return result;
+}
+
 ZipUtil::EntryStatus ZipUtil::readEntry(const QString &archive, const QString &entryName,
                                         QByteArray *out, QString *errorOut, const QString &what) {
     // 默认重载**也带上限**（R11）：以前是 -1（不设上限），而它的调用方全是"读一份小的

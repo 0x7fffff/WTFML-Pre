@@ -97,6 +97,8 @@ AgentTestLaunchToolEngine::AgentTestLaunchToolEngine(AgentLaunchHost *host,
                                                      ContextProvider provider)
     : m_host(host), m_provider(std::move(provider)) {}
 
+AgentTestLaunchToolEngine::~AgentTestLaunchToolEngine() { m_alive->store(false); }
+
 QList<AgentToolSpec> AgentTestLaunchToolEngine::specs() {
     return {spec()};
 }
@@ -108,7 +110,7 @@ bool AgentTestLaunchToolEngine::parseOptions(const QJsonObject &arguments,
     *options = AgentTestLaunchOptions{};
 
     const QJsonValue timeoutValue = arguments.value(QStringLiteral("timeoutSeconds"));
-    if (!timeoutValue.isUndefined()) {
+    if (!timeoutValue.isUndefined() && !timeoutValue.isNull()) {
         if (!timeoutValue.isDouble()) {
             if (problem != nullptr) *problem = QStringLiteral("timeoutSeconds must be an integer.");
             return false;
@@ -123,7 +125,7 @@ bool AgentTestLaunchToolEngine::parseOptions(const QJsonObject &arguments,
     }
 
     const QJsonValue settleValue = arguments.value(QStringLiteral("settleSeconds"));
-    if (!settleValue.isUndefined()) {
+    if (!settleValue.isUndefined() && !settleValue.isNull()) {
         if (!settleValue.isDouble()) {
             if (problem != nullptr) *problem = QStringLiteral("settleSeconds must be an integer.");
             return false;
@@ -138,7 +140,7 @@ bool AgentTestLaunchToolEngine::parseOptions(const QJsonObject &arguments,
     }
 
     const QJsonValue repeatValue = arguments.value(QStringLiteral("repeat"));
-    if (!repeatValue.isUndefined()) {
+    if (!repeatValue.isUndefined() && !repeatValue.isNull()) {
         if (!repeatValue.isDouble()) {
             if (problem != nullptr) *problem = QStringLiteral("repeat must be an integer.");
             return false;
@@ -167,7 +169,7 @@ bool AgentTestLaunchToolEngine::parseOptions(const QJsonObject &arguments,
     options->expectCrash = expect == QStringLiteral("crash");
 
     const QJsonValue capture = arguments.value(QStringLiteral("captureLogs"));
-    if (!capture.isUndefined()) {
+    if (!capture.isUndefined() && !capture.isNull()) {
         if (!capture.isBool()) {
             if (problem != nullptr) *problem = QStringLiteral("captureLogs must be a boolean.");
             return false;
@@ -176,7 +178,7 @@ bool AgentTestLaunchToolEngine::parseOptions(const QJsonObject &arguments,
     }
 
     const QJsonValue keepWorkspace = arguments.value(QStringLiteral("keepWorkspace"));
-    if (!keepWorkspace.isUndefined()) {
+    if (!keepWorkspace.isUndefined() && !keepWorkspace.isNull()) {
         if (!keepWorkspace.isBool()) {
             if (problem != nullptr) *problem = QStringLiteral("keepWorkspace must be a boolean.");
             return false;
@@ -497,7 +499,8 @@ AgentToolResult AgentTestLaunchToolEngine::resolveApproval(const QString &approv
     options.sessionId = pending.context.sessionId;
     const bool started = m_host->startTestLaunch(
         pending.context.instanceId, pending.workspaceId, options,
-        [this, activeCall](const AgentTestLaunchSummary &summary) {
+        [this, activeCall, alive = m_alive](const AgentTestLaunchSummary &summary) {
+            if (!alive->load()) return;  // 引擎已随关窗销毁
             if (!m_active) return;  // 已取消/换代  // i18n-ignore
             m_active = false;
             m_activeCall = {};

@@ -78,8 +78,11 @@ QString platformApprovalKey(const AgentToolContext &context) {
 }
 
 AgentToolSpec spec(const QString &name, const QString &displayName, const QString &description,
-                   AgentRisk risk, const QJsonObject &schema) {
-    return AgentToolSpec{name, displayName, description, risk, schema};
+                   AgentRisk risk, const QJsonObject &schema,
+                   const QMap<QString, QString> &argAliases = {}) {
+    AgentToolSpec out{name, displayName, description, risk, schema};
+    out.argAliases = argAliases;
+    return out;
 }
 
 /// 工作区登记读不出来（或路径不在登记目录下）时并上出路：先看事务状态，再按需恢复或认领。
@@ -145,7 +148,9 @@ QList<AgentToolSpec> AgentModToolEngine::specs() {
                       {QStringLiteral("limit"),
                        QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
                                    {QStringLiteral("minimum"), 1},
-                                   {QStringLiteral("maximum"), kIssuePageLimitMax}}}})));
+                                   {QStringLiteral("maximum"), kIssuePageLimitMax}}}}),
+        {{QStringLiteral("maxResults"), QStringLiteral("limit")},
+         {QStringLiteral("pageSize"), QStringLiteral("limit")}}));
     list.append(spec(
         QStringLiteral("mods.listVersions"),
         QCoreApplication::translate("AgentModToolEngine", "查询模组版本"),
@@ -172,7 +177,9 @@ QList<AgentToolSpec> AgentModToolEngine::specs() {
                       {QStringLiteral("offset"),
                        QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
                                    {QStringLiteral("minimum"), 0}}},
-                      {QStringLiteral("cursor"), stringField(QStringLiteral("string"), 40)}})));
+                      {QStringLiteral("cursor"), stringField(QStringLiteral("string"), 40)}}),
+        {{QStringLiteral("maxResults"), QStringLiteral("limit")},
+         {QStringLiteral("pageSize"), QStringLiteral("limit")}}));
     list.append(spec(
         QStringLiteral("mods.resolveProject"),
         QCoreApplication::translate("AgentModToolEngine", "解析模组项目号"),
@@ -303,6 +310,8 @@ AgentModToolEngine::AgentModToolEngine(AgentLauncherHost *launcherHost, AgentMod
       m_provider(std::move(provider)),
       m_dispatcher(dispatcher) {}
 
+AgentModToolEngine::~AgentModToolEngine() { m_alive->store(false); }
+
 QJsonArray AgentModToolEngine::schemas() const {
     QJsonArray result;
     for (const AgentToolSpec &item : specs()) {
@@ -351,16 +360,70 @@ QJsonObject AgentModToolEngine::externalSendEgress(const QString &reason, int fi
                        {QStringLiteral("redactionHits"), 0}};
 }
 
-void AgentModToolEngine::post(const std::function<void()> &work) {
-    if (m_dispatcher.isNull()) {
+void AgentModToolEngine::postGuarded(const QPointer<QObject> &dispatcher,
+                                     const std::shared_ptr<std::atomic_bool> &alive,
+                                     const std::function<void()> &work) {
+    // #498：排到主线程的那一段可能在引擎销毁之后才轮到；后台线程不碰 `this`，
+    // 只靠值捕获的 dispatcher 与存活令牌投递，跑之前再核一次令牌。
+    if (!alive || !alive->load()) return;
+    const std::function<void()> guarded = [alive, work] {
+        if (!alive->load()) return;
         work();
+    };
+    if (dispatcher.isNull()) {
+        guarded();
         return;
     }
-    QMetaObject::invokeMethod(m_dispatcher.data(), work, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(dispatcher.data(), guarded, Qt::QueuedConnection);
+}
+
+void AgentModToolEngine::post(const std::function<void()> &work) {
+    postGuarded(m_dispatcher, m_alive, work);
+}
+
+AgentToolResult AgentModToolEngine::pendingResult(const QString &summary) {
+    AgentToolResult result;
+    result.status = AgentToolResult::Status::Pending;
+    result.summary = summary.isEmpty()
+                         ? QCoreApplication::translate("AgentModToolEngine", "正在处理…")
+                         : summary;
+    return result;
+}
+
+bool AgentModToolEngine::allowsConcurrentRead(const Agent::ToolCall &call) const {
+    // 只读联网查询按 call.id 记账，可以同批并发；安装、二分、核心修复共用 `m_active` 那个单槽，
+    // 不在这里面。写任务在跑时只读查询照旧被那道闸拒（#499 第 2 项）。
+    static const QStringList concurrentTools{
+        QStringLiteral("mods.listVersions"),          QStringLiteral("mods.projectInfo"),
+        QStringLiteral("mods.resolveProject"),        QStringLiteral("mods.resolveCompatibleSet"),
+        QStringLiteral("mods.analyzeCompatibility"),  QStringLiteral("mods.verifyFiles")};
+    return concurrentTools.contains(AgentToolRegistry::internalName(call.name));
 }
 
 bool AgentModToolEngine::runAlive(const Run &run) const {
+    if (run.concurrent) {
+        const auto it = m_readRuns.constFind(run.pending.call.id);
+        return it != m_readRuns.constEnd() && it.value() == run.generation;
+    }
     return m_active && run.generation == m_generation;
+}
+
+AgentModToolEngine::Run AgentModToolEngine::beginReadRun(const Pending &pending) {
+    Run run;
+    run.pending = pending;
+    run.concurrent = true;
+    run.generation = ++m_readGeneration;
+    m_readRuns.insert(pending.call.id, run.generation);
+    return run;
+}
+
+void AgentModToolEngine::endRun(const Run &run) {
+    if (!run.concurrent) {
+        m_active = false;
+        return;
+    }
+    const auto it = m_readRuns.constFind(run.pending.call.id);
+    if (it != m_readRuns.constEnd() && it.value() == run.generation) m_readRuns.remove(it.key());
 }
 
 void AgentModToolEngine::cleanupStaging(const QString &stagingDir) {
@@ -379,7 +442,7 @@ void AgentModToolEngine::deliver(const Agent::ToolCall &call, const AgentToolRes
 void AgentModToolEngine::finishWithData(Run run, const QJsonObject &data,
                                         const QString &summary) {
     if (!runAlive(run)) return;
-    m_active = false;
+    endRun(run);
     AgentToolResult result;
     result.status = AgentToolResult::Status::Ok;
     result.summary = summary;
@@ -392,7 +455,7 @@ void AgentModToolEngine::finishWithError(Run run, Agent::ErrorKind kind,
                                          const QJsonObject &extra) {
     cleanupStaging(run.stagingDir);
     if (!runAlive(run)) return;
-    m_active = false;
+    endRun(run);
     AgentToolResult result = errorResult(kind, message, errorCode);
     // 附加字段（比如“哪条路径要管理员”）不能丢：控制器靠它替用户去要权限。
     for (auto it = extra.begin(); it != extra.end(); ++it) result.data.insert(it.key(), it.value());
@@ -683,7 +746,8 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
         // **放在弹审批之前**：找不到的文件不该先让用户确认一次再报错。
         // 先扫顶层声明；按 modId 查不到时再强制展开嵌套 JAR（即使 mods/ 里没有缺前置，
         // `gca` 这类嵌在 `gca_wrapper` 里的 id 也要找得到）。
-        LocalScan scan = scanMods(pending.modsDir, pending.mods, pending.target, 5000, false);
+        LocalScan scan =
+            scanMods(pending.modsDir, pending.mods, pending.target, 5000, false, context.sessionId);
         // 认领顺序：顶层 modId → 嵌套 JAR 的 id（embedded）→ 声明的 provides。
         // 以前只比顶层 modId，于是嵌套在别的模组里的 id（如 `gca`）永远找不到。
         struct Match {
@@ -740,7 +804,7 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
         };
         collectMatches();
         if (matches.isEmpty() && wantFileName.isEmpty() && !wantModId.isEmpty()) {
-            expandNestedIfNeeded(&scan, pending.target, /*forceExpand=*/true);
+            expandNestedIfNeeded(&scan, pending.target, /*forceExpand=*/true, context.sessionId);
             collectMatches();
         }
         if (matches.isEmpty()) {
@@ -1233,6 +1297,7 @@ AgentToolResult AgentModToolEngine::resolveSessionApproval(const QString &approv
 bool AgentModToolEngine::isPlatformJob(const Pending &pending) {
     switch (pending.job) {
     case Job::VersionList:
+    case Job::ProjectInfo:
     case Job::ResolveProject:
     case Job::ResolveSet:
         return true;
@@ -1275,11 +1340,7 @@ AgentToolResult AgentModToolEngine::resolveApproval(const QString &approvalId, b
         return startAnalyzeOrVerify(pending);
     }
     if (pending.job == Job::Bisect) {
-        startBisect(pending);
-        AgentToolResult result;
-        result.status = AgentToolResult::Status::Pending;
-        result.summary = QCoreApplication::translate("AgentModToolEngine", "正在准备二分…");  // i18n-ignore
-        return result;
+        return startBisect(pending);
     }
     if (pending.job == Job::VersionList) {
         return startVersionList(pending);
@@ -1290,26 +1351,23 @@ AgentToolResult AgentModToolEngine::resolveApproval(const QString &approvalId, b
     if (pending.job == Job::ResolveProject) return startResolveProject(pending);
     if (pending.job == Job::ResolveSet) return startResolveSet(pending);
     if (pending.job == Job::Install) {
-        startInstall(pending);
-        AgentToolResult result;
-        result.status = AgentToolResult::Status::Pending;
-        result.summary = QCoreApplication::translate("AgentModToolEngine", "正在解析下载地址…");
-        return result;
+        return startInstall(pending);
     }
-    startRepairCore(pending);
-    AgentToolResult result;
-    result.status = AgentToolResult::Status::Pending;
-    result.summary = QCoreApplication::translate("AgentModToolEngine", "正在修复核心文件…");
-    return result;
+    return startRepairCore(pending);
 }
 
 void AgentModToolEngine::cancelPending() {
     m_pending.clear();
+    // 并发的只读任务没有暂存目录要收：销账之后迟到的回调按 `runAlive` 丢弃。
+    m_readRuns.clear();
     const bool wasActive = m_active;
     const Agent::ToolCall call = m_run.pending.call;
     const bool wasBisect = m_bisect != nullptr;
     m_active = false;
     ++m_generation;
+    // #498：平台查询与地址解析在宿主里还占着「上一次查询尚未结束」那一格；取消时一并放掉，
+    // 否则底层请求（最长 180 秒）跑完之前，之后每一发查询都当场失败。
+    if (m_modHost != nullptr) m_modHost->cancelModPlatformQueries();
     if (wasBisect) {
         if (m_launchHost != nullptr) m_launchHost->cancelTestLaunch();
         restoreBisectBaseline();

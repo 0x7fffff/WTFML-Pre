@@ -292,11 +292,21 @@ void AgentExecutionController::recordEvidence(const Agent::ToolCall &call,
             if (!result.data.contains(key)) continue;
             diagnosis.insert(key, result.data.value(key));
         }
+        // `diagnostics.crashSnapshot` 把 `phase` 放在 `data.crash.phase` 里（#501 第 7 节）。
+        if (!diagnosis.contains(QStringLiteral("phase"))) {
+            const QString crashPhase = result.data.value(QStringLiteral("crash"))
+                                           .toObject()
+                                           .value(QStringLiteral("phase"))
+                                           .toString();
+            if (!crashPhase.isEmpty()) diagnosis.insert(QStringLiteral("phase"), crashPhase);
+        }
         if (!diagnosis.isEmpty()) {
             m_repairState.diagnosis = diagnosis;
             const QString faultType = AgentRepairState::faultTypeOf(diagnosis);
+            const QString stage = diagnosis.value(QStringLiteral("stage")).toString();
             m_repairState.requiredMilestone = AgentRepairState::milestoneForFault(
-                faultType, diagnosis.value(QStringLiteral("stage")).toString());
+                faultType,
+                stage.isEmpty() ? diagnosis.value(QStringLiteral("phase")).toString() : stage);
         }
     }
     if (onRepairStateChanged) onRepairStateChanged(m_repairState);
@@ -359,6 +369,7 @@ void AgentExecutionController::beginIncident() {
     m_batchCache.clear();
     m_batchEpoch = -1;
     m_hardFailures.clear();
+    m_hardFailureFingerprints.clear();
     m_retryableFailures.clear();
     m_planRejects = 0;
     m_planSynced = false;
@@ -417,7 +428,9 @@ void AgentExecutionController::noteStateChange(const QString &reason) {
     m_batchCache.clear();
     m_batchEpoch = -1;
     m_hardFailures.clear();
+    m_hardFailureFingerprints.clear();
     m_retryableFailures.clear();
+    m_planRejects = 0;
     m_rewriteOrigin.clear();
     m_lastStateChange = reason;
     m_lastStateChangeFingerprint = m_fingerprint ? m_fingerprint() : QString();

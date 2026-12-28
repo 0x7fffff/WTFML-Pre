@@ -28,10 +28,12 @@
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QStringList>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 #include <algorithm>
 
 using namespace AgentPageParts;
@@ -467,6 +469,23 @@ bool AgentPage::eventFilter(QObject *watched, QEvent *event) {
         } else if (mouse->button() == Qt::LeftButton && onText) {
             beginTitleRename();
             return true;
+        }
+    }
+    if (m_scroll != nullptr &&
+        (watched == m_scroll->viewport() || watched == m_scroll->verticalScrollBar()) &&
+        event->type() == QEvent::Wheel) {
+        const auto *wheel = static_cast<QWheelEvent *>(event);
+        if (wheel->modifiers() == Qt::NoModifier) {
+            QScrollBar *bar = m_scroll->verticalScrollBar();
+            const int dy = !wheel->pixelDelta().isNull() ? wheel->pixelDelta().y()
+                                                         : wheel->angleDelta().y();
+            if (bar != nullptr && bar->maximum() > bar->minimum()) {
+                if (dy > 0) {
+                    m_stickyBottom = false;
+                } else if (dy < 0 && bar->value() >= bar->maximum() - 8) {
+                    m_stickyBottom = true;
+                }
+            }
         }
     }
     if (m_scroll != nullptr && (watched == m_scroll || watched == m_scroll->viewport()) &&

@@ -1097,24 +1097,50 @@ void runAgentApprovalMatrixTests() {
                             callFor(QStringLiteral("command.diagnose")), ctx,
                             BlockKind::Precondition);
             }
-            // 定案第 2 条：工作流开着时，fs.write 等写工具缺 workspaceId 被 Block
+            // 写类工具缺 workspaceId：确有活动事务或获批计划时三档都硬拦（#500）；
+            // 两者都没有时不再硬拦，单步写落到逐次确认。
             {
                 Context ctx = generalContext();
                 ctx.permissionMode = mode;
                 ctx.workflowActive = true;
-                ctx.hasActiveTransaction = false;
-                expectBlock(QStringLiteral("三档阻断[%1]：工作流开着时 fs.write 缺 workspaceId 被拦")
+                ctx.hasActiveTransaction = true;
+                expectBlock(QStringLiteral("三档阻断[%1]：活动事务下 fs.write 缺 workspaceId 被拦")
                                 .arg(tag),
                             callFor(QStringLiteral("fs.write"),
                                     {{QStringLiteral("path"), QStringLiteral("config/a.toml")},
                                      {QStringLiteral("content"), QStringLiteral("{}")}}),
                             ctx, BlockKind::Precondition);
-                expectBlock(QStringLiteral("三档阻断[%1]：工作流开着时 mods.setEnabled 缺 workspaceId 被拦")
+                expectBlock(QStringLiteral("三档阻断[%1]：活动事务下 mods.setEnabled 缺 workspaceId 被拦")
                                 .arg(tag),
                             callFor(QStringLiteral("mods.setEnabled"),
                                     {{QStringLiteral("fileName"), QStringLiteral("a.jar")},
                                      {QStringLiteral("enabled"), false}}),
                             ctx, BlockKind::Precondition);
+
+                Context planned = generalContext();
+                planned.permissionMode = mode;
+                planned.workflowActive = true;
+                planned.planApproved = true;
+                expectBlock(QStringLiteral("三档阻断[%1]：获批计划下 fs.write 缺 workspaceId 被拦")
+                                .arg(tag),
+                            callFor(QStringLiteral("fs.write"),
+                                    {{QStringLiteral("path"), QStringLiteral("config/a.toml")},
+                                     {QStringLiteral("content"), QStringLiteral("{}")}}),
+                            planned, BlockKind::Precondition);
+
+                Context noTransaction = generalContext();
+                noTransaction.permissionMode = mode;
+                noTransaction.workflowActive = true;
+                expectAsk(QStringLiteral("三档阻断[%1]：没有事务也没有计划时单步写逐次确认").arg(tag),
+                          callFor(QStringLiteral("fs.write"),
+                                  {{QStringLiteral("path"), QStringLiteral("config/a.toml")},
+                                   {QStringLiteral("content"), QStringLiteral("{}")}}),
+                          noTransaction);
+                expectAsk(QStringLiteral("三档阻断[%1]：没有事务也没有计划时单步启停逐次确认").arg(tag),
+                          callFor(QStringLiteral("mods.setEnabled"),
+                                  {{QStringLiteral("fileName"), QStringLiteral("a.jar")},
+                                   {QStringLiteral("enabled"), false}}),
+                          noTransaction);
             }
         }
 
@@ -1229,6 +1255,67 @@ void runAgentApprovalMatrixTests() {
                           .arg(v.fullAccessApplied));
             }
         }
+    }
+
+    // ---------------------------------------------------------------- #500 档位行为补齐
+    {
+        // 不带 workspaceId 的测试启动：工具自己新建临时工作区，原实例一个字节不改。
+        const Agent::ToolCall tempLaunch = callFor(QStringLiteral("instance.testLaunch"),
+                                                   {{QStringLiteral("repeat"), 2}});
+        const Agent::ToolCall settingsWrite = callFor(QStringLiteral("settings.set"), settingsArgs);
+        const Agent::ToolCall javaSelect = callFor(QStringLiteral("java.select"),
+                                                   {{QStringLiteral("major"), 17}});
+        Context ask = directContext();
+        ask.permissionMode = AgentPermissionMode::Ask;
+        expectAsk("#500：逐项确认档下临时隔离测试启动逐次", tempLaunch, ask);
+        expectAsk("#500：逐项确认档下设置写逐次", settingsWrite, ask);
+        expectAsk("#500：逐项确认档下 Java 选择逐次", javaSelect, ask);
+
+        Context autoTier = directContext();
+        autoTier.permissionMode = AgentPermissionMode::Auto;
+        {
+            const Verdict v = AgentApprovalPolicy::decide(tempLaunch, autoTier);
+            check(v.action == Action::Allow && v.autoSafeLaunches == 2,
+                  "#500：自动审批档放行临时隔离测试启动并计启动次数",
+                  QStringLiteral("action=%1 launches=%2").arg(int(v.action)).arg(v.autoSafeLaunches));
+        }
+        expectAsk("#500：自动审批档下设置写逐次", settingsWrite, autoTier);
+        expectAsk("#500：自动审批档下 Java 选择逐次", javaSelect, autoTier);
+        // 二分要改的就是活动事务的工作区：没有工作区仍按前置拒绝。
+        expectBlock("#500：自动审批档下无工作区的二分前置拒绝",
+                    callFor(QStringLiteral("mods.bisect")), autoTier, BlockKind::Precondition);
+
+        Context full = directContext();
+        full.permissionMode = AgentPermissionMode::Full;
+        {
+            const Verdict v = AgentApprovalPolicy::decide(tempLaunch, full);
+            check(v.action == Action::Allow && v.autoSafeLaunches == 2,
+                  "#500：完全访问档放行临时隔离测试启动并计启动次数",
+                  QStringLiteral("action=%1 launches=%2").arg(int(v.action)).arg(v.autoSafeLaunches));
+        }
+        {
+            const Verdict v = AgentApprovalPolicy::decide(settingsWrite, full);
+            check(v.action == Action::Allow && v.fullAccessApplied,
+                  "#500：完全访问档自动放行非底线设置写并产出记录",
+                  QStringLiteral("action=%1 full=%2").arg(int(v.action)).arg(v.fullAccessApplied));
+        }
+        {
+            const Verdict v = AgentApprovalPolicy::decide(javaSelect, full);
+            check(v.action == Action::Allow && v.fullAccessApplied,
+                  "#500：完全访问档自动放行 Java 选择并产出记录",
+                  QStringLiteral("action=%1 full=%2").arg(int(v.action)).arg(v.fullAccessApplied));
+        }
+        // 底线清单里的设置键：完全访问档也逐次。
+        expectAsk("#500：完全访问档下 java.path 仍逐次",
+                  callFor(QStringLiteral("settings.set"),
+                          {{QStringLiteral("key"), QStringLiteral("java.path")},
+                           {QStringLiteral("value"), QStringLiteral("java.exe")}}),
+                  full);
+        expectAsk("#500：完全访问档下 args.extraJvm 仍逐次",
+                  callFor(QStringLiteral("settings.set"),
+                          {{QStringLiteral("key"), QStringLiteral("args.extraJvm")},
+                           {QStringLiteral("value"), QStringLiteral("-Xmx1G")}}),
+                  full);
     }
 
     // ---------------------------------------------------------------- 权限档变了之后重算挂起的审批卡

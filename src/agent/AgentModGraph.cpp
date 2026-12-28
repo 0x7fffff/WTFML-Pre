@@ -50,6 +50,37 @@ struct Provider {
     QString version;
 };
 
+/// `breaks` 边的 `satisfied`，与 `depends` 同一极性：`no` = 声明的冲突真的成立（目标在盘上、
+/// 启用、版本落在区间内），进 `unsatisfiedConstraints`；`yes` = 不成立（目标没装、全停用或
+/// 版本不在区间内）；`unknown` = 判不了（目标版本读不到或区间比不出来）。
+QString breaksVerdict(const QHash<QString, QList<Provider>> &providers, const QString &id,
+                      const QString &range, ModVersionDeclaration::Syntax syntax) {
+    const auto found = providers.constFind(id);
+    if (found == providers.constEnd()) return QStringLiteral("yes");
+    bool anyUnknown = false;
+    for (const Provider &provider : *found) {
+        if (!provider.enabled) continue;
+        if (range.isEmpty() || range == QStringLiteral("*")) return QStringLiteral("no");
+        if (provider.version.isEmpty()) {
+            anyUnknown = true;
+            continue;
+        }
+        const QString verdict = judge(QJsonValue(range), provider.version, syntax);
+        if (verdict == QStringLiteral("yes")) return QStringLiteral("no");
+        if (verdict == QStringLiteral("unknown")) anyUnknown = true;
+    }
+    return anyUnknown ? QStringLiteral("unknown") : QStringLiteral("yes");
+}
+
+/// `breaks.minecraft` 那一格同理：实例版本落在区间里就是冲突成立。
+QString breaksGameVerdict(const QJsonValue &rule, const QString &gameVersion,
+                          ModVersionDeclaration::Syntax syntax) {
+    const QString verdict = judge(rule, gameVersion, syntax);
+    if (verdict == QStringLiteral("yes")) return QStringLiteral("no");
+    if (verdict == QStringLiteral("no")) return QStringLiteral("yes");
+    return QStringLiteral("unknown");
+}
+
 }  // namespace
 
 namespace AgentModGraph {
@@ -247,20 +278,22 @@ Graph build(const QList<AgentModCompat::InstalledFile> &files,
                 graph.edges.append(Edge{from, id, QStringLiteral("depends"), range, satisfied,
                                         dependencySource(*chosen, id)});
             }
-            // breaks：声明里写"我破坏谁"。目标在盘上时才算一条真冲突。
-            const QJsonValue breaks = chosen->breaks;
-            const QString range = rangeText(breaks);
-            if (!range.isEmpty() && breaks.isObject()) {
-                const QJsonObject object = breaks.toObject();
-                for (auto it = object.constBegin(); it != object.constEnd(); ++it) {
-                    const QString id = it.key().toLower();
-                    if (id.isEmpty()) continue;
-                    graph.edges.append(Edge{from, id, QStringLiteral("breaks"),
-                                            rangeText(it.value()), QStringLiteral("unknown"), source});
-                }
-            } else if (breaks.isString() || breaks.isArray()) {
-                graph.edges.append(Edge{from, QString(), QStringLiteral("breaks"), range,
-                                        QStringLiteral("unknown"), source});
+            // breaks：声明里写"我破坏谁"。`chosen->breaks` 是 Minecraft 那一格，`breaksById` 是
+            // 模组之间的冲突 —— 两条都按目标判：Minecraft 比实例版本，模组比盘上已启用的那几份。
+            // （以前这里判 `breaks.isObject()`，而声明解析出来的 `breaks` 永远不是对象，那条分支
+            // 是死代码；落到 else 又只插一条 `to` 为空的边，随后被 `subgraph()` 静默过滤。）
+            if (chosen->breaks.isString() || chosen->breaks.isArray()) {
+                graph.edges.append(Edge{from, QStringLiteral("minecraft"), QStringLiteral("breaks"),
+                                        rangeText(chosen->breaks),
+                                        breaksGameVerdict(chosen->breaks, target.gameVersion, syntax),
+                                        source});
+            }
+            for (auto it = chosen->breaksById.constBegin(); it != chosen->breaksById.constEnd(); ++it) {
+                const QString id = it.key().toLower().trimmed();
+                if (id.isEmpty()) continue;
+                graph.edges.append(Edge{from, id, QStringLiteral("breaks"), it.value().trimmed(),
+                                        breaksVerdict(providers, id, it.value().trimmed(), syntax),
+                                        source});
             }
             // 游戏版本 / 加载器本身也进图：它们是最常见的"约束在哪一层"的答案。
             const QString gameRange = rangeText(chosen->game);
@@ -321,8 +354,12 @@ Graph build(const QList<AgentModCompat::InstalledFile> &files,
             for (auto it = embedded.breaks.constBegin(); it != embedded.breaks.constEnd(); ++it) {
                 const QString id = it.key().trimmed().toLower();
                 if (id.isEmpty()) continue;
-                graph.edges.append(Edge{embeddedFrom, id, QStringLiteral("breaks"),
-                                        it.value().trimmed(), QStringLiteral("unknown"),
+                const QString range = it.value().trimmed();
+                const QString verdict = id == QStringLiteral("minecraft")
+                                            ? breaksGameVerdict(QJsonValue(range), target.gameVersion,
+                                                                embeddedSyntax)
+                                            : breaksVerdict(providers, id, range, embeddedSyntax);
+                graph.edges.append(Edge{embeddedFrom, id, QStringLiteral("breaks"), range, verdict,
                                         QStringLiteral("nested-jar / breaks")});
             }
             const QString embeddedGame = rangeText(embedded.game);

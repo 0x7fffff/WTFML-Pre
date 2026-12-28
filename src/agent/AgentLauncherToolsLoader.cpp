@@ -167,36 +167,51 @@ AgentToolResult AgentLauncherTools::handleLoaderListVersions(const Agent::ToolCa
     const QString loader = call.arguments.value(QStringLiteral("loader")).toString();
     const QString minecraftVersion =
         call.arguments.value(QStringLiteral("minecraftVersion")).toString();
-    QStringList versions;
-    QList<bool> stable;
-    QString problem;
-    QString errorCode;
-    if (!m_host->loaderVersions(context.instanceId, loader, minecraftVersion, &versions, &stable,
-                                &problem, &errorCode)) {
-        return errorResult(Agent::ErrorKind::ToolError, problem,
-                           errorCode.isEmpty() ? QStringLiteral("not_found") : errorCode);
-    }
-    QJsonArray array;
-    for (int i = 0; i < versions.size(); ++i) {
-        array.append(QJsonObject{{QStringLiteral("version"), versions.at(i)},
-                                 {QStringLiteral("stable"), stable.value(i, false)}});
-    }
-    QList<AgentDiagnosticProjection::Evidence> evidence;
-    addEvidence(&evidence, QStringLiteral("tool"), QStringLiteral("loader.listVersions"),
-                QStringLiteral("%1 loader version(s)").arg(versions.size()));
-    const QString newest = versions.isEmpty() ? QString() : versions.constFirst();
-    const QJsonObject data{{QStringLiteral("count"), int(versions.size())},
-                           {QStringLiteral("newest"), newest},
-                           {QStringLiteral("versions"), array},
-                           {QStringLiteral("evidence"), evidenceJson(evidence)}};
-    return deliverRead(context, call, AgentEgressPolicy::Kind::InstanceMetadata, QString(),
-                       QString::fromUtf8(QJsonDocument(data).toJson(QJsonDocument::Compact)),
-                       QCoreApplication::translate("AgentLauncherTools", "加载器版本列表"),
-                       QCoreApplication::translate("AgentLauncherTools",
-                                                   "共 %1 个可用加载器版本，最新为 %2")
-                           .arg(versions.size())
-                           .arg(newest),
-                       newest, data);
+    // #498：版本列表要等网络回复，走宿主的异步入口；宿主当场就有答案（缓存命中、假宿主）
+    // 时 `runHostAsync()` 照旧同步交回最终结果。
+    return runHostAsync(
+        call, QCoreApplication::translate("AgentLauncherTools", "正在获取加载器版本列表…"),
+        QStringLiteral("not_found"),
+        [this, call, context, loader, minecraftVersion](const AgentToolSink &sink,
+                                                       QString *problem) {
+            return m_host->loaderVersionsAsync(
+                context.instanceId, loader, minecraftVersion,
+                [this, call, context, sink, alive = m_alive](
+                    const AgentLauncherHost::LoaderVersionsResult &listed) {
+                    if (!alive->load()) return;  // 引擎已随关窗销毁
+                    if (!listed.ok) {
+                        sink(call, errorResult(
+                                       Agent::ErrorKind::ToolError, listed.problem,
+                                       listed.errorCode.isEmpty() ? QStringLiteral("not_found")
+                                                                 : listed.errorCode));
+                        return;
+                    }
+                    QJsonArray array;
+                    for (int i = 0; i < listed.versions.size(); ++i) {
+                        array.append(QJsonObject{{QStringLiteral("version"), listed.versions.at(i)},
+                                                 {QStringLiteral("stable"), listed.stable.value(i, false)}});
+                    }
+                    QList<AgentDiagnosticProjection::Evidence> evidence;
+                    addEvidence(&evidence, QStringLiteral("tool"), QStringLiteral("loader.listVersions"),
+                                QStringLiteral("%1 loader version(s)").arg(listed.versions.size()));
+                    const QString newest =
+                        listed.versions.isEmpty() ? QString() : listed.versions.constFirst();
+                    const QJsonObject data{{QStringLiteral("count"), int(listed.versions.size())},
+                                           {QStringLiteral("newest"), newest},
+                                           {QStringLiteral("versions"), array},
+                                           {QStringLiteral("evidence"), evidenceJson(evidence)}};
+                    sink(call, deliverRead(
+                                   context, call, AgentEgressPolicy::Kind::InstanceMetadata, QString(),
+                                   QString::fromUtf8(QJsonDocument(data).toJson(QJsonDocument::Compact)),
+                                   QCoreApplication::translate("AgentLauncherTools", "加载器版本列表"),
+                                   QCoreApplication::translate("AgentLauncherTools",
+                                                               "共 %1 个可用加载器版本，最新为 %2")
+                                       .arg(listed.versions.size())
+                                       .arg(newest),
+                                   newest, data));
+                },
+                problem);
+        });
 }
 
 AgentToolResult AgentLauncherTools::handleLoaderInspect(const Agent::ToolCall &call,
@@ -253,83 +268,104 @@ AgentToolResult AgentLauncherTools::handleLoaderInspect(const Agent::ToolCall &c
             data.value(QStringLiteral("note")).toString(), targetGame, data);
     }
 
-    QStringList versions;
-    QList<bool> stable;
-    QString errorCode;
-    if (!m_host->loaderVersions(context.instanceId, QString(), explicitGame, &versions, &stable,
-                                &problem, &errorCode)) {
-        return errorResult(Agent::ErrorKind::ToolError, problem,
-                           errorCode.isEmpty() ? QStringLiteral("not_found") : errorCode);
-    }
-    const QString wanted = call.arguments.value(QStringLiteral("targetVersion")).toString().trimmed();
-    const QString target = wanted.isEmpty() ? (versions.isEmpty() ? QString() : versions.constFirst())
-                                            : wanted;
-    const bool available = versions.contains(target);
-    // 版本号比较只用来回答"是不是比现在新"，判据是索引位置（列表新到旧），不做字符串大小比较。
-    const QString currentLoaderVersion =
-        data.value(QStringLiteral("loader")).toObject().value(QStringLiteral("version")).toString().trimmed();
-    const int targetIndex = versions.indexOf(target);
-    const int currentIndex =
-        currentLoaderVersion.isEmpty() ? -1 : versions.indexOf(currentLoaderVersion);
-    // 两个都认得出来才比；当前版本不在列表里（比列表最旧的那条还旧、或列表不完整）时
-    // 如实说比不了，不拿字符串大小去猜。
-    const bool newerKnown = targetIndex >= 0 && currentIndex >= 0;
-    data.insert(QStringLiteral("targetVersion"), target);
-    data.insert(QStringLiteral("available"), available);
-    data.insert(QStringLiteral("candidateCount"), int(versions.size()));
-    data.insert(QStringLiteral("currentLoaderVersion"), currentLoaderVersion);
-    data.insert(QStringLiteral("isNewer"), newerKnown && targetIndex < currentIndex);
-    data.insert(QStringLiteral("isNewerKnown"), newerKnown);
-    // 能不能装看**真实**条件：会话只读、宿主没接上、这个版本不在可用列表里，三者任一成立就是装不了。
-    // 以前这里写死 `canInstall=false` 与「本会话只读」，模型于是永远不去调 loader.install。
-    const bool canInstall = sessionWritable && available;
-    data.insert(QStringLiteral("canInstall"), canInstall);
-    if (!sessionWritable) {
-        data.insert(QStringLiteral("requiredCapability"), QStringLiteral("loader.install"));
-    }
-    QString note;
-    if (!sessionWritable) {
-        note = QStringLiteral("本会话只读：能查、能比，装/回滚要走启动器自己的安装流程。");  // i18n-ignore
-    } else if (!available) {
-        note = QStringLiteral("加载器 %1 不在可用列表里，装不了；先用 loader.listVersions 确认版本号。")  // i18n-ignore
-                   .arg(target);
-    } else {
-        note = QStringLiteral("可以装：依次调 loader.install(loaderVersion=\"%1\") 装成独立版本目录，"  // i18n-ignore
-                              "再调 loader.attach(loaderId=…) 切到当前实例，最后用 loader.verify 核对；"  // i18n-ignore
-                              "切换前会先存快照，可用 loader.rollback 还原。")  // i18n-ignore
-                   .arg(target);
-    }
-    {
-        QJsonObject status;
-        QString statusProblem;
-        if (m_host->loaderStatus(context.instanceId, &status, &statusProblem) &&
-            status.value(QStringLiteral("layout")).toString() == QStringLiteral("flat") &&
-            status.value(QStringLiteral("loaderType"))
-                .toString()
-                .contains(QStringLiteral("forge"), Qt::CaseInsensitive)) {
-            note += QCoreApplication::translate(
-                "AgentLauncherTools",
-                " 扁平 Forge 实例：loader.install 可安装加载器并补齐自包含 profile。");
-        }
-    }
-    data.insert(QStringLiteral("note"), note);
-    QList<AgentDiagnosticProjection::Evidence> evidence;
-    addEvidence(&evidence, QStringLiteral("tool"), QStringLiteral("loader.inspect"),
-                QStringLiteral("target %1 available=%2")
-                    .arg(target)
-                    .arg(available ? QStringLiteral("yes") : QStringLiteral("no")));
-    data.insert(QStringLiteral("evidence"), evidenceJson(evidence));
-    return deliverRead(context, call, AgentEgressPolicy::Kind::InstanceMetadata, QString(),
-                       QString::fromUtf8(QJsonDocument(data).toJson(QJsonDocument::Compact)),
-                       QCoreApplication::translate("AgentLauncherTools", "加载器升级检查"),
-                       available
-                           ? QCoreApplication::translate("AgentLauncherTools",
-                                                         "加载器 %1 在可用列表中，可以安装")
-                                 .arg(target)
-                           : QCoreApplication::translate("AgentLauncherTools",
-                                                         "加载器 %1 不在可用列表中")
-                                 .arg(target),
-                       target, data);
+    // #498：版本列表走宿主的异步入口；宿主当场就有答案（缓存命中、假宿主）时
+    // `runHostAsync()` 照旧同步交回最终结果。
+    return runHostAsync(
+        call, QCoreApplication::translate("AgentLauncherTools", "正在比对加载器版本…"),
+        QStringLiteral("not_found"),
+        [this, call, context, data, explicitGame, sessionWritable](const AgentToolSink &sink,
+                                                                  QString *problem) {
+            return m_host->loaderVersionsAsync(
+                context.instanceId, QString(), explicitGame,
+                [this, call, context, data, sessionWritable, sink, alive = m_alive](
+                    const AgentLauncherHost::LoaderVersionsResult &listed) {
+                    if (!alive->load()) return;  // 引擎已随关窗销毁
+                    if (!listed.ok) {
+                        sink(call, errorResult(
+                                       Agent::ErrorKind::ToolError, listed.problem,
+                                       listed.errorCode.isEmpty() ? QStringLiteral("not_found")
+                                                                 : listed.errorCode));
+                        return;
+                    }
+                    const QStringList &versions = listed.versions;
+                    QJsonObject payload = data;
+                    const QString wanted =
+                        call.arguments.value(QStringLiteral("targetVersion")).toString().trimmed();
+                    const QString target =
+                        wanted.isEmpty() ? (versions.isEmpty() ? QString() : versions.constFirst())
+                                         : wanted;
+                    const bool available = versions.contains(target);
+                    // 版本号比较只用来回答"是不是比现在新"，判据是索引位置（列表新到旧），不做字符串大小比较。
+                    const QString currentLoaderVersion =
+                        payload.value(QStringLiteral("loader")).toObject().value(QStringLiteral("version")).toString().trimmed();
+                    const int targetIndex = versions.indexOf(target);
+                    const int currentIndex =
+                        currentLoaderVersion.isEmpty() ? -1 : versions.indexOf(currentLoaderVersion);
+                    // 两个都认得出来才比；当前版本不在列表里（比列表最旧的那条还旧、或列表不完整）时
+                    // 如实说比不了，不拿字符串大小去猜。
+                    const bool newerKnown = targetIndex >= 0 && currentIndex >= 0;
+                    payload.insert(QStringLiteral("targetVersion"), target);
+                    payload.insert(QStringLiteral("available"), available);
+                    payload.insert(QStringLiteral("candidateCount"), int(versions.size()));
+                    payload.insert(QStringLiteral("currentLoaderVersion"), currentLoaderVersion);
+                    payload.insert(QStringLiteral("isNewer"), newerKnown && targetIndex < currentIndex);
+                    payload.insert(QStringLiteral("isNewerKnown"), newerKnown);
+                    // 能不能装看**真实**条件：会话只读、宿主没接上、这个版本不在可用列表里，三者任一成立就是装不了。
+                    // 以前这里写死 `canInstall=false` 与「本会话只读」，模型于是永远不去调 loader.install。
+                    const bool canInstall = sessionWritable && available;
+                    payload.insert(QStringLiteral("canInstall"), canInstall);
+                    if (!sessionWritable) {
+                        payload.insert(QStringLiteral("requiredCapability"),
+                                       QStringLiteral("loader.install"));
+                    }
+                    QString note;
+                    if (!sessionWritable) {
+                        note = QStringLiteral("本会话只读：能查、能比，装/回滚要走启动器自己的安装流程。");  // i18n-ignore
+                    } else if (!available) {
+                        note = QStringLiteral("加载器 %1 不在可用列表里，装不了；先用 loader.listVersions 确认版本号。")  // i18n-ignore
+                                   .arg(target);
+                    } else {
+                        note = QStringLiteral("可以装：依次调 loader.install(loaderVersion=\"%1\") 装成独立版本目录，"  // i18n-ignore
+                                              "再调 loader.attach(loaderId=…) 切到当前实例，最后用 loader.verify 核对；"  // i18n-ignore
+                                              "切换前会先存快照，可用 loader.rollback 还原。")  // i18n-ignore
+                                   .arg(target);
+                    }
+                    {
+                        QJsonObject status;
+                        QString statusProblem;
+                        if (m_host != nullptr &&
+                            m_host->loaderStatus(context.instanceId, &status, &statusProblem) &&
+                            status.value(QStringLiteral("layout")).toString() == QStringLiteral("flat") &&
+                            status.value(QStringLiteral("loaderType"))
+                                .toString()
+                                .contains(QStringLiteral("forge"), Qt::CaseInsensitive)) {
+                            note += QCoreApplication::translate(
+                                "AgentLauncherTools",
+                                " 扁平 Forge 实例：loader.install 可安装加载器并补齐自包含 profile。");
+                        }
+                    }
+                    payload.insert(QStringLiteral("note"), note);
+                    QList<AgentDiagnosticProjection::Evidence> evidence;
+                    addEvidence(&evidence, QStringLiteral("tool"), QStringLiteral("loader.inspect"),
+                                QStringLiteral("target %1 available=%2")
+                                    .arg(target)
+                                    .arg(available ? QStringLiteral("yes") : QStringLiteral("no")));
+                    payload.insert(QStringLiteral("evidence"), evidenceJson(evidence));
+                    sink(call, deliverRead(
+                                   context, call, AgentEgressPolicy::Kind::InstanceMetadata, QString(),
+                                   QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact)),
+                                   QCoreApplication::translate("AgentLauncherTools", "加载器升级检查"),
+                                   available
+                                       ? QCoreApplication::translate("AgentLauncherTools",
+                                                                     "加载器 %1 在可用列表中，可以安装")
+                                             .arg(target)
+                                       : QCoreApplication::translate("AgentLauncherTools",
+                                                                     "加载器 %1 不在可用列表中")
+                                             .arg(target),
+                                   target, payload));
+                },
+                problem);
+        });
 }
 
 AgentToolResult AgentLauncherTools::handleLoaderInstall(const Agent::ToolCall &call,
@@ -806,7 +842,7 @@ bool AgentLauncherTools::attachLoaderToInstance(const Pending &pending,
     QString prepareProblem;
     if (!AgentLoaderTransaction::prepare(instanceId, relative, original, existed, extras,
                                          oldLoaderId, pending.loaderId, &record,
-                                         &prepareProblem)) {
+                                         &prepareProblem, pending.context.sessionId)) {
         if (problem != nullptr) *problem = prepareProblem;
         return false;
     }

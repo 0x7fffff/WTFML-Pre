@@ -20,6 +20,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 namespace AgentDiagnosticProjection {
 
@@ -53,7 +54,10 @@ struct InstanceFacts {
     bool autoMemory = true;
     int modCount = 0;
     int disabledModCount = 0;
+    /// 游戏进程此刻是不是真的在跑（`LauncherManager::isVersionRunning()`）。
     bool running = false;
+    /// 这个实例正被复制/安装/还原（`installingVersionIds()`）；与 `running` 是两回事（#498）。
+    bool installing = false;
 
     /// 三个来源是否互相矛盾（`versionConflicts` 非空）。
     bool versionConflicted() const { return !versionConflicts.isEmpty(); }
@@ -117,6 +121,35 @@ struct ModResolutionFindings {
 
 /// 从日志文本里抽这三行；没有就回空结构。纯函数：不读盘、不联网。
 ModResolutionFindings modResolutionFindings(const QString &logText);
+
+/// `Fix:` 行里的三组顶层条目。半开区间（`[0.20.1,∞)`）与嵌套方括号不拆，整行方括号不配平时
+/// 按行尾收；同一个动词写了两组就都收下。纯函数。
+struct FixLineGroups {
+    QStringList add;
+    QStringList remove;
+    QStringList replace;
+    bool isEmpty() const { return add.isEmpty() && remove.isEmpty() && replace.isEmpty(); }
+};
+
+/// 拆一行 `Fix:`（`add [...], remove [...], replace [...]`）；没有可拆的组时回空结构。
+FixLineGroups fixLineGroups(const QString &fixLine);
+
+/// 日志行的级别标签：`[12:00:00] [main/WARN]:` → `WARN`；报告正文、栈帧续行这类认不出级别的
+/// 回空串。失败信号分类与崩溃解析（`AgentCrashSnapshot`）共用这一份，不各写一套正则。
+QString logLineLevel(const QString &line);
+
+/// 异常类型是不是致命/根因那一档（Mixin 注入、ModLoading、OOM、链接错误…）。
+bool isCriticalExceptionType(const QString &exceptionType, const QString &line);
+
+/// 与「游戏能不能跑起来」无关的环境噪音：归非致命，不进 failureSummary，也不否决验证。
+/// 命中时回信号类别（`authlib_auth` / `realms_auth` / `network` / `mod_update_check` / `ping`），否则回空串。
+///
+/// @param authlibNoise 整份日志里出现过 authlib 认证失败（`Failed to fetch user properties`
+///                     或 authlib 的 401/403）。为真时 authlib 自己的异常行一并归非致命 ——
+///                     那一行常紧跟在认证失败后面，单看它就是一条 `ERROR`。
+/// @param realmsNoise  整份日志里出现过 Realms 认证失败（`Could not authorize you against Realms`
+///                     / `SignedJWT` 等）。为真时 Realms 客户端异常行一并归非致命。
+QString nonFatalLaunchKind(const QString &line, bool authlibNoise, bool realmsNoise);
 
 /// 测试启动/事务验证失败时给模型看的一眼结论（M1）。
 ///

@@ -13,6 +13,7 @@
 #include "agent/AgentSettings.hpp"
 #include "agent/AgentRepairHost.hpp"
 #include "agent/AgentRepairToolEngine.hpp"
+#include "agent/AgentRepairTransaction.hpp"
 #include "agent/AgentSkill.hpp"
 #include "agent/AgentTestLaunch.hpp"
 #include "agent/AgentWorkflow.hpp"
@@ -185,6 +186,53 @@ void runAgentRepairTests() {
     check(store.load(record.id, &loaded, &problem) &&
               !loaded.settings.contains(QStringLiteral("java.autoSelect")),
           "事务：被拒的设置没有进记录");
+
+    // ---------- 暂存设置盖到验证启动用的那份全局值上 ----------
+    {
+        EffectiveJavaSettings java;
+        java.xmx = 4096;
+        java.xms = 1024;
+        java.autoMemory = false;
+        java.javaPath = QStringLiteral("C:/java/bin/java.exe");
+        java.extraJvmArgs = QStringLiteral("-XX:+UseG1GC");
+        bool autoSelect = true;
+        const QJsonObject staged{
+            {QStringLiteral("memory.auto"),
+             QJsonObject{{QStringLiteral("old"), false}, {QStringLiteral("new"), true}}},
+            {QStringLiteral("memory.xmx"),
+             QJsonObject{{QStringLiteral("old"), 4096}, {QStringLiteral("new"), 8192}}},
+            {QStringLiteral("memory.xms"),
+             QJsonObject{{QStringLiteral("old"), 1024}, {QStringLiteral("new"), 2048}}},
+            {QStringLiteral("java.path"),
+             QJsonObject{{QStringLiteral("old"), QStringLiteral("C:/java/bin/java.exe")},
+                         {QStringLiteral("new"), QStringLiteral("D:/jdk21/bin/java.exe")}}},
+            {QStringLiteral("java.autoSelect"),
+             QJsonObject{{QStringLiteral("old"), true}, {QStringLiteral("new"), false}}},
+            {QStringLiteral("args.extraJvm"),
+             QJsonObject{{QStringLiteral("old"), QStringLiteral("-XX:+UseG1GC")},
+                         {QStringLiteral("new"), QStringLiteral("-XX:+UseZGC")}}},
+            {QStringLiteral("launch.wrapper"),
+             QJsonObject{{QStringLiteral("old"), QString()},
+                         {QStringLiteral("new"), QStringLiteral("prime-run")}}}};
+        const bool applied = applyStagedJavaSettings(staged, &java, &autoSelect);
+        check(applied && java.xmx == 8192 && java.xms == 2048 && java.autoMemory &&
+                  java.javaPath == QStringLiteral("D:/jdk21/bin/java.exe") &&
+                  java.extraJvmArgs == QStringLiteral("-XX:+UseZGC") && !autoSelect &&
+                  java.launchWrapper.isEmpty(),
+              "验证启动：事务暂存的内存 / Java / JVM 参数盖到全局那一层");
+
+        EffectiveJavaSettings untouched;
+        untouched.xmx = 4096;
+        bool keepSelect = true;
+        const bool none = applyStagedJavaSettings(
+            QJsonObject{{QStringLiteral("memory.xmx"),
+                         QJsonObject{{QStringLiteral("old"), 4096}}},
+                        {QStringLiteral("memory.auto"),
+                         QJsonObject{{QStringLiteral("new"), QStringLiteral("yes")}}}},
+            &untouched, &keepSelect);
+        check(!none && untouched.xmx == 4096 && !untouched.autoMemory && keepSelect,
+              "验证启动：缺 new 或类型不对的条目不盖");
+    }
 
     for (const QString &name : {QStringLiteral("repair.begin"), QStringLiteral("repair.diff"),
                                 QStringLiteral("repair.verify"), QStringLiteral("repair.finish"),
@@ -707,6 +755,74 @@ void runAgentRepairTests() {
         check(autoResult.data.value(QStringLiteral("transactionState")).toString() ==
                   QStringLiteral("rolled_back"),
               "Auto-safe：结果里写事务已回滚");
+    }
+
+    // ---------- #500：自动回滚期间取消不双发结果 ----------
+    {
+        AgentRepairTransactionRecord cancelRecord = record;
+        cancelRecord.id = AgentRepairTransactionStore::newId();
+        cancelRecord.workspaceId = QStringLiteral("ws-auto-cancel");
+        cancelRecord.state = QStringLiteral("ready");
+        cancelRecord.verification = {};
+        AgentRepairTransactionStore cancelStore;
+        check(cancelStore.create(cancelRecord, &problem), "#500：自动回滚取消夹具创建", problem);
+
+        FakeRepairHost cancelRepairHost;
+        FakeLaunchHost cancelLaunchHost;
+        AgentRepairToolEngine cancelEngine(&cancelRepairHost, &cancelLaunchHost,
+                                           [](QString *contextProblem) {
+                                               if (contextProblem != nullptr) contextProblem->clear();
+                                               return testContext();
+                                           });
+        AgentAutoSafe::Authorizer cancelSafe;
+        cancelSafe.enable(QStringLiteral("inst-1"), QStringLiteral("session-1"),
+                          QDateTime::currentDateTimeUtc());
+        cancelEngine.setAutoSafe(&cancelSafe);
+        int deliveries = 0;
+        AgentToolResult lastResult;
+        cancelEngine.setCompletionSink([&](const Agent::ToolCall &, const AgentToolResult &value) {
+            ++deliveries;
+            lastResult = value;
+        });
+        const AgentToolResult pending = cancelEngine.invoke(callFor(
+            QStringLiteral("repair.verify"),
+            QJsonObject{{QStringLiteral("transactionId"), cancelRecord.id}}));
+        check(pending.status == AgentToolResult::Status::Pending, "#500：验证进入等待");
+        AgentTestLaunchSummary failed;
+        failed.ok = false;
+        failed.problem = QStringLiteral("没有达到里程碑");
+        AgentTestLaunchRunResult crashed;
+        crashed.processStarted = true;
+        crashed.crashed = true;
+        failed.runs.append(crashed);
+        cancelLaunchHost.launchDone(failed);
+        check(cancelRepairHost.finishTransactionId == cancelRecord.id &&
+                  !cancelRepairHost.finishCommit,
+              "#500：验证失败自动请求回滚");
+        // 回滚在飞时用户取消：不能再对同一 toolCallId 补一条取消结果。
+        cancelEngine.cancelPending();
+        check(deliveries == 0, "#500：自动回滚期间取消不发第二个结果",
+              QString::number(deliveries));
+        // 回滚期间也不能再开第二个事务操作。
+        const AgentToolResult busy = cancelEngine.invoke(callFor(
+            QStringLiteral("repair.verify"),
+            QJsonObject{{QStringLiteral("transactionId"), cancelRecord.id}}));
+        check(busy.status == AgentToolResult::Status::Error &&
+                  busy.data.value(QStringLiteral("errorCode")).toString() ==
+                      QStringLiteral("transaction_conflict"),
+              "#500：自动回滚期间拒绝新的事务操作", busy.summary);
+        AgentRepairFinishResult rolledBack;
+        rolledBack.ok = true;
+        rolledBack.committed = false;
+        rolledBack.transactionId = cancelRecord.id;
+        cancelRepairHost.finishDone(rolledBack);
+        check(deliveries == 1 && lastResult.status == AgentToolResult::Status::Error &&
+                  lastResult.data.value(QStringLiteral("autoRollback"))
+                      .toObject()
+                      .value(QStringLiteral("ok"))
+                      .toBool(),
+              "#500：回滚收尾时交付唯一一条合并结果",
+              QStringLiteral("deliveries=%1").arg(deliveries));
     }
 
     // ---------- 工具：repair.diff 外发策略（非严格自动、严格确认） ----------

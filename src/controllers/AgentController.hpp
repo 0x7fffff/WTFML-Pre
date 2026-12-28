@@ -369,6 +369,9 @@ private:
     void requestImageProbe(const QString &baseUrl, const QString &model, const QString &authMode,
                            const QString &apiKey, int timeoutSec,
                            std::function<void(bool ok, bool supported, const QString &summary)> done);
+    /// 取消挂起的那一次图片实测（#498）：断开连接、停看门狗、清状态，`done` 不再被调。
+    /// 停止、切会话、新建会话、删会话与关窗都要走它，否则旧会话的附件会自己发进新会话。
+    void cancelImageProbe();
     /// 「图片输入」旁边那句判定说明：用户声明 > 实测 > 接口声明 > 内置清单的正面标注 > 发送前实测。
     QString imageSupportNote(const QString &imageInput, const QString &providerId,
                              const QString &baseUrl, const QString &model,
@@ -413,10 +416,15 @@ private:
     /// 孤儿事务给模型的一行提示（别的会话留下的活动事务，或工作区登记已失效的那一个）；
     /// 固定英文，只进用户消息的 `modelContext`。没有就回空串。
     QString orphanTransactionNotice() const;
+    /// 锁定实例的一行概况（名称、MC 版本、加载器、Xmx、模组数），只进首条用户消息的
+    /// `modelContext`：省掉首轮那次只为拿版本与加载器的 `instance.context`（#499 第 4 项）。
+    /// 未锁实例、锁的是服务端、或读不到实例事实时回空串。
+    QString lockedInstanceSummary() const;
     /// 本处置的事务 {transactionId, workspaceId}：任务状态里那个 id，active 且实例对得上才回值。
     QPair<QString, QString> incidentTransaction() const;
     /// 压缩时刻注入摘要前缀的程序状态块（#300）：实例、事务、计划、写入流水、证据与封口签名。
-    QString stateBlockForCompaction() const;
+    /// @param maxTokens 给这份状态块的 token 上限（0 = 不限）；超了就对半砍各段条数。
+    QString stateBlockForCompaction(int maxTokens = 0) const;
     /// 状态落盘：加密会话去掉证据摘要原文。
     void saveRepairState(const AgentRepairState::State &state);
     void refreshChipBar();

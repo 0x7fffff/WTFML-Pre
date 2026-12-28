@@ -75,7 +75,7 @@ QList<AgentToolSpec> AgentWorkflowEngine::specs() {
                                    {QStringLiteral("maxLength"), 1000}}},
                       {QStringLiteral("steps"), stepsArraySchema()}})});
     // #304：一步失败之后不重开事务、不重交整份计划 —— 只改还没执行的那几格。
-    list.append(AgentToolSpec{
+    AgentToolSpec amendSpec{
         QStringLiteral("workflow.amendPlan"),
         QCoreApplication::translate("AgentWorkflowEngine", "修改剩余计划步骤"),
         QStringLiteral("After a step fails, replace only the steps not yet run (planSteps, same "
@@ -87,7 +87,9 @@ QList<AgentToolSpec> AgentWorkflowEngine::specs() {
                      {{QStringLiteral("planSteps"), stepsArraySchema()},
                       {QStringLiteral("reason"),
                        QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
-                                   {QStringLiteral("maxLength"), 600}}}})});
+                                   {QStringLiteral("maxLength"), 600}}}})};
+    amendSpec.argAliases = {{QStringLiteral("steps"), QStringLiteral("planSteps")}};
+    list.append(amendSpec);
     list.append(AgentToolSpec{
         QStringLiteral("workflow.finish"), QCoreApplication::translate("AgentWorkflowEngine", "提交完成报告"),
         QStringLiteral("Submit the final report. Needs an approved plan, a verification step and "
@@ -202,7 +204,13 @@ QList<AgentPlanStep> AgentWorkflowEngine::stepsFrom(const QJsonArray &array) {
         AgentPlanStep step;
         step.tool = AgentToolRegistry::internalName(
             object.value(QStringLiteral("tool")).toString());
-        step.arguments = object.value(QStringLiteral("arguments")).toObject();
+        const AgentToolSpec stepSpec = AgentToolRegistry::find(step.tool);
+        QJsonObject stepArgs = object.value(QStringLiteral("arguments")).toObject();
+        if (!stepSpec.name.isEmpty()) {
+            stepArgs = AgentToolRegistry::normalizeToolArguments(
+                step.tool, AgentToolRegistry::stripNullOptionals(stepSpec.schema, stepArgs));
+        }
+        step.arguments = stepArgs;
         step.reason = object.value(QStringLiteral("reason")).toString();
         step.verify = object.value(QStringLiteral("verify")).toBool(false);
         // schema 收 `rollback`，解析时也留着：计划卡与计划预览要显示每步的回退方式。
@@ -253,9 +261,21 @@ AgentToolResult AgentWorkflowEngine::handleSubmitPlan(const Agent::ToolCall &cal
     if (m_workflow->planApproved() &&
         (stage == AgentWorkflowStage::Execute || stage == AgentWorkflowStage::Verify)) {
         const auto approved = m_workflow->planSteps();
-        const bool sameSteps = std::equal(steps.cbegin(), steps.cend(), approved.cbegin(), approved.cend(),
-            [](const AgentPlanStep &left, const AgentPlanStep &right) {
-                return left.tool == right.tool && left.arguments == right.arguments && left.verify == right.verify;
+        const auto combinedStepArguments = [](const AgentPlanStep &step) {
+            QJsonObject merged = step.arguments;
+            for (auto it = step.deferredArguments.constBegin();
+                 it != step.deferredArguments.constEnd(); ++it) {
+                merged.insert(it.key(), it.value());
+            }
+            return merged;
+        };
+        const bool sameSteps = std::equal(
+            steps.cbegin(), steps.cend(), approved.cbegin(), approved.cend(),
+            [&combinedStepArguments](const AgentPlanStep &left, const AgentPlanStep &right) {
+                return AgentToolRegistry::internalName(left.tool) ==
+                           AgentToolRegistry::internalName(right.tool) &&
+                       combinedStepArguments(left) == combinedStepArguments(right) &&
+                       left.verify == right.verify;
             });
         if (sameSteps) {
             AgentApprovalPolicy::Context policyContext;
@@ -305,8 +325,10 @@ AgentToolResult AgentWorkflowEngine::handleAmendPlan(const Agent::ToolCall &call
         out.data.insert(QStringLiteral("canAmendPlan"), false);
         return out;
     }
+    const QJsonObject canonical = AgentToolRegistry::canonicalArguments(
+        AgentToolRegistry::find(QStringLiteral("workflow.amendPlan")), call.arguments);
     const QList<AgentPlanStep> steps =
-        stepsFrom(call.arguments.value(QStringLiteral("planSteps")).toArray());
+        stepsFrom(canonical.value(QStringLiteral("planSteps")).toArray());
     const AgentApprovalPolicy::Verdict verdict =
         AgentApprovalPolicy::decide(call, AgentApprovalPolicy::Context{});
     if (verdict.action == AgentApprovalPolicy::Action::Block) {

@@ -1,6 +1,7 @@
 #pragma once
 #include "RequestBudget.hpp"
 #include "HttpClient.hpp"
+#include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QNetworkAccessManager>
 #include <QNetworkRequest>
@@ -19,6 +20,7 @@ inline constexpr int kDefaultBodyLimit = 2 * 1024 * 1024;
 // 独立 QNAM 共用 Control 额度。
 // 删除作业或 owner 即取消；取消不回调，也不允许排队作业在稍后偷偷发出。
 class ControlGet final : public QObject {
+    Q_DECLARE_TR_FUNCTIONS(RequestBudget::ControlGet)
 public:
     using Completion = std::function<void(QNetworkReply *, const QString &)>;
     /// @param maxBodyBytes 正文最多收多少；超了当场 abort（这一发按失败收场，不会把

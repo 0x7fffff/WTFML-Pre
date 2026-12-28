@@ -121,14 +121,14 @@ void runAgentSkillsTests() {
                   crash.text.contains(QStringLiteral("repair.verify")) &&
                   crash.text.contains(QStringLiteral("repair-plan")),
               "skill：崩溃手册指向诊断、计划与验证", problem);
-        check(crash.text.contains(QStringLiteral("Pre-flight (hard rule)")) &&
-                  crash.text.contains(QStringLiteral("instance.classpath")) &&
+        check(crash.text.contains(QStringLiteral("Pre-flight")) &&
+                  crash.text.contains(QStringLiteral("repair-plan")) &&
                   crash.text.contains(QStringLiteral("Same-version `loader.attach` is a no-op")) &&
                   crash.text.contains(QStringLiteral("requiredCapability")) &&
                   crash.text.contains(QStringLiteral("fabricResolution")) &&
-                  crash.text.contains(QStringLiteral("profile.unknown")) &&
-                  crash.text.contains(QStringLiteral("false positive")),
-              "skill：崩溃手册写清 pre-flight、阻断阶梯、诊断预算与冲突口径", problem);
+                  crash.text.contains(QStringLiteral("workflow.reportBlocked")) &&
+                  crash.text.contains(QStringLiteral("`task`")),
+              "skill：崩溃手册写清 pre-flight、阻断阶梯、诊断口径与 reportBlocked 必填项", problem);
     }
 
     // 提示词正文（#317 E3）：以前对 general / crash-rescue / play 整份提示词的断言，改成对
@@ -166,7 +166,7 @@ void runAgentSkillsTests() {
                   plan.text.contains(QStringLiteral("step:0.result.data.workspaceId")) &&
                   plan.text.contains(QStringLiteral("errorCode")),
               "skill：repair-plan 写清 $from 引用与 errorCode", problem);
-        check(plan.text.contains(QStringLiteral("Pre-flight (hard rule)")) &&
+        check(plan.text.contains(QStringLiteral("Pre-flight")) &&
                   plan.text.contains(QStringLiteral("instance.classpath")) &&
                   plan.text.contains(QStringLiteral("loader.verify")) &&
                   plan.text.contains(QStringLiteral("instance.integrity")) &&

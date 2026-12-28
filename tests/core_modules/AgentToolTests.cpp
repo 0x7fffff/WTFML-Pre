@@ -89,6 +89,24 @@ void runAgentToolTests() {
                   QRegularExpression(QStringLiteral("^[A-Za-z0-9_-]+$")).match(wire).hasMatch(),
               QStringLiteral("工具：线上 function name 合规 %1").arg(wire));
     }
+    {
+        // #502-4：注册表改成按索引缓存后，线上名 / 内部名 / spec 仍一一对应；没登记的名字照旧原样回。
+        QStringList mismatched;
+        for (const AgentToolSpec &spec : AgentToolRegistry::builtins()) {
+            const QString wire = AgentToolRegistry::wireName(spec.name);
+            if (AgentToolRegistry::internalName(wire) != spec.name) mismatched.append(spec.name);
+            if (AgentToolRegistry::internalName(spec.name) != spec.name) mismatched.append(spec.name);
+            if (AgentToolRegistry::find(wire).name != spec.name) mismatched.append(spec.name);
+        }
+        check(mismatched.isEmpty(), "#502-4 注册表索引：线上名与内部名一一对应",
+              mismatched.join(QStringLiteral(", ")));
+        check(AgentToolRegistry::internalName(QStringLiteral("workflow_requestBudget")) ==
+                  QStringLiteral("workflow.requestBudget") &&
+              AgentToolRegistry::internalName(QStringLiteral("mcp__x__y")) ==
+                  QStringLiteral("mcp__x__y") &&
+              AgentToolRegistry::find(QStringLiteral("mcp__x__y")).name.isEmpty(),
+              "#502-4 注册表索引：执行控制器那两条与 MCP 名字照旧");
+    }
     const AgentToolResult wireRead = engine.invoke(callFor(
         QStringLiteral("fs_read"),
         QJsonObject{{QStringLiteral("path"), QStringLiteral("config/a.toml")}}));
@@ -192,6 +210,55 @@ void runAgentToolTests() {
                                                         &writeAliasProblem) &&
                   writeAliasProblem.contains(QStringLiteral("read-only tools")),
               "工具：写类工具不收别名，照旧拒绝并说清正名", writeAliasProblem);
+
+        // P0：可选字段传 null 视为省略并可剥离；必填字段传 null 仍拒绝；boolean 字段拒字符串。
+        const QJsonObject nullArgs{{QStringLiteral("query"), QStringLiteral("Mixin")},
+                                   {QStringLiteral("source"), QJsonValue::Null},
+                                   {QStringLiteral("before"), QJsonValue::Null}};
+        QString nullProblem;
+        check(AgentToolRegistry::validateArguments(searchSpec, nullArgs, &nullProblem),
+              "P0：可选字段传 null 通过校验", nullProblem);
+        const QJsonObject stripped = AgentToolRegistry::stripNullOptionals(searchSpec.schema, nullArgs);
+        check(stripped.contains(QStringLiteral("query")) &&
+                  !stripped.contains(QStringLiteral("source")) &&
+                  !stripped.contains(QStringLiteral("before")),
+              "P0：stripNullOptionals 剥离可选 null 字段");
+        QString reqNullProblem;
+        check(!AgentToolRegistry::validateArguments(
+                  searchSpec,
+                  QJsonObject{{QStringLiteral("query"), QJsonValue::Null}}, &reqNullProblem),
+              "P0：必填字段传 null 仍被拒", reqNullProblem);
+        const AgentToolSpec modToggleSpec = AgentToolRegistry::find(QStringLiteral("mods.setEnabled"));
+        QString boolProblem;
+        check(!AgentToolRegistry::validateArguments(
+                  modToggleSpec,
+                  QJsonObject{{QStringLiteral("fileName"), QStringLiteral("a.jar")},
+                              {QStringLiteral("enabled"), QStringLiteral("true")}},
+                  &boolProblem) &&
+                  boolProblem.contains(QStringLiteral("boolean")),
+              "P0：boolean 字段拒绝字符串 \"true\"", boolProblem);
+
+        // P0：settings.set 布尔/整数 value 归一化为字符串，浮点/对象/null 仍被拒。
+        const AgentToolSpec setSpec = AgentToolRegistry::find(QStringLiteral("settings.set"));
+        const QJsonObject normBool = AgentToolRegistry::normalizeToolArguments(
+            QStringLiteral("settings.set"),
+            QJsonObject{{QStringLiteral("key"), QStringLiteral("memory.auto")},
+                        {QStringLiteral("value"), true}});
+        const QJsonObject normInt = AgentToolRegistry::normalizeToolArguments(
+            QStringLiteral("settings.set"),
+            QJsonObject{{QStringLiteral("key"), QStringLiteral("memory.xmx")},
+                        {QStringLiteral("value"), 6144}});
+        const QJsonObject normFloat = AgentToolRegistry::normalizeToolArguments(
+            QStringLiteral("settings.set"),
+            QJsonObject{{QStringLiteral("key"), QStringLiteral("memory.xmx")},
+                        {QStringLiteral("value"), 6144.5}});
+        QString setProblem;
+        check(normBool.value(QStringLiteral("value")).toString() == QLatin1String("true") &&
+                  AgentToolRegistry::validateArguments(setSpec, normBool, &setProblem) &&
+                  normInt.value(QStringLiteral("value")).toString() == QLatin1String("6144") &&
+                  AgentToolRegistry::validateArguments(setSpec, normInt, &setProblem) &&
+                  !AgentToolRegistry::validateArguments(setSpec, normFloat, &setProblem),
+              "P0：settings.set 接受 bool/int 归一化，仍拒绝浮点", setProblem);
     }
 
     const AgentToolResult list =
@@ -341,9 +408,13 @@ void runAgentToolTests() {
         // #317 工具定义压缩：发给模型的那一份去掉纯校验用的长度/下限约束，本地校验照旧用完整
         // schema。逐条查：建模模型视图里没有 maxLength / minLength，也没有 0/1 的 minimum。
         QStringList leaked;
+        int fullBytes = 0;
+        int modelBytes = 0;
         for (const AgentToolSpec &spec : AgentToolRegistry::builtins()) {
             const QJsonObject full = spec.schema;
             const QJsonObject model = AgentToolRegistry::modelSchema(full);
+            fullBytes += int(QJsonDocument(full).toJson(QJsonDocument::Compact).size());
+            modelBytes += int(QJsonDocument(model).toJson(QJsonDocument::Compact).size());
             const auto walk = [](const QJsonValue &value, const auto &self) -> QStringList {
                 QStringList names;
                 if (value.isObject()) {
@@ -372,13 +443,25 @@ void runAgentToolTests() {
             if (!left.isEmpty()) {
                 leaked.append(spec.name + QLatin1Char(':') + left.join(QLatin1Char(',')));
             }
-            // 去掉约束不改变模型视图里真正决定怎么填的东西：required 与 enum 原样保留。
-            if (model.value(QStringLiteral("required")) != full.value(QStringLiteral("required"))) {
+            // 去掉约束不改变模型视图里真正决定怎么填的东西：非空 required 与 enum 原样保留；
+            // 空 required 与 additionalProperties: false 属于默认冗余，裁掉（#502-4）。
+            const QJsonArray fullRequired = full.value(QStringLiteral("required")).toArray();
+            const QJsonArray modelRequired = model.value(QStringLiteral("required")).toArray();
+            if (fullRequired.isEmpty()
+                    ? model.contains(QStringLiteral("required"))
+                    : modelRequired != fullRequired) {
                 leaked.append(spec.name + QStringLiteral(":required"));
+            }
+            if (model.contains(QStringLiteral("additionalProperties")) &&
+                !full.value(QStringLiteral("additionalProperties")).toBool(true)) {
+                leaked.append(spec.name + QStringLiteral(":additionalProperties"));
             }
         }
         check(leaked.isEmpty(), "#317 模型视图的 schema 不含纯校验约束（maxLength / 0/1 minimum）",
               leaked.join(QStringLiteral(", ")));
+        check(modelBytes < fullBytes,
+              "#502-4 模型视图比完整 schema 小（约束说明用最短写法，冗余关键字裁掉）",
+              QStringLiteral("%1 -> %2 字节").arg(fullBytes).arg(modelBytes));
 
         // 参数超长时本地校验仍然拒绝 —— 长度上限只是不发给模型，不是取消校验。
         const AgentToolSpec fsReadSpec = AgentToolRegistry::find(QStringLiteral("fs.read"));
@@ -1310,5 +1393,74 @@ void runAgentToolTests() {
                   refused.data.value(QStringLiteral("errorCode")).toString() ==
                       QStringLiteral("missing_required_context"),
               "工具：服务端会话硬调实例工具当场拒绝", refused.summary);
+    }
+
+    // ---------- P1：高频参数别名与 modelSchema 下限说明 ----------
+    {
+        QJsonArray notes;
+        const AgentToolSpec searchSpec = AgentToolRegistry::find(QStringLiteral("logs.search"));
+        const QJsonObject expanded = AgentToolRegistry::canonicalArguments(
+            searchSpec,
+            QJsonObject{{QStringLiteral("query"), QStringLiteral("Mixin")},
+                        {QStringLiteral("contextLines"), 2}},
+            &notes);
+        check(!expanded.contains(QStringLiteral("contextLines")) &&
+                  expanded.value(QStringLiteral("before")).toInt(-1) == 2 &&
+                  expanded.value(QStringLiteral("after")).toInt(-1) == 2 &&
+                  !notes.isEmpty(),
+              "P1：logs.search 的 contextLines 自动展开为 before/after");
+
+        const QJsonObject partial = AgentToolRegistry::canonicalArguments(
+            searchSpec,
+            QJsonObject{{QStringLiteral("query"), QStringLiteral("Mixin")},
+                        {QStringLiteral("before"), 5},
+                        {QStringLiteral("contextLines"), 2}});
+        check(partial.value(QStringLiteral("before")).toInt(-1) == 5 &&
+                  partial.value(QStringLiteral("after")).toInt(-1) == 2,
+              "P1：logs.search 已给 before 时仅补 after");
+
+        const auto checkAlias = [](const QString &tool, const QString &aliasKey,
+                                   const QString &canonKey, const QJsonValue &val) {
+            const AgentToolSpec spec = AgentToolRegistry::find(tool);
+            const QJsonObject out =
+                AgentToolRegistry::canonicalArguments(spec, QJsonObject{{aliasKey, val}});
+            return !out.contains(aliasKey) && out.value(canonKey) == val;
+        };
+        check(checkAlias(QStringLiteral("workflow.amendPlan"), QStringLiteral("steps"),
+                         QStringLiteral("planSteps"), QJsonArray{}),
+              "P1：workflow.amendPlan 支持 steps 别名");
+        check(checkAlias(QStringLiteral("logs.tail"), QStringLiteral("limit"),
+                         QStringLiteral("lines"), 50),
+              "P1：logs.tail 支持 limit 别名");
+        check(checkAlias(QStringLiteral("fs.read"), QStringLiteral("length"),
+                         QStringLiteral("maxBytes"), 4096),
+              "P1：fs.read 支持 length 别名");
+        check(checkAlias(QStringLiteral("artifact.read"), QStringLiteral("maxChars"),
+                         QStringLiteral("length"), 2000),
+              "P1：artifact.read 支持 maxChars 别名");
+        check(checkAlias(QStringLiteral("mods.listVersions"), QStringLiteral("pageSize"),
+                         QStringLiteral("limit"), 20),
+              "P1：mods.listVersions 支持 pageSize 别名");
+
+        const QJsonObject artSearchModel =
+            AgentToolRegistry::modelSchema(AgentToolRegistry::find(QStringLiteral("artifact.search")).schema);
+        const QString queryDesc = artSearchModel.value(QStringLiteral("properties")).toObject()
+                                      .value(QStringLiteral("query")).toObject()
+                                      .value(QStringLiteral("description")).toString();
+        const QJsonObject readRangeModel =
+            AgentToolRegistry::modelSchema(AgentToolRegistry::find(QStringLiteral("logs.readRange")).schema);
+        const QString startLineDesc = readRangeModel.value(QStringLiteral("properties")).toObject()
+                                          .value(QStringLiteral("startLine")).toObject()
+                                          .value(QStringLiteral("description")).toString();
+        const QJsonObject submitPlanModel =
+            AgentToolRegistry::modelSchema(AgentToolRegistry::find(QStringLiteral("workflow.submitPlan")).schema);
+        const QString stepsDesc = submitPlanModel.value(QStringLiteral("properties")).toObject()
+                                      .value(QStringLiteral("steps")).toObject()
+                                      .value(QStringLiteral("description")).toString();
+        check(queryDesc.contains(QStringLiteral("non-empty")) &&
+                  startLineDesc.contains(QStringLiteral("(min 1)")) &&
+                  stepsDesc.contains(QStringLiteral("(min 1 item)")),
+              "P1：modelSchema 将裁掉的 minLength/minimum/minItems 写进 description（最短写法）",
+              queryDesc + QLatin1Char('|') + startLineDesc + QLatin1Char('|') + stepsDesc);
     }
 }

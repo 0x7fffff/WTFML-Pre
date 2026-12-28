@@ -268,6 +268,40 @@ void runAgentLauncherToolsTests() {
                       QStringLiteral("server side failure")),
               "启动器工具：服务端日志按 serverPath 读取，不依赖客户端实例锁",
               serverTail.summary);
+        // P0：服务端返回的 resolvedSource ("latest") 与 "server/<file>" 可原样传回 source。
+        const QString resolvedServerSource =
+            serverTail.data.value(QStringLiteral("resolvedSource")).toString();
+        check(resolvedServerSource == QStringLiteral("latest"),
+              "P0：服务端 logs.tail 返回 resolvedSource=latest", resolvedServerSource);
+        const AgentToolResult serverRange = serverTools.invoke(callFor(
+            QStringLiteral("logs.readRange"),
+            QJsonObject{{QStringLiteral("source"), resolvedServerSource},
+                        {QStringLiteral("startLine"), 1},
+                        {QStringLiteral("lineCount"), 5}}));
+        check(serverRange.status == AgentToolResult::Status::Ok &&
+                  serverRange.data.value(QStringLiteral("resolvedSource")).toString() ==
+                      QStringLiteral("latest"),
+              "P0：服务端 logs.readRange 接受 source=latest", serverRange.summary);
+        QFile oldServerLog(serverRoot.filePath(QStringLiteral("logs/2026-12-01.log")));
+        if (oldServerLog.open(QIODevice::WriteOnly)) {
+            oldServerLog.write("[12:00:00] [Server thread/INFO]: archived server log line\n");
+            oldServerLog.close();
+        }
+        const AgentToolResult serverSearch = serverTools.invoke(callFor(
+            QStringLiteral("logs.search"),
+            QJsonObject{{QStringLiteral("source"), QStringLiteral("server/2026-12-01.log")},
+                        {QStringLiteral("query"), QStringLiteral("archived server log")}}));
+        check(serverSearch.status == AgentToolResult::Status::Ok &&
+                  serverSearch.data.value(QStringLiteral("totalMatches")).toInt() == 1,
+              "P0：服务端 logs.search 接受 source=server/<file>", serverSearch.summary);
+        const AgentToolResult badServerSource = serverTools.invoke(callFor(
+            QStringLiteral("logs.search"),
+            QJsonObject{{QStringLiteral("source"), QStringLiteral("server/../secret")},
+                        {QStringLiteral("query"), QStringLiteral("x")}}));
+        check(badServerSource.status == AgentToolResult::Status::Error &&
+                  badServerSource.data.value(QStringLiteral("errorCode")).toString() ==
+                      QStringLiteral("invalid_arguments"),
+              "P0：服务端非法 source 仍被拒", badServerSource.summary);
         const auto serverSnapshot = serverTools.invoke(callFor(QStringLiteral("diagnostics.crashSnapshot")));
         check(serverSnapshot.status == AgentToolResult::Status::Ok &&
                   serverSnapshot.data.value(QStringLiteral("serverId")).toString() == serverContext.serverId,
@@ -828,6 +862,52 @@ void runAgentLauncherToolsTests() {
                   QStringLiteral("check_latest_launch_log") &&
                   snapshot.summary.contains(QStringLiteral("最新启动日志")),
               "陈旧快照提示以最新启动日志为准", snapshot.summary);
+
+        // #501：陈旧报告只当历史 —— 异常、栈帧与 mixin 归属扫描都按最新启动日志，不带旧报告的字段。
+        const QString staleMods = staleDir.filePath(QStringLiteral("mods"));
+        const bool madeNewMod = makeFakeJar(
+            staleMods + QStringLiteral("/newmod-1.0.jar"),
+            {{QStringLiteral("fabric.mod.json"),
+              QByteArrayLiteral(R"({"id":"newmod","mixins":["newmod.mixins.json"]})")}});
+        check(madeNewMod, "#501 夹具：造出声明 newmod.mixins.json 的模组 JAR");
+        writeFile(launcherPath,
+                  QByteArrayLiteral(
+                      "[12:00:00] [main/ERROR]: org.spongepowered.asm.mixin.throwables."
+                      "MixinApplyError: Error applying mixin newmod.mixins.json:NewMixin from mod newmod\n"
+                      "[12:00:00] [main/ERROR]: \tat org.spongepowered.asm.mixin.transformer."
+                      "MixinProcessor.applyMixins(MixinProcessor.java:392)\n"));
+        staleHost.modsPath = staleMods;
+        const AgentToolResult fromLog =
+            staleTools.invoke(callFor(QStringLiteral("diagnostics.crashSnapshot")));
+        const QJsonObject fromLogCrash = fromLog.data.value(QStringLiteral("crash")).toObject();
+        check(fromLog.status == AgentToolResult::Status::Ok &&
+                  fromLogCrash.value(QStringLiteral("exception")).toString() ==
+                      QStringLiteral("org.spongepowered.asm.mixin.throwables.MixinApplyError") &&
+                  fromLogCrash.value(QStringLiteral("stackFrameCount")).toInt() == 1,
+              "#501：陈旧快照的异常与栈帧取最新启动日志，不带旧报告的 RuntimeException",
+              fromLogCrash.value(QStringLiteral("exception")).toString());
+        bool sawNewMod = false;
+        for (const QJsonValue &value : fromLog.data.value(QStringLiteral("suspects")).toArray()) {
+            const QJsonObject suspect = value.toObject();
+            if (suspect.value(QStringLiteral("modId")).toString() == QStringLiteral("newmod") &&
+                suspect.value(QStringLiteral("role")).toString() == QStringLiteral("candidate")) {
+                sawNewMod = true;
+            }
+        }
+        check(sawNewMod, "#501：Mixin 归属扫描按最新启动日志点名的配置，newmod 进候选嫌疑",
+              QString::fromUtf8(
+                  QJsonDocument(fromLog.data.value(QStringLiteral("suspects")).toArray())
+                      .toJson(QJsonDocument::Compact)));
+        staleHost.modsPath.clear();
+        writeFile(launcherPath,
+                  QByteArrayLiteral(
+                      "[12:00:00] [main/ERROR]: Invalid paths argument, contained no existing paths: "
+                      "[C:\\game\\libraries\\net\\minecraftforge\\forge\\1.20.1-47.3.22\\"
+                      "forge-1.20.1-47.3.22-client.jar, "
+                      "C:\\game\\libraries\\net\\minecraft\\client\\1.20.1-20230612.114412\\"
+                      "client-1.20.1-20230612.114412-srg.jar, "
+                      "C:\\game\\libraries\\net\\minecraft\\client\\1.20.1-20230612.114412\\"
+                      "client-1.20.1-20230612.114412-extra.jar]\n"));
 
         GameExitDiagnosis::Facts unknownExit;
         unknownExit.crashed = true;
@@ -2178,7 +2258,7 @@ void runAgentLauncherToolsTests() {
                           QStringLiteral("eof"),
                   "启动器工具：logs.readRange 的 maxChars 可以超过 4096，一次读完 100 行",
                   wideRange.summary);
-            // 默认值仍是 4096：不写 maxChars 时只给回预算内的那几行，并说清是预算卡住的。
+            // 默认预算是 16000（#499 第 4 项）：不写 maxChars 时仍按预算截断，并说清是预算卡住的。
             const AgentToolResult defaultBudget = tools.invoke(
                 callFor(QStringLiteral("logs.readRange"),
                         QJsonObject{{QStringLiteral("source"), QStringLiteral("shared")},
@@ -2192,7 +2272,7 @@ void runAgentLauncherToolsTests() {
                           .toObject()
                           .value(QStringLiteral("maxChars"))
                           .toInt() > 4096,
-                  "启动器工具：不写 maxChars 时按 4096 截断、标 char_budget 并给出更大的续读预算",
+                  "启动器工具：不写 maxChars 时按默认预算截断、标 char_budget 并给出更大的续读预算",
                   defaultBudget.summary);
 
             // logs.search：countOnly 只回命中总数；maxChars 收紧后超出部分只计数。
@@ -2279,9 +2359,12 @@ void runAgentLauncherToolsTests() {
                                                   {QStringLiteral("lineCount"), 501}}));
         check(result.status == AgentToolResult::Status::Error,
               "启动器工具：日志读取拒绝超过 500 行");
+        // 默认预算已经提到 16000（#499 第 4 项）：这里显式给 4096，钉的是「预算卡住时从实际末行的
+        // 下一行继续」这条判据，不是默认值。
         result = tools.invoke(callFor(QStringLiteral("logs.readRange"),
                                       QJsonObject{{QStringLiteral("startLine"), 502},
-                                                  {QStringLiteral("lineCount"), 66}}));
+                                                  {QStringLiteral("lineCount"), 66},
+                                                  {QStringLiteral("maxChars"), 4096}}));
         const int nextLine = result.data.value(QStringLiteral("nextStartLine")).toInt();
         check(result.status == AgentToolResult::Status::Ok &&
                   result.data.value(QStringLiteral("truncated")).toBool() &&
@@ -2305,7 +2388,7 @@ void runAgentLauncherToolsTests() {
               QStringLiteral("next=%1")
                   .arg(result.data.value(QStringLiteral("nextStartLine")).toInt()));
 
-        // #213：首行 10000 字符（超过 maxChars 上限 4096）时，续读前进到第 2 行。
+        // #213：首行 10000 字符（超过这次显式给的 4096 预算）时，续读前进到第 2 行。
         host.logPath = snapshotDir.filePath(QStringLiteral("ten-k-first.log"));
         {
             QFile file(host.logPath);
@@ -2316,7 +2399,8 @@ void runAgentLauncherToolsTests() {
                        QByteArray(120, 'b') + "\n");
         }
         result = tools.invoke(callFor(QStringLiteral("logs.readRange"),
-                                      QJsonObject{{QStringLiteral("startLine"), 1}}));
+                                      QJsonObject{{QStringLiteral("startLine"), 1},
+                                                  {QStringLiteral("maxChars"), 4096}}));
         check(result.status == AgentToolResult::Status::Ok &&
                   result.data.value(QStringLiteral("truncatedLine")).toBool() &&
                   result.data.value(QStringLiteral("lines")).toArray().size() == 1 &&
@@ -3199,5 +3283,70 @@ void runAgentLauncherToolsTests() {
         host.previewStarts = true;
         host.resourceErrorCode.clear();
         host.previewProblem.clear();
+    }
+
+    // ---------- P1：会话级工具豁免实例锁、正常诊断返回 Ok、logs.search contextLines ----------
+    {
+        // 1. 有 sessionId 但无实例锁：会话级工具全部成功，实例级工具仍被拒；无 sessionId 均被拒。
+        AgentLauncherTools unlockedSessionTools(&host, [](QString *problem) {
+            if (problem != nullptr) *problem = QStringLiteral("NeedsInstanceLock");
+            AgentToolContext context;
+            context.sessionId = QStringLiteral("s-p1-unlocked");
+            return context;
+        });
+        for (const QString &tool : {QStringLiteral("instance.list"),
+                                    QStringLiteral("settings.get"),
+                                    QStringLiteral("java.list"),
+                                    QStringLiteral("memory.suggest"),
+                                    QStringLiteral("backup.list")}) {
+            const AgentToolResult res = unlockedSessionTools.invoke(callFor(tool));
+            check(res.status == AgentToolResult::Status::Ok,
+                  "P1：无实例锁但有会话时，会话级工具仍可正常执行",
+                  tool + QLatin1Char(' ') + res.summary);
+        }
+        check(unlockedSessionTools.invoke(callFor(QStringLiteral("instance.context"))).status ==
+                  AgentToolResult::Status::Error &&
+                  unlockedSessionTools.invoke(callFor(QStringLiteral("mods.list"))).status ==
+                      AgentToolResult::Status::Error,
+              "P1：无实例锁时实例级工具仍被拒");
+        AgentLauncherTools emptySessionTools(&host, [](QString *problem) {
+            if (problem != nullptr) *problem = QStringLiteral("NeedsInstanceLock");
+            return AgentToolContext{};
+        });
+        check(emptySessionTools.invoke(callFor(QStringLiteral("instance.list"))).status ==
+                  AgentToolResult::Status::Error,
+              "P1：sessionId 为空时 instance.list 仍被拒");
+
+        // 2. 启动诊断 0 问题 0 提醒返回 Ok + abnormal=false + 证据。
+        AgentLauncherTestHost cleanHost = host;
+        cleanHost.startupReport = StartupDiagnosis::Report{};
+        AgentLauncherTools cleanTools(&cleanHost, [](QString *) { return contextFor(); });
+        const AgentToolResult cleanStartup =
+            cleanTools.invoke(callFor(QStringLiteral("diagnostics.startup")));
+        check(cleanStartup.status == AgentToolResult::Status::Ok &&
+                  cleanStartup.data.contains(QStringLiteral("abnormal")) &&
+                  !cleanStartup.data.value(QStringLiteral("abnormal")).toBool() &&
+                  !cleanStartup.data.value(QStringLiteral("evidence")).toArray().isEmpty(),
+              "P1：diagnostics.startup 无问题时返回 Ok 与 abnormal=false",
+              cleanStartup.summary);
+
+        // 3. 崩溃诊断在正常退出时返回 Ok + abnormal=false + crashDetected=false + 证据。
+        cleanHost.exitFacts = GameExitDiagnosis::Facts{};
+        const AgentToolResult cleanCrash =
+            cleanTools.invoke(callFor(QStringLiteral("diagnostics.crash")));
+        check(cleanCrash.status == AgentToolResult::Status::Ok &&
+                  !cleanCrash.data.value(QStringLiteral("abnormal")).toBool() &&
+                  !cleanCrash.data.value(QStringLiteral("crashDetected")).toBool() &&
+                  !cleanCrash.data.value(QStringLiteral("evidence")).toArray().isEmpty(),
+              "P1：diagnostics.crash 正常退出时返回 Ok 与 crashDetected=false",
+              cleanCrash.summary);
+
+        // 4. logs.search 直接传 contextLines 别名可成功调用。
+        const AgentToolResult searchAlias = tools.invoke(callFor(
+            QStringLiteral("logs.search"),
+            QJsonObject{{QStringLiteral("query"), QStringLiteral("INFO")},
+                        {QStringLiteral("contextLines"), 2}}));
+        check(searchAlias.status == AgentToolResult::Status::Ok,
+              "P1：logs.search 直接传 contextLines 别名可正常执行", searchAlias.summary);
     }
 }

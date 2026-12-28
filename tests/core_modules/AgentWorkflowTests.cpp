@@ -704,6 +704,59 @@ void runAgentWorkflowTests() {
               "阶段 C：回滚不丢已经采到的证据");
     }
 
+    // ---------- #500：Auto-safe 自动回滚之后回到 Collect ----------
+    {
+        const QJsonObject beginArgs{{QStringLiteral("scopes"), QJsonArray{QStringLiteral("mods")}}};
+        const QJsonObject verifyArgs{{QStringLiteral("transactionId"), QStringLiteral("tx-auto")}};
+        const auto planWithVerify = [&beginArgs, &verifyArgs] {
+            return QList<AgentPlanStep>{
+                stepFor(QStringLiteral("repair.begin"), beginArgs),
+                stepFor(QStringLiteral("repair.verify"), verifyArgs)};
+        };
+        AgentToolResult verifyFailed;
+        verifyFailed.status = AgentToolResult::Status::Error;
+        verifyFailed.summary = QStringLiteral("事务验证没有达到目标");
+        verifyFailed.error.kind = Agent::ErrorKind::ToolError;
+        verifyFailed.error.message = verifyFailed.summary;
+        verifyFailed.data = QJsonObject{
+            {QStringLiteral("errorCode"), QStringLiteral("verification_failed")},
+            {QStringLiteral("transactionState"), QStringLiteral("rolled_back")},
+            {QStringLiteral("autoRollback"),
+             QJsonObject{{QStringLiteral("ok"), true},
+                         {QStringLiteral("transactionId"), QStringLiteral("tx-auto")}}}};
+
+        AgentWorkflow rolled;
+        rolled.setSkill(AgentSkillRegistry::find(QStringLiteral("general")));
+        QString problem;
+        check(rolled.submitPlan(QStringLiteral("验证失败自动回滚"), planWithVerify(), &problem),
+              "#500 夹具：自动回滚的计划可提交", problem);
+        rolled.approvePlan(true);
+        rolled.recordResult(callFor(QStringLiteral("repair.begin"), beginArgs),
+                            okResultWithEvidence(QStringLiteral("E1")));
+        rolled.recordResult(callFor(QStringLiteral("repair.verify"), verifyArgs), verifyFailed);
+        check(rolled.stage() == AgentWorkflowStage::Collect && !rolled.planApproved() &&
+                  rolled.planSteps().isEmpty() && rolled.failureReason().isEmpty() &&
+                  rolled.evidenceIds().contains(QStringLiteral("E1")),
+              "#500：验证失败且事务已自动回滚，工作流回到 Collect（不再建议再调 repair.finish）",
+              rolled.stageName());
+
+        // 回滚没成功（`autoRollback.ok` 为假）：事务还在，照失败处理。
+        AgentWorkflow kept;
+        kept.setSkill(AgentSkillRegistry::find(QStringLiteral("general")));
+        check(kept.submitPlan(QStringLiteral("验证失败保留现场"), planWithVerify(), &problem),
+              "#500 夹具：保留现场的计划可提交", problem);
+        kept.approvePlan(true);
+        kept.recordResult(callFor(QStringLiteral("repair.begin"), beginArgs),
+                          okResultWithEvidence(QStringLiteral("E2")));
+        AgentToolResult keptFailed = verifyFailed;
+        keptFailed.data.insert(QStringLiteral("autoRollback"),
+                               QJsonObject{{QStringLiteral("ok"), false}});
+        keptFailed.data.insert(QStringLiteral("transactionState"), QStringLiteral("failed"));
+        kept.recordResult(callFor(QStringLiteral("repair.verify"), verifyArgs), keptFailed);
+        check(kept.stage() == AgentWorkflowStage::Failed,
+              "#500：自动回滚没成功时仍停在 Failed", kept.stageName());
+    }
+
     // ---------- 完成闸：证据 + 计划 + 验证 ----------
     AgentWorkflow second;
     // #317 E3：崩溃处置要有「拿到现场」这一步，要求的工具从技能挪到了处置上。
@@ -1460,5 +1513,129 @@ void runAgentWorkflowTests() {
               "回退方式：schema 收、解析时留着，计划卡上带 rollback", card.summary);
         check(wf.planPreview().contains(QStringLiteral("repair.finish rollback")),
               "回退方式：计划预览里显示每步的回退", wf.planPreview());
+    }
+
+    // ---------- P0：线上名对齐 m_touchedTools/步骤推进 + 默认参数等价匹配 ----------
+    {
+        AgentWorkflow wf;
+        wf.setSkill(AgentSkillRegistry::find(QStringLiteral("general")));
+        wf.setCrashKey(QStringLiteral("crash-p0"));
+        QString p;
+        const QJsonObject fixArgs{{QStringLiteral("projectId"), QStringLiteral("sodium")},
+                                  {QStringLiteral("workspaceId"), QStringLiteral("ws-p0")}};
+        const QJsonObject verifyArgs{{QStringLiteral("transactionId"), QStringLiteral("tx-p0")}};
+        check(wf.submitPlan(
+                  QStringLiteral("P0 对齐测试"),
+                  {stepFor(QStringLiteral("mods.installFix"), fixArgs),
+                   stepFor(QStringLiteral("repair.verify"), verifyArgs, QStringLiteral("验证"), true)},
+                  &p),
+              "P0：提交对齐测试计划", p);
+        wf.approvePlan(true);
+
+        // 线上下划线名调用 diagnostics_crashSnapshot 应计入 m_touchedTools（满足崩溃现场闸）。
+        wf.recordResult(callFor(QStringLiteral("diagnostics_crashSnapshot")),
+                        okResultWithEvidence(QStringLiteral("E1")));
+
+        // 显式多传等价默认值（source=modrinth, installDependencies=true）仍命中 planCovers 并推进步数。
+        QJsonObject fixWithDefaults = fixArgs;
+        fixWithDefaults.insert(QStringLiteral("source"), QStringLiteral("modrinth"));
+        fixWithDefaults.insert(QStringLiteral("installDependencies"), true);
+        check(wf.planCovers(QStringLiteral("mods.installFix"), fixWithDefaults),
+              "P0：多传等价默认值仍命中 planCovers");
+        QJsonObject fixNonDefault = fixArgs;
+        fixNonDefault.insert(QStringLiteral("source"), QStringLiteral("curseforge"));
+        check(!wf.planCovers(QStringLiteral("mods.installFix"), fixNonDefault),
+              "P0：非默认值不命中 planCovers");
+        wf.recordResult(callFor(QStringLiteral("mods_installFix"), fixWithDefaults),
+                        okResultWithEvidence(QStringLiteral("E2")));
+        check(wf.nextStepIndex() == 1,
+              "P0：线上名 + 等价默认值成功推进计划第 1 步",
+              QString::number(wf.nextStepIndex()));
+
+        // 验证步也传等价默认值（milestone=main_menu）且用线上名调用，完成后可通过 canFinish。
+        QJsonObject verifyWithDefault = verifyArgs;
+        verifyWithDefault.insert(QStringLiteral("milestone"), QStringLiteral("main_menu"));
+        wf.recordResult(callFor(QStringLiteral("repair_verify"), verifyWithDefault),
+                        okResultWithEvidence(QStringLiteral("E3")));
+        QString finishProblem;
+        check(wf.nextStepIndex() == 2 && wf.canFinish(&finishProblem),
+              "P0：线上名记录的崩溃快照与验证步可通过完成闸", finishProblem);
+    }
+
+    // ---------- P1：workflow.amendPlan 接受 steps 别名 ----------
+    {
+        AgentWorkflow wf;
+        wf.setSkill(AgentSkillRegistry::find(QStringLiteral("general")));
+        wf.setInstanceId(QStringLiteral("inst-p1-alias"));
+        AgentWorkflowEngine engine(&wf);
+        const QJsonObject writeArgs{{QStringLiteral("fileName"), QStringLiteral("a.jar")},
+                                    {QStringLiteral("enabled"), false}};
+        const QJsonObject verifyStep{{QStringLiteral("tool"), QStringLiteral("diagnostics.startup")},
+                                     {QStringLiteral("arguments"), QJsonObject{}},
+                                     {QStringLiteral("reason"), QStringLiteral("验证")},
+                                     {QStringLiteral("verify"), true}};
+        const QJsonArray initialSteps{
+            QJsonObject{{QStringLiteral("tool"), QStringLiteral("mods.setEnabled")},
+                        {QStringLiteral("arguments"), writeArgs},
+                        {QStringLiteral("reason"), QStringLiteral("禁用 a")}},
+            verifyStep};
+        const AgentToolResult submitted = engine.invoke(
+            callFor(QStringLiteral("workflow.submitPlan"),
+                    QJsonObject{{QStringLiteral("goal"), QStringLiteral("别名测试")},
+                                {QStringLiteral("steps"), initialSteps}}));
+        engine.resolveApproval(submitted.approval.value(QStringLiteral("approvalId")).toString(), true);
+        const AgentToolResult amended = engine.invoke(
+            callFor(QStringLiteral("workflow.amendPlan"),
+                    QJsonObject{{QStringLiteral("steps"),
+                                 QJsonArray{QJsonObject{
+                                                {QStringLiteral("tool"), QStringLiteral("mods.setEnabled")},
+                                                {QStringLiteral("arguments"),
+                                                 QJsonObject{{QStringLiteral("fileName"), QStringLiteral("b.jar")},
+                                                             {QStringLiteral("enabled"), false}}},
+                                                {QStringLiteral("reason"), QStringLiteral("改为禁用 b")}},
+                                            verifyStep}},
+                                {QStringLiteral("reason"), QStringLiteral("使用 steps 别名")}}));
+        check(amended.status == AgentToolResult::Status::ApprovalRequired &&
+                  amended.data.value(QStringLiteral("amended")).toBool() &&
+                  amended.data.value(QStringLiteral("remainingSteps")).toInt() == 2,
+              "P1：workflow.amendPlan 直接接受 steps 别名", amended.summary);
+    }
+
+    // ---------- P2：含 $from 引用的已批准计划重复提交可命中复用 ----------
+    {
+        AgentWorkflow wf;
+        wf.setSkill(AgentSkillRegistry::find(QStringLiteral("general")));
+        wf.setInstanceId(QStringLiteral("inst-p2-reuse"));
+        AgentWorkflowEngine engine(&wf);
+        const QJsonArray stepsWithFrom{
+            QJsonObject{{QStringLiteral("tool"), QStringLiteral("repair.begin")},
+                        {QStringLiteral("arguments"),
+                         QJsonObject{{QStringLiteral("scopes"), QJsonArray{QStringLiteral("config")}}}},
+                        {QStringLiteral("reason"), QStringLiteral("开启事务")}},
+            QJsonObject{{QStringLiteral("tool"), QStringLiteral("fs.write")},
+                        {QStringLiteral("arguments"),
+                         QJsonObject{{QStringLiteral("path"), QStringLiteral("config/a.toml")},
+                                     {QStringLiteral("content"), QStringLiteral("x=1")},
+                                     {QStringLiteral("workspaceId"),
+                                      QJsonObject{{QStringLiteral("$from"),
+                                                   QStringLiteral("step:0.result.data.workspaceId")}}}}},
+                        {QStringLiteral("reason"), QStringLiteral("修改配置")}},
+            QJsonObject{{QStringLiteral("tool"), QStringLiteral("diagnostics.startup")},
+                        {QStringLiteral("arguments"), QJsonObject{}},
+                        {QStringLiteral("reason"), QStringLiteral("验证")},
+                        {QStringLiteral("verify"), true}}};
+        const QJsonObject submitArgs{{QStringLiteral("goal"), QStringLiteral("P2 $from 复用测试")},
+                                     {QStringLiteral("steps"), stepsWithFrom}};
+        const AgentToolResult firstCard =
+            engine.invoke(callFor(QStringLiteral("workflow.submitPlan"), submitArgs));
+        check(firstCard.status == AgentToolResult::Status::ApprovalRequired,
+              "P2：含 $from 计划首次提交出审批卡", firstCard.summary);
+        engine.resolveApproval(firstCard.approval.value(QStringLiteral("approvalId")).toString(),
+                               true);
+        const AgentToolResult reused =
+            engine.invoke(callFor(QStringLiteral("workflow.submitPlan"), submitArgs));
+        check(reused.status == AgentToolResult::Status::Ok &&
+                  reused.data.value(QStringLiteral("reusedRepeat")).toBool(),
+              "P2：含 $from 的已批准计划重复提交直接复用不重复出卡", reused.summary);
     }
 }

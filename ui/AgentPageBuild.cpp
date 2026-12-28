@@ -11,6 +11,7 @@
 
 #include "AgentComposer.hpp"
 #include "AgentAttachmentStrip.hpp"
+#include "Animations.hpp"
 #include "ElidedLabel.hpp"
 #include "Popups.hpp"
 #include "Theme.hpp"
@@ -268,21 +269,34 @@ void AgentPage::buildStream(QWidget *chat, QVBoxLayout *chatLayout) {
     m_scroll->viewport()->setFocusPolicy(Qt::StrongFocus);
     m_scroll->setAccessibleDescription(
         QCoreApplication::translate("AgentPage", "Ctrl+End 回到最新消息"));
-    m_scroll->installEventFilter(this);
-    m_scroll->viewport()->installEventFilter(this);
     {
+        // 先装滚轮缓动、再挂本页过滤器：Qt 按后装先调执行，确保用户向上拨轮时先解除贴底，
+        // 避免流式更新在缓动起步或 8 px 容差内把滚动条拽回底部并中止缓动。
+        Anim::installSmoothWheel(m_scroll);
         QScrollBar *bar = m_scroll->verticalScrollBar();
-        // 用户手动滚离底部 → 不再跟随；滚回底部（滚轮/拖动/键盘）→ 恢复跟随。
+        m_scroll->installEventFilter(this);
+        m_scroll->viewport()->installEventFilter(this);
+        bar->installEventFilter(this);
+        m_lastScrollValue = bar->value();
+        // 向上离开底部立刻脱粘（不因 8 px 容差留在贴底态）；只有向下滚到底部附近或内容未溢出时才恢复贴底。
         connect(bar, &QScrollBar::valueChanged, this, [this](int value) {
             if (m_scroll == nullptr) return;
             QScrollBar *scrollBar = m_scroll->verticalScrollBar();
-            m_stickyBottom = value >= scrollBar->maximum() - 8;
-        });
-        // 内容变高（流式正文、展开/折叠思考）时，只有本来就贴底才跟到新的底部。
-        connect(bar, &QScrollBar::rangeChanged, this, [this](int, int maximum) {
-            if (m_stickyBottom && m_scroll != nullptr) {
-                m_scroll->verticalScrollBar()->setValue(maximum);
+            const int prev = m_lastScrollValue;
+            m_lastScrollValue = value;
+            if (m_programmaticScroll) return;
+            const int max = scrollBar->maximum();
+            if (max <= 0) {
+                m_stickyBottom = true;
+            } else if (value < prev) {
+                if (value < max) m_stickyBottom = false;
+            } else if (value > prev) {
+                if (value >= max - 8) m_stickyBottom = true;
             }
+        });
+        // 内容变高（流式正文、展开/折叠思考）时，只有本来就贴底且未按住滑块才跟到新的底部。
+        connect(bar, &QScrollBar::rangeChanged, this, [this](int, int) {
+            if (m_stickyBottom) jumpScrollToBottom();
         });
     }
     chatLayout->addWidget(m_scroll, 1);

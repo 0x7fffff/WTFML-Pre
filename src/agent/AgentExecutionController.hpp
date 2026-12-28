@@ -114,6 +114,9 @@ public:
 
     /// 给界面/报告用：这一轮已经拿到的证据 id，与每次操作的账。
     QStringList evidenceIds() const;
+    /// 本会话认得的全部证据 id（控制器账本 ∪ 工作流 ∪ 持久化处置状态，去重保序）。
+    /// 压缩状态块用它：重启后内存账本是空的，只看 `evidenceIds()` 会把已采证据报成 `none`（#502-6）。
+    QStringList knownEvidenceIds() const;
     /// #317 E3：把 skill 正文并进这条用户消息的 `modelContext`，按 `loadedSkills` 去重并记账。
     /// 用户消息在控制器里拼，状态在这层，所以入口放这里；@return 本次真的附上的 id。
     QStringList attachSkillsToUserMessage(Agent::Message *message, const QStringList &ids);
@@ -166,6 +169,8 @@ public:
     void beginToolBatch() override;
     /// 重复检测在这一层做（要按状态失效），所以让 Loop 别再自己缓存一份。
     bool allowsResultReuse(const Agent::ToolCall &) const override { return false; }
+    /// 并发只读看内层引擎怎么记账：内层按 call.id 记账才放行（#499 第 2 项）。
+    bool allowsConcurrentRead(const Agent::ToolCall &call) const override;
 
     static QString budgetToolName() { return QStringLiteral("workflow.requestBudget"); }
     static QString blockedToolName() { return QStringLiteral("workflow.reportBlocked"); }
@@ -220,8 +225,6 @@ private:
     int usedFor(const QString &internal) const;
     /// 记一次用量（按工具落在"按状态"或"按故障事件"那一份上）。
     void countUse(const QString &internal);
-    /// 本会话认得的全部证据 id（控制器账本 ∪ 工作流 ∪ 持久化处置状态，去重保序）。
-    QStringList knownEvidenceIds() const;
     /// 把 `m_workflow` 的计划同步进 `m_repairState.plan`；有变化才回调落盘（#209 B2-2）。
     void syncPlanRecord();
 
@@ -275,6 +278,8 @@ private:
     /// 上次回了不可重试错误的签名 → 那次的错误结果：不再执行第二次，回的时候把上一次的
     /// 错误码与摘要一起带上，模型才分得清「同一个错」与「被误伤」。
     QHash<QString, AgentToolResult> m_hardFailures;
+    /// 封口当时的磁盘现场指纹：仅用于 `not_found` 在外部现场变化后自动解封。
+    QHash<QString, QString> m_hardFailureFingerprints;
     /// 签名 → 原地重试类失败（事务冲突 / 工作区登记失效 / 网络 / 超时）已经发生过几次。
     /// 这几类不立即封口：用完 `AgentToolError::kMaxStepRetries` 次才封。
     QHash<QString, int> m_retryableFailures;

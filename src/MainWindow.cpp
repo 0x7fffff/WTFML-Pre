@@ -1623,6 +1623,14 @@ void MainWindow::installResourceVersion(ResourceCatalog::Kind kind, const QStrin
     m_resourceInstall->install(kind, displayTitle, version, source, projectIconId);
 }
 
+void MainWindow::installModpackServerPack(const QString &displayTitle,
+                                          const ResourceCatalog::VersionEntry &version,
+                                          const ResourceCatalog::FileEntry &file) {
+    // 薄壳：问名字、入队、登记那一单全在 `ResourceInstallController`（见那边头文件）；
+    // 下完之后的解压与核对在 `installServerPackArchive()`（`MainWindowServer.cpp`）。
+    m_resourceInstall->installServerPack(displayTitle, version, file);
+}
+
 // ---------- 装前置时"装进哪个实例、按哪个版本筛" ----------
 // 在 `src/MainWindowResourceDependency.cpp`（同一个类，另一个翻译单元）。
 

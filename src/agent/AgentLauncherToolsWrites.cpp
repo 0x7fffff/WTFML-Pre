@@ -103,7 +103,7 @@ AgentToolResult AgentLauncherTools::handleSettingsSet(const Agent::ToolCall &cal
                                QStringLiteral("not_found"));
         }
         transactionId = record.id;
-    } else {
+    } else if (!context.instanceId.isEmpty()) {
         AgentRepairTransactionStore transactions;
         AgentRepairTransactionRecord active;
         if (transactions.activeForInstance(context.instanceId, &active, &problem)) {
@@ -659,217 +659,12 @@ AgentToolResult AgentLauncherTools::resolveApproval(const QString &approvalId, b
                                   {QStringLiteral("egress"), pending.egress}};
         return result;
     }
-    case Pending::Kind::BackupCreate: {
-        QString backupId;
-        QString problem;
-        QStringList skipped;
-        if (!m_host->createBackup(pending.context.sessionId, pending.context.instanceId,
-                                  pending.plan, &backupId, &problem, &skipped)) {
-            return errorResult(Agent::ErrorKind::ToolError, problem,
-                               QStringLiteral("not_found"));
-        }
-        AgentToolResult result;
-        result.status = AgentToolResult::Status::Ok;
-        const int written = pending.plan.relativePaths.size() - int(skipped.size());
-        result.summary = QCoreApplication::translate("AgentLauncherTools", "备份完成：%1（%2 个文件）")
-                             .arg(backupId)
-                             .arg(written);
-        if (!skipped.isEmpty()) {
-            result.summary += QChar(0x0A);
-            result.summary += QCoreApplication::translate("AgentLauncherTools", "以下文件未能读取，未进入备份：%1").arg(skipped.join(QStringLiteral("、")));  // i18n-ignore
-        }
-        result.data = QJsonObject{{QStringLiteral("backupId"), backupId},
-                                  {QStringLiteral("scope"), pending.plan.scope},
-                                  {QStringLiteral("files"), written},
-                                  {QStringLiteral("bytes"), pending.plan.bytes},
-                                  {QStringLiteral("skipped"), QJsonArray::fromStringList(skipped)},
-                                  {QStringLiteral("owner"), QStringLiteral("agent")},
-                                  {QStringLiteral("egress"), pending.egress}};
-        return result;
-    }
-    case Pending::Kind::BackupRestore: {
-        QString snapshotId;
-        QString problem;
-        QStringList skippedSettings;
-        QStringList keptModified;
-        if (!m_host->restoreBackup(pending.context.sessionId, pending.backup.backupId, &snapshotId,
-                                   &problem, &skippedSettings, &keptModified)) {
-            return errorResult(Agent::ErrorKind::ToolError, problem,
-                               QStringLiteral("not_found"));
-        }
-        AgentToolResult result;
-        result.status = AgentToolResult::Status::Ok;
-        result.summary = QCoreApplication::translate("AgentLauncherTools", "已恢复备份 %1（恢复前快照 %2）")
-                             .arg(pending.backup.backupId, snapshotId);
-        if (!skippedSettings.isEmpty()) {
-            result.summary += QChar(0x0A);
-            result.summary += QCoreApplication::translate("AgentLauncherTools", "以下设置在修复后被改过，未还原：%1").arg(skippedSettings.join(QStringLiteral("、")));  // i18n-ignore
-        }
-        if (!keptModified.isEmpty()) {
-            result.summary += QChar(0x0A);
-            result.summary += BackupFiles::keptModifiedLine(keptModified);
-        }
-        result.data = QJsonObject{{QStringLiteral("backupId"), pending.backup.backupId},
-                                  {QStringLiteral("preRestoreBackupId"), snapshotId},
-                                  {QStringLiteral("settingsSkipped"),
-                                   QJsonArray::fromStringList(skippedSettings)},
-                                  {QStringLiteral("keptModified"),
-                                   QJsonArray::fromStringList(keptModified)},
-                                  {QStringLiteral("egress"), pending.egress}};
-        return result;
-    }
-    case Pending::Kind::LoaderInstall: {
-        // 装一个**独立**的加载器目录：不碰任何实例的 json，所以这里不需要实例快照。
-        // 但要留一份**安装记录**：装失败之后盘上会留下半成品目录，下一次得知道
-        // 这次要装的是哪个 id、staging 在哪、哪些库没落下来。
-        AgentToolResult out;
-        QString problem;
-        AgentLoaderInstall::Record record;
-        // 目标 id 先算一个估计值（Fabric/Quilt 由平台规则决定，Forge 系是
-        // `<mc>-forge-<ver>` 那种形状）；算不出来也照装，只是核对那一步会跳过。
-        const QString expectedId = [&] {
-            const QString kind = pending.loaderKind.trimmed().toLower();
-            if (kind == QStringLiteral("fabric") || kind.contains(QStringLiteral("fabric"))) {
-                return QStringLiteral("fabric-loader-%1-%2")
-                    .arg(pending.loaderVersion, pending.minecraftVersion);
-            }
-            if (kind == QStringLiteral("quilt")) {
-                return QStringLiteral("quilt-loader-%1-%2")
-                    .arg(pending.loaderVersion, pending.minecraftVersion);
-            }
-            return QString();
-        }();
-        if (!AgentLoaderInstall::prepare(pending.context.instanceId, pending.loaderKind,
-                                         pending.loaderVersion, pending.minecraftVersion,
-                                         expectedId, {}, &record, &problem)) {
-            // 记录都没落下来就不开始下载：否则失败之后无处可查。
-            return errorResult(Agent::ErrorKind::ToolError, problem,
-                               QStringLiteral("invalid_arguments"));
-        }
-        const QString versionPath = expectedId.isEmpty() ? QString() : AppPaths::versionDir(expectedId);
-        // 开工前先问一句「这个游戏目录现在写得进去吗」：写不进去就当场把真正的原因
-        // （要管理员）交给上层，而不是等下载器把它当成一个又一个「下载失败」。
-        QString writeDetail;
-        if (Elevation::probeWrite(AppPaths::minecraftDir(), &writeDetail) ==
-            Elevation::WriteAccess::Denied) {
-            AgentToolResult denied = errorResult(
-                Agent::ErrorKind::ToolError,
-                QCoreApplication::translate("AgentLauncherTools",
-                                            "游戏目录现在只有读权限，需要管理员授权才能写。"),
-                QStringLiteral("elevation_required"));
-            denied.data.insert(QStringLiteral("path"), AppPaths::minecraftDir());
-            denied.data.insert(QStringLiteral("operation"), QStringLiteral("loader.install"));
-            return denied;
-        }
-        const QFileInfo beforeInstall(versionPath);
-        const bool mayOwnTarget = !versionPath.isEmpty() &&
-                                  InstanceFiles::validatePathSegment(expectedId).isEmpty() &&
-                                  !beforeInstall.exists() && !beforeInstall.isSymLink() &&
-                                  !beforeInstall.isJunction();
-        bool failed = false;
-        QString failure;
-        QString installedId;
-        const bool started = m_host->installLoaderVersion(
-            pending.minecraftVersion, pending.loaderKind, pending.loaderVersion,
-            [&failed, &failure, &installedId](bool ok, const QString &loaderId, const QString &message) {
-                installedId = loaderId;
-                if (!ok) {
-                    failed = true;
-                    failure = message;
-                }
-            },
-            &problem);
-        if (!started || failed) {
-            const QString reason = failed ? failure : problem;
-            // 失败时**保留** staging 与记录：下一次定向恢复从它们开始，不重新下一遍。
-            AgentLoaderInstall::setState(
-                record.id, QStringLiteral("failed"),
-                reason.isEmpty()
-                    ? QCoreApplication::translate("AgentLauncherTools", "加载器安装未能开始，或在安装过程中失败。")
-                    : reason,
-                nullptr);
-            // 分类要按真实原因：写盘被 ACL 拦住时要管理员，不是网络错了 —— 两句话对用户和
-            // 模型意味着完全不同的下一步（见 docs/features/AGENT.md）。
-            const bool denied =
-                Elevation::probeWrite(AppPaths::minecraftDir(), nullptr) ==
-                Elevation::WriteAccess::Denied;
-            AgentToolResult failureResult = errorResult(
-                Agent::ErrorKind::ToolError,
-                reason.isEmpty()
-                    ? QCoreApplication::translate("AgentLauncherTools",
-                                                  "加载器安装失败。")
-                    : reason,
-                denied ? QStringLiteral("elevation_required") : QStringLiteral("network_error"));
-            if (denied) {
-                failureResult.data.insert(QStringLiteral("path"), AppPaths::minecraftDir());
-                failureResult.data.insert(QStringLiteral("operation"),
-                                          QStringLiteral("loader.install"));
-            }
-            return failureResult;
-        }
-        // 装完核对：目录在、json 可解析、声明的库都在。核对不过不谎报成功。
-        record.targetVersionId = expectedId;
-        QString verifyProblem;
-        bool flatJson = false;
-        const bool verified = !expectedId.isEmpty() &&
-                              AgentLoaderInstall::verifyInstalled(record, &verifyProblem, &flatJson);
-        AgentLoaderInstall::setState(
-            record.id, verified ? QStringLiteral("installed") : QStringLiteral("failed"),
-            verified ? QString() : verifyProblem, nullptr);
-        if (!verified && !expectedId.isEmpty()) {
-            // 扁平版本目录（没有 `inheritsFrom`）现在是**合法形态**：核对通过就是装好了，
-            // 结果里把 `layout` 告诉模型。只有真的缺东西才往下走清理那一路。
-            // 其他地方核对不过：这次装出来的半成品版本目录不再留着，下一轮才不会撞到残缺目录。
-            QString removed;
-            if (mayOwnTarget && installedId == expectedId &&
-                AppPaths::versionDir(expectedId) == versionPath) {
-                AgentLoaderInstall::discardHalfInstalled(expectedId, &removed);
-            }
-            AgentToolResult out = errorResult(
-                Agent::ErrorKind::ToolError,
-                verifyProblem.isEmpty()
-                    ? QCoreApplication::translate("AgentLauncherTools", "加载器已安装，但核对未通过。")
-                    : verifyProblem,
-                QStringLiteral("integrity_failure"));
-            if (!removed.isEmpty()) {
-                out.data.insert(QStringLiteral("removedVersionDir"), removed);
-                out.summary += QCoreApplication::translate("AgentLauncherTools",
-                                                          "（已清掉半成品版本目录 %1。）")
-                                  .arg(removed);
-            }
-            return out;
-        }
-        QJsonObject status;
-        if (!m_host->loaderStatus(pending.context.instanceId, &status, nullptr)) status = {};
-        out.status = AgentToolResult::Status::Ok;
-        out.summary = QCoreApplication::translate("AgentLauncherTools",
-                                                  "已装好加载器 %1 %2；要用它请再调 loader.attach。")
-                          .arg(pending.loaderKind, pending.loaderVersion);
-        const QString finalLoaderId = !installedId.isEmpty() ? installedId : expectedId;
-        out.data = QJsonObject{
-            {QStringLiteral("loaderKind"), pending.loaderKind},
-            {QStringLiteral("loaderVersion"), pending.loaderVersion},
-            {QStringLiteral("minecraftVersion"), pending.minecraftVersion},
-            {QStringLiteral("targetVersionId"), expectedId},
-            {QStringLiteral("installedLoaderId"), finalLoaderId},
-            // 同一值的另一个字段名：计划里写 `step:N.result.data.loaderId` 或
-            // `installedLoaderId` 都取得到，不用猜是哪一个。
-            {QStringLiteral("loaderId"), finalLoaderId},
-            // 装出来的目录是哪种形状：扁平自包含（flat）还是继承型薄壳（inherited）。
-            // `loader.attach` 按这个分两条路走，模型看得到就知道下一步会发生什么。
-            {QStringLiteral("layout"), flatJson ? QStringLiteral("flat")
-                                                : QStringLiteral("inherited")},
-            {QStringLiteral("createdNewDir"), mayOwnTarget},
-            {QStringLiteral("installRecordId"), record.id},
-            {QStringLiteral("verified"), verified},
-            {QStringLiteral("attached"), false},
-            {QStringLiteral("nextStep"),
-             QCoreApplication::translate(
-                 "AgentLauncherTools",
-                 "loader.attach（同版本 attach 是空操作；要重建档案得装不同版本再 attach）")},
-            {QStringLiteral("currentLoaderId"), status.value(QStringLiteral("loaderId"))}};
-        return out;
-    }
+    case Pending::Kind::BackupCreate:
+        return startBackupCreate(pending);
+    case Pending::Kind::BackupRestore:
+        return startBackupRestore(pending);
+    case Pending::Kind::LoaderInstall:
+        return startLoaderInstall(pending);
     case Pending::Kind::LoaderAttach: {
         AgentToolResult out;
         QString problem;
@@ -987,4 +782,248 @@ AgentToolResult AgentLauncherTools::resolveApproval(const QString &approvalId, b
     }
     return errorResult(Agent::ErrorKind::Internal, QCoreApplication::translate("AgentLauncherTools", "未知审批类型。"),
                        QStringLiteral("unsupported_operation"));
+}
+
+AgentToolResult AgentLauncherTools::startBackupCreate(const Pending &pending) {
+    return runHostAsync(
+        pending.call, QCoreApplication::translate("AgentLauncherTools", "正在创建备份…"),
+        QStringLiteral("not_found"),
+        [this, pending](const AgentToolSink &sink, QString *problem) {
+            return m_host->createBackupAsync(
+                pending.context.sessionId, pending.context.instanceId, pending.plan,
+                [this, pending, sink, alive = m_alive](
+                    const AgentLauncherHost::BackupCreateResult &written) {
+                    if (!alive->load()) return;  // 引擎已随关窗销毁
+                    if (!written.ok) {
+                        sink(pending.call, errorResult(Agent::ErrorKind::ToolError, written.problem,
+                                                       QStringLiteral("not_found")));
+                        return;
+                    }
+                    AgentToolResult result;
+                    result.status = AgentToolResult::Status::Ok;
+                    const int count = pending.plan.relativePaths.size() - int(written.skipped.size());
+                    result.summary = QCoreApplication::translate("AgentLauncherTools", "备份完成：%1（%2 个文件）")
+                                         .arg(written.backupId)
+                                         .arg(count);
+                    if (!written.skipped.isEmpty()) {
+                        result.summary += QChar(0x0A);
+                        result.summary += QCoreApplication::translate("AgentLauncherTools", "以下文件未能读取，未进入备份：%1").arg(written.skipped.join(QStringLiteral("、")));  // i18n-ignore
+                    }
+                    result.data = QJsonObject{{QStringLiteral("backupId"), written.backupId},
+                                              {QStringLiteral("scope"), pending.plan.scope},
+                                              {QStringLiteral("files"), count},
+                                              {QStringLiteral("bytes"), pending.plan.bytes},
+                                              {QStringLiteral("skipped"),
+                                               QJsonArray::fromStringList(written.skipped)},
+                                              {QStringLiteral("owner"), QStringLiteral("agent")},
+                                              {QStringLiteral("egress"), pending.egress}};
+                    sink(pending.call, result);
+                },
+                problem);
+        });
+}
+
+AgentToolResult AgentLauncherTools::startBackupRestore(const Pending &pending) {
+    return runHostAsync(
+        pending.call, QCoreApplication::translate("AgentLauncherTools", "正在还原备份…"),
+        QStringLiteral("not_found"),
+        [this, pending](const AgentToolSink &sink, QString *problem) {
+            return m_host->restoreBackupAsync(
+                pending.context.sessionId, pending.backup.backupId,
+                [this, pending, sink, alive = m_alive](
+                    const AgentLauncherHost::BackupRestoreResult &restored) {
+                    if (!alive->load()) return;  // 引擎已随关窗销毁
+                    if (!restored.ok) {
+                        sink(pending.call, errorResult(Agent::ErrorKind::ToolError, restored.problem,
+                                                       QStringLiteral("not_found")));
+                        return;
+                    }
+                    AgentToolResult result;
+                    result.status = AgentToolResult::Status::Ok;
+                    result.summary = QCoreApplication::translate("AgentLauncherTools", "已恢复备份 %1（恢复前快照 %2）")
+                                         .arg(pending.backup.backupId, restored.preRestoreBackupId);
+                    if (!restored.skippedSettings.isEmpty()) {
+                        result.summary += QChar(0x0A);
+                        result.summary += QCoreApplication::translate("AgentLauncherTools", "以下设置在修复后被改过，未还原：%1").arg(restored.skippedSettings.join(QStringLiteral("、")));  // i18n-ignore
+                    }
+                    if (!restored.keptModified.isEmpty()) {
+                        result.summary += QChar(0x0A);
+                        result.summary += BackupFiles::keptModifiedLine(restored.keptModified);
+                    }
+                    result.data = QJsonObject{
+                        {QStringLiteral("backupId"), pending.backup.backupId},
+                        {QStringLiteral("preRestoreBackupId"), restored.preRestoreBackupId},
+                        {QStringLiteral("settingsSkipped"),
+                         QJsonArray::fromStringList(restored.skippedSettings)},
+                        {QStringLiteral("keptModified"),
+                         QJsonArray::fromStringList(restored.keptModified)},
+                        {QStringLiteral("egress"), pending.egress}};
+                    sink(pending.call, result);
+                },
+                problem);
+        });
+}
+
+AgentToolResult AgentLauncherTools::startLoaderInstall(const Pending &pending) {
+    // 装一个**独立**的加载器目录：不碰任何实例的 json，所以这里不需要实例快照。
+    // 但要留一份**安装记录**：装失败之后盘上会留下半成品目录，下一次得知道
+    // 这次要装的是哪个 id、staging 在哪、哪些库没落下来。
+    QString problem;
+    AgentLoaderInstall::Record record;
+    // 目标 id 先算一个估计值（Fabric/Quilt 由平台规则决定，Forge 系是
+    // `<mc>-forge-<ver>` 那种形状）；算不出来也照装，只是核对那一步会跳过。
+    const QString expectedId = [&] {
+        const QString kind = pending.loaderKind.trimmed().toLower();
+        if (kind == QStringLiteral("fabric") || kind.contains(QStringLiteral("fabric"))) {
+            return QStringLiteral("fabric-loader-%1-%2")
+                .arg(pending.loaderVersion, pending.minecraftVersion);
+        }
+        if (kind == QStringLiteral("quilt")) {
+            return QStringLiteral("quilt-loader-%1-%2")
+                .arg(pending.loaderVersion, pending.minecraftVersion);
+        }
+        return QString();
+    }();
+    if (!AgentLoaderInstall::prepare(pending.context.instanceId, pending.loaderKind,
+                                     pending.loaderVersion, pending.minecraftVersion,
+                                     expectedId, {}, &record, &problem,
+                                     pending.context.sessionId)) {
+        // 记录都没落下来就不开始下载：否则失败之后无处可查。
+        return errorResult(Agent::ErrorKind::ToolError, problem,
+                           QStringLiteral("invalid_arguments"));
+    }
+    const QString versionPath = expectedId.isEmpty() ? QString() : AppPaths::versionDir(expectedId);
+    // 开工前先问一句「这个游戏目录现在写得进去吗」：写不进去就当场把真正的原因
+    // （要管理员）交给上层，而不是等下载器把它当成一个又一个「下载失败」。
+    QString writeDetail;
+    if (Elevation::probeWrite(AppPaths::minecraftDir(), &writeDetail) ==
+        Elevation::WriteAccess::Denied) {
+        AgentToolResult denied = errorResult(
+            Agent::ErrorKind::ToolError,
+            QCoreApplication::translate("AgentLauncherTools",
+                                        "游戏目录现在只有读权限，需要管理员授权才能写。"),
+            QStringLiteral("elevation_required"));
+        denied.data.insert(QStringLiteral("path"), AppPaths::minecraftDir());
+        denied.data.insert(QStringLiteral("operation"), QStringLiteral("loader.install"));
+        return denied;
+    }
+    const QFileInfo beforeInstall(versionPath);
+    const bool mayOwnTarget = !versionPath.isEmpty() &&
+                              InstanceFiles::validatePathSegment(expectedId).isEmpty() &&
+                              !beforeInstall.exists() && !beforeInstall.isSymLink() &&
+                              !beforeInstall.isJunction();
+    // 终态收尾（#498）：宿主可能当场就回调（假宿主、已经装过同一版本），也可能十几分钟后才
+    // 从主线程回来 —— 两种都由 `runHostAsync()` 摊平成「同步交结果」或「Pending + sink」。
+    const auto finish = [this, pending, record, expectedId, versionPath, mayOwnTarget](
+                            bool ok, const QString &installedId, const QString &failure) {
+        AgentLoaderInstall::Record rec = record;  // 拷贝一份改：捕获进来的那份是 const
+        if (!ok) {
+            // 失败时**保留** staging 与记录：下一次定向恢复从它们开始，不重新下一遍。
+            AgentLoaderInstall::setState(
+                rec.id, QStringLiteral("failed"),
+                failure.isEmpty()
+                    ? QCoreApplication::translate("AgentLauncherTools", "加载器安装未能开始，或在安装过程中失败。")
+                    : failure,
+                nullptr);
+            // 分类要按真实原因：写盘被 ACL 拦住时要管理员，不是网络错了 —— 两句话对用户和
+            // 模型意味着完全不同的下一步（见 docs/features/AGENT.md）。
+            const bool denied =
+                Elevation::probeWrite(AppPaths::minecraftDir(), nullptr) ==
+                Elevation::WriteAccess::Denied;
+            AgentToolResult failureResult = errorResult(
+                Agent::ErrorKind::ToolError,
+                failure.isEmpty()
+                    ? QCoreApplication::translate("AgentLauncherTools", "加载器安装失败。")
+                    : failure,
+                denied ? QStringLiteral("elevation_required") : QStringLiteral("network_error"));
+            if (denied) {
+                failureResult.data.insert(QStringLiteral("path"), AppPaths::minecraftDir());
+                failureResult.data.insert(QStringLiteral("operation"),
+                                          QStringLiteral("loader.install"));
+            }
+            return failureResult;
+        }
+        // 装完核对：目录在、json 可解析、声明的库都在。核对不过不谎报成功。
+        rec.targetVersionId = expectedId;
+        QString verifyProblem;
+        bool flatJson = false;
+        const bool verified = !expectedId.isEmpty() &&
+                              AgentLoaderInstall::verifyInstalled(rec, &verifyProblem, &flatJson);
+        AgentLoaderInstall::setState(
+            rec.id, verified ? QStringLiteral("installed") : QStringLiteral("failed"),
+            verified ? QString() : verifyProblem, nullptr);
+        if (!verified && !expectedId.isEmpty()) {
+            // 扁平版本目录（没有 `inheritsFrom`）现在是**合法形态**：核对通过就是装好了，
+            // 结果里把 `layout` 告诉模型。只有真的缺东西才往下走清理那一路。
+            // 其他地方核对不过：这次装出来的半成品版本目录不再留着，下一轮才不会撞到残缺目录。
+            QString removed;
+            if (mayOwnTarget && installedId == expectedId &&
+                AppPaths::versionDir(expectedId) == versionPath) {
+                AgentLoaderInstall::discardHalfInstalled(expectedId, &removed);
+            }
+            AgentToolResult failureResult = errorResult(
+                Agent::ErrorKind::ToolError,
+                verifyProblem.isEmpty()
+                    ? QCoreApplication::translate("AgentLauncherTools", "加载器已安装，但核对未通过。")
+                    : verifyProblem,
+                QStringLiteral("integrity_failure"));
+            if (!removed.isEmpty()) {
+                failureResult.data.insert(QStringLiteral("removedVersionDir"), removed);
+                failureResult.summary += QCoreApplication::translate("AgentLauncherTools",
+                                                                     "（已清掉半成品版本目录 %1。）")
+                                             .arg(removed);
+            }
+            return failureResult;
+        }
+        QJsonObject status;
+        if (m_host == nullptr || !m_host->loaderStatus(pending.context.instanceId, &status, nullptr)) {
+            status = {};
+        }
+        AgentToolResult done;
+        done.status = AgentToolResult::Status::Ok;
+        done.summary = QCoreApplication::translate("AgentLauncherTools",
+                                                  "已装好加载器 %1 %2；要用它请再调 loader.attach。")
+                           .arg(pending.loaderKind, pending.loaderVersion);
+        const QString finalLoaderId = !installedId.isEmpty() ? installedId : expectedId;
+        done.data = QJsonObject{
+            {QStringLiteral("loaderKind"), pending.loaderKind},
+            {QStringLiteral("loaderVersion"), pending.loaderVersion},
+            {QStringLiteral("minecraftVersion"), pending.minecraftVersion},
+            {QStringLiteral("targetVersionId"), expectedId},
+            {QStringLiteral("installedLoaderId"), finalLoaderId},
+            // 同一值的另一个字段名：计划里写 `step:N.result.data.loaderId` 或
+            // `installedLoaderId` 都取得到，不用猜是哪一个。
+            {QStringLiteral("loaderId"), finalLoaderId},
+            // 装出来的目录是哪种形状：扁平自包含（flat）还是继承型薄壳（inherited）。
+            // `loader.attach` 按这个分两条路走，模型看得到就知道下一步会发生什么。
+            {QStringLiteral("layout"), flatJson ? QStringLiteral("flat")
+                                                : QStringLiteral("inherited")},
+            {QStringLiteral("createdNewDir"), mayOwnTarget},
+            {QStringLiteral("installRecordId"), rec.id},
+            {QStringLiteral("verified"), verified},
+            {QStringLiteral("attached"), false},
+            {QStringLiteral("nextStep"),
+             QCoreApplication::translate(
+                 "AgentLauncherTools",
+                 "loader.attach（同版本 attach 是空操作；要重建档案得装不同版本再 attach）")},
+            {QStringLiteral("currentLoaderId"), status.value(QStringLiteral("loaderId"))}};
+        return done;
+    };
+    return runHostAsync(
+        pending.call, QCoreApplication::translate("AgentLauncherTools", "正在安装加载器…"),
+        QStringLiteral("network_error"),
+        [this, pending, record, finish](const AgentToolSink &sink, QString *problem) {
+            const bool started = m_host->installLoaderVersion(
+                pending.minecraftVersion, pending.loaderKind, pending.loaderVersion,
+                [sink, pending, finish, alive = m_alive](bool ok, const QString &loaderId,
+                                                         const QString &message) {
+                    if (!alive->load()) return;  // 引擎已随关窗销毁
+                    sink(pending.call, finish(ok, loaderId, ok ? QString() : message));
+                },
+                problem);
+            if (started) return true;
+            // 没能开始：记录照样标失败（staging 留着给下一次定向恢复），结果当场交回。
+            sink(pending.call, finish(false, QString(), problem != nullptr ? *problem : QString()));
+            return true;
+        });
 }

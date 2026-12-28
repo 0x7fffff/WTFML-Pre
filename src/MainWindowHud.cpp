@@ -202,6 +202,7 @@ void MainWindow::setupHud() {
     };
     connect(m_launcherManager, &LauncherManager::gameStarted, this, syncPin);
     connect(m_launcherManager, &LauncherManager::gameFinished, this, syncPin);
+    connect(m_launcherManager, &LauncherManager::adoptedSessionFinished, this, syncPin);
 
     // 点 ▷ 直接启动的结果：失败在下方浮层出一行原因；成功时若对话浮层正开着且不在进行中的状态，按启动成功收尾（停留后自动收起）。
     Tasks::TaskManager *tasks = m_activityCenter->tasks();
@@ -306,6 +307,15 @@ void MainWindow::restoreFromTray() {
     } else {
         expandToFull();
     }
+}
+
+void MainWindow::showFromAnotherInstance(const QString &file) {
+    // 界面回来了，「保留实时日志」那一档就不作数了：之后新开的游戏照常自动弹日志窗。
+    m_gameSessionController->resumeLiveLogs();
+    // 关主窗那一刻把托盘收起来了（用户要的是「关掉启动器」）；界面回来就照常摆回去。
+    if (m_tray != nullptr) m_tray->show();
+    expandToFull();
+    if (!file.isEmpty()) openExternalFile(file);
 }
 
 void MainWindow::refreshHudInstances() {

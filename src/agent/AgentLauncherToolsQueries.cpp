@@ -476,8 +476,9 @@ AgentToolResult AgentLauncherTools::startUpgradePreflight(const Pending &pending
     m_async.insert(pending.call.id, pending.call);
     const QString targetId = pending.targetId;
     const QJsonObject egress = pending.egress;
-    const auto done = [this, call = pending.call, targetId, egress](const QJsonObject &data,
-                                                                    const QString &problem) {
+    const auto done = [this, call = pending.call, targetId, egress, alive = m_alive](
+                          const QJsonObject &data, const QString &problem) {
+        if (!alive->load()) return;  // 引擎已随关窗销毁
         if (!m_async.contains(call.id)) return;
         if (!problem.isEmpty()) {
             AgentToolResult failure = errorResult(

@@ -44,8 +44,20 @@ namespace {
 constexpr qint64 kMaxHashBytes = 512ll * 1024 * 1024;  ///< 单文件哈希上限（S5.4：512 MB）
 constexpr int kIssuePageSize = 20;        ///< `issues` 一页多少条（分析结果与 `mods.listIssues` 同）
 
-QString nestedCachePath(const QString &sha1) {
-    return AgentPaths::dataDir() + QStringLiteral("/cache/nested/") + sha1 + QStringLiteral(".json");
+bool safeCacheSessionId(const QString &sessionId) {
+    if (sessionId.isEmpty() || sessionId.size() > 64) return false;
+    for (const QChar ch : sessionId) {
+        if (!ch.isLetterOrNumber() && ch != QLatin1Char('-') && ch != QLatin1Char('_')) {
+            return false;
+        }
+    }
+    return true;
+}
+
+QString nestedCachePath(const QString &sessionId, const QString &sha1) {
+    if (!safeCacheSessionId(sessionId) || sha1.isEmpty()) return QString();
+    return AgentPaths::cacheDir(sessionId) + QStringLiteral("/nested/") + sha1 +
+           QStringLiteral(".json");
 }
 
 /// 缓存格式版本。4 = 在嵌套 JAR 的 id/provides/版本号之外，补充 game/depends/breaks 声明。
@@ -59,9 +71,10 @@ struct NestedCacheEntry {
     QList<ModDeclarations::EmbeddedMod> declarations;
 };
 
-NestedCacheEntry readNestedCache(const QString &sha1) {
-    if (sha1.isEmpty()) return {};
-    QFile file(nestedCachePath(sha1));
+NestedCacheEntry readNestedCache(const QString &sessionId, const QString &sha1) {
+    const QString path = nestedCachePath(sessionId, sha1);
+    if (path.isEmpty()) return {};
+    QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) return {};
     const QJsonObject object = QJsonDocument::fromJson(file.readAll()).object();
     if (object.value(QStringLiteral("schema")).toInt(0) != kNestedCacheSchema) return {};
@@ -99,10 +112,12 @@ NestedCacheEntry readNestedCache(const QString &sha1) {
     return entry;
 }
 
-void writeNestedCache(const QString &sha1, const NestedCacheEntry &entry) {
-    if (sha1.isEmpty()) return;
-    QDir().mkpath(AgentPaths::dataDir() + QStringLiteral("/cache/nested"));
-    QSaveFile file(nestedCachePath(sha1));
+void writeNestedCache(const QString &sessionId, const QString &sha1,
+                      const NestedCacheEntry &entry) {
+    const QString path = nestedCachePath(sessionId, sha1);
+    if (path.isEmpty()) return;
+    QDir().mkpath(AgentPaths::cacheDir(sessionId) + QStringLiteral("/nested"));
+    QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) return;
     QJsonObject versions;
     for (auto it = entry.versions.constBegin(); it != entry.versions.constEnd(); ++it) {
@@ -411,7 +426,8 @@ AgentToolResult AgentModToolEngine::handleDependencyGraph(const Agent::ToolCall 
                             : entry.path;
             modFiles.append(file);
         }
-        const LocalScan scan = scanMods(modsDir, modFiles, target, 15000, /*expandNested=*/true);
+        const LocalScan scan =
+            scanMods(modsDir, modFiles, target, 15000, /*expandNested=*/true, context.sessionId);
         m_graph = AgentModGraph::build(scan.files, target);
         m_graphTruncated = scan.truncated;
         if (!scan.truncated) m_graphCacheKey = cacheKey;
@@ -694,7 +710,8 @@ AgentToolResult AgentModToolEngine::handleListIssues(const Agent::ToolCall &call
 /// 嵌套条目全在内存里开），所以 `fabric-api` 那种 50+ 子模块的包也能一次读完。
 void AgentModToolEngine::expandNestedIfNeeded(LocalScan *scan,
                                               const AgentModCompat::Target &target,
-                                              bool forceExpand) {
+                                              bool forceExpand,
+                                              const QString &sessionId) {
     Q_UNUSED(target);
     if (scan == nullptr || scan->files.isEmpty()) return;
     // 第一遍（不解包）的结论：只跑依赖解析那一段太绕，这里用"声明的 required 里有没有
@@ -742,7 +759,7 @@ void AgentModToolEngine::expandNestedIfNeeded(LocalScan *scan,
         if (file.path.isEmpty()) continue;
         if (ModDeclarations::nestedJarEntries(file.declaration).isEmpty()) continue;
         const QString sha1 = file.sha1.isEmpty() ? QString() : file.sha1.toLower();
-        NestedCacheEntry entry = readNestedCache(sha1);
+        NestedCacheEntry entry = readNestedCache(sessionId, sha1);
         if (!entry.ids.isEmpty() || !entry.provided.isEmpty() || !entry.declarations.isEmpty()) {
             cached.insert(file.path, entry);
             continue;
@@ -804,7 +821,7 @@ void AgentModToolEngine::expandNestedIfNeeded(LocalScan *scan,
             entry.declarations.append(dst);
         }
         if (!entry.ids.isEmpty() || !entry.provided.isEmpty() || !entry.declarations.isEmpty()) {
-            writeNestedCache(job.sha1, entry);
+            writeNestedCache(sessionId, job.sha1, entry);
         }
         apply(&scan->files[job.index], entry);
     }
@@ -823,7 +840,8 @@ AgentModToolEngine::LocalScan AgentModToolEngine::scanMods(const QString &modsDi
                                                           const QList<AgentHostModFile> &mods,
                                                           const AgentModCompat::Target &target,
                                                           int hashBudgetMs,
-                                                          bool expandNested) {
+                                                          bool expandNested,
+                                                          const QString &sessionId) {
     LocalScan scan;
     if (mods.isEmpty()) return scan;
     QList<AgentHostModFile> resolved;
@@ -886,7 +904,7 @@ AgentModToolEngine::LocalScan AgentModToolEngine::scanMods(const QString &modsDi
     // PowerShell 进程（`ZipUtil` 走的是那条路）。只在"确实需要知道某个 id 谁提供"时
     // 才读，而且只在调用方**显式要求**时（`mods.dependencyGraph` / `mods.analyzeCompatibility` /
     // `mods.resolveProject` 那三条路），结果按外层 SHA-1 缓存。
-    if (expandNested) expandNestedIfNeeded(&scan, target);
+    if (expandNested) expandNestedIfNeeded(&scan, target, false, sessionId);
     scan.analysis = AgentModCompat::analyzeLocal(scan.files, target);
     return scan;
 }
@@ -917,21 +935,24 @@ AgentToolResult AgentModToolEngine::startAnalyzeOrVerify(const Pending &pending)
                            QCoreApplication::translate("AgentModToolEngine", "已有一个模组任务在运行。"),
                            QStringLiteral("transaction_conflict"));
     }
-    Run run;
-    run.pending = pending;
-    run.generation = ++m_generation;
-    m_run = run;
-    m_active = true;
+    // 只读分析按 call.id 记账：同批里两个分析可以并发，写任务在跑时上面那道闸照旧拒。
+    const Run run = beginReadRun(pending);
     if (pending.job == Job::Analyze) m_analysisClock.start();
     const Run captured = run;
     const QList<AgentHostModFile> mods = pending.mods;
     const QString modsDir = pending.modsDir;
     const AgentModCompat::Target target = pending.target;
-    (void)QtConcurrent::run([this, captured, mods, modsDir, target] {
-        // 嵌套 JAR 也读：真要读时整批只起一个进程（内存里开嵌套条目），按外层 SHA-1 缓存，
+    const QString sessionId = pending.context.sessionId;
+    const QPointer<QObject> dispatcher = m_dispatcher;
+    const auto alive = m_alive;
+    (void)QtConcurrent::run([this, captured, mods, modsDir, target, sessionId, dispatcher, alive] {
+        if (!alive->load()) return;  // 引擎已随关窗销毁
+        // 嵌套 JAR 也读：真要读时整批只起一个进程（内存里开嵌套条目），按会话与外层 SHA-1 缓存，
         // 第二次命中缓存零开销。不读的话 `fabric-api` 那些子模块会被成片报成“缺前置”。
-        const LocalScan scan = scanMods(modsDir, mods, target, 60000, /*expandNested=*/true);
-        post([this, captured, scan] {
+        const LocalScan scan =
+            scanMods(modsDir, mods, target, 60000, /*expandNested=*/true, sessionId);
+        if (!alive->load()) return;  // 扫描期间已关窗：不在后台线程碰 this
+        postGuarded(dispatcher, alive, [this, captured, scan] {
             if (!runAlive(captured)) return;
             if (captured.pending.job == Job::Analyze) {
                 if (!captured.pending.platform || m_modHost == nullptr) {
@@ -968,8 +989,9 @@ void AgentModToolEngine::beginPlatformLookup(Run run, const LocalScan &scan) {
     const bool started = m_modHost->lookupModPlatform(
         run.pending.context.instanceId, run.pending.target.gameVersion,
         run.pending.target.loaderVersion, run.pending.target.loader, sha1s,
-        [this, run, scan](const QList<AgentModCompat::PlatformEntry> &entries,
-                          const QString &problem) {
+        [this, run, scan, alive = m_alive](const QList<AgentModCompat::PlatformEntry> &entries,
+                                           const QString &problem) {
+            if (!alive->load()) return;  // 引擎已随关窗销毁
             post([this, run, scan, entries, problem] {
                 if (!runAlive(run)) return;
                 if (run.pending.job == Job::Analyze) {
@@ -1042,6 +1064,19 @@ void AgentModToolEngine::finishAnalyze(Run run, const LocalScan &scan,
     // 依赖图单独缓存：这里只放引用与指纹，边表走 mods.dependencyGraph 按需取。
     // 指纹绑这份清单（文件名 + 大小 + 启用状态），改了模组旧图就作废。
     const AgentModGraph::Graph graph = AgentModGraph::build(scan.files, run.pending.target);
+    // #498：图本身也缓存下来（键与 `mods.dependencyGraph` 现算的那一个同口径）。不缓存的话，
+    // 紧接着的 `mods.dependencyGraph` 必然未命中，在主线程同步重扫全部 JAR 并起 PowerShell 扫
+    // 嵌套包（最长卡 15 秒）。扫描被截断时不记键：下一次照旧重扫。
+    m_graph = graph;
+    m_graphTruncated = scan.truncated;
+    m_graphCacheKey = scan.truncated
+                          ? QString()
+                          : QString::fromUtf8(QJsonDocument(QJsonArray{
+                                run.pending.context.instanceId, run.pending.workspaceId,
+                                run.pending.listingHash, run.pending.target.gameVersion,
+                                run.pending.target.loader, run.pending.target.loaderVersion,
+                                run.pending.target.javaMajor})
+                                                   .toJson(QJsonDocument::Compact));
     // 问题列表与图绑同一个指纹：`mods.listIssues` 拿旧 graphRef 来问时整份作废。
     // 另存一份分析开始时的顶层清单指纹：graphRef 对得上但模组增删/启停变了，也按过期处理。
     m_issues = allIssues;
