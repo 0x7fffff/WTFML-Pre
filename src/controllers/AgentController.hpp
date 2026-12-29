@@ -222,6 +222,7 @@ public:
     /// 接回来的一局（重开启动器后 `LauncherManager` 接回来的那份）：把当初用的那条对话 id 装回
     /// 「这一局用哪条对话」的对应关系里（主窗口从会话账的 `agentConversation` 一栏读出来交给这里）。
     /// 那条对话已经删了、归档了、打不开时不用在这里判：下一次 `sendFromGame()` 自己另起一条。
+    /// 这个 id 本来就是账上读出来的，所以这里不再发 `gameSessionMapped`。
     void rememberGameSession(const QString &gameSessionKey, const QString &conversationId);
     /// 这一局现在记着用哪条对话（验证工程读它）。没有对应关系时是空串。
     QString gameConversationForTest(const QString &gameSessionKey) const {
@@ -262,9 +263,11 @@ signals:
     /// 游戏里问的一句这就要发给模型了：从这一发起，后面的 hud* 信号都属于这次游戏
     /// （@p gameSessionKey），直到启动器里另发了一句。没能发出去的不发这个信号。
     void gameTurnStarting(const QString &gameSessionKey);
-    /// 这一局换了用的对话（`sendFromGame()` 新起一条、或接回来的那一局把账上的 id 装回来时发）。
-    /// 主窗口据此把它记进会话账（`LauncherManager::rememberAgentConversation()`），重开启动器后
-    /// 接着用同一条对话。一次游戏里可能换几次（那条对话不可用时另起一条），每次换都发。
+    /// 这一局换了用的对话（`sendFromGame()` 新起一条时发）。主窗口据此把它记进会话账
+    /// （`LauncherManager::rememberAgentConversation()`），重开启动器后接着用同一条对话。
+    /// 一次游戏里可能换几次（那条对话不可用时另起一条），每次换都发。
+    /// NOTE: 从账上把 id 装回来的那条路（`rememberGameSession()`）**不发**这个信号 ——
+    /// 那只是把同一个值原样再写一遍盘。
     void gameSessionMapped(const QString &gameSessionKey, const QString &conversationId);
 
 public slots:

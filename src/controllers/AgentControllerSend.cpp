@@ -123,9 +123,9 @@ void AgentController::forgetGameSession(const QString &gameSessionKey) { m_gameS
 
 void AgentController::rememberGameSession(const QString &gameSessionKey, const QString &conversationId) {
     if (gameSessionKey.isEmpty() || conversationId.isEmpty()) return;
-    if (m_gameSessions.value(gameSessionKey) == conversationId) return;
+    // 这个 id 就是从会话账上读出来的（`MainWindow::restoreGameAsk()` 递进来的），装回去就完事：
+    // **不发 `gameSessionMapped`** —— 那会让主窗口把它原样再写一遍盘。
     m_gameSessions.insert(gameSessionKey, conversationId);
-    emit gameSessionMapped(gameSessionKey, conversationId);
 }
 
 void AgentController::onSend(const QString &text,

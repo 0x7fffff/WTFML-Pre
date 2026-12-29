@@ -2046,13 +2046,13 @@ int MwAgentChecks(QApplication &app) {
                   "★ B4：对话不可用另起一条时也不发「已新建会话。」",
                   notices.join(QLatin1Char('|')));
 
-            // 接回来的一局把账上的 id 装回来：也是同一发信号，装过之后提问落在同一条对话里。
+            // 接回来的一局把账上的 id 装回来：**不发信号**（那 id 本来就是账上读出来的，
+            // 发出去只是让主窗口把同一个值原样再写一遍盘）；装过之后提问落在同一条对话里。
             const QString restoredKey = GameBridge::sessionKey(22);
             controller->rememberGameSession(restoredKey, remapped);
-            check(mapped.size() == 3 && mapped.constLast().first == restoredKey &&
-                      mapped.constLast().second == remapped &&
-                      controller->gameConversationForTest(restoredKey) == remapped,
-                  "B2：rememberGameSession() 装回接回来那一局的对话并发出信号");
+            check(mapped.size() == 2 && controller->gameConversationForTest(restoredKey) == remapped,
+                  "★ B2：rememberGameSession() 装回接回来那一局的对话，且不再发信号",
+                  QString::number(mapped.size()));
             const int startsBeforeRestored = fake.starts;
             check(controller->sendFromGame(restoredKey, gameInstanceId, QStringLiteral("B2 接回来问一句"),
                                            context)
@@ -2061,7 +2061,7 @@ int MwAgentChecks(QApplication &app) {
             check(waitFor([&] { return fake.starts == startsBeforeRestored + 1; }) &&
                       waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }),
                   "B2：接回来的那一问答完");
-            check(controller->currentSessionId() == remapped && mapped.size() == 3,
+            check(controller->currentSessionId() == remapped && mapped.size() == 2,
                   "★ B2：接回来的那一局接着用账上那条对话（不再另起、也不再发信号）",
                   controller->currentSessionId());
             controller->forgetGameSession(restoredKey);
