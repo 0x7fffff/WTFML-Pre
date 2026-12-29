@@ -61,7 +61,7 @@ void applyInstanceListRow(QTreeWidgetItem *item, const QString &id, InstanceList
         tooltip += QLatin1Char('\n') + MainWindow::tr("游玩 %1").arg(LaunchHistory::playTimeText(playTime.totalMs));
     }
     if (starting) {
-        labels.title += MainWindow::tr("（%1）").arg(MainWindow::tr("启动中"));
+        labels.title += MainWindow::tr("（启动中）");
     } else if (running) {
         labels.title += MainWindowUI::instanceRunningSuffixText();
     }

@@ -209,7 +209,13 @@ void rememberPlayerReason(const QString &modelReason, const QString &playerText)
 
 QString rememberSystemTextReason(const QString &message) {
     const int cut = message.indexOf(QChar(0xFF1A));  // 全角冒号
-    if (cut > 0) rememberPlayerReason(message, message.left(cut) + QChar(0x3002));
+    if (cut > 0) {
+        rememberPlayerReason(message, message.left(cut) + QChar(0x3002));
+        return message;
+    }
+    // 英文界面下系统句子用的是半角冒号加空格：同样只留冒号前那一句，句末补半角句号。
+    const int asciiCut = message.indexOf(QStringLiteral(": "));
+    if (asciiCut > 0) rememberPlayerReason(message, message.left(asciiCut) + QLatin1Char('.'));
     return message;
 }
 
@@ -311,8 +317,8 @@ Verdict decide(const Agent::ToolCall &call, const Context &context) {
                                                   : context.workflowFailure);
                     reason += QCoreApplication::translate(
                         "AgentCompositeToolEngine",
-                        "。现在能做的：用 workflow.amendPlan 交上剩下的步骤（已执行的不动、事务不重开），"
-                        "或者 repair.finish 收尾（回滚）。若要改整份计划，先回滚再重新提交。");
+                        "。可行的操作：用 workflow.amendPlan 提交剩余步骤（已执行的步骤不变，事务不重新开启），"
+                        "或用 repair.finish 结束（回滚）。若要修改整份计划，请先回滚再重新提交。");
                     return block(BlockKind::WorkflowGate, reason,
                                  QCoreApplication::translate("AgentApprovalPolicy", "前面的步骤已失败，暂时不能继续修改。"));
                 }
