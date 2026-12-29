@@ -1680,6 +1680,14 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Missing capability</translation>
         </message>
         <message>
+            <source>上一次测试启动或验证的日志已经存成模型可读 artifact（结果里的 logArtifactId）：改用 artifact.search 在那份日志里搜同一个关键词。</source>
+            <translation>The log from the last test launch or verification is saved as a model-readable artifact (logArtifactId in the result): use artifact.search to search that log for the same keyword.</translation>
+        </message>
+        <message>
+            <source>改用 mods.listIssues（按 graphRef 分页取上一次分析出的问题）或 mods.dependencyGraph（取依赖图）。</source>
+            <translation>Use mods.listIssues (pages through the issues found in the last analysis, by graphRef) or mods.dependencyGraph (for the dependency graph).</translation>
+        </message>
+        <message>
             <source>%1 本来就不限次，不需要申请。</source>
             <translation>%1 has no call limit; no request needed.</translation>
         </message>
@@ -1734,14 +1742,6 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>无法填写第 %1 步的参数：%2。请确认被引用的步骤已成功，或将该字段改为具体值。</source>
             <translation>Can't fill in the arguments for step %1: %2. Make sure the referenced step succeeded, or use a literal value.</translation>
-        </message>
-        <message>
-            <source>上一次测试启动或验证的日志已经存成模型可读 artifact（结果里的 logArtifactId）：改用 artifact.search 在那份日志里搜同一个关键词。</source>
-            <translation>The log from the last test launch or verification is saved as a model-readable artifact (logArtifactId in the result): use artifact.search to search that log for the same keyword.</translation>
-        </message>
-        <message>
-            <source>改用 mods.listIssues（按 graphRef 分页取上一次分析出的问题）或 mods.dependencyGraph（取依赖图）。</source>
-            <translation>Use mods.listIssues (pages through the issues found in the last analysis, by graphRef) or mods.dependencyGraph (for the dependency graph).</translation>
         </message>
         <message>
             <source>第 %1 步引用的 %2 属于已经结束的事务（当前活动事务是 %3），这一步未执行。</source>
@@ -4384,6 +4384,10 @@ Location: %4
             <translation>Resolve mod project ID</translation>
         </message>
         <message>
+            <source>查询项目信息</source>
+            <translation>Project lookup</translation>
+        </message>
+        <message>
             <source>求解兼容版本集</source>
             <translation>Solve compatible version set</translation>
         </message>
@@ -4498,10 +4502,6 @@ Location: %4
         <message>
             <source>修复模组文件</source>
             <translation>Repair mod files</translation>
-        </message>
-        <message>
-            <source>查询项目信息</source>
-            <translation>Project lookup</translation>
         </message>
         <message>
             <source>projectIds 里至少要有一个项目号。</source>
@@ -14908,7 +14908,7 @@ Mods copied as-is may not load.</translation>
         </message>
         <message>
             <source>只读检查当前启用文件及有效缓存；缺失的前置可在这里直接补装。</source>
-            <translation>Read-only check of enabled files and the valid cache; missing prerequisites can be installed from here.</translation>
+            <translation>Read-only check of enabled files and the valid cache; missing dependencies can be installed from here.</translation>
         </message>
         <message>
             <source>只读检查当前启用文件及有效缓存。</source>
@@ -24041,6 +24041,10 @@ Exit details: %4
             <translation>Stopped at "%1"</translation>
         </message>
         <message>
+            <source>联机</source>
+            <translation>Multiplayer</translation>
+        </message>
+        <message>
             <source>账号</source>
             <translation>Account</translation>
         </message>
@@ -26842,6 +26846,1089 @@ How to complete: Open the project page above, find the file matching the game ve
         </message>
     </context>
     <context>
+        <name>MultiplayerController</name>
+        <message>
+            <source>邀请码无效，核对后重新输入。</source>
+            <translation>Invalid invite code. Check it and enter it again.</translation>
+        </message>
+        <message>
+            <source>无法共享该世界</source>
+            <translation>Can't share this world</translation>
+        </message>
+        <message>
+            <source>重置邀请码</source>
+            <translation>Reset invite code</translation>
+        </message>
+        <message>
+            <source>当前邀请码立即失效，已加入的玩家将断开，需凭新邀请码加入。</source>
+            <translation>The current invite code stops working immediately; joined players are disconnected and have to join again with the new code.</translation>
+        </message>
+        <message>
+            <source>重置</source>
+            <translation>Reset</translation>
+        </message>
+        <message>
+            <source>无法重置邀请码</source>
+            <translation>Can't reset the invite code</translation>
+        </message>
+        <message>
+            <source>未知玩家</source>
+            <translation>Unknown player</translation>
+        </message>
+        <message>
+            <source>拉黑玩家</source>
+            <translation>Block player</translation>
+        </message>
+        <message>
+            <source>「%1」将被移出房间，本次房间关闭前无法再次加入。</source>
+            <translation>"%1" will be removed from the room and can't join again until this room closes.</translation>
+        </message>
+        <message>
+            <source>拉黑</source>
+            <translation>Block</translation>
+        </message>
+        <message>
+            <source>无法重试</source>
+            <translation>Can't retry</translation>
+        </message>
+        <message>
+            <source>正在下载 %1%</source>
+            <translation>Downloading %1%</translation>
+        </message>
+        <message>
+            <source>正在安装</source>
+            <translation>Installing</translation>
+        </message>
+        <message>
+            <source>下载未完成，检查网络后重试。</source>
+            <translation>The download didn't finish. Check your network and try again.</translation>
+        </message>
+        <message>
+            <source>文件校验不通过，重新下载或导入官方压缩包。</source>
+            <translation>Couldn't verify the file. Download it again or import the official archive.</translation>
+        </message>
+        <message>
+            <source>组件安装失败，重试或从本地导入。</source>
+            <translation>Couldn't install the component. Retry, or import it from a file.</translation>
+        </message>
+        <message>
+            <source>联机组件安装失败</source>
+            <translation>Couldn't install the multiplayer component</translation>
+        </message>
+        <message>
+            <source>原版</source>
+            <translation>Vanilla</translation>
+        </message>
+        <message>
+            <source>房主运行 Minecraft %1（%2），当前所选为「%3」。</source>
+            <translation>The host runs Minecraft %1 (%2), but the current selection is "%3".</translation>
+        </message>
+        <message>
+            <source>取消</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>无法安装联机组件</source>
+            <translation>Can't install the multiplayer component</translation>
+        </message>
+        <message>
+            <source>导入联机组件</source>
+            <translation>Import multiplayer component</translation>
+        </message>
+        <message>
+            <source>EasyTier 压缩包 (*.zip)</source>
+            <translation>EasyTier archive (*.zip)</translation>
+        </message>
+        <message>
+            <source>无法创建房间</source>
+            <translation>Can't create a room</translation>
+        </message>
+        <message>
+            <source>关闭房间</source>
+            <translation>Close room</translation>
+        </message>
+        <message>
+            <source>当前仍有 %1 名玩家在线。关闭后连接立即断开，邀请码失效。</source>
+            <translation>Players still online: %1. Closing the room disconnects them immediately and invalidates the invite code.</translation>
+        </message>
+        <message>
+            <source>离开房间</source>
+            <translation>Leave room</translation>
+        </message>
+        <message>
+            <source>游戏正在运行。离开后当前游戏将与房间断开连接。</source>
+            <translation>The game is running. Leaving the room disconnects the current game from it.</translation>
+        </message>
+        <message>
+            <source>切换实例</source>
+            <translation>Switch instance</translation>
+        </message>
+        <message>
+            <source>没有与房主版本和加载器一致的实例。</source>
+            <translation>No instance matches the host's version and loader.</translation>
+        </message>
+        <message>
+            <source>无法共享该端口</source>
+            <translation>Can't share this port</translation>
+        </message>
+        <message>
+            <source>指定端口</source>
+            <translation>Specific port</translation>
+        </message>
+        <message>
+            <source>世界或服务端在本机使用的端口，范围 1024–65535。</source>
+            <translation>The port the world or server uses on this PC, from 1024 to 65535.</translation>
+        </message>
+        <message>
+            <source>端口无效</source>
+            <translation>Invalid port</translation>
+        </message>
+        <message>
+            <source>端口应为 1024–65535 之间的整数。</source>
+            <translation>The port must be an integer from 1024 to 65535.</translation>
+        </message>
+        <message>
+            <source>暂无本地服务端</source>
+            <translation>No local servers</translation>
+        </message>
+        <message>
+            <source>在「管理」的服务端页新建后即可选择。</source>
+            <translation>Create one on the Servers page in Library, then select it here.</translation>
+        </message>
+        <message>
+            <source>运行中</source>
+            <translation>Running</translation>
+        </message>
+        <message>
+            <source>未运行</source>
+            <translation>Not running</translation>
+        </message>
+        <message>
+            <source>使用本地服务端</source>
+            <translation>Use local server</translation>
+        </message>
+        <message>
+            <source>无法读取服务端端口</source>
+            <translation>Can't read the server port</translation>
+        </message>
+        <message>
+            <source>server.properties 中没有有效的 server-port，修改后重试。</source>
+            <translation>server.properties has no valid server-port. Fix it and try again.</translation>
+        </message>
+        <message>
+            <source>更换共享来源</source>
+            <translation>Change shared source</translation>
+        </message>
+        <message>
+            <source>已加入的玩家留在房间内，正在游戏中的需要重新进入。</source>
+            <translation>Joined players stay in the room; anyone already in the game has to rejoin.</translation>
+        </message>
+        <message>
+            <source>局域网世界</source>
+            <translation>LAN world</translation>
+        </message>
+        <message>
+            <source>本地服务端</source>
+            <translation>Local server</translation>
+        </message>
+        <message>
+            <source>网络详情</source>
+            <translation>Network details</translation>
+        </message>
+        <message>
+            <source>关闭</source>
+            <translation>Close</translation>
+        </message>
+        <message>
+            <source>导出联机日志</source>
+            <translation>Export multiplayer log</translation>
+        </message>
+        <message>
+            <source>已保存至 %1。</source>
+            <translation>Saved to %1.</translation>
+        </message>
+        <message>
+            <source>日志已导出</source>
+            <translation>Log exported</translation>
+        </message>
+        <message>
+            <source>无法导出日志</source>
+            <translation>Can't export the log</translation>
+        </message>
+        <message>
+            <source>联机设置</source>
+            <translation>Multiplayer settings</translation>
+        </message>
+        <message>
+            <source>未安装</source>
+            <translation>Not installed</translation>
+        </message>
+        <message>
+            <source>退出启动器后将离开当前房间。</source>
+            <translation>Closing the launcher leaves the current room.</translation>
+        </message>
+        <message>
+            <source>退出启动器后房间将关闭，在线的 %1 名玩家会断开连接。</source>
+            <translation>Closing the launcher closes the room and disconnects all players (%1 online).</translation>
+        </message>
+        <message>
+            <source>退出启动器后房间将关闭，邀请码随即失效。</source>
+            <translation>Closing the launcher closes the room, and the invite code stops working.</translation>
+        </message>
+        <message>
+            <source>联机房间仍在运行</source>
+            <translation>A multiplayer room is still running</translation>
+        </message>
+        <message>
+            <source>退出</source>
+            <translation>Exit</translation>
+        </message>
+    </context>
+    <context>
+        <name>MultiplayerNetworkDetail</name>
+        <message>
+            <source>本机</source>
+            <translation>This device</translation>
+        </message>
+        <message>
+            <source>成员</source>
+            <translation>Members</translation>
+        </message>
+        <message>
+            <source>复制摘要</source>
+            <translation>Copy summary</translation>
+        </message>
+        <message>
+            <source>导出日志…</source>
+            <translation>Export log…</translation>
+        </message>
+        <message>
+            <source>已复制</source>
+            <translation>Copied</translation>
+        </message>
+        <message>
+            <source>联机组件</source>
+            <translation>Multiplayer component</translation>
+        </message>
+        <message>
+            <source>NAT 类型</source>
+            <translation>NAT type</translation>
+        </message>
+        <message>
+            <source>虚拟 IP</source>
+            <translation>Virtual IP</translation>
+        </message>
+        <message>
+            <source>共享端口</source>
+            <translation>Shared port</translation>
+        </message>
+        <message>
+            <source>本机地址</source>
+            <translation>Local address</translation>
+        </message>
+        <message>
+            <source>玩家</source>
+            <translation>Player</translation>
+        </message>
+        <message>
+            <source>连接方式</source>
+            <translation>Connection</translation>
+        </message>
+        <message>
+            <source>延迟</source>
+            <translation>Latency</translation>
+        </message>
+    </context>
+    <context>
+        <name>MultiplayerPage</name>
+        <message>
+            <source>成员操作</source>
+            <translation>Member actions</translation>
+        </message>
+        <message>
+            <source>%1 的成员操作</source>
+            <translation>Member actions for %1</translation>
+        </message>
+        <message>
+            <source>房主</source>
+            <translation>Host</translation>
+        </message>
+        <message>
+            <source>联机</source>
+            <translation>Multiplayer</translation>
+        </message>
+        <message>
+            <source>关闭房间</source>
+            <translation>Close room</translation>
+        </message>
+        <message>
+            <source>更多操作</source>
+            <translation>More actions</translation>
+        </message>
+        <message>
+            <source>联机设置</source>
+            <translation>Multiplayer settings</translation>
+        </message>
+        <message>
+            <source>下载组件</source>
+            <translation>Download component</translation>
+        </message>
+        <message>
+            <source>从本地导入…</source>
+            <translation>Import from file…</translation>
+        </message>
+        <message>
+            <source>取消</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>创建房间</source>
+            <translation>Create room</translation>
+        </message>
+        <message>
+            <source>局域网世界</source>
+            <translation>LAN world</translation>
+        </message>
+        <message>
+            <source>本地服务端</source>
+            <translation>Local server</translation>
+        </message>
+        <message>
+            <source>指定端口</source>
+            <translation>Specific port</translation>
+        </message>
+        <message>
+            <source>联机来源</source>
+            <translation>Shared source</translation>
+        </message>
+        <message>
+            <source>该服务端已开启正版验证，仅微软账号可加入。</source>
+            <translation>Online mode is on for this server. Only Microsoft accounts can join.</translation>
+        </message>
+        <message>
+            <source>暂无本地服务端</source>
+            <translation>No local servers</translation>
+        </message>
+        <message>
+            <source>管理</source>
+            <translation>Manage</translation>
+        </message>
+        <message>
+            <source>目标服务端</source>
+            <translation>Target server</translation>
+        </message>
+        <message>
+            <source>本机端口</source>
+            <translation>Local port</translation>
+        </message>
+        <message>
+            <source>展开</source>
+            <translation>Expand</translation>
+        </message>
+        <message>
+            <source>房间选项</source>
+            <translation>Room options</translation>
+        </message>
+        <message>
+            <source>周末生存</source>
+            <translation>Weekend survival</translation>
+        </message>
+        <message>
+            <source>房间名称</source>
+            <translation>Room name</translation>
+        </message>
+        <message>
+            <source>访问方式</source>
+            <translation>Access</translation>
+        </message>
+        <message>
+            <source>凭邀请码</source>
+            <translation>Invite code</translation>
+        </message>
+        <message>
+            <source>需房主批准</source>
+            <translation>Host approval</translation>
+        </message>
+        <message>
+            <source>人数上限</source>
+            <translation>Player limit</translation>
+        </message>
+        <message>
+            <source>加入房间</source>
+            <translation>Join room</translation>
+        </message>
+        <message>
+            <source>邀请码</source>
+            <translation>Invite code</translation>
+        </message>
+        <message>
+            <source>填入</source>
+            <translation>Paste</translation>
+        </message>
+        <message>
+            <source>忽略</source>
+            <translation>Dismiss</translation>
+        </message>
+        <message>
+            <source>重新检测</source>
+            <translation>Check again</translation>
+        </message>
+        <message>
+            <source>收起</source>
+            <translation>Collapse</translation>
+        </message>
+        <message>
+            <source>立即重试</source>
+            <translation>Retry now</translation>
+        </message>
+        <message>
+            <source>启动服务端</source>
+            <translation>Start server</translation>
+        </message>
+        <message>
+            <source>本地服务端未在运行</source>
+            <translation>Local server isn't running</translation>
+        </message>
+        <message>
+            <source>房间仍保留，服务端启动后恢复访问。</source>
+            <translation>The room stays open; access resumes once the server starts.</translation>
+        </message>
+        <message>
+            <source>切换实例</source>
+            <translation>Switch instance</translation>
+        </message>
+        <message>
+            <source>当前实例与房主不一致</source>
+            <translation>This instance doesn't match the host</translation>
+        </message>
+        <message>
+            <source>准备网络</source>
+            <translation>Preparing network</translation>
+        </message>
+        <message>
+            <source>等待世界</source>
+            <translation>Waiting for world</translation>
+        </message>
+        <message>
+            <source>房间就绪</source>
+            <translation>Room ready</translation>
+        </message>
+        <message>
+            <source>启动游戏</source>
+            <translation>Play</translation>
+        </message>
+        <message>
+            <source>遮盖邀请码</source>
+            <translation>Hide invite code</translation>
+        </message>
+        <message>
+            <source>复制邀请码</source>
+            <translation>Copy invite code</translation>
+        </message>
+        <message>
+            <source>复制地址</source>
+            <translation>Copy address</translation>
+        </message>
+        <message>
+            <source>在线人数</source>
+            <translation>Players online</translation>
+        </message>
+        <message>
+            <source>网络详情</source>
+            <translation>Network details</translation>
+        </message>
+        <message>
+            <source>指定端口…</source>
+            <translation>Use a specific port…</translation>
+        </message>
+        <message>
+            <source>使用本地服务端…</source>
+            <translation>Use local server…</translation>
+        </message>
+        <message>
+            <source>房间成员</source>
+            <translation>Room members</translation>
+        </message>
+        <message>
+            <source>验证邀请码</source>
+            <translation>Verify invite code</translation>
+        </message>
+        <message>
+            <source>准备联机环境</source>
+            <translation>Prepare multiplayer</translation>
+        </message>
+        <message>
+            <source>连接房主</source>
+            <translation>Connect to host</translation>
+        </message>
+        <message>
+            <source>获取世界信息</source>
+            <translation>Get world info</translation>
+        </message>
+        <message>
+            <source>重新连接</source>
+            <translation>Reconnect</translation>
+        </message>
+        <message>
+            <source>导出日志…</source>
+            <translation>Export log…</translation>
+        </message>
+        <message>
+            <source>返回</source>
+            <translation>Back</translation>
+        </message>
+        <message>
+            <source>技术详情</source>
+            <translation>Technical details</translation>
+        </message>
+        <message>
+            <source>重置邀请码…</source>
+            <translation>Reset invite code…</translation>
+        </message>
+        <message>
+            <source>更换共享来源…</source>
+            <translation>Change shared source…</translation>
+        </message>
+        <message>
+            <source>已复制</source>
+            <translation>Copied</translation>
+        </message>
+        <message>
+            <source>需要下载联机组件</source>
+            <translation>Multiplayer component required</translation>
+        </message>
+        <message>
+            <source>约 31 MB，仅首次使用时下载。</source>
+            <translation>About 31 MB, downloaded once on first use.</translation>
+        </message>
+        <message>
+            <source>连接已中断，%1 秒后重连（第 %2 / %3 次）</source>
+            <translation>Connection lost. Reconnecting in %1 s (attempt %2 of %3)</translation>
+        </message>
+        <message>
+            <source>连接已中断，正在重连（第 %1 / %2 次）</source>
+            <translation>Connection lost. Reconnecting (attempt %1 of %2)</translation>
+        </message>
+        <message>
+            <source>踢出</source>
+            <translation>Kick</translation>
+        </message>
+        <message>
+            <source>拉黑…</source>
+            <translation>Block…</translation>
+        </message>
+        <message>
+            <source>共享</source>
+            <translation>Share</translation>
+        </message>
+        <message>
+            <source>未命名世界</source>
+            <translation>Unnamed world</translation>
+        </message>
+        <message>
+            <source>共享「%1」</source>
+            <translation>Share "%1"</translation>
+        </message>
+        <message>
+            <source>端口 %1</source>
+            <translation>Port %1</translation>
+        </message>
+        <message>
+            <source>%1 请求加入房间</source>
+            <translation>%1 wants to join the room</translation>
+        </message>
+        <message>
+            <source>拒绝</source>
+            <translation>Deny</translation>
+        </message>
+        <message>
+            <source>允许</source>
+            <translation>Allow</translation>
+        </message>
+        <message>
+            <source>联机组件未安装</source>
+            <translation>Multiplayer component not installed</translation>
+        </message>
+        <message>
+            <source>组件文件缺失，重新安装后重试。</source>
+            <translation>Component files are missing. Reinstall the component and try again.</translation>
+        </message>
+        <message>
+            <source>联机组件校验失败</source>
+            <translation>Couldn't verify the multiplayer component</translation>
+        </message>
+        <message>
+            <source>组件文件不完整或版本不符，重新安装后重试。</source>
+            <translation>Component files are incomplete or the wrong version. Reinstall the component and try again.</translation>
+        </message>
+        <message>
+            <source>联机组件启动失败</source>
+            <translation>Couldn't start the multiplayer component</translation>
+        </message>
+        <message>
+            <source>请重试，或导出日志排查。</source>
+            <translation>Try again or export the logs for troubleshooting.</translation>
+        </message>
+        <message>
+            <source>房间人数已满</source>
+            <translation>Room is full</translation>
+        </message>
+        <message>
+            <source>有成员离开后重试。</source>
+            <translation>Try again after a member leaves.</translation>
+        </message>
+        <message>
+            <source>加入申请被拒绝</source>
+            <translation>Join request denied</translation>
+        </message>
+        <message>
+            <source>房主拒绝了本次申请，与房主确认后重试。</source>
+            <translation>The host denied this request. Check with the host and try again.</translation>
+        </message>
+        <message>
+            <source>已被房主拉黑</source>
+            <translation>Blocked by the host</translation>
+        </message>
+        <message>
+            <source>本次房间关闭前无法再次加入。</source>
+            <translation>You can't join again until this room closes.</translation>
+        </message>
+        <message>
+            <source>未找到房主</source>
+            <translation>Host not found</translation>
+        </message>
+        <message>
+            <source>房主可能已离线，确认房间仍在运行后重试。</source>
+            <translation>The host may be offline. Confirm the room is still running and try again.</translation>
+        </message>
+        <message>
+            <source>无法与房主建立连接</source>
+            <translation>Can't connect to the host</translation>
+        </message>
+        <message>
+            <source>双方网络无法直连。更换网络，或由其他玩家创建房间。</source>
+            <translation>The two networks can't reach each other directly. Change networks, or have another player create the room.</translation>
+        </message>
+        <message>
+            <source>连接超时</source>
+            <translation>Connection timed out</translation>
+        </message>
+        <message>
+            <source>房主未及时响应，确认双方网络正常后重试。</source>
+            <translation>The host didn't respond in time. Check that both connections are working, then try again.</translation>
+        </message>
+        <message>
+            <source>无法接入联机网络</source>
+            <translation>Can't join the multiplayer network</translation>
+        </message>
+        <message>
+            <source>发现节点没有响应。检查网络连接，或在联机设置中更换发现节点。</source>
+            <translation>The discovery node didn't respond. Check your network connection, or change the discovery node in multiplayer settings.</translation>
+        </message>
+        <message>
+            <source>本机端口被占用</source>
+            <translation>Local port is in use</translation>
+        </message>
+        <message>
+            <source>关闭占用端口的程序，或在联机设置中更换本地端口范围。</source>
+            <translation>Close the app using the port, or change the local port range in multiplayer settings.</translation>
+        </message>
+        <message>
+            <source>联机已中断</source>
+            <translation>Multiplayer disconnected</translation>
+        </message>
+        <message>
+            <source>发生未知错误。重试，或导出日志排查。</source>
+            <translation>An unknown error occurred. Retry, or export the log to investigate.</translation>
+        </message>
+        <message>
+            <source>重新安装</source>
+            <translation>Reinstall</translation>
+        </message>
+        <message>
+            <source>重新创建</source>
+            <translation>Recreate room</translation>
+        </message>
+        <message>
+            <source>错误码：%1</source>
+            <translation>Error code: %1</translation>
+        </message>
+        <message>
+            <source>阶段：%1</source>
+            <translation>Phase: %1</translation>
+        </message>
+        <message>
+            <source>本机 NAT：%1</source>
+            <translation>Local NAT: %1</translation>
+        </message>
+        <message>
+            <source>房主 NAT：%1</source>
+            <translation>Host NAT: %1</translation>
+        </message>
+        <message>
+            <source>原因：%1</source>
+            <translation>Reason: %1</translation>
+        </message>
+        <message>
+            <source>本地服务端已停止</source>
+            <translation>Local server stopped</translation>
+        </message>
+        <message>
+            <source>房间已关闭</source>
+            <translation>Room closed</translation>
+        </message>
+        <message>
+            <source>已离开房间</source>
+            <translation>Left the room</translation>
+        </message>
+        <message>
+            <source>房主已关闭房间</source>
+            <translation>The host closed the room</translation>
+        </message>
+        <message>
+            <source>邀请码已重置</source>
+            <translation>Invite code reset</translation>
+        </message>
+        <message>
+            <source>已被房主踢出</source>
+            <translation>Kicked by the host</translation>
+        </message>
+        <message>
+            <source>局域网世界已关闭</source>
+            <translation>LAN world closed</translation>
+        </message>
+        <message>
+            <source>需凭新邀请码加入</source>
+            <translation>Join again with the new invite code</translation>
+        </message>
+        <message>
+            <source>房间已自动关闭</source>
+            <translation>Room closed automatically</translation>
+        </message>
+        <message>
+            <source>联机时长 %1</source>
+            <translation>Session length %1</translation>
+        </message>
+        <message>
+            <source>最多 %1 人同时在线</source>
+            <translation>Peak players: %1</translation>
+        </message>
+        <message>
+            <source>正在下载联机组件</source>
+            <translation>Downloading the multiplayer component</translation>
+        </message>
+        <message>
+            <source>正在校验联机组件</source>
+            <translation>Verifying the multiplayer component</translation>
+        </message>
+        <message>
+            <source>正在安装联机组件</source>
+            <translation>Installing the multiplayer component</translation>
+        </message>
+        <message>
+            <source>重试</source>
+            <translation>Retry</translation>
+        </message>
+        <message>
+            <source>网络正常</source>
+            <translation>Network OK</translation>
+        </message>
+        <message>
+            <source>网络异常，暂时无法联机</source>
+            <translation>Network problem; multiplayer is unavailable right now</translation>
+        </message>
+        <message>
+            <source>正在检测网络</source>
+            <translation>Checking the network</translation>
+        </message>
+        <message>
+            <source>未选择实例</source>
+            <translation>No instance selected</translation>
+        </message>
+        <message>
+            <source>正在启动</source>
+            <translation>Launching</translation>
+        </message>
+        <message>
+            <source>检测到剪贴板中的邀请码：%1</source>
+            <translation>Invite code found on the clipboard: %1</translation>
+        </message>
+        <message>
+            <source>取消创建</source>
+            <translation>Cancel creation</translation>
+        </message>
+        <message>
+            <source>取消连接</source>
+            <translation>Cancel connection</translation>
+        </message>
+        <message>
+            <source>离开房间</source>
+            <translation>Leave room</translation>
+        </message>
+        <message>
+            <source>准备中</source>
+            <translation>Preparing</translation>
+        </message>
+        <message>
+            <source>房间运行中</source>
+            <translation>Room is running</translation>
+        </message>
+        <message>
+            <source>房间运行中 · %1</source>
+            <translation>Room is running · %1</translation>
+        </message>
+        <message>
+            <source>等待批准</source>
+            <translation>Waiting for approval</translation>
+        </message>
+        <message>
+            <source>正在连接</source>
+            <translation>Connecting</translation>
+        </message>
+        <message>
+            <source>已加入</source>
+            <translation>Joined</translation>
+        </message>
+        <message>
+            <source>已加入 · %1</source>
+            <translation>Joined · %1</translation>
+        </message>
+        <message>
+            <source>正在重连</source>
+            <translation>Reconnecting</translation>
+        </message>
+        <message>
+            <source>未命名</source>
+            <translation>Unnamed</translation>
+        </message>
+        <message>
+            <source>上限 %1 人</source>
+            <translation>Up to %1 players</translation>
+        </message>
+        <message>
+            <source>无法读取端口</source>
+            <translation>Can't read port</translation>
+        </message>
+        <message>
+            <source>运行中</source>
+            <translation>Running</translation>
+        </message>
+        <message>
+            <source>未运行</source>
+            <translation>Not running</translation>
+        </message>
+        <message>
+            <source>共享端口</source>
+            <translation>Shared port</translation>
+        </message>
+        <message>
+            <source>已完成</source>
+            <translation>Completed</translation>
+        </message>
+        <message>
+            <source>等待中</source>
+            <translation>Waiting</translation>
+        </message>
+        <message>
+            <source>进行中</source>
+            <translation>In progress</translation>
+        </message>
+        <message>
+            <source>正在等待房主批准</source>
+            <translation>Waiting for host approval</translation>
+        </message>
+        <message>
+            <source>正在等待房主打开世界</source>
+            <translation>Waiting for the host to open the world</translation>
+        </message>
+        <message>
+            <source>显示邀请码</source>
+            <translation>Show invite code</translation>
+        </message>
+        <message>
+            <source>正在准备联机网络</source>
+            <translation>Preparing the multiplayer network</translation>
+        </message>
+        <message>
+            <source>正在等待游戏打开局域网世界</source>
+            <translation>Waiting for the game to open a LAN world</translation>
+        </message>
+        <message>
+            <source>已检测到「%1」</source>
+            <translation>Detected "%1"</translation>
+        </message>
+        <message>
+            <source>%1 的房间</source>
+            <translation>%1's room</translation>
+        </message>
+        <message>
+            <source>已加入房间</source>
+            <translation>Joined the room</translation>
+        </message>
+        <message>
+            <source>连接恢复后可继续使用</source>
+            <translation>Available again once reconnected</translation>
+        </message>
+        <message>
+            <source>房主的世界未在运行，恢复后可继续进入</source>
+            <translation>The host's world isn't running. You can rejoin once it's back.</translation>
+        </message>
+        <message>
+            <source>在游戏「多人游戏」的局域网列表中进入</source>
+            <translation>Join from LAN worlds in the game's Multiplayer screen</translation>
+        </message>
+        <message>
+            <source>已出现在游戏「多人游戏」的局域网列表中</source>
+            <translation>Listed in the game's Multiplayer screen under LAN worlds</translation>
+        </message>
+        <message>
+            <source>未能加入局域网列表，可在游戏中直接连接右侧地址</source>
+            <translation>Couldn't add it to the LAN list. In the game, use Direct Connection with the address on the right.</translation>
+        </message>
+        <message>
+            <source>共享世界</source>
+            <translation>Shared world</translation>
+        </message>
+        <message>
+            <source>共享服务端</source>
+            <translation>Shared server</translation>
+        </message>
+        <message>
+            <source>暂无响应</source>
+            <translation>No response</translation>
+        </message>
+        <message>
+            <source>与房主的连接</source>
+            <translation>Connection to host</translation>
+        </message>
+        <message>
+            <source>已断开</source>
+            <translation>Disconnected</translation>
+        </message>
+        <message>
+            <source>已连接</source>
+            <translation>Connected</translation>
+        </message>
+        <message>
+            <source>%1 人直连</source>
+            <translation>%1 connected directly</translation>
+        </message>
+        <message>
+            <source>房主：%1</source>
+            <translation>Host: %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>MultiplayerParts</name>
+        <message>
+            <source>未知玩家</source>
+            <translation>Unknown player</translation>
+        </message>
+        <message>
+            <source>本机</source>
+            <translation>This device</translation>
+        </message>
+        <message>
+            <source>直连</source>
+            <translation>Direct</translation>
+        </message>
+        <message>
+            <source>已连接</source>
+            <translation>Connected</translation>
+        </message>
+        <message>
+            <source>连接中</source>
+            <translation>Connecting</translation>
+        </message>
+        <message>
+            <source>已断开</source>
+            <translation>Disconnected</translation>
+        </message>
+    </context>
+    <context>
+        <name>MultiplayerSettingsPage</name>
+        <message>
+            <source>联机设置</source>
+            <translation>Multiplayer settings</translation>
+        </message>
+        <message>
+            <source>房间</source>
+            <translation>Room</translation>
+        </message>
+        <message>
+            <source>凭邀请码</source>
+            <translation>Invite code</translation>
+        </message>
+        <message>
+            <source>需房主批准</source>
+            <translation>Host approval</translation>
+        </message>
+        <message>
+            <source>默认访问方式</source>
+            <translation>Default access</translation>
+        </message>
+        <message>
+            <source>默认人数上限</source>
+            <translation>Default player limit</translation>
+        </message>
+        <message>
+            <source>游戏退出后关闭房间</source>
+            <translation>Close room when the game exits</translation>
+        </message>
+        <message>
+            <source>共享的世界或本地服务端停止时，自动关闭房间。</source>
+            <translation>Closes the room automatically when the shared world or local server stops.</translation>
+        </message>
+        <message>
+            <source>高级选项</source>
+            <translation>Advanced options</translation>
+        </message>
+        <message>
+            <source>自动选择内置节点</source>
+            <translation>Automatic (built-in nodes)</translation>
+        </message>
+        <message>
+            <source>发现节点</source>
+            <translation>Discovery node</translation>
+        </message>
+        <message>
+            <source>双方节点须一致。留空使用内置公共节点，与陶瓦联机互通。</source>
+            <translation>Everyone must use the same node. Leave empty to use the built-in public nodes, which work with Terracotta.</translation>
+        </message>
+        <message>
+            <source>本地端口范围</source>
+            <translation>Local port range</translation>
+        </message>
+        <message>
+            <source>加入房间后，本机地址的端口从该范围内选取。</source>
+            <translation>After you join a room, the local address uses a port from this range.</translation>
+        </message>
+        <message>
+            <source>重新安装</source>
+            <translation>Reinstall</translation>
+        </message>
+        <message>
+            <source>从本地导入…</source>
+            <translation>Import from file…</translation>
+        </message>
+        <message>
+            <source>联机组件</source>
+            <translation>Multiplayer component</translation>
+        </message>
+        <message>
+            <source>地址应以 http:// 或 https:// 开头，当前使用内置节点。</source>
+            <translation>The address must start with http:// or https://. Using the built-in nodes for now.</translation>
+        </message>
+        <message>
+            <source>格式应为 25565-25665，当前使用 %1。</source>
+            <translation>Use the format 25565-25665. Currently using %1.</translation>
+        </message>
+        <message>
+            <source>安装</source>
+            <translation>Install</translation>
+        </message>
+    </context>
+    <context>
         <name>NbtTree</name>
         <message>
             <source>%1 个字节</source>
@@ -27089,6 +28176,479 @@ How to complete: Open the project page above, find the file matching the game ve
         <message>
             <source>无法读取 servers.dat：%1</source>
             <translation>Can't read servers.dat: %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>Network</name>
+        <message>
+            <source>尚未启动</source>
+            <translation>Not started</translation>
+        </message>
+        <message>
+            <source>找不到 EasyTier 程序：%1</source>
+            <translation>EasyTier program not found: %1</translation>
+        </message>
+        <message>
+            <source>房间配置写入失败</source>
+            <translation>Could not write the room configuration</translation>
+        </message>
+        <message>
+            <source>已启动 EasyTier（PID %1，RPC 127.0.0.1:%2）</source>
+            <translation>EasyTier started (PID %1, RPC 127.0.0.1:%2)</translation>
+        </message>
+        <message>
+            <source>已停止</source>
+            <translation>Stopped</translation>
+        </message>
+        <message>
+            <source>房间凭据强度不足，拒绝写入配置</source>
+            <translation>Room credential is too weak; refusing to write the configuration</translation>
+        </message>
+        <message>
+            <source>房间配置写入失败：%1</source>
+            <translation>Could not write the room configuration: %1</translation>
+        </message>
+        <message>
+            <source>easytier-cli 返回的节点表不是 JSON 数组</source>
+            <translation>The peer table returned by easytier-cli isn't a JSON array</translation>
+        </message>
+        <message>
+            <source>easytier-cli 查询超时</source>
+            <translation>easytier-cli query timed out</translation>
+        </message>
+        <message>
+            <source>联机组件已在运行</source>
+            <translation>The multiplayer component is already running</translation>
+        </message>
+        <message>
+            <source>联机组件目录不可用：%1</source>
+            <translation>The multiplayer component folder is unavailable: %1</translation>
+        </message>
+        <message>
+            <source>正在启动联机组件</source>
+            <translation>Starting the multiplayer component</translation>
+        </message>
+        <message>
+            <source>联机组件启动超时：%1</source>
+            <translation>The multiplayer component took too long to start: %1</translation>
+        </message>
+        <message>
+            <source>联机组件已启动，等待本机 RPC 就绪</source>
+            <translation>Multiplayer component started; waiting for the local RPC</translation>
+        </message>
+        <message>
+            <source>正在停止联机组件</source>
+            <translation>Stopping the multiplayer component</translation>
+        </message>
+        <message>
+            <source>读取联机节点状态失败：%1</source>
+            <translation>Couldn't read the multiplayer peer status: %1</translation>
+        </message>
+        <message>
+            <source>联机组件的本机 RPC 未就绪：%1</source>
+            <translation>The multiplayer component's local RPC isn't ready: %1</translation>
+        </message>
+        <message>
+            <source>联机组件未运行</source>
+            <translation>The multiplayer component isn't running</translation>
+        </message>
+        <message>
+            <source>联机组件异常退出（退出码 %1）</source>
+            <translation>The multiplayer component crashed (exit code %1)</translation>
+        </message>
+        <message>
+            <source>联机组件已退出（退出码 %1）</source>
+            <translation>The multiplayer component exited (exit code %1)</translation>
+        </message>
+        <message>
+            <source>联机组件无法启动：%1</source>
+            <translation>Couldn't start the multiplayer component: %1</translation>
+        </message>
+        <message>
+            <source>联机组件出错：%1</source>
+            <translation>Multiplayer component error: %1</translation>
+        </message>
+        <message>
+            <source>局域网消息里没有端口</source>
+            <translation>The LAN message has no port</translation>
+        </message>
+        <message>
+            <source>局域网消息里的端口不合法</source>
+            <translation>The LAN message has an invalid port</translation>
+        </message>
+        <message>
+            <source>无法监听局域网广播：%1</source>
+            <translation>Can't listen for LAN broadcasts: %1</translation>
+        </message>
+        <message>
+            <source>本机映射端口无效</source>
+            <translation>The local mapped port is invalid</translation>
+        </message>
+        <message>
+            <source>房主名不能为空</source>
+            <translation>Host name must not be empty</translation>
+        </message>
+        <message>
+            <source>房间不存在或已撤销：%1</source>
+            <translation>Room does not exist or was revoked: %1</translation>
+        </message>
+        <message>
+            <source>加入方不能创建房间邀请码</source>
+            <translation>A guest cannot create a room invite code</translation>
+        </message>
+        <message>
+            <source>房间不存在或不能重置：%1</source>
+            <translation>Room does not exist or cannot be reset: %1</translation>
+        </message>
+        <message>
+            <source>房主</source>
+            <translation>Host</translation>
+        </message>
+        <message>
+            <source>联机组件不可用</source>
+            <translation>The multiplayer component is unavailable</translation>
+        </message>
+        <message>
+            <source>联机组件未安装</source>
+            <translation>The multiplayer component isn't installed</translation>
+        </message>
+        <message>
+            <source>游戏端口转发失败：%1</source>
+            <translation>Couldn't forward the game port: %1</translation>
+        </message>
+        <message>
+            <source>联机信息端口转发失败：%1</source>
+            <translation>Couldn't forward the multiplayer info port: %1</translation>
+        </message>
+        <message>
+            <source>当前已有房间在运行</source>
+            <translation>A room is already running</translation>
+        </message>
+        <message>
+            <source>当前没有正在运行的房间</source>
+            <translation>No room is currently running</translation>
+        </message>
+        <message>
+            <source>房间数据写入失败：%1</source>
+            <translation>Could not write room data: %1</translation>
+        </message>
+        <message>
+            <source>房间数据文件过大，已拒绝读取</source>
+            <translation>Room data file is too large; it was not read</translation>
+        </message>
+        <message>
+            <source>房间数据读取失败：%1</source>
+            <translation>Could not read room data: %1</translation>
+        </message>
+        <message>
+            <source>房间数据格式错误：%1</source>
+            <translation>Invalid room data format: %1</translation>
+        </message>
+        <message>
+            <source>房间目录不可用：%1</source>
+            <translation>Room directory is unavailable: %1</translation>
+        </message>
+        <message>
+            <source>房间凭据或房间数据不合法，未写入明文</source>
+            <translation>Room credential or room data is invalid; nothing was written in plain text</translation>
+        </message>
+        <message>
+            <source>房间标识或网络名不能为空</source>
+            <translation>Room id and network name must not be empty</translation>
+        </message>
+        <message>
+            <source>房间不存在：%1</source>
+            <translation>Room not found: %1</translation>
+        </message>
+        <message>
+            <source>版本号不合法</source>
+            <translation>Invalid version number</translation>
+        </message>
+        <message>
+            <source>该版本没有安装，或校验信息缺失</source>
+            <translation>This version is not installed, or its verification record is missing</translation>
+        </message>
+        <message>
+            <source>校验值不是 64 位十六进制</source>
+            <translation>Checksum is not a 64-character hexadecimal value</translation>
+        </message>
+        <message>
+            <source>只接受 https 下载地址</source>
+            <translation>Only https download addresses are accepted</translation>
+        </message>
+        <message>
+            <source>下载地址不能带用户名</source>
+            <translation>Download address must not contain a user name</translation>
+        </message>
+        <message>
+            <source>下载地址不在可信主机列表</source>
+            <translation>Download address is not on the trusted host list</translation>
+        </message>
+        <message>
+            <source>下载的联机组件包不存在：%1</source>
+            <translation>The downloaded multiplayer component package is missing: %1</translation>
+        </message>
+        <message>
+            <source>联机组件包校验失败，已丢弃</source>
+            <translation>Couldn't verify the multiplayer component package; it was discarded</translation>
+        </message>
+        <message>
+            <source>联机组件包解压失败：%1</source>
+            <translation>Couldn't extract the multiplayer component package: %1</translation>
+        </message>
+        <message>
+            <source>联机组件包内缺少 %1</source>
+            <translation>The multiplayer component package doesn't contain %1</translation>
+        </message>
+        <message>
+            <source>无法设置联机组件的执行权限</source>
+            <translation>Can't make the multiplayer component executable</translation>
+        </message>
+        <message>
+            <source>无法写入联机组件校验记录</source>
+            <translation>Can't write the multiplayer component verification record</translation>
+        </message>
+        <message>
+            <source>无法替换已有的联机组件版本</source>
+            <translation>Can't replace the existing multiplayer component version</translation>
+        </message>
+        <message>
+            <source>联机组件安装失败</source>
+            <translation>Couldn't install the multiplayer component</translation>
+        </message>
+        <message>
+            <source>无法创建暂存目录</source>
+            <translation>Could not create the staging directory</translation>
+        </message>
+        <message>
+            <source>无法写入当前版本指针</source>
+            <translation>Could not write the current version pointer</translation>
+        </message>
+        <message>
+            <source>没有可以回滚的旧版本</source>
+            <translation>No older version is available to roll back to</translation>
+        </message>
+        <message>
+            <source>当前已经是最旧版本，没有可回滚的目标</source>
+            <translation>The current version is already the oldest; nothing to roll back to</translation>
+        </message>
+        <message>
+            <source>本机没有可用的回环端口：%1</source>
+            <translation>No loopback port available: %1</translation>
+        </message>
+        <message>
+            <source>本机没有可用的 UDP 端口：%1</source>
+            <translation>No UDP port available: %1</translation>
+        </message>
+        <message>
+            <source>服务端目录为空</source>
+            <translation>Server directory is empty</translation>
+        </message>
+        <message>
+            <source>读不到服务端配置：%1</source>
+            <translation>Could not read the server configuration: %1</translation>
+        </message>
+        <message>
+            <source>服务端配置中没有有效的 server-port</source>
+            <translation>The server configuration has no valid server-port</translation>
+        </message>
+        <message>
+            <source>联机组件报告失败</source>
+            <translation>The multiplayer component reported a failure</translation>
+        </message>
+        <message>
+            <source>联机组件进程未运行</source>
+            <translation>The multiplayer component process isn't running</translation>
+        </message>
+        <message>
+            <source>等本机 RPC 就绪</source>
+            <translation>Waiting for the local RPC</translation>
+        </message>
+        <message>
+            <source>等虚拟网络就绪</source>
+            <translation>Waiting for the virtual network</translation>
+        </message>
+        <message>
+            <source>节点经中继转发，没有 P2P 直连</source>
+            <translation>Peers are forwarded through a relay; no direct P2P path</translation>
+        </message>
+        <message>
+            <source>%1 个节点，其中 %2 个 P2P 直连</source>
+            <translation>Peers: %1, %2 connected directly over P2P</translation>
+        </message>
+        <message>
+            <source>%1 个节点在线，还没有 P2P 直连</source>
+            <translation>Peers online: %1; no direct P2P path yet</translation>
+        </message>
+        <message>
+            <source>虚拟网络就绪，等待好友加入</source>
+            <translation>Virtual network ready; waiting for friends to join</translation>
+        </message>
+        <message>
+            <source>%1（从 %2 跳过非法迁移到 %3）</source>
+            <translation>%1 (illegal transition from %2 to %3)</translation>
+        </message>
+        <message>
+            <source>请求体过大</source>
+            <translation>Request body is too large</translation>
+        </message>
+        <message>
+            <source>响应体过大</source>
+            <translation>Response body is too large</translation>
+        </message>
+        <message>
+            <source>联机信息接口无法监听：%1</source>
+            <translation>Couldn't start the multiplayer info service: %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>Network::MultiplayerSessionController</name>
+        <message>
+            <source>重置邀请码失败</source>
+            <translation>Could not reset the invite code</translation>
+        </message>
+        <message>
+            <source>重连失败</source>
+            <translation>Reconnect failed</translation>
+        </message>
+        <message>
+            <source>WTFML 联机房间</source>
+            <translation>WTFML room</translation>
+        </message>
+        <message>
+            <source>无法广播局域网世界：%1</source>
+            <translation>Can't broadcast the LAN world: %1</translation>
+        </message>
+        <message>
+            <source>忽略非法状态迁移：%1 → %2</source>
+            <translation>Ignored an illegal state transition: %1 -&amp;gt; %2</translation>
+        </message>
+        <message>
+            <source>联机组件正在安装。</source>
+            <translation>The multiplayer component is being installed.</translation>
+        </message>
+        <message>
+            <source>房间运行期间无法更换联机组件。</source>
+            <translation>The multiplayer component can't be changed while a room is running.</translation>
+        </message>
+        <message>
+            <source>无法创建目录：%1</source>
+            <translation>Can't create folder: %1</translation>
+        </message>
+        <message>
+            <source>文件不存在：%1</source>
+            <translation>File doesn't exist: %1</translation>
+        </message>
+        <message>
+            <source>联机组件包校验不通过</source>
+            <translation>The multiplayer component archive failed verification</translation>
+        </message>
+        <message>
+            <source>联机组件安装失败：%1</source>
+            <translation>Couldn't install the multiplayer component: %1</translation>
+        </message>
+        <message>
+            <source>当前已有房间在运行。</source>
+            <translation>A room is already running.</translation>
+        </message>
+        <message>
+            <source>联机组件未安装。</source>
+            <translation>The multiplayer component isn't installed.</translation>
+        </message>
+        <message>
+            <source>玩家名不能为空。</source>
+            <translation>The player name must not be empty.</translation>
+        </message>
+        <message>
+            <source>人数上限应为 2–32。</source>
+            <translation>The player limit must be from 2 to 32.</translation>
+        </message>
+        <message>
+            <source>端口应为 1024–65535 之间的整数。</source>
+            <translation>The port must be an integer from 1024 to 65535.</translation>
+        </message>
+        <message>
+            <source>该局域网世界已关闭。</source>
+            <translation>That LAN world is closed.</translation>
+        </message>
+        <message>
+            <source>当前没有正在运行的房间。</source>
+            <translation>No room is currently running.</translation>
+        </message>
+        <message>
+            <source>已找到房主，但双方网络无法直连</source>
+            <translation>The host was found, but the two networks can't connect directly</translation>
+        </message>
+        <message>
+            <source>30 秒内未找到房主</source>
+            <translation>The host wasn't found within 30 seconds</translation>
+        </message>
+        <message>
+            <source>房主拒绝了加入申请</source>
+            <translation>The host denied the join request</translation>
+        </message>
+        <message>
+            <source>房间人数已满</source>
+            <translation>Room is full</translation>
+        </message>
+        <message>
+            <source>房主已禁止此设备加入本房间</source>
+            <translation>The host has blocked this device from joining this room</translation>
+        </message>
+        <message>
+            <source>与房主的连接中断</source>
+            <translation>The connection to the host was lost</translation>
+        </message>
+        <message>
+            <source>本地端口范围内没有空闲端口</source>
+            <translation>No free port in the local port range</translation>
+        </message>
+        <message>
+            <source>端口 %1 映射失败：%2</source>
+            <translation>Couldn't map port %1: %2</translation>
+        </message>
+        <message>
+            <source>重新连接超时</source>
+            <translation>Reconnect timed out</translation>
+        </message>
+        <message>
+            <source>当前没有可重试的操作。</source>
+            <translation>There's nothing to retry right now.</translation>
+        </message>
+        <message>
+            <source>导出目录为空</source>
+            <translation>The export directory is empty</translation>
+        </message>
+        <message>
+            <source>导出目录不可用：%1</source>
+            <translation>The export directory is unavailable: %1</translation>
+        </message>
+        <message>
+            <source>日志写入失败：%1</source>
+            <translation>Could not write the log: %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>Network::ScaffoldingCode</name>
+        <message>
+            <source>房间码生成失败</source>
+            <translation>Could not generate a room code</translation>
+        </message>
+        <message>
+            <source>邀请码应以 U/ 开头</source>
+            <translation>Invite code should start with U/</translation>
+        </message>
+        <message>
+            <source>邀请码长度不正确</source>
+            <translation>The invite code has the wrong length</translation>
+        </message>
+        <message>
+            <source>邀请码包含无效字符</source>
+            <translation>The invite code contains invalid characters</translation>
+        </message>
+        <message>
+            <source>邀请码校验未通过</source>
+            <translation>The invite code didn't pass verification</translation>
         </message>
     </context>
     <context>

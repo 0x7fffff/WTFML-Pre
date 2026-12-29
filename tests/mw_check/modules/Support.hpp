@@ -32,6 +32,7 @@
 #include "SettingsPageParts.hpp"
 #include "SupportCore.hpp"
 #include "SupportFakes.hpp"
+#include "controllers/InstanceIconController.hpp"
 
 // ---------- 模态窗：登录成功/失败都要弹窗，而模态窗会卡住 exec() ----------
 // 产品约定是"挡住操作的错误必须弹窗"（不能只写日志），所以登录失败会弹，成功也会弹。
@@ -845,6 +846,20 @@ void runUpdateCheckSourceFallbackTests();
 // =========================================================================
 void runUpdateCheckSameProjectFallbackTests();
 
+// 开实例设置会在后台反查文件图标，走的也是 version_files / fingerprints：数请求次数前先等它发完。
+inline bool waitForIconLookup(QWidget &window) {
+    auto *icons = window.findChild<InstanceIconController *>();
+    return icons != nullptr && pumpUntil([icons] {
+        const auto busy = [icons] {
+            const auto threads = icons->findChildren<QThread *>();
+            return std::any_of(threads.cbegin(), threads.cend(), [](QThread *t) { return !t->isFinished(); });
+        };
+        if (busy()) return false;
+        QCoreApplication::sendPostedEvents(icons, QEvent::MetaCall);  // 线程刚结束时结果可能还排在队列里
+        return !busy();  // 处理结果时可能替新开的那一页又起一趟
+    }, 20000);
+}
+
 /// 按 objectName 找**最新那一代**控件（同一个名字下面同时躺着好几代的时候取最后一个）。
 ///
 /// 为什么需要它：更新中心那一页重喂走的是 `deleteLater()`，而**从嵌套事件循环里发出的
@@ -1132,3 +1147,4 @@ int MwGameLogLifecycleChecks(const bool settingsWired, MainWindow &window, QComb
 /// 智能体页 + 假模型客户端的真主窗口检查（专门模块 mw_check_agent）。
 int MwAgentChecks(QApplication &app);
 int MwHudChecks(QApplication &app);
+int MwMultiplayerCheck(QApplication &app);
