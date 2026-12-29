@@ -46,8 +46,11 @@ void QtAgentWebTransport::resolve(const QString &host, ResolveCallback done) {
     QHostInfo::lookupHost(host, this, [done](const QHostInfo &info) {
         if (info.error() != QHostInfo::NoError) {
             // `info.errorString()` 是英文（`Host not found` 之类），端给玩家也做不了什么；
-            // 用和 `HttpClient` 同一句的说法。
-            if (done) done(false, {}, tr("找不到服务器（域名解析失败）"));
+            // 用 `HttpClient` 那一句（句子和译文只留一处）。
+            if (done) {
+                done(false, {},
+                     HttpClient::networkErrorReason(int(QNetworkReply::HostNotFoundError)));
+            }
             return;
         }
         QList<QHostAddress> addresses = info.addresses();

@@ -599,8 +599,8 @@ void AgentWebTools::fetchDirect(const QString &requestId, int index, const QUrl 
         if (!m_running.contains(requestId)) return;
         // 有代理时域名由代理解析，本机解析不出是常事；解析得出就照样要查。
         if (!ok && !proxied) {
-            directDone(requestId, index, {},
-                       errorResult(Agent::ErrorKind::Network, tr("解析失败：%1").arg(error)));
+            // 传输出来的已经是一句完整的话（`找不到服务器（域名解析失败）`），不再套一层前缀。
+            directDone(requestId, index, {}, errorResult(Agent::ErrorKind::Network, error));
             return;
         }
         QString addressProblem;

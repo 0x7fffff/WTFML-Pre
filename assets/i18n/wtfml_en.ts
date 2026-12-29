@@ -8023,10 +8023,6 @@ Start a new chat for each separate problem.</translation>
             <translation>User denied this web request.</translation>
         </message>
         <message>
-            <source>解析失败：%1</source>
-            <translation>Couldn't resolve host: %1</translation>
-        </message>
-        <message>
             <source>重定向次数超过上限（%1）。</source>
             <translation>Too many redirects (max %1).</translation>
         </message>
@@ -37528,10 +37524,6 @@ Wait a minute or two and retry.</translation>
     </context>
     <context>
         <name>QtAgentWebTransport</name>
-        <message>
-            <source>找不到服务器（域名解析失败）</source>
-            <translation>Server not found (DNS lookup failed)</translation>
-        </message>
         <message>
             <source>域名无法解析为有效地址。</source>
             <translation>Hostname couldn't be resolved to a valid address.</translation>

@@ -128,8 +128,9 @@ QString cleanSourceText(const QString &text) {
     // 连着写了一遍又一遍的分隔符压成一个，首尾多出来的去掉（`A、、B` → `A、B`、
     // `A , B` → `A, B`、`A、` → `A`）。分隔符后面的那一个空格原样留着。
     const auto isSeparator = [](QChar ch) {
-        return ch == QLatin1Char('、') || ch == QLatin1Char(',') ||  // i18n-ignore: 标点不是文案
-               ch == QChar(0xFF0C) || ch == QLatin1Char(';') || ch == QChar(0xFF1B);
+        // 「、」占三个 UTF-8 字节，`QLatin1Char` 装不下（要比的是码位，不是字节）。
+        return ch == QChar(0x3001) || ch == QLatin1Char(',') || ch == QChar(0xFF0C) ||
+               ch == QLatin1Char(';') || ch == QChar(0xFF1B);
     };
     QString tidied;
     tidied.reserve(out.size());
