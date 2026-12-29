@@ -13174,7 +13174,7 @@ Files already moved can be restored from the Recycle Bin.</translation>
         </message>
         <message>
             <source>未找到该实例的日志文件：%1</source>
-            <translation type="unfinished"></translation>
+            <translation>Log file not found for this instance: %1</translation>
         </message>
         <message>
             <source>%1游戏已由用户停止。</source>
@@ -13226,7 +13226,7 @@ Files already moved can be restored from the Recycle Bin.</translation>
         </message>
         <message>
             <source>无法结束「%1」：没有结束该进程的权限。</source>
-            <translation type="unfinished"></translation>
+            <translation>Can't stop "%1": no permission to end the process.</translation>
         </message>
         <message>
             <source>「%1」已结束。</source>
@@ -21360,7 +21360,7 @@ Incompatible files may prevent the game from launching. Install anyway?</transla
         </message>
         <message>
             <source>此名称不能用作目录名，请更换名称后重试。</source>
-            <translation type="unfinished"></translation>
+            <translation>This name can't be used as a folder name. Choose another name and try again.</translation>
         </message>
         <message>
             <source>「%1」的前置模组已加入队列，轮到后开始下载。</source>
@@ -23938,7 +23938,7 @@ Exit details: %4
         </message>
         <message>
             <source>「%1」已结束，退出码：%2</source>
-            <translation type="unfinished"></translation>
+            <translation>"%1" stopped, exit code: %2</translation>
         </message>
     </context>
     <context>
@@ -34949,7 +34949,7 @@ Try the same plan again?</translation>
         </message>
         <message>
             <source>%1 · 启动器重启后接回</source>
-            <translation type="unfinished"></translation>
+            <translation>%1 · Reattached after launcher restart</translation>
         </message>
         <message>
             <source>不是有效的 class 文件</source>
