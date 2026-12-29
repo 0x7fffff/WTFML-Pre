@@ -203,7 +203,7 @@ void LauncherPreferencesController::warnMissingDependenciesChanged() {
     const bool on = m_ui->getWarnMissingDependenciesCheck()->isChecked();
     m_settings->setWarnMissingDependencies(on);
     log(on ? tr("下载：下载模组 / 光影包前，先检查目标实例是否缺少前置。")
-           : tr("仅下载所选版本，跳过依赖检查。"));
+           : tr("仅下载所选版本，跳过前置检查。"));
 }
 
 void LauncherPreferencesController::gameLogWindowModeChanged() {

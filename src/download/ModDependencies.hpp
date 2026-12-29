@@ -219,7 +219,7 @@ QList<Lookup> missingRequiredDependencies(const ResourceCatalog::VersionEntry &v
                                           const QSet<QString> &installedKeys,
                                           const Target &target);
 
-/// 「依赖与冲突」弹窗里的「补全依赖」要的那一批：从**已安装清单**算，不联网。
+/// 「前置与冲突」弹窗里的「补全前置」要的那一批：从**已安装清单**算，不联网。
 ///
 /// 只处理 @p target 那一家的条目（两家的项目号不是一套，混着拼钥匙会问错项目）；
 /// 同一项目只留一条（`requiredDependenciesOf()` 已经按项目去重，这里再按项目号收一道，
@@ -530,7 +530,7 @@ QString dependencyPromptNoteText();
 
 /// 「全部下载」（用户 要的那个"一键下载所有缺少的依赖"）。
 QString dependencyAllButtonText();
-/// 「补全依赖」（已取得全部可用前置时的主动作）。
+/// 「补全前置」（已取得全部可用前置时的主动作）。
 QString dependencyCompleteButtonText();
 
 /// 「仅下载此项」（一起下载的反面 —— 用户得能说"不"）。

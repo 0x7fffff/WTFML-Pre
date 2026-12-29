@@ -13339,6 +13339,14 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>日志显示缺少前置模组。请在「文件」页选择「检查更新」，查看所需的前置模组。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>游戏出现内存访问错误（%1）。请检查模组及其前置是否与游戏版本兼容。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>缺少系统 DLL</source>
             <translation type="unfinished"></translation>
         </message>
@@ -13367,10 +13375,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>日志显示缺少模组依赖。请在「文件」页选择「检查更新」，查看所需依赖。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>日志显示模组加载失败。请检查模组版本、加载器或模组间冲突。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -13380,10 +13384,6 @@
         </message>
         <message>
             <source>游戏出现内存访问错误（%1）。请检查设备驱动和安全软件是否影响游戏进程。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>游戏出现内存访问错误（%1）。请检查模组及其依赖是否与游戏版本兼容。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -15660,19 +15660,11 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>请等待当前文件操作结束后再检查依赖。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>选择已变化</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>选中的文件已不存在，请刷新列表后重试。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>依赖与冲突</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -15775,18 +15767,6 @@ Minecraft %2 / %3 %4</source>
 %2
 目标文件：%3
 %4</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>将更新 %1 项。下方列出依赖变化与需确认项，更新不会自动补装或删除模组。本预览不代表完整的依赖检查，也不保证游戏能正常启动。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>将更新 %1 项。更新完成后将检查并补装缺失的必装前置，不会删除现有模组。本预览不代表完整的依赖检查，也不保证游戏能正常启动。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>检查新增依赖并补全</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -15894,15 +15874,19 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>请等待当前文件操作结束后再检查前置。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>前置与冲突</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>只读检查当前启用文件及有效缓存；缺失的前置可在这里直接补装。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>只读检查当前启用文件及有效缓存。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>补全依赖</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -16062,6 +16046,22 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>已复制服务器地址</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>补全前置</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>将更新 %1 项。下方列出依赖变化与需确认项，更新不会自动补装或删除模组。本预览不代表完整的兼容性检查，也不保证游戏能正常启动。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>将更新 %1 项。更新完成后将检查并补装缺失的必装前置，不会删除现有模组。本预览不代表完整的兼容性检查，也不保证游戏能正常启动。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>检查新增前置并补全</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -16999,10 +16999,6 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>依赖与冲突</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>查看详情</source>
             <translation type="unfinished"></translation>
         </message>
@@ -17012,6 +17008,10 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>打开文件位置</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>前置与冲突</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -18863,7 +18863,7 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>已完成。禁用旧模组 %1 个。恢复材料已保留。</source>
+            <source>已完成。禁用旧模组 %1 个。恢复数据已保留。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -19183,7 +19183,11 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>原实例已恢复，但回滚记录未能更新；未删除恢复材料。</source>
+            <source>原目录未能恢复，恢复数据保留在 %1。%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>更新副本发布后校验失败，数据保留在：%1</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -19323,11 +19327,11 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>原目录未能恢复，恢复材料保留在 %1。%2</source>
+            <source>当前版本也保留在 replaced 目录中。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>当前版本也保留在 replaced 目录中。</source>
+            <source>原实例已恢复，但回滚记录未能更新；未删除恢复数据。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -19416,10 +19420,6 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>（未能删除暂存文件，需检查）</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>更新副本发布后校验失败，材料保留在：%1</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -20556,6 +20556,10 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>升级回滚数据</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>无法读取修复事务记录</source>
             <translation type="unfinished"></translation>
         </message>
@@ -20577,10 +20581,6 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>智能体工作区副本</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>升级回滚材料</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -20719,10 +20719,6 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>仅下载所选版本，跳过依赖检查。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>已保存全局 JVM 参数：%1</source>
             <translation type="unfinished"></translation>
         </message>
@@ -20776,6 +20772,10 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>当前已是最新正式版。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>仅下载所选版本，跳过前置检查。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -21347,14 +21347,6 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>删除回滚材料</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>另有 %1 项升级回滚材料，占 %2。删除后无法回滚这些原地升级。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>保留</source>
             <translation type="unfinished"></translation>
         </message>
@@ -21374,6 +21366,14 @@ Minecraft %2 / %3 %4</source>
             <source>将清理 %1 项缓存，释放 %2。
 
 %3</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>删除回滚数据</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>另有 %1 项升级回滚数据，占 %2。删除后无法回滚这些原地升级。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -24504,10 +24504,6 @@ Minecraft 版本：%3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>关闭依赖检查后，安装的模组可能因缺少依赖而无法运行。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>主题</source>
             <translation type="unfinished"></translation>
         </message>
@@ -24721,6 +24717,10 @@ Minecraft 版本：%3
         </message>
         <message>
             <source>下载的文件</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>关闭前置检查后，安装的模组可能因缺少前置而无法运行。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -26769,6 +26769,10 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>需确认：%1 未在%2中找到，不代表确定未安装。此步骤不会自动补装前置。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>需确认：%1 已识别项目，但版本号未知。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -26933,11 +26937,15 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>全部下载</source>
+            <source>%1
+
+%2
+
+尚未核对实例中已安装的前置。确认一并下载？</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>补全依赖</source>
+            <source>全部下载</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -26958,10 +26966,6 @@ SHA-256：%2
         </message>
         <message>
             <source>%1：%2</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>需确认：%1 未在%2中找到，不代表确定未安装。此步骤不会自动补装依赖。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -27021,15 +27025,11 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>%1
-
-%2
-
-尚未核对实例中已安装的依赖。确认一并下载？</source>
+            <source>可以在设置中关闭此提示（设置 → 下载 → 下载时 →「检查前置模组」）。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>可以在设置中关闭此提示（设置 → 下载 → 下载时 →「检查前置模组」）。</source>
+            <source>补全前置</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -30279,10 +30279,6 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>平台模组 %1 项；应用时联网检查发行版本、依赖和冲突，必要项无法确认则不安装。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>%1 段，将改动 %2 项</source>
             <translation type="unfinished"></translation>
         </message>
@@ -30693,6 +30689,10 @@ SHA-256：%2
         </message>
         <message>
             <source>（%1）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>平台模组 %1 项；应用时联网检查发行版本、前置和冲突，必要项无法确认则不安装。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -31622,7 +31622,7 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>已安装发行版的依赖身份尚未确认，不能当作前置已满足。</source>
+            <source>已安装发行版的前置信息尚未确认，不能当作前置已满足。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -33554,10 +33554,6 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>尚未取得此必需依赖的版本列表。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>尚未从平台取得下载信息，暂时无法下载。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -33595,6 +33591,10 @@ SHA-256：%2
         </message>
         <message>
             <source>前置链超过 %1 层，未继续展开。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>尚未取得此必需前置的版本列表。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -34349,10 +34349,6 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>模组依赖超过本次安全检查上限（256 项）。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>部分前置项目的加载器声明未确认：%1</source>
             <translation type="unfinished"></translation>
         </message>
@@ -34362,10 +34358,6 @@ SHA-256：%2
         </message>
         <message>
             <source>无法确认模组目录或预设状态，请重新预览；未继续下载或部署。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>正在检查已安装模组与预设依赖…</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -34434,6 +34426,14 @@ SHA-256：%2
         </message>
         <message>
             <source>必要模组或前置缺失、未知或冲突；未写入模组文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>模组前置超过本次安全检查上限（256 项）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在检查已安装模组与预设的前置…</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -34808,15 +34808,6 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>当前实例：%1
-目标：Minecraft %2 / %3 %4
-
-保留启用：%5&#x3000;替换适配版：%6&#x3000;禁用但保留文件：%7&#x3000;待确认：%8
-
-%9%10</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>更新当前实例：完整快照并校验后替换，保留回滚。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -34946,6 +34937,15 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>保留启用</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>当前实例：%1
+目标：Minecraft %2 / %3 %4
+
+保留启用：%5 · 替换适配版：%6 · 禁用但保留文件：%7 · 待确认：%8
+
+%9%10</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -39967,10 +39967,6 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>请检查日志中对应类所属的模组，确认依赖已安装且与当前游戏版本兼容。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>最近一份崩溃报告发生在模组注入阶段（Mixin）</source>
             <translation type="unfinished"></translation>
         </message>
@@ -40124,6 +40120,10 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>最近一份崩溃报告为缺类异常</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>请检查日志中对应类所属的模组，确认前置已安装且与当前游戏版本兼容。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -42364,11 +42364,6 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>快照：无（副本模式以源实例为回滚材料）
-</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>快照：%1（可恢复）
 </source>
             <translation type="unfinished"></translation>
@@ -42384,6 +42379,11 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>说明：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>快照：无（副本模式以源实例为回滚来源）
+</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

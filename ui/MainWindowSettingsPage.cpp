@@ -949,7 +949,7 @@ void MainWindowUI::setupSettingsDownloadPanel(QStackedWidget *stack) {
     warnMissingDependenciesCheck = new QCheckBox(warnMissingDependenciesCheckText(), form);
     warnMissingDependenciesCheck->setObjectName(warnMissingDependenciesCheckName());
     addSwitch(onDownload, warnMissingDependenciesCheck, warnMissingDependenciesRowText(),
-              QCoreApplication::translate("MainWindowSettingsPage", "关闭依赖检查后，安装的模组可能因缺少依赖而无法运行。"));
+              QCoreApplication::translate("MainWindowSettingsPage", "关闭前置检查后，安装的模组可能因缺少前置而无法运行。"));
     panel.layout->addStretch(1);
 }
 

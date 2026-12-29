@@ -2958,7 +2958,7 @@ private:
         QStringList lines;
         /// 有几步是失败的（收尾时决定记成功还是失败）。
         int failedSteps = 0;
-        /// 用户勾选「检查新增依赖并补全」时为真：收尾后检查成功更新的模组新增了哪些缺失必装前置。
+        /// 用户勾选「检查新增前置并补全」时为真：收尾后检查成功更新的模组新增了哪些缺失必装前置。
         bool checkNewDependencies = false;
         struct UpdatedModMeta {
             ResourceCatalog::Source source = ResourceCatalog::Source::Modrinth;

@@ -2210,7 +2210,7 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
                 if (root.isEmpty() || !QFileInfo(root).isDir()) return;
                 if (m_owner->installingVersionIds().contains(targetId)) {
                     InlineMessage::information(m_owner->m_ui->overlay(), tr("实例正在处理文件"),
-                        tr("请等待当前文件操作结束后再检查依赖。")); return;
+                        tr("请等待当前文件操作结束后再检查前置。")); return;
                 }
                 QStringList currentPaths;
                 for (const auto &info : QDir(root).entryInfoList(QDir::Files | QDir::NoSymLinks, QDir::Name))
@@ -2249,7 +2249,7 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
                         tr("选中的文件已不存在，请刷新列表后重试。")); return;
                 }
                 // 缺失的必装前置按**离线资料**算（清单 + 本地 jar 声明），只有用户按
-                // 「补全依赖」时才联网 —— 弹窗本身仍然是一眼看完的只读报告。
+                // 「补全前置」时才联网 —— 弹窗本身仍然是一眼看完的只读报告。
                 ResourceCatalog::Source depSource = ResourceCatalog::Source::Modrinth;
                 for (const auto &item : selected) {
                     if (!item.projectId.isEmpty()) { depSource = item.source; break; }
@@ -2259,10 +2259,10 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
                 const QList<ModDependencies::Lookup> missingDeps =
                     ModDependencies::missingRequiredDependenciesForSelected(selected, inventory, depTarget);
                 const bool canComplete = !missingDeps.isEmpty() && m_owner->m_resourceInstall != nullptr;
-                InlineMessageBox box(MessageKind::Information, tr("依赖与冲突"),
+                InlineMessageBox box(MessageKind::Information, tr("前置与冲突"),
                     canComplete ? tr("只读检查当前启用文件及有效缓存；缺失的前置可在这里直接补装。")
                                 : tr("只读检查当前启用文件及有效缓存。"),
-                    canComplete ? QStringList{tr("关闭"), tr("补全依赖")}
+                    canComplete ? QStringList{tr("关闭"), tr("补全前置")}
                                 : QStringList{tr("关闭")},
                     0, -1);
                 auto *report = new QPlainTextEdit;
@@ -2462,10 +2462,10 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
                                     version, instanceLoader, instanceTarget.gameVersion)));
                     }
                     const QString uncheckedLeadText =
-                        tr("将更新 %1 项。下方列出依赖变化与需确认项，更新不会自动补装或删除模组。本预览不代表完整的依赖检查，也不保证游戏能正常启动。")
+                        tr("将更新 %1 项。下方列出依赖变化与需确认项，更新不会自动补装或删除模组。本预览不代表完整的兼容性检查，也不保证游戏能正常启动。")
                             .arg(executable.size());
                     const QString checkedLeadText =
-                        tr("将更新 %1 项。更新完成后将检查并补装缺失的必装前置，不会删除现有模组。本预览不代表完整的依赖检查，也不保证游戏能正常启动。")
+                        tr("将更新 %1 项。更新完成后将检查并补装缺失的必装前置，不会删除现有模组。本预览不代表完整的兼容性检查，也不保证游戏能正常启动。")
                             .arg(executable.size());
                     InlineMessageBox preview(MessageKind::Question, tr("模组更新差异"),
                         uncheckedLeadText, {tr("确认更新"), tr("取消")}, 0, -1);
@@ -2478,7 +2478,7 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
                     text->setPlainText(names.join(QStringLiteral("\n\n────────────────\n\n")));
                     text->setMinimumHeight(180);
                     preview.setContent(text);
-                    if (QCheckBox *checkNewDeps = preview.setCheckBox(tr("检查新增依赖并补全"))) {
+                    if (QCheckBox *checkNewDeps = preview.setCheckBox(tr("检查新增前置并补全"))) {
                         connect(checkNewDeps, &QCheckBox::toggled, &preview,
                                 [&preview, uncheckedLeadText, checkedLeadText](bool checked) {
                                     preview.setBodyText(checked ? checkedLeadText : uncheckedLeadText);

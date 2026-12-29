@@ -727,7 +727,7 @@ QString categoryLabel(Category category) {
     case Category::AgentWorkspace:
         return QCoreApplication::translate("LauncherCacheJanitor", "智能体工作区副本");
     case Category::UpgradeRollback:
-        return QCoreApplication::translate("LauncherCacheJanitor", "升级回滚材料");
+        return QCoreApplication::translate("LauncherCacheJanitor", "升级回滚数据");
     case Category::StaleStaging:
         return QCoreApplication::translate("LauncherCacheJanitor", "过期暂存");
     case Category::OldReport:

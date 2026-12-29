@@ -13490,6 +13490,14 @@ Files already moved can be restored from the Recycle Bin.</translation>
             <translation>"%1" requires Java %2, but this launch used Java %3 (%4).</translation>
         </message>
         <message>
+            <source>日志显示缺少前置模组。请在「文件」页选择「检查更新」，查看所需的前置模组。</source>
+            <translation>Log shows missing mod dependencies. Click "Check for updates" on the Files tab to see what's missing.</translation>
+        </message>
+        <message>
+            <source>游戏出现内存访问错误（%1）。请检查模组及其前置是否与游戏版本兼容。</source>
+            <translation>Memory access error (%1). Check if mods and their dependencies match the game version.</translation>
+        </message>
+        <message>
             <source>缺少系统 DLL</source>
             <translation>Missing system DLL</translation>
         </message>
@@ -13518,10 +13526,6 @@ Files already moved can be restored from the Recycle Bin.</translation>
             <translation>OutOfMemoryError found in log; the game ran out of allocated memory.</translation>
         </message>
         <message>
-            <source>日志显示缺少模组依赖。请在「文件」页选择「检查更新」，查看所需依赖。</source>
-            <translation>Log shows missing mod dependencies. Click "Check for updates" on the Files tab to see what's missing.</translation>
-        </message>
-        <message>
             <source>日志显示模组加载失败。请检查模组版本、加载器或模组间冲突。</source>
             <translation>Log shows mod loading failed. Check mod versions, the loader, or mod conflicts.</translation>
         </message>
@@ -13532,10 +13536,6 @@ Files already moved can be restored from the Recycle Bin.</translation>
         <message>
             <source>游戏出现内存访问错误（%1）。请检查设备驱动和安全软件是否影响游戏进程。</source>
             <translation>Memory access error (%1). Check if device drivers or security software are interfering with the game.</translation>
-        </message>
-        <message>
-            <source>游戏出现内存访问错误（%1）。请检查模组及其依赖是否与游戏版本兼容。</source>
-            <translation>Memory access error (%1). Check if mods and their dependencies match the game version.</translation>
         </message>
         <message>
             <source>游戏在加载阶段退出（%1）。请检查系统运行库及加载器文件是否完整。</source>
@@ -15887,20 +15887,12 @@ Target instance: "%1".</translation>
             <translation>Instance is processing files</translation>
         </message>
         <message>
-            <source>请等待当前文件操作结束后再检查依赖。</source>
-            <translation>Wait for the current file operation to finish before checking dependencies.</translation>
-        </message>
-        <message>
             <source>选择已变化</source>
             <translation>Selection changed</translation>
         </message>
         <message>
             <source>选中的文件已不存在，请刷新列表后重试。</source>
             <translation>Selected files no longer exist. Refresh the list and try again.</translation>
-        </message>
-        <message>
-            <source>依赖与冲突</source>
-            <translation>Dependencies and conflicts</translation>
         </message>
         <message>
             <source>关闭</source>
@@ -16011,18 +16003,6 @@ Target file: %3
 %4</translation>
         </message>
         <message>
-            <source>将更新 %1 项。下方列出依赖变化与需确认项，更新不会自动补装或删除模组。本预览不代表完整的依赖检查，也不保证游戏能正常启动。</source>
-            <translation>%1 items will be updated. Dependency changes and items that need confirmation are listed below; updating won't install or remove mods automatically. This preview isn't a full dependency check and doesn't guarantee the game will launch.</translation>
-        </message>
-        <message>
-            <source>将更新 %1 项。更新完成后将检查并补装缺失的必装前置，不会删除现有模组。本预览不代表完整的依赖检查，也不保证游戏能正常启动。</source>
-            <translation>%1 items will be updated. After updating, the launcher will check for and install missing required dependencies; existing mods won't be removed. This preview isn't a full dependency check and doesn't guarantee the game will launch.</translation>
-        </message>
-        <message>
-            <source>检查新增依赖并补全</source>
-            <translation>Check and install new dependencies</translation>
-        </message>
-        <message>
             <source>暂时无法更新</source>
             <translation>Can't update right now</translation>
         </message>
@@ -16131,16 +16111,20 @@ Mods copied as-is may not load.</translation>
 %1</translation>
         </message>
         <message>
+            <source>请等待当前文件操作结束后再检查前置。</source>
+            <translation>Wait for the current file operation to finish before checking dependencies.</translation>
+        </message>
+        <message>
+            <source>前置与冲突</source>
+            <translation>Dependencies and conflicts</translation>
+        </message>
+        <message>
             <source>只读检查当前启用文件及有效缓存；缺失的前置可在这里直接补装。</source>
             <translation>Read-only check of enabled files and the valid cache; missing dependencies can be installed from here.</translation>
         </message>
         <message>
             <source>只读检查当前启用文件及有效缓存。</source>
             <translation>Read-only check of the enabled files and the valid cache.</translation>
-        </message>
-        <message>
-            <source>补全依赖</source>
-            <translation>Install dependencies</translation>
         </message>
         <message>
             <source>选择目标实例。同名文件不会被覆盖。</source>
@@ -16306,6 +16290,22 @@ Source files are deleted only after target verification succeeds.</translation>
         <message>
             <source>已复制服务器地址</source>
             <translation>Server address copied</translation>
+        </message>
+        <message>
+            <source>补全前置</source>
+            <translation>Install dependencies</translation>
+        </message>
+        <message>
+            <source>将更新 %1 项。下方列出依赖变化与需确认项，更新不会自动补装或删除模组。本预览不代表完整的兼容性检查，也不保证游戏能正常启动。</source>
+            <translation>%1 items will be updated. Dependency changes and items that need confirmation are listed below; updating won't install or remove mods automatically. This preview isn't a full compatibility check and doesn't guarantee the game will launch.</translation>
+        </message>
+        <message>
+            <source>将更新 %1 项。更新完成后将检查并补装缺失的必装前置，不会删除现有模组。本预览不代表完整的兼容性检查，也不保证游戏能正常启动。</source>
+            <translation>%1 items will be updated. After updating, the launcher will check for and install missing required dependencies; existing mods won't be removed. This preview isn't a full compatibility check and doesn't guarantee the game will launch.</translation>
+        </message>
+        <message>
+            <source>检查新增前置并补全</source>
+            <translation>Check and install new dependencies</translation>
         </message>
         <message>
             <source>删除「%1」及其中的全部内容？内容将移入回收站，可从回收站恢复。</source>
@@ -17299,10 +17299,6 @@ Use a different instance name to keep the existing progress. To resume that impo
             <translation>Copy to…</translation>
         </message>
         <message>
-            <source>依赖与冲突</source>
-            <translation>Dependencies and conflicts</translation>
-        </message>
-        <message>
             <source>查看详情</source>
             <translation>View details</translation>
         </message>
@@ -17313,6 +17309,10 @@ Use a different instance name to keep the existing progress. To resume that impo
         <message>
             <source>打开文件位置</source>
             <translation>Open file location</translation>
+        </message>
+        <message>
+            <source>前置与冲突</source>
+            <translation>Dependencies and conflicts</translation>
         </message>
         <message>
             <source>复制选中模组清单</source>
@@ -19186,7 +19186,7 @@ The current version is also kept without deleting files. New world save progress
             <translation>In-place upgrade: stage %1 / %2</translation>
         </message>
         <message>
-            <source>已完成。禁用旧模组 %1 个。恢复材料已保留。</source>
+            <source>已完成。禁用旧模组 %1 个。恢复数据已保留。</source>
             <translation>Done. Old mods disabled: %1. Recovery data is kept.</translation>
         </message>
         <message>
@@ -19509,8 +19509,12 @@ Full snapshot: %1</translation>
             <translation>Updated copy failed post-publish verification; kept in rejected folder: %1</translation>
         </message>
         <message>
-            <source>原实例已恢复，但回滚记录未能更新；未删除恢复材料。</source>
-            <translation>Original instance restored, but rollback record wasn't updated; recovery data kept.</translation>
+            <source>原目录未能恢复，恢复数据保留在 %1。%2</source>
+            <translation>Couldn't restore original folder; recovery data kept in %1. %2</translation>
+        </message>
+        <message>
+            <source>更新副本发布后校验失败，数据保留在：%1</source>
+            <translation>Updated copy failed post-publish check; data kept at: %1</translation>
         </message>
         <message>
             <source>暂存版本无文件。</source>
@@ -19649,12 +19653,12 @@ Full snapshot: %1</translation>
             <translation>Can't stage current version; no files overwritten or deleted.</translation>
         </message>
         <message>
-            <source>原目录未能恢复，恢复材料保留在 %1。%2</source>
-            <translation>Couldn't restore original folder; recovery data kept in %1. %2</translation>
-        </message>
-        <message>
             <source>当前版本也保留在 replaced 目录中。</source>
             <translation>Current version is also kept in the replaced folder.</translation>
+        </message>
+        <message>
+            <source>原实例已恢复，但回滚记录未能更新；未删除恢复数据。</source>
+            <translation>Original instance restored, but rollback record wasn't updated; recovery data kept.</translation>
         </message>
         <message>
             <source>原实例、暂存版本或事务目录状态不正确，未替换实例。</source>
@@ -19743,10 +19747,6 @@ Full snapshot: %1</translation>
         <message>
             <source>（未能删除暂存文件，需检查）</source>
             <translation> (couldn't delete staging files; check manually)</translation>
-        </message>
-        <message>
-            <source>更新副本发布后校验失败，材料保留在：%1</source>
-            <translation>Updated copy failed post-publish check; data kept at: %1</translation>
         </message>
         <message>
             <source>已清理副本升级记录：%1</source>
@@ -20916,6 +20916,10 @@ Change its Java path in Instance settings or switch to Global.</translation>
             <translation>Not a file backup</translation>
         </message>
         <message>
+            <source>升级回滚数据</source>
+            <translation>Upgrade rollback data</translation>
+        </message>
+        <message>
             <source>无法读取修复事务记录</source>
             <translation>Repair transaction records can't be read</translation>
         </message>
@@ -20938,10 +20942,6 @@ Change its Java path in Instance settings or switch to Global.</translation>
         <message>
             <source>智能体工作区副本</source>
             <translation>Agent workspace copies</translation>
-        </message>
-        <message>
-            <source>升级回滚材料</source>
-            <translation>Upgrade rollback data</translation>
         </message>
         <message>
             <source>过期暂存</source>
@@ -21080,10 +21080,6 @@ Change its Java path in Instance settings or switch to Global.</translation>
             <translation>Mods downloaded from Instance settings save directly to that instance.</translation>
         </message>
         <message>
-            <source>仅下载所选版本，跳过依赖检查。</source>
-            <translation>Download selected version only; skip dependency check.</translation>
-        </message>
-        <message>
             <source>已保存全局 JVM 参数：%1</source>
             <translation>Global JVM arguments saved: %1</translation>
         </message>
@@ -21138,6 +21134,10 @@ Change its Java path in Instance settings or switch to Global.</translation>
         <message>
             <source>当前已是最新正式版。</source>
             <translation>You have the latest stable release.</translation>
+        </message>
+        <message>
+            <source>仅下载所选版本，跳过前置检查。</source>
+            <translation>Download selected version only; skip dependency check.</translation>
         </message>
         <message>
             <source>已保存垃圾回收器：%1</source>
@@ -21716,14 +21716,6 @@ Change its Java path in Instance settings or switch to Global.</translation>
             <translation>There are also %1 Agent file backups taking up %2. Once deleted, the matching Agent writes, repairs and installs can't be undone.</translation>
         </message>
         <message>
-            <source>删除回滚材料</source>
-            <translation>Delete rollback data</translation>
-        </message>
-        <message>
-            <source>另有 %1 项升级回滚材料，占 %2。删除后无法回滚这些原地升级。</source>
-            <translation>Upgrade rollback data also takes up %2 (items: %1). Once it's deleted, those in-place upgrades can't be rolled back.</translation>
-        </message>
-        <message>
             <source>保留</source>
             <translation>Keep</translation>
         </message>
@@ -21737,7 +21729,7 @@ Change its Java path in Instance settings or switch to Global.</translation>
         </message>
         <message>
             <source>清理缓存</source>
-            <translation>Clear cache</translation>
+            <translation>Clean up cache</translation>
         </message>
         <message>
             <source>将清理 %1 项缓存，释放 %2。
@@ -21746,6 +21738,14 @@ Change its Java path in Instance settings or switch to Global.</translation>
             <translation>Items to clear: %1. Space to free: %2.
 
 %3</translation>
+        </message>
+        <message>
+            <source>删除回滚数据</source>
+            <translation>Delete rollback data</translation>
+        </message>
+        <message>
+            <source>另有 %1 项升级回滚数据，占 %2。删除后无法回滚这些原地升级。</source>
+            <translation>Upgrade rollback data also takes up %2 (items: %1). Once it's deleted, those in-place upgrades can't be rolled back.</translation>
         </message>
         <message>
             <source>无法打开测试窗口</source>
@@ -25005,10 +25005,6 @@ Exit details: %4
             <translation>On download</translation>
         </message>
         <message>
-            <source>关闭依赖检查后，安装的模组可能因缺少依赖而无法运行。</source>
-            <translation>When off, installed mods may not run due to missing dependencies.</translation>
-        </message>
-        <message>
             <source>主题</source>
             <translation>Theme</translation>
         </message>
@@ -25130,7 +25126,7 @@ Exit details: %4
         </message>
         <message>
             <source>清理缓存…</source>
-            <translation>Clear cache…</translation>
+            <translation>Clean up cache…</translation>
         </message>
         <message>
             <source>游戏目录缓存</source>
@@ -25223,6 +25219,10 @@ Exit details: %4
         <message>
             <source>下载的文件</source>
             <translation>Downloaded files</translation>
+        </message>
+        <message>
+            <source>关闭前置检查后，安装的模组可能因缺少前置而无法运行。</source>
+            <translation>When off, installed mods may not run due to missing dependencies.</translation>
         </message>
         <message>
             <source>版本</source>
@@ -27280,6 +27280,10 @@ File ID: %1</translation>
             <translation>, pinned %1</translation>
         </message>
         <message>
+            <source>需确认：%1 未在%2中找到，不代表确定未安装。此步骤不会自动补装前置。</source>
+            <translation>Needs review: %1 wasn't found in %2, which doesn't mean it isn't installed. Dependencies aren't installed automatically here.</translation>
+        </message>
+        <message>
             <source>需确认：%1 已识别项目，但版本号未知。</source>
             <translation>Needs review: project %1 identified, but version is unknown.</translation>
         </message>
@@ -27448,12 +27452,20 @@ File ID: %1</translation>
 Download them together?</translation>
         </message>
         <message>
-            <source>全部下载</source>
-            <translation>Download all</translation>
+            <source>%1
+
+%2
+
+尚未核对实例中已安装的前置。确认一并下载？</source>
+            <translation>%1
+
+%2
+
+Installed dependencies in this instance haven't been checked. Download them together?</translation>
         </message>
         <message>
-            <source>补全依赖</source>
-            <translation>Install dependencies</translation>
+            <source>全部下载</source>
+            <translation>Download all</translation>
         </message>
         <message>
             <source>仅下载此项</source>
@@ -27474,10 +27486,6 @@ Download them together?</translation>
         <message>
             <source>%1：%2</source>
             <translation>%1: %2</translation>
-        </message>
-        <message>
-            <source>需确认：%1 未在%2中找到，不代表确定未安装。此步骤不会自动补装依赖。</source>
-            <translation>Needs review: %1 wasn't found in %2, which doesn't mean it isn't installed. Dependencies aren't installed automatically here.</translation>
         </message>
         <message>
             <source>%1 等 %2 项</source>
@@ -27536,20 +27544,12 @@ Download them together?</translation>
             <translation>This mod is missing required dependencies:</translation>
         </message>
         <message>
-            <source>%1
-
-%2
-
-尚未核对实例中已安装的依赖。确认一并下载？</source>
-            <translation>%1
-
-%2
-
-Installed dependencies in this instance haven't been checked. Download them together?</translation>
-        </message>
-        <message>
             <source>可以在设置中关闭此提示（设置 → 下载 → 下载时 →「检查前置模组」）。</source>
             <translation>Turn this off in Settings → Download → On download → Check dependencies.</translation>
+        </message>
+        <message>
+            <source>补全前置</source>
+            <translation>Install dependencies</translation>
         </message>
         <message>
             <source>以下前置无法一并下载：
@@ -30822,10 +30822,6 @@ Not supported by this preset category: %1.</translation>
             <translation>Instance running or file operation state changed; preview again.</translation>
         </message>
         <message>
-            <source>平台模组 %1 项；应用时联网检查发行版本、依赖和冲突，必要项无法确认则不安装。</source>
-            <translation>%1 platform mods; releases, dependencies, and conflicts are checked online when applying. Unconfirmed required items won't be installed.</translation>
-        </message>
-        <message>
             <source>%1 段，将改动 %2 项</source>
             <translation>%1 sections, %2 changes</translation>
         </message>
@@ -31238,6 +31234,10 @@ Not captured: %1</translation>
         <message>
             <source>（%1）</source>
             <translation> (%1)</translation>
+        </message>
+        <message>
+            <source>平台模组 %1 项；应用时联网检查发行版本、前置和冲突，必要项无法确认则不安装。</source>
+            <translation>%1 platform mods; releases, dependencies, and conflicts are checked online when applying. Unconfirmed required items won't be installed.</translation>
         </message>
         <message>
             <source>平台模组 %1 项（发行文件及前置待执行时确认）</source>
@@ -32167,8 +32167,8 @@ Not captured: %1</translation>
             <translation>The existing file has an ambiguous or duplicate project or release identity, so it wasn't overwritten automatically.</translation>
         </message>
         <message>
-            <source>已安装发行版的依赖身份尚未确认，不能当作前置已满足。</source>
-            <translation>The installed release's dependency identity isn't confirmed, so dependencies can't be treated as satisfied.</translation>
+            <source>已安装发行版的前置信息尚未确认，不能当作前置已满足。</source>
+            <translation>The installed release's dependency information isn't confirmed, so dependencies can't be treated as satisfied.</translation>
         </message>
     </context>
     <context>
@@ -34099,10 +34099,6 @@ Not captured: %1</translation>
             <translation>Installed release is incompatible with target game version or loader; not replaced automatically.</translation>
         </message>
         <message>
-            <source>尚未取得此必需依赖的版本列表。</source>
-            <translation>Haven't fetched version list for this required dependency.</translation>
-        </message>
-        <message>
             <source>尚未从平台取得下载信息，暂时无法下载。</source>
             <translation>Download info hasn't been fetched from platform; can't download now.</translation>
         </message>
@@ -34141,6 +34137,10 @@ Not captured: %1</translation>
         <message>
             <source>前置链超过 %1 层，未继续展开。</source>
             <translation>Dependency chain exceeds %1 levels; stopped resolving.</translation>
+        </message>
+        <message>
+            <source>尚未取得此必需前置的版本列表。</source>
+            <translation>Haven't fetched version list for this required dependency.</translation>
         </message>
         <message>
             <source>平台查询失败（网络或接口无响应）。</source>
@@ -34894,10 +34894,6 @@ Not captured: %1</translation>
             <translation>Can't confirm dependency release %1: %2</translation>
         </message>
         <message>
-            <source>模组依赖超过本次安全检查上限（256 项）。</source>
-            <translation>Mod dependencies exceed safety check limit (256 items).</translation>
-        </message>
-        <message>
             <source>部分前置项目的加载器声明未确认：%1</source>
             <translation>The loader declarations of some dependency projects aren't confirmed: %1</translation>
         </message>
@@ -34908,10 +34904,6 @@ Not captured: %1</translation>
         <message>
             <source>无法确认模组目录或预设状态，请重新预览；未继续下载或部署。</source>
             <translation>Can't confirm mods folder or preset state; preview again. Download and deployment stopped.</translation>
-        </message>
-        <message>
-            <source>正在检查已安装模组与预设依赖…</source>
-            <translation>Checking installed mods and preset dependencies…</translation>
         </message>
         <message>
             <source>已安装模组在检查期间发生变化，未写入；请刷新后重试。</source>
@@ -34980,6 +34972,14 @@ Not captured: %1</translation>
         <message>
             <source>必要模组或前置缺失、未知或冲突；未写入模组文件。</source>
             <translation>Required mods or dependencies are missing, unknown, or conflicting; no mod files written.</translation>
+        </message>
+        <message>
+            <source>模组前置超过本次安全检查上限（256 项）。</source>
+            <translation>Mod dependencies exceed safety check limit (256 items).</translation>
+        </message>
+        <message>
+            <source>正在检查已安装模组与预设的前置…</source>
+            <translation>Checking installed mods and preset dependencies…</translation>
         </message>
         <message>
             <source>模组「%1」要求精确前置版本，当前解析结果不满足，未写入模组。</source>
@@ -35362,20 +35362,6 @@ Back up the instance first. Continue?</translation>
             <translation>Cancel</translation>
         </message>
         <message>
-            <source>当前实例：%1
-目标：Minecraft %2 / %3 %4
-
-保留启用：%5&#x3000;替换适配版：%6&#x3000;禁用但保留文件：%7&#x3000;待确认：%8
-
-%9%10</source>
-            <translation>Current instance: %1
-Target: Minecraft %2 / %3 %4
-
-Keep enabled: %5 · Replace with adapted release: %6 · Disable (keep file): %7 · Unconfirmed: %8
-
-%9%10</translation>
-        </message>
-        <message>
             <source>更新当前实例：完整快照并校验后替换，保留回滚。</source>
             <translation>Update current instance: create and verify full snapshot before replacing, with rollback kept.</translation>
         </message>
@@ -35506,6 +35492,20 @@ Keep enabled: %5 · Replace with adapted release: %6 · Disable (keep file): %7 
         <message>
             <source>保留启用</source>
             <translation>Keep enabled</translation>
+        </message>
+        <message>
+            <source>当前实例：%1
+目标：Minecraft %2 / %3 %4
+
+保留启用：%5 · 替换适配版：%6 · 禁用但保留文件：%7 · 待确认：%8
+
+%9%10</source>
+            <translation>Current instance: %1
+Target: Minecraft %2 / %3 %4
+
+Keep enabled: %5 · Replace with adapted release: %6 · Disable (keep file): %7 · Unconfirmed: %8
+
+%9%10</translation>
         </message>
         <message>
             <source>
@@ -40586,10 +40586,6 @@ Close the app using the port, or change the port in General.</translation>
             <translation>See the Crash reports page for full details.</translation>
         </message>
         <message>
-            <source>请检查日志中对应类所属的模组，确认依赖已安装且与当前游戏版本兼容。</source>
-            <translation>Check the mod owning the class in the log; verify its dependencies and game version compatibility.</translation>
-        </message>
-        <message>
             <source>最近一份崩溃报告发生在模组注入阶段（Mixin）</source>
             <translation>Latest crash report occurred during mod injection (Mixin)</translation>
         </message>
@@ -40744,6 +40740,10 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>最近一份崩溃报告为缺类异常</source>
             <translation>Latest crash report shows a missing class exception</translation>
+        </message>
+        <message>
+            <source>请检查日志中对应类所属的模组，确认前置已安装且与当前游戏版本兼容。</source>
+            <translation>Check the mod owning the class in the log; verify its dependencies and game version compatibility.</translation>
         </message>
         <message>
             <source>报告通常会指明一个模组。请先单独移除该模组再启动，以确认原因。</source>
@@ -43029,12 +43029,6 @@ Back up the instance first. Continue anyway?</translation>
 </translation>
         </message>
         <message>
-            <source>快照：无（副本模式以源实例为回滚材料）
-</source>
-            <translation>Snapshot: None (copy mode uses source instance for rollback)
-</translation>
-        </message>
-        <message>
             <source>快照：%1（可恢复）
 </source>
             <translation>Snapshot: %1 (restorable)
@@ -43053,6 +43047,12 @@ Back up the instance first. Continue anyway?</translation>
         <message>
             <source>说明：%1</source>
             <translation>Details: %1</translation>
+        </message>
+        <message>
+            <source>快照：无（副本模式以源实例为回滚来源）
+</source>
+            <translation>Snapshot: None (copy mode uses source instance for rollback)
+</translation>
         </message>
         <message>
             <source>成功</source>

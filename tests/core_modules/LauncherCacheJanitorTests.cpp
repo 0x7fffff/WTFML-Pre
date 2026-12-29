@@ -513,7 +513,7 @@ void runBackupCacheJanitorTests() {
         const LauncherCacheJanitor::PromptPlan plan = LauncherCacheJanitor::planForPrompt(mixed);
         check(plan.safe.size() == 3 && plan.snapshots.size() == 1 && plan.filesBackups.size() == 1 &&
                   plan.rollback.size() == 1 && plan.skipped.size() == 2,
-              "备份清理：分堆 —— 工作区 / 暂存 / 报告一堆，快照一堆，Files 备份一堆，回滚材料一堆");
+              "备份清理：分堆 —— 工作区 / 暂存 / 报告一堆，快照一堆，Files 备份一堆，回滚数据一堆");
         check(plan.snapshots.constFirst().id == QStringLiteral("snapshot") &&
                   plan.filesBackups.constFirst().id == QStringLiteral("files") &&
                   plan.skipped.at(0).id == QStringLiteral("snapshot-blocked") &&
@@ -612,7 +612,7 @@ void runLauncherCacheJanitorTests() {
     writeFileAt(reportsRoot + QStringLiteral("/b.json"), QByteArray("{}"));
     writeFileAt(reportsRoot + QStringLiteral("/c.json.failure.txt"), QByteArray("boom"));
 
-    // 原地升级的回滚材料（已提交）与一份没走到头的事务。
+    // 原地升级的回滚数据（已提交）与一份没走到头的事务。
     const QString committedTxn = QStringLiteral("upgrade-tx-1");
     const QString committedDir = upgradesRoot + QLatin1Char('/') + committedTxn;
     writeFileAt(committedDir + QStringLiteral("/journal.json"),
@@ -667,9 +667,9 @@ void runLauncherCacheJanitorTests() {
     const auto *committedOriginal = itemFor(items, committedDir + QStringLiteral("/original"));
     const auto *committedReplaced = itemFor(items, committedDir + QStringLiteral("/replaced"));
     check(committedOriginal != nullptr && committedReplaced != nullptr,
-          "缓存清理：已提交事务的回滚材料列出来");
+          "缓存清理：已提交事务的回滚数据列出来");
     check(committedOriginal != nullptr && !committedOriginal->autoClean,
-          "缓存清理：回滚材料自动档不删");
+          "缓存清理：回滚数据自动档不删");
     check(itemFor(items, pendingDir + QStringLiteral("/original")) == nullptr,
           "缓存清理：没走到头的事务不动");
 
@@ -692,7 +692,7 @@ void runLauncherCacheJanitorTests() {
           "缓存清理：未知目录不碰");
     check(QFileInfo::exists(committedDir + QStringLiteral("/original/marker.txt")) &&
               QFileInfo::exists(pendingDir + QStringLiteral("/original/marker.txt")),
-          "缓存清理：回滚材料与未收尾事务都不碰");
+          "缓存清理：回滚数据与未收尾事务都不碰");
 
     // 只删点名的：清单里没有的路径一个字节都不动。
     LauncherCacheJanitor::Item stray;
@@ -707,7 +707,7 @@ void runLauncherCacheJanitorTests() {
               QFileInfo::exists(stray.path),
           "缓存清理：清单外的路径不删");
 
-    // 回滚材料由用户点名才删。
+    // 回滚数据由用户点名才删。
     QList<LauncherCacheJanitor::Item> rollbackRequest;
     for (const LauncherCacheJanitor::Item &item : items) {
         if (item.category == LauncherCacheJanitor::Category::UpgradeRollback) {
@@ -718,10 +718,10 @@ void runLauncherCacheJanitorTests() {
         LauncherCacheJanitor::clean(gameDir, rollbackRequest, options);
     check(rollbackResult.failed.isEmpty() && rollbackResult.removed.size() == 2 &&
               rollbackResult.freedBytes > 0,
-          "缓存清理：点名的回滚材料删掉并算出释放量");
+          "缓存清理：点名的回滚数据删掉并算出释放量");
     check(!QFileInfo::exists(committedDir + QStringLiteral("/original")) &&
               !QFileInfo::exists(committedDir + QStringLiteral("/replaced")),
-          "缓存清理：回滚材料已删");
+          "缓存清理：回滚数据已删");
     check(QFileInfo::exists(pendingDir + QStringLiteral("/original/marker.txt")),
           "缓存清理：没走到头的事务仍然不动");
 

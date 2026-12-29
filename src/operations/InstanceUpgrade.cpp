@@ -1207,14 +1207,14 @@ static Result rollbackImpl(const Request &r, bool verifyRetained,
     }
     if (!QDir().rename(retained, original)) {
         const bool putBack = !hadCurrent || QDir().rename(displaced, original);
-        result.problem = QCoreApplication::translate("InstanceUpgrade", "原目录未能恢复，恢复材料保留在 %1。%2")
+        result.problem = QCoreApplication::translate("InstanceUpgrade", "原目录未能恢复，恢复数据保留在 %1。%2")
             .arg(retained, putBack ? QString() : QCoreApplication::translate("InstanceUpgrade", "当前版本也保留在 replaced 目录中。"));
         return result;
     }
     result.rolledBack = true;
     result.rollbackAvailable = false;
     result.ok = writeJournal(r, "rolled_back", result.snapshotZip);
-    if (!result.ok) result.problem = QCoreApplication::translate("InstanceUpgrade", "原实例已恢复，但回滚记录未能更新；未删除恢复材料。");
+    if (!result.ok) result.problem = QCoreApplication::translate("InstanceUpgrade", "原实例已恢复，但回滚记录未能更新；未删除恢复数据。");
     return result;
 }
 
@@ -1579,7 +1579,7 @@ QStringList recoverInterrupted(const QString &gameDir) {
             continue;
         }
         if (state == QLatin1String("copy_rejected")) {
-            messages.append(QCoreApplication::translate("InstanceUpgrade", "更新副本发布后校验失败，材料保留在：%1")
+            messages.append(QCoreApplication::translate("InstanceUpgrade", "更新副本发布后校验失败，数据保留在：%1")
                                 .arg(transactionDir(r) + QStringLiteral("/rejected")));
             continue;
         }
