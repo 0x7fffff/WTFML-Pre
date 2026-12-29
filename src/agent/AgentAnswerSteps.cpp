@@ -187,8 +187,12 @@ QString stripInlineMarkers(const QString &text) {
             }
         }
         if (ch == QLatin1Char('*')) {
+            // `3*3` 是乘法：`*` 左右两边都是数字时它不是标记，原样留着（不然「3*3 的平台」会写成
+            // 「33 的平台」）。开头和结尾那一个 `*` 也按同一条判，所以只看左右各一个字。
+            const bool betweenDigits = i > 0 && text.at(i - 1).isDigit() && i + 1 < text.size() &&
+                                       text.at(i + 1).isDigit();
             const int end = text.indexOf(QLatin1Char('*'), i + 1);
-            if (end > i + 1) {
+            if (!betweenDigits && end > i + 1) {
                 out += stripInlineMarkers(text.mid(i + 1, end - i - 1));
                 i = end + 1;
                 continue;
@@ -210,11 +214,18 @@ QString stripInlineMarkers(const QString &text) {
 }
 
 /// 括号里**只有**物品编号（`命名空间:路径`）时连括号一起去掉：`沉重核心（minecraft:heavy_core）`
-/// → `沉重核心`。全角、半角括号都算，编号两边多出来的空格不管。不带冒号的括号（`信标（Beacon）`、
-/// `（game.recipes）`）不是编号，原样留着。
+/// → `沉重核心`。括号前面那一段空白一起去掉：`Heavy Core (minecraft:heavy_core) recipe`
+/// → `Heavy Core recipe`（不然英文句中留下两个空格、句尾多一个空格）。全角、半角括号都算，
+/// 括号里编号两边多出来的空格不管。
+///
+/// 编号的规矩：**命名空间小写字母开头**，路径只含小写字母、数字与 `_ . / -`、且**至少有一个
+/// 小写字母**。这条用来挡住长得像但**不是**编号的比例与时刻 —— `（1:8）`（坐标比例，下界坐标
+/// 就是这样写的）、`(12:30)`、`（xp:3）` 都原样留着；`ae2:16k_crafting_storage` 这种路径数字
+/// 开头、里面有字母的照旧认（它的命名空间是 `ae2`）。不带冒号的括号（`信标（Beacon）`、
+/// `（game.recipes）`）也不是编号。
 QString dropItemIdParens(const QString &text) {
     static const QRegularExpression idInParens(QStringLiteral(
-        R"(（\s*[A-Za-z0-9_.-]+:[A-Za-z0-9_./-]+\s*）|\(\s*[A-Za-z0-9_.-]+:[A-Za-z0-9_./-]+\s*\))"));  // i18n-ignore: 标点不是文案
+        R"([ \t]*(?:（[ \t]*[a-z][a-z0-9_.-]*:(?=[a-z0-9_./-]*[a-z])[a-z0-9_./-]+[ \t]*）|[ \t]*\([ \t]*[a-z][a-z0-9_.-]*:(?=[a-z0-9_./-]*[a-z])[a-z0-9_./-]+[ \t]*\)))"));  // i18n-ignore: 标点不是文案
     QString out = text;
     out.replace(idInParens, QString());
     return out;

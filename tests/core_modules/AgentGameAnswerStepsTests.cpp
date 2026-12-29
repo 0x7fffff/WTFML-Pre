@@ -314,6 +314,53 @@ void runAgentGameAnswerStepsTests() {
             check(italic.summary == QStringLiteral("别 用下界之星合成信标。"),
                   "结论：斜体与链接都只留文字", italic.summary);
 
+            // 长得像编号但不是：比例与时刻必须原样留着（下界坐标就是这么写的）。
+            const auto summaryOf = [](const QString &line) {
+                return AgentAnswerSteps::split(line + QStringLiteral("\n"), /*finished=*/true).summary;
+            };
+            check(summaryOf(QStringLiteral("按坐标比例（1:8）换算主世界和下界。")) ==
+                      QStringLiteral("按坐标比例（1:8）换算主世界和下界。"),
+                  "★ 结论：（1:8）是坐标比例，不是物品编号 —— 原样留着",
+                  summaryOf(QStringLiteral("按坐标比例（1:8）换算主世界和下界。")));
+            check(summaryOf(QStringLiteral("每天(12:30)服务器重启一次。")) ==
+                      QStringLiteral("每天(12:30)服务器重启一次。"),
+                  "★ 结论：(12:30) 是时刻，不是物品编号 —— 原样留着",
+                  summaryOf(QStringLiteral("每天(12:30)服务器重启一次。")));
+            check(summaryOf(QStringLiteral("惩罚（xp:3）那种写法也不删。")) ==
+                      QStringLiteral("惩罚（xp:3）那种写法也不删。"),
+                  "★ 结论：（xp:3）的路径没有字母，不当物品编号（后边不是字母）",
+                  summaryOf(QStringLiteral("惩罚（xp:3）那种写法也不删。")));
+
+            // 命名空间小写字母开头就行、路径数字开头但里面有字母也要认（`ae2:16k_crafting_storage`）。
+            check(summaryOf(QStringLiteral("AE2 的 16K 元件（ae2:16k_crafting_storage）存东西。")) ==
+                      QStringLiteral("AE2 的 16K 元件存东西。"),
+                  "★ 结论：ae2:16k_crafting_storage 这种数字开头的路径照旧算编号",
+                  summaryOf(QStringLiteral("AE2 的 16K 元件（ae2:16k_crafting_storage）存东西。")));
+
+            // 英文句子：括号前面的那个空格一起去掉，句中不留两个空格、句尾不留一个。
+            check(summaryOf(QStringLiteral("A Heavy Core (minecraft:heavy_core) recipe needs iron.")) ==
+                      QStringLiteral("A Heavy Core recipe needs iron."),
+                  "★ 结论：英文句中的编号括号连前面那一段空白一起去掉（不留两个空格）",
+                  summaryOf(QStringLiteral("A Heavy Core (minecraft:heavy_core) recipe needs iron.")));
+            check(summaryOf(QStringLiteral("You need a Heavy Core (minecraft:heavy_core)")) ==
+                      QStringLiteral("You need a Heavy Core"),
+                  "★ 结论：英文句尾的编号括号去掉之后不留多余空格",
+                  summaryOf(QStringLiteral("You need a Heavy Core (minecraft:heavy_core)")));
+
+            // 数字两边的 `*` 是乘法，不当记号（`3*3 的平台` 不许写成 `33 的平台`）。
+            check(summaryOf(QStringLiteral("先摆 3*3 的平台和 5*5 的坑，再放信标。")) ==
+                      QStringLiteral("先摆 3*3 的平台和 5*5 的坑，再放信标。"),
+                  "★★ 结论：3*3 与 5*5 原样留着（数字两边的 * 不是斜体记号）",
+                  summaryOf(QStringLiteral("先摆 3*3 的平台和 5*5 的坑，再放信标。")));
+            check(summaryOf(QStringLiteral("**3*3** 的坑要挖三格深。")) ==
+                      QStringLiteral("3*3 的坑要挖三格深。"),
+                  "★ 结论：加粗里的 3*3 照同一条规则（粗体去掉、内层的 * 留着）",
+                  summaryOf(QStringLiteral("**3*3** 的坑要挖三格深。")));
+            check(summaryOf(QStringLiteral("*别* 用 3*3 的坑。")) ==
+                      QStringLiteral("别 用 3*3 的坑。"),
+                  "★ 结论：真斜体照旧，旁边的乘法不受影响",
+                  summaryOf(QStringLiteral("*别* 用 3*3 的坑。")));
+
             // 流式写到一半：这一帧的结论照样是纯文字（不等到写完整份才去记号）。
             const AgentAnswer halfway = AgentAnswerSteps::split(marked, /*finished=*/false);
             check(halfway.summary == QStringLiteral("沉重核心不会自然生成，见MC百科。"),

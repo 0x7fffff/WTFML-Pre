@@ -805,7 +805,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 - `src/controllers/GameWindowTracker`：每 100 毫秒看一次前台窗口，按进程号（沿父进程链）认回会话，给出游戏画面的逻辑坐标；不记窗口句柄，1.12.2 按 F11 重建窗口也跟得上。被全屏置顶的游戏盖住时用 `SetWindowPos(HWND_TOPMOST, … SWP_NOACTIVATE)` 重新抬上来。
 - `src/controllers/GameAskController`：把 `AgentController` 的 `hud*` 信号按回合归到某一次游戏。`gameTurnStarting` 只在 `sendFromGame()` 真要发出时发，之后的回答归这次游戏，直到这一轮收尾或启动器里另发一句；没有这个信号的回合不出卡片。只服务带上了模组的那一趟启动（`GameBridge::hasSession()`，不等模组连上）。
 - `src/agent/GameAskDeck`：这次游戏的几份答案怎么翻页、收起，纯状态，只在内存里，游戏结束就清。
-- `src/agent/AgentAnswerSteps`：把模型写的 Markdown 切成「结论 + 分步 + 来源」。结论与标题按纯文字画（界面直接画字、不走 Markdown 渲染），所以那里去掉行内记号：反引号、`**`、`*` 去掉只留字，Markdown 链接只留链接文字，括号里只有物品编号（`命名空间:路径`，全角和半角括号都算）时连括号一起去掉，不在括号里的编号只去反引号；正文原样留着。`assets/agent/skills/in-game.md` 因此要求写物品名、不写编号，编号只写在 `[[recipe:…]]` 里。
+- `src/agent/AgentAnswerSteps`：把模型写的 Markdown 切成「结论 + 分步 + 来源」。结论与标题按纯文字画（界面直接画字、不走 Markdown 渲染），所以那里去掉行内记号：反引号、`**`、`*` 去掉只留字（数字两边的 `*` 不算记号，`3*3` 原样留着），Markdown 链接只留链接文字，括号里只有物品编号（`命名空间:路径`：命名空间小写字母开头、路径含小写字母；全角和半角括号都算）时连括号与它前面那段空白一起去掉，不在括号里的编号只去反引号；正文原样留着。`assets/agent/skills/in-game.md` 因此要求写物品名、不写编号，编号只写在 `[[recipe:…]]` 里。
 - `ui/GameAskOverlay`：小方与卡片，只画 `GameAskView`。
 - 物品图标由 `GameAskController::setIconLoader()` 注入，主窗口接的是 `ItemIcons`（`src/manage/ItemIcons.hpp`），按前台那个实例的 jar 后台画；没给到的物品写名称。
 - 同时开着几个游戏时，`GameBridge::activate()` 让 `game.*` 工具查刚提问的那一个。
