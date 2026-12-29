@@ -513,6 +513,8 @@ int UiColumnProportionsChecks(QComboBox * &installed, QPushButton * &startBtn, Q
 int UiSettingsLayoutChecks(MainWindowUI &ui, QTabWidget * &tabs);
 int UiInstanceGroupingChecks(MainWindowUI &ui, QTreeWidget * &instanceList);
 int UiGroupEditorChecks();
+/// 设置「启动器数据」那一组（#519）：清理缓存按类别分堆、一堆问一次；「自动清理旧备份」开关。
+int UiCacheCleanCheck();
 int UiInstanceOverridesChecks();
 int UiContentPagesChecks();
 int UiServerPageChecks(InstanceSettingsDialog &dialog);

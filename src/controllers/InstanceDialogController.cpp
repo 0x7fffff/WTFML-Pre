@@ -2311,6 +2311,9 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
             [this, &targetId]() { m_owner->snapshotInstance(targetId); });
     connect(&dialog, &InstanceSettingsDialog::inspectRecoveryRequested, m_owner,
             [this] { m_owner->m_backupController->inspectRecovery(); });
+    // 「打开快照文件夹」（#519）：`openBackupFolder()` 的 `Kind::Instance` 那一档原来没有调用点。
+    connect(&dialog, &InstanceSettingsDialog::openSnapshotFolderRequested, m_owner,
+            [this] { m_owner->openBackupFolder(BackupFiles::Kind::Instance); });
     // 多捕一个 &dialog：还原会把整个实例目录换掉，那一页控件的值全是旧的 ——
     // BackupController 收尾时要能把它禁用 / 收掉（理由见 restoreInstance() 那段 ★）。
     connect(&dialog, &InstanceSettingsDialog::restoreSnapshotRequested, m_owner,

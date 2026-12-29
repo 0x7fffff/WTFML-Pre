@@ -1797,6 +1797,9 @@ signals:
      */
     void restoreSnapshotRequested();
     void inspectRecoveryRequested();
+    /// 用户点了备份与操作页那颗「打开快照文件夹」（#519）：开的是实例快照所在的备份目录，
+    /// 只读、不碰盘。哪一档目录由接的人决定（`MainWindow::openBackupFolder(Kind::Instance)`）。
+    void openSnapshotFolderRequested();
     void gameDefaultsRequested(GameDefaultsAction action);
 
     /**

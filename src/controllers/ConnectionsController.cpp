@@ -924,6 +924,8 @@ void ConnectionsController::setup() {
             &MainWindow::onClearLauncherCache);
     connect(m_owner->m_ui->getClearGameDirCacheButton(), &QPushButton::clicked, m_owner,
             &MainWindow::onClearGameDirCache);
+    connect(m_owner->m_ui->getAutoCleanProgramBackupsCheck(), &QCheckBox::toggled, m_owner,
+            &MainWindow::onAutoCleanProgramBackupsChanged);
     connect(m_owner->m_ui->getFirstRunTestButton(), &QPushButton::clicked, m_owner,
             &MainWindow::onOpenFirstRunTest);
     connect(m_owner->m_ui->getDownloadSourceCombo(), &QComboBox::currentIndexChanged, m_owner,

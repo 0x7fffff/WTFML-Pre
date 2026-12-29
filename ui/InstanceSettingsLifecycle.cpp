@@ -357,7 +357,8 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
         };
         int commandWidth = 160;
         for (const QString &name : {createSnapshotButtonName(), restoreSnapshotButtonName(),
-                 QStringLiteral("inspectRecoveryButton"), copyButtonName(), exportButtonName(),
+                 QStringLiteral("inspectRecoveryButton"), QStringLiteral("instanceOpenSnapshotFolderButton"),
+                 copyButtonName(), exportButtonName(),
                  deleteButtonName(), integrityCheckButtonName(), repairFilesButtonName()}) {
             // 34 = 次要 / 危险按钮左右各 16 的内边距加 1px 边。
             if (auto *button = findChild<QPushButton *>(name))
@@ -420,6 +421,14 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
             buttonRow({findChild<QPushButton *>(createSnapshotButtonName()),
                        findChild<QPushButton *>(restoreSnapshotButtonName()),
                        findChild<QPushButton *>(QStringLiteral("inspectRecoveryButton"))});
+            // 「打开快照文件夹」单独一行（#519）：`MainWindow::openBackupFolder()` 早就有
+            // `Kind::Instance` 那一档，只是没有入口。它只开目录、不碰盘。
+            auto *openSnapshots = new QPushButton(tr("打开快照文件夹"), page);
+            openSnapshots->setObjectName(QStringLiteral("instanceOpenSnapshotFolderButton"));
+            openSnapshots->setToolTip(tr("打开这个实例快照所在的备份目录。"));
+            connect(openSnapshots, &QPushButton::clicked, this,
+                    &InstanceSettingsDialog::openSnapshotFolderRequested);
+            buttonRow({openSnapshots});
             section(tr("自定义键位与选项"));
             const auto defaultButton = [this, page](const QString &text, const QString &name, GameDefaultsAction operation) {
                 auto *button = new QPushButton(text, page);

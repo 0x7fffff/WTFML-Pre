@@ -420,27 +420,6 @@ MainWindow::MainWindow(QWidget *parent)
                     }
                 });
     }
-    // #471：启动时保守回收当前游戏目录里「确定没人要」的缓存 —— 已结束事务留下的智能体
-    // 工作区副本（默认留 7 天）和过期的 UUID 暂存。后台跑，只写一行日志，不弹窗。
-    // 升级回滚材料不在这一档：那是原地升级的回滚依据，只由用户在设置里点名删。
-    {
-        auto *janitor = new QFutureWatcher<LauncherCacheJanitor::CleanResult>(this);
-        connect(janitor, &QFutureWatcher<LauncherCacheJanitor::CleanResult>::finished, this,
-                [this, janitor] {
-                    const LauncherCacheJanitor::CleanResult result = janitor->result();
-                    janitor->deleteLater();
-                    if (result.removed.isEmpty() && result.failed.isEmpty()) return;
-                    if (!result.removed.isEmpty()) {
-                        appendLog(tr("已自动清理 %1 项缓存。").arg(result.removed.size()));
-                    }
-                    for (const QString &path : result.failed) {
-                        appendLog(tr("缓存未能清理：%1").arg(QDir::toNativeSeparators(path)));
-                    }
-                });
-        janitor->setFuture(QtConcurrent::run([] {
-            return LauncherCacheJanitor::autoClean(AppPaths::minecraftDir());
-        }));
-    }
     m_installPage = new InstallPageController(this);
     // 服务端**起 / 停 / 退出之后怎么办**那一套（见 `controllers/ServerRunController.hpp`）。
     // 它不拥有进程 —— 进程的账在 `m_serverWorkspace` 里，这一层只按 id 去问。
@@ -677,6 +656,38 @@ MainWindow::MainWindow(QWidget *parent)
             [this](const QString &key, const QJsonValue &value, QString *problem) {
                 return m_agentLauncherHost != nullptr &&
                        m_agentLauncherHost->applySetting(key, value, nullptr, problem);
+            },
+            // 「删除一份快照…」（#519）：判据全在 `LauncherCacheJanitor`（被升级事务引用的、
+            // 认不出的、实例正在跑的、备份任务在跑的都删不掉）。判据输入在主线程上取，
+            // 扫与删（读 zip 清单要起一次 PowerShell）在后台线程里跑。
+            [this](const QString &zipPath, std::function<void(bool, const QString &)> done) {
+                const QString gameDir = AppPaths::minecraftDir();
+                const LauncherCacheJanitor::Options options = cacheJanitorOptions();
+                auto *watcher = new QFutureWatcher<QString>(this);
+                connect(watcher, &QFutureWatcher<QString>::finished, this, [watcher, done] {
+                    const QString problem = watcher->result();
+                    watcher->deleteLater();
+                    done(problem.isEmpty(), problem);
+                });
+                watcher->setFuture(QtConcurrent::run([gameDir, options, zipPath]() -> QString {
+                    const QList<LauncherCacheJanitor::Item> items =
+                        LauncherCacheJanitor::scan(gameDir, options);
+                    for (const LauncherCacheJanitor::Item &item : items) {
+                        if (item.category != LauncherCacheJanitor::Category::InstanceSnapshot) continue;
+                        if (QString::compare(QDir::cleanPath(item.path), QDir::cleanPath(zipPath),
+                                             Qt::CaseInsensitive) != 0) {
+                            continue;
+                        }
+                        if (!item.reclaimable) return item.reason;
+                        const LauncherCacheJanitor::CleanResult result =
+                            LauncherCacheJanitor::clean(gameDir, {item}, options);
+                        if (result.removed.isEmpty()) {
+                            return QCoreApplication::translate("MainWindow", "这份快照现在不能删除。");
+                        }
+                        return QString();
+                    }
+                    return QCoreApplication::translate("MainWindow", "没有找到这份快照。");
+                }));
             }},
         this);
     m_serverPingController = new ServerPingController(
@@ -1261,6 +1272,33 @@ MainWindow::MainWindow(QWidget *parent)
     // 找 Java 用的都是它。**必须在 refreshInstalledVersions() 之前**，那个函数扫的
     // 就是这个根目录。左边那张列表此刻还没有条目可选，所以要挡着信号灌。
     applyCurrentFolderToPaths();
+    // #471 / #519：启动时保守回收当前游戏目录里「确定没人要」的缓存 —— 已结束事务留下的
+    // 智能体工作区副本（默认留 7 天）、过期的 UUID 暂存，以及（设置开着时）程序自己做的
+    // 旧备份。后台跑，只写日志，不弹窗。升级回滚材料不在这一档：那是原地升级的回滚依据，
+    // 只由用户在设置里点名删。
+    //
+    // 放在这一句之后：`applyCurrentFolderToPaths()` 刚把上次没关的游戏进程接回来
+    // （`adoptRecordedSessions()`），`cacheJanitorOptions()` 要拿得到「谁在跑」那一份。
+    {
+        const LauncherCacheJanitor::Options options = cacheJanitorOptions();
+        const QString gameDir = AppPaths::minecraftDir();
+        auto *janitor = new QFutureWatcher<LauncherCacheJanitor::CleanResult>(this);
+        connect(janitor, &QFutureWatcher<LauncherCacheJanitor::CleanResult>::finished, this,
+                [this, janitor] {
+                    const LauncherCacheJanitor::CleanResult result = janitor->result();
+                    janitor->deleteLater();
+                    if (result.removed.isEmpty() && result.failed.isEmpty()) return;
+                    if (!result.removed.isEmpty()) {
+                        appendLog(tr("已自动清理 %1 项缓存。").arg(result.removed.size()));
+                    }
+                    for (const QString &path : result.failed) {
+                        appendLog(tr("缓存未能清理：%1").arg(QDir::toNativeSeparators(path)));
+                    }
+                });
+        janitor->setFuture(QtConcurrent::run([gameDir, options] {
+            return LauncherCacheJanitor::autoClean(gameDir, options);
+        }));
+    }
     refreshFolderList();
     // 上次那本任务账读回来（只存摘要与错误；**没跑完的标成"已中断"，不假装继续**）。
     //
