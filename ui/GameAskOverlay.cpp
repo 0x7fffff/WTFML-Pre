@@ -509,6 +509,11 @@ private:
         return y;
     }
 
+    /// 收成一行时最多几行：出错原因和等确认那句宁可折行。
+    static int lineLimit(GameAskView::Mood mood) {
+        return mood == GameAskView::Mood::Failed ? 3 : mood == GameAskView::Mood::Confirm ? 2 : 1;
+    }
+
     bool rotates() const {
         const GameAskView &view = m_owner->m_view;
         return view.card && std::any_of(view.recipes.cbegin(), view.recipes.cend(), [](const GameAskRecipe &r) {
@@ -633,13 +638,15 @@ private:
         if (!view.summary.isEmpty()) {
             const QFont f = font(18, false, 13);
             const qreal pad = 12 * u;
-            const qreal h = text(nullptr, view.summary, f, {}, {}, width - 2 * pad, 2) + 14 * u;
+            // 结论和来源不限行：放不下时整段能滚。QTextLayout 只认 U+2028 换行。
+            const QString summary = QString(view.summary).replace(QLatin1Char('\n'), QChar(QChar::LineSeparator));
+            const qreal h = text(nullptr, summary, f, {}, {}, width - 2 * pad) + 14 * u;
             if (p != nullptr) {
                 p->setPen(Qt::NoPen);
                 p->setBrush(alpha(m_t.primary, 0.15));
                 p->drawRoundedRect(QRectF(0, y, width, h), 8 * u, 8 * u);
-                text(p, view.summary, f, m_t.accentInk.isValid() ? m_t.accentInk : m_t.primary,
-                     QPointF(pad, y + 7 * u), width - 2 * pad, 2);
+                text(p, summary, f, m_t.accentInk.isValid() ? m_t.accentInk : m_t.primary,
+                     QPointF(pad, y + 7 * u), width - 2 * pad);
             }
             y += h + 14 * u;
         }
@@ -652,8 +659,10 @@ private:
             QTextDocument doc;
             doc.setDocumentMargin(0);
             doc.setDefaultFont(font(kBodyPx, false, kBodyMinPx));
+            // 圆点和编号画在正文左边：缩进要放得下两位数的编号。
+            doc.setIndentWidth(QFontMetricsF(doc.defaultFont()).horizontalAdvance(QStringLiteral("00. ")));
             doc.setDefaultStyleSheet(QStringLiteral("a{color:%1;text-decoration:none} p{margin:0 0 6px 0} "
-                                                    "ol,ul{margin:0 0 4px 0;-qt-list-indent:0}")
+                                                    "ol,ul{margin:0 0 4px 0;-qt-list-indent:1} li{margin:0 0 4px 0}")
                                          .arg(m_t.primary.name()));
             doc.setHtml(AgentMarkdown::toHtml(view.body));
             for (QTextBlock block = doc.begin(); block.isValid(); block = block.next()) {
@@ -680,7 +689,7 @@ private:
         if (!view.source.isEmpty()) {
             y += 6 * u;
             y += text(p, QCoreApplication::translate("GameAskOverlay", "来源：%1").arg(view.source), font(15), m_t.secondary,
-                      QPointF(0, y), width, 2);
+                      QPointF(0, y), width);
         }
         return y;
     }
@@ -693,8 +702,8 @@ private:
         if (!view.card) {
             const qreal padX = 14 * u, padY = 8 * u;
             qreal widest = 0;
-            const int lines = view.mood == GameAskView::Mood::Failed ? 3 : 1;
-            const qreal h = text(nullptr, view.line, font(17, false, 13), {}, {}, width - 2 * padX, lines, 1.35, &widest);
+            const qreal h = text(nullptr, view.line, font(17, false, 13), {}, {}, width - 2 * padX, lineLimit(view.mood),
+                                 1.35, &widest);
             return {std::ceil(widest + 2 * padX + 1), std::ceil(h + 2 * padY)};
         }
         const qreal inner = width - 40 * u;
@@ -726,7 +735,7 @@ private:
                                                                           : m_t.text;
             if (m_hot == Button::Line) p.fillRect(QRectF(QPointF(), size), alpha(Qt::white, 0.06));
             text(&p, view.line, font(17, false, 13), tone, QPointF(14 * u, 8 * u), size.width() - 28 * u,
-                 view.mood == GameAskView::Mood::Failed ? 3 : 1);
+                 lineLimit(view.mood));
             m_hits.append({Button::Line, QRectF(QPointF(), size)});
             return;
         }
@@ -777,11 +786,17 @@ private:
                                                        : QCoreApplication::translate("GameAskOverlay", "收起");
         };
         struct Spec { Button id; QString label, key; bool enabled; };
+        // 按下去先滚、到头才翻（`scrollBy()` 不足 1 像素算到头）：还能滚的那一头照实写。
+        const bool above = m_scroll >= 1.0, below = m_flowHeight - m_viewHeight - m_scroll >= 1.0;
         const Spec specs[] = {
-            {Button::Prev, label(view.prevTurn, QCoreApplication::translate("GameAskOverlay", "上一步"),
-                                 QCoreApplication::translate("GameAskOverlay", "上一个回答")), view.prevKey, true},
-            {Button::Next, label(view.nextTurn, QCoreApplication::translate("GameAskOverlay", "下一步"),
-                                 QCoreApplication::translate("GameAskOverlay", "下一个回答")), view.nextKey, view.nextEnabled}};
+            {Button::Prev, above ? QCoreApplication::translate("GameAskOverlay", "向上滚动")
+                                 : label(view.prevTurn, QCoreApplication::translate("GameAskOverlay", "上一步"),
+                                         QCoreApplication::translate("GameAskOverlay", "上一个回答")),
+             view.prevKey, true},
+            {Button::Next, below ? QCoreApplication::translate("GameAskOverlay", "向下滚动")
+                                 : label(view.nextTurn, QCoreApplication::translate("GameAskOverlay", "下一步"),
+                                         QCoreApplication::translate("GameAskOverlay", "下一个回答")),
+             view.nextKey, below || view.nextEnabled}};
         const qreal capHeight = fm.height() + 4 * u, padX = 7 * u, gap = 7 * u;
         const auto capText = [&](const QString &key) { return fm.elidedText(key, Qt::ElideRight, 64 * u + 12); };
         const auto capWidth = [&](const QString &key) {

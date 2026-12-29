@@ -228,14 +228,18 @@ QString toHtml(const QString &markdown) {
         const bool bullet = trimmed.startsWith(QLatin1String("- ")) ||
                             trimmed.startsWith(QLatin1String("* "));
         // 有序列表「1. 」「2) 」：模型最常给的分步写法，不认就会挤成一段。
-        static const QRegularExpression numbered(QStringLiteral(R"(^\d{1,3}[.)] )"));
+        static const QRegularExpression numbered(QStringLiteral(R"(^(\d{1,3})[.)] )"));
         const QRegularExpressionMatch number = numbered.match(trimmed);
         if (bullet || number.hasMatch()) {
             flushParagraph();
             if (inList && ordered != !bullet) closeList();
             if (!inList) {
                 ordered = !bullet;
-                html += ordered ? QStringLiteral("<ol>") : QStringLiteral("<ul>");
+                // 被空行或说明段落隔开的编号照原文的号接着排，不从 1 重来。
+                const int start = ordered ? number.captured(1).toInt() : 1;
+                html += !ordered   ? QStringLiteral("<ul>")
+                        : start == 1 ? QStringLiteral("<ol>")
+                                     : QStringLiteral("<ol start=\"%1\">").arg(start);
                 inList = true;
             }
             const QString item = bullet ? trimmed.mid(2) : trimmed.mid(number.capturedLength());

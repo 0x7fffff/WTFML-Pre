@@ -159,10 +159,33 @@ void checkTileSettles() {
     Anim::setEnabled(false);
 }
 
+/// 正文放不下：写到一半右键本来不可用，只要还能往下滚就可用。
+void checkScrollButton() {
+    GameAskOverlay overlay;
+    overlay.setBounds(QRect(0, 0, 854, 480));
+    GameAskView view;
+    view.card = true;
+    view.body = QStringLiteral("很长的正文。").repeated(80);
+    view.writing = true;
+    view.nextEnabled = false;
+    overlay.setView(view);
+    overlay.setShown(true);
+    const auto next = [&] { return overlay.buttonRect(GameAskOverlay::Button::Next); };
+    check(!next().isEmpty(), "游戏内提问：写到一半还能往下滚时右键可用");
+    for (int i = 0; i < 20 && overlay.scrollBody(1); ++i) {}
+    check(next().isEmpty(), "游戏内提问：滚到头、下一步还没写时右键不可用");
+}
+
 }  // namespace
 
 void runGameAskChecks(MainWindow &window) {
     checkTileSettles();
+    checkScrollButton();
+    {
+        HudWindow fresh;
+        const int inset = fresh.brandRect().x() - fresh.geometry().left();
+        check(inset > 0, "游戏内提问：没显示过的对话框也量得准 W 的位置", QString::number(inset));
+    }
     using Mood = GameAskView::Mood;
     using Button = GameAskOverlay::Button;
     using Turn = GameAskView::Turn;
@@ -231,6 +254,9 @@ void runGameAskChecks(MainWindow &window) {
     mod.ask(QStringLiteral("信标怎么做"));
     check(waitUntil([&] { return model->starts == startsBefore + 1; }) && view().mood == Mood::Thinking && !view().line.isEmpty(),
           "游戏内提问：提问后小方转为思考，旁边一行状态", view().line);
+    emit agent->hudToolStatus(QStringLiteral("查游戏里的配方…"));
+    emit agent->hudToolStatus(QString());
+    check(view().line == QStringLiteral("查询完成，正在整理…"), "游戏内提问：查完之后等模型时写明", view().line);
     auto *think = overlay->tileWindow()->findChild<QVariantAnimation *>(QStringLiteral("gameAskThink"));
     check(think != nullptr && (think->state() == QAbstractAnimation::Running) == Anim::enabled(), "游戏内提问：思考时小方在动");
     if (think != nullptr) {

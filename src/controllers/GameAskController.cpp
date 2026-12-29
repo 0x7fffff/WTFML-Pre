@@ -127,8 +127,10 @@ GameAskController::GameAskController(AgentController *agent, GameBridge *bridge,
     connect(m_agent, &AgentController::gameTurnStarting, this, &GameAskController::beginTurn);
     connect(m_agent, &AgentController::hudMessage, this, &GameAskController::onMessage);
     connect(m_agent, &AgentController::hudStreaming, this, &GameAskController::onStreaming);
-    connect(m_agent, &AgentController::hudToolStatus, this, [this](const QString &text) {
+    connect(m_agent, &AgentController::hudToolStatus, this, [this](const QString &text, bool mutating) {
         m_tool = text;
+        m_textAtTool = m_text;
+        m_looked = m_looked || (!text.isEmpty() && !mutating);
         refresh();
     });
     connect(m_agent, &AgentController::hudApproval, this, [this] {
@@ -263,6 +265,8 @@ void GameAskController::beginTurn(const QString &key) {
     m_error.clear();
     m_notice.clear();
     m_tool.clear();
+    m_looked = false;
+    m_textAtTool.clear();
     if (Session *session = byKey(key)) {
         session->problem.clear();
         session->answeredInDialog = false;
@@ -376,7 +380,9 @@ GameAskView GameAskController::viewOf(const Session &session) const {
     view.mood = running ? (m_confirming ? Mood::Confirm : Mood::Thinking)
                 : !session.problem.isEmpty() ? Mood::Failed
                                              : Mood::Idle;
-    const QString confirm = tr("需要确认，点击小方查看");
+    const QString confirm = tr("需要确认，请按 Esc 后点击小方");
+    // 查过东西之后再等模型，写明查完了：否则又回到「正在思考…」，半分钟看不出进展。
+    const QString waiting = m_looked ? tr("查询完成，正在整理…") : tr("正在思考…");
     if (!deck.ready() || deck.collapsed()) {
         if (!session.problem.isEmpty()) view.line = session.problem;
         else if (running && m_confirming) view.line = confirm;
@@ -387,7 +393,8 @@ GameAskView GameAskController::viewOf(const Session &session) const {
                             ? tr("第 %1 步　%2").arg(deck.index() + 1).arg(title)
                             : tr("%1 / %2　%3").arg(deck.index() + 1).arg(deck.count()).arg(title);
         } else if (running) {
-            view.line = !m_tool.isEmpty() ? m_tool : m_text.isEmpty() ? tr("正在思考…") : tr("正在写第 1 步…");
+            // 工具之前那几句开场白不算在写答案。
+            view.line = !m_tool.isEmpty() ? m_tool : m_text == m_textAtTool ? waiting : tr("正在写第 1 步…");
         }
         return view;
     }
@@ -413,7 +420,7 @@ GameAskView GameAskController::viewOf(const Session &session) const {
         view.note = confirm;
         view.noteWarns = true;
     } else if (running && deck.hasNewer()) {  // 新的一问还在写，回来看前面的答案
-        view.note = m_tool.isEmpty() ? tr("正在思考…") : m_tool;
+        view.note = m_tool.isEmpty() ? waiting : m_tool;
     }
     const QJsonObject keys = m_bridge->keys(session.key);
     view.prevKey = keys.value(QStringLiteral("prev")).toString();
