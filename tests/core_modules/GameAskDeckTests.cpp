@@ -92,4 +92,19 @@ void runGameAskDeckTests() {
     deck.begin();
     deck.setAnswer(answer("一句话就够。", true), true);
     check(deck.ready() && deck.summary().isEmpty() && deck.count() == 1, "没有分步：整段一张，不重复给结论");
+
+    // ---- imageIds：当前这份答案所有步骤的图片编号（还没翻到的也算，重复的只留一个） ----
+    GameAskDeck pictures;
+    pictures.begin();
+    pictures.setAnswer(answer("搭刷铁机。\n\n### 甲\n做甲。\n[[image:aaaaaa]]\n\n"
+                              "### 乙\n做乙。\n[[image:bbbbbb]]\n[[image:cccccc]]\n\n"
+                              "### 丙\n做丙。\n[[image:aaaaaa]]\n\n### 丁\n做丁。", true),
+                       true);
+    check(pictures.imageIds() == QStringList({QStringLiteral("aaaaaa"), QStringLiteral("bbbbbb")}),
+          "图片编号：当前这份答案每一步的编号都在（只认第一张、重复的只留一个）",
+          pictures.imageIds().join(QLatin1Char(',')));
+    pictures.prev();
+    check(pictures.imageIds().size() == 2, "图片编号：没翻到那一步也先给出来");
+    pictures.begin();
+    check(pictures.imageIds().isEmpty(), "图片编号：新的一问还没写出答案时是空表");
 }
