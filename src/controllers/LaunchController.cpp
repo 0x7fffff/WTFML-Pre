@@ -11,6 +11,7 @@
 #include "controllers/ImportController.hpp"
 #include "controllers/InstancePagesController.hpp"
 #include "launcher/AsciiPathAlias.hpp"
+#include "launcher/InstanceGameArguments.hpp"
 #include "launcher/LauncherManager.hpp"
 #include "launcher/LaunchWrapper.hpp"
 #include "manage/VersionManager.hpp"
@@ -237,9 +238,9 @@ QStringList LaunchController::launchArguments(const QString &versionId, const QJ
     // NOTE: 这里**自己再读一次 meta**（上面合成 Java 那一份时已经读过一次）。宁可贵这一下
     // 也不把窗口这一组值沿着两处调用点传进来：那样每加一个有实例覆盖的设置项，都要
     // 再改一次 launchArguments 的签名和那两个调用点。
+    const QJsonObject meta = m_owner->m_versionManager->versionMeta(versionId);
     const GameWindowSettings window =
-        resolveGameWindow(m_owner->m_settings->gameWindowSettings(),
-                          gameWindowOverrideFromJson(m_owner->m_versionManager->versionMeta(versionId)));
+        resolveGameWindow(m_owner->m_settings->gameWindowSettings(), gameWindowOverrideFromJson(meta));
     // 「最大化」那一档要照**屏幕工作区**算一个大小（原版没有最大化参数），所以工作区得跟着
     // 递下去。availableGeometry() 就是扣掉任务栏那一块之后的区域，正是"最大化"要铺满的范围。
     // 拿不到屏幕时给一对 0 —— 那是 ScreenWorkArea 里"调用方没给"的哨兵值，那一档这时会
@@ -256,11 +257,14 @@ QStringList LaunchController::launchArguments(const QString &versionId, const QJ
     // 第三方认证账号要带一条 `-javaagent:`（authlib-injector）：那一发由
     // AuthManager 在拿令牌那一步准备好（见 refreshAuthlibSession()），这里只是把它传下去。
     // 微软 / 离线账号为空，命令行上不多一个字。
-    return m_owner->m_launcherManager->generateJvmArguments(
+    QStringList args = m_owner->m_launcherManager->generateJvmArguments(
         token, versionId, assetIndexId, versionJson, javaSettings, offlineMode, javaMajorVersion,
         m_owner->m_versionManager->versionJvmArgs(versionId), m_owner->m_authManager->playerName(),
         m_owner->m_authManager->playerUuid(), window, screen, quickPlay, nullptr,
         m_owner->m_authManager->authlibAgentArguments());
+    // 正常启动和导出脚本共用此处。智能体的隔离测试启动不读取玩家的追加游戏参数。
+    if (!args.isEmpty()) args << InstanceGameArguments::fromMeta(meta).arguments;
+    return args;
 }
 
 void LaunchController::abortStart(StartCancelSource source) {

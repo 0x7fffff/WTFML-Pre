@@ -42,7 +42,7 @@
 
 | 路径 | 内容 |
 | --- | --- |
-| `versions/<id>/wtfml.meta` | 实例显示名、稳定 id、加载器信息、按实例的 Java/内存/窗口设置、自定义图标标记与跳过 Java 提醒开关 |
+| `versions/<id>/wtfml.meta` | 实例显示名、稳定 id、加载器信息、按实例的 Java/内存/窗口设置、追加 JVM 参数（`jvmArgs`）和游戏参数（`gameArgs`）、自定义图标标记与跳过 Java 提醒开关 |
 | `versions/<id>/icon.png` | 用户给实例挑的本地图标 |
 | `versions/<id>/wtfml.cover.png` | 整合包封面缓存 |
 | `versions/<id>/wtfml.importing` | 正在安装/导入的标记（含来源类型与清单指纹） |

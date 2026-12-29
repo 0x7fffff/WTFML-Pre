@@ -64,6 +64,7 @@
 #include "controllers/InstanceIconController.hpp"
 #include "controllers/LaunchController.hpp"
 #include "controllers/LaunchHistoryController.hpp"
+#include "launcher/InstanceGameArguments.hpp"
 #include "launcher/LauncherManager.hpp"
 #include "manage/FolderManager.hpp"
 #include "manage/InstanceFiles.hpp"
@@ -1080,9 +1081,11 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
     session->targetId = versionId;
     QElapsedTimer settingsClock;
     settingsClock.start();
+    auto launchOverrides = toDialogOverride(current, gameWindowOverrideFromJson(instanceMeta));
+    launchOverrides.gameArgs = InstanceGameArguments::fromMeta(instanceMeta).lines;
     auto *dialogPtr = new InstanceSettingsDialog(
         m_owner->instanceDisplayName(versionId), versionId,
-        toDialogOverride(current, gameWindowOverrideFromJson(instanceMeta)),
+        launchOverrides,
         global, m_owner->m_versionManager->versionJvmArgs(versionId),
         !m_owner->m_versionManager->skipJavaVersionWarning(versionId),
         windowModeChoices(), m_owner);
