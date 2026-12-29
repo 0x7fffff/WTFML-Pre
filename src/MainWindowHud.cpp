@@ -28,6 +28,7 @@
 
 #include "..\ui\GlassPopover.hpp"
 #include "..\ui\HudConversation.hpp"
+#include "..\ui\HudScale.hpp"
 #include "..\ui\HudWindow.hpp"
 #include "..\ui\MainWindowUI.hpp"
 #include "..\ui\OverlayHost.hpp"
@@ -61,8 +62,7 @@ namespace {
 
 /// 存下的位置还落在某块屏幕的可用区里吗（拔掉副屏、改分辨率之后可能不在了）。
 bool anchorOnSomeScreen(const QPoint &anchor) {
-    const QRect capsule(anchor.x() - HudWindow::kWidth / 2, anchor.y() - HudWindow::kHeight,
-                        HudWindow::kWidth, HudWindow::kHeight);
+    const QRect capsule = HudWindow::capsuleAt(anchor);
     for (const QScreen *screen : QGuiApplication::screens()) {
         if (screen->availableGeometry().contains(capsule)) return true;
     }
@@ -261,6 +261,9 @@ void MainWindow::setupGameAsk() {
                 m_gameAsk->showProblem(sessionId, reason);
             });
 
+    // 游戏里的 HUD 画多大：设置页的滑条和游戏里的 Ctrl + 滚轮都改 HudScale 那一个值，这里读盘、存盘。
+    HudScale::setGamePercent(m_settings->gameAskScale());
+    connect(HudScale::watch(), &HudScale::Watch::gamePercentChanged, m_settings, &LauncherSettings::setGameAskScale);
     m_gameAsk = std::make_unique<GameAskController>(m_agentController, bridge, m_hud, m_settings, [this] {
         if (activeSurface() == m_hud && !m_hud->isVisible()) showHud();
     });

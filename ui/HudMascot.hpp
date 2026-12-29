@@ -2,6 +2,8 @@
  * @file HudMascot.hpp
  * @brief 小方：带一双眼睛的主题色圆角小方块。HUD 对话里「模型在忙」的指示器与游戏里的小方（#204）共用这一份画法。
  *
+ * 游戏里那只（`paintInGame`）没有影子和描边，停着时身体、眼睛、顶面分界的直边都落在物理像素上。
+ *
  * 在 32 × 20 的框里按一周 2400 ms 的毫秒数画：原地轻跳一下，抬眼往右上想一想，中途眨一下眼，再回正。
  * 第 0 ms 那一帧睁眼平视、不动。换外形、换动作只改 `HudMascot.cpp`。
  */
@@ -39,14 +41,14 @@ enum class Face {
 QRectF bodyRect();
 
 /// 把 32 × 20 的框以 @p at 为左上角、放大 @p scale 倍画出来（矢量放大）。
-/// @p outline 是身体外圈深色细边的宽度（未放大时的像素），0 = 不画；背景不固定的地方（游戏画面）才用。
-void paint(QPainter &p, const QPointF &at, qreal scale, qreal ms, Face face = Face::Plain, qreal outline = 0.0);
+void paint(QPainter &p, const QPointF &at, qreal scale, qreal ms);
 
-/// 只画地上那块影子，@p strength 是浓淡（0..1）；@p at、@p scale 同 `paint()`。
-void paintShadow(QPainter &p, const QPointF &at, qreal scale, qreal strength);
-/// 只画身体，撑满 @p rect：HUD 胶囊变小方的途中用。
-void paintBody(QPainter &p, const QRectF &rect, qreal radius, qreal outline = 0.0);
-/// 只画平视的眼睛，@p open 是睁开几成（0..1）；@p at、@p scale 同 `paint()`。
-void paintEyes(QPainter &p, const QPointF &at, qreal scale, qreal open);
+/// 游戏里那只停着时身体占哪里：在 @p tile 正中，约 0.83 倍大，边落在物理像素上（@p dpr 是画布的缩放）。
+QRectF inGameBody(const QRectF &tile, qreal dpr);
+void paintInGame(QPainter &p, const QRectF &tile, qreal ms, Face face = Face::Plain);
+/// HUD 胶囊变小方的途中：身体撑满 @p rect。
+void paintInGameBody(QPainter &p, const QRectF &rect, qreal radius);
+/// 平视的眼睛画在 @p body 上，@p open 是睁开几成（0..1）。
+void paintInGameEyes(QPainter &p, const QRectF &body, qreal open);
 
 }  // namespace HudMascot

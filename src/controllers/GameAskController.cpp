@@ -11,6 +11,7 @@
 #include "settings/LauncherSettings.hpp"
 
 #include "HudConversation.hpp"
+#include "HudScale.hpp"
 #include "HudWindow.hpp"
 
 #include <QCoreApplication>
@@ -114,6 +115,7 @@ GameAskController::GameAskController(AgentController *agent, GameBridge *bridge,
                 openDialog();
             }
             break;
+        case GameAskOverlay::Button::Picture:
         case GameAskOverlay::Button::None: break;
         }
     });
@@ -122,6 +124,17 @@ GameAskController::GameAskController(AgentController *agent, GameBridge *bridge,
     connect(m_hud, &HudWindow::gameDragFinished, this, [this] {
         m_overlay.setTileCenter(m_hud->brandRect().center());
         m_settings->setGameAskTile(m_overlay.tileRatio());
+    });
+
+    // 小方先收到（它在自己的构造里接的），这时位置和大小已经是新的。
+    connect(HudScale::watch(), &HudScale::Watch::gamePercentChanged, this, [this] {
+        if (!m_overlay.bounds().isEmpty()) m_settings->setGameAskTile(m_overlay.tileRatio());
+        const Session *session = front();
+        if (session != nullptr && session->dialog) placeDialog();
+    });
+    connect(HudScale::watch(), &HudScale::Watch::screensChanged, this, [this] {
+        const Session *session = front();
+        if (session != nullptr && session->dialog) placeDialog();
     });
 
     connect(m_agent, &AgentController::gameTurnStarting, this, &GameAskController::beginTurn);
@@ -153,7 +166,7 @@ GameAskController::GameAskController(AgentController *agent, GameBridge *bridge,
     // 连上、断开、改键：键名和对话框里那句「按哪个键」跟着变。
     const auto bridgeChanged = [this] {
         const Session *session = front();
-        if (session != nullptr && session->dialog) m_hud->enterGame(m_overlay.bounds(), askKey(*session));
+        if (session != nullptr && session->dialog) m_hud->enterGame(m_overlay.bounds(), askKey(*session), m_overlay.scale());
         refresh();
     };
     connect(m_bridge, &GameBridge::keysChanged, this, bridgeChanged);
@@ -568,14 +581,14 @@ QString GameAskController::askKey(const Session &session) const {
 
 void GameAskController::placeDialog() {
     const QRect game = m_overlay.bounds();
-    m_hud->enterGame(game, askKey(*front()));
-    // 胶囊左端的 W 落在小方原来的位置；右边放不下就往里收。
-    const QPoint tile = m_overlay.tileRect().center();
-    const QRect room = game.adjusted(8, 8, -8, -8);
+    m_hud->enterGame(game, askKey(*front()), m_overlay.scale());
+    // 胶囊左端的 W 落在小方原来的位置；小方那块屏幕放不下就往里收。
+    const QRect tile = m_overlay.tileRect();
+    const QSize size = m_hud->size();
     const int markAt = m_hud->brandRect().center().x() - m_hud->geometry().left();
-    const int x = std::max(room.left(), std::min(tile.x() - markAt, room.right() - HudWindow::kWidth));
-    const int y = std::clamp(tile.y() - HudWindow::kHeight / 2, room.top(), std::max(room.top(), room.bottom() - HudWindow::kHeight));
-    m_hud->setAnchor(QPoint(x + HudWindow::kWidth / 2, y + HudWindow::kHeight));
+    const QRect box = HudScale::keepInside(QRect(tile.center() - QPoint(markAt, size.height() / 2), size),
+                                           HudScale::roomFor(tile, game).adjusted(8, 8, -8, -8));
+    m_hud->setAnchor(QPoint(box.left() + size.width() / 2, box.top() + size.height()));
 }
 
 void GameAskController::openDialog() {

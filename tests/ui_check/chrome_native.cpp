@@ -121,6 +121,13 @@ int chromeNativeMouseReachesWindow(QWidget *window, const QPoint &local) {
 }
 
 QList<int> chromeHtSides() { return {HTLEFT, HTRIGHT, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT}; }
+int chromeNativePassive(QWidget *window) {
+    const HWND hwnd = hwndOf(window);
+    if (hwnd == nullptr) return -1;
+    constexpr LONG_PTR wanted = WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
+    return (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & wanted) == wanted && GetForegroundWindow() != hwnd ? 1 : 0;
+}
+
 int chromeHtCaption() { return HTCAPTION; }
 int chromeHtTop() { return HTTOP; }
 int chromeHtClient() { return HTCLIENT; }
