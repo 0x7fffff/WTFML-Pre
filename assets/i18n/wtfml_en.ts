@@ -3726,6 +3726,10 @@ Location: %4
             <translation>The context exceeds the model's limit. Start a new chat.</translation>
         </message>
         <message>
+            <source>压缩摘要被单次输出上限截断，无法安全交接，请新建会话。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>回复被单次输出上限截断，工具参数可能不完整。</source>
             <translation>The reply hit the max output limit and was cut off, so tool arguments may be incomplete.</translation>
         </message>
@@ -9349,6 +9353,46 @@ The recovery record is kept (%1) under "Interrupted restore check"; mark it chec
 Backup folder: %4</translation>
         </message>
         <message>
+            <source>删除一份快照…</source>
+            <translation>Delete a snapshot…</translation>
+        </message>
+        <message>
+            <source>删除快照</source>
+            <translation>Delete snapshot</translation>
+        </message>
+        <message>
+            <source>选择要删除的快照。删除后无法还原。</source>
+            <translation>Choose the snapshot to delete. It can't be restored after deletion.</translation>
+        </message>
+        <message>
+            <source>将永久删除这份快照，删除后无法用它还原实例：
+%1</source>
+            <translation>This snapshot will be deleted for good, and the instance can't be restored from it afterwards:
+%1</translation>
+        </message>
+        <message>
+            <source>快照未删除</source>
+            <translation>Snapshot not deleted</translation>
+        </message>
+        <message>
+            <source>这份快照现在不能删除。</source>
+            <translation>This snapshot can't be deleted right now.</translation>
+        </message>
+        <message>
+            <source>已删除快照：%1</source>
+            <translation>Snapshot deleted: %1</translation>
+        </message>
+        <message>
+            <source>快照已删除</source>
+            <translation>Snapshot deleted</translation>
+        </message>
+        <message>
+            <source>已删除：
+%1</source>
+            <translation>Deleted:
+%1</translation>
+        </message>
+        <message>
             <source>「%1」正在复制、备份、还原或安装，请完成后再备份此世界。</source>
             <translation>"%1" is busy with a copy, backup, restore, or install. Wait for it to finish before backing up this world.</translation>
         </message>
@@ -12789,6 +12833,10 @@ Files already moved can be restored from the Recycle Bin.</translation>
             <translation>Game exited; log window closed.</translation>
         </message>
         <message>
+            <source>未找到该实例的日志文件：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>%1游戏已由用户停止。</source>
             <translation>%1Game stopped by user.</translation>
         </message>
@@ -12835,6 +12883,10 @@ Files already moved can be restored from the Recycle Bin.</translation>
         <message>
             <source>此实例已结束。</source>
             <translation>Instance stopped.</translation>
+        </message>
+        <message>
+            <source>无法结束「%1」：没有结束该进程的权限。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>「%1」已结束。</source>
@@ -17300,6 +17352,14 @@ In-place upgrade keeps all user files.</translation>
             <translation>Crash reports: %1</translation>
         </message>
         <message>
+            <source>打开快照文件夹</source>
+            <translation>Open snapshot folder</translation>
+        </message>
+        <message>
+            <source>打开这个实例快照所在的备份目录。</source>
+            <translation>Open the backup folder that holds this instance's snapshots.</translation>
+        </message>
+        <message>
             <source>原地更新将先创建完整快照，确认后开始。</source>
             <translation>In-place upgrade creates a full snapshot first and asks for confirmation before starting.</translation>
         </message>
@@ -19617,6 +19677,58 @@ Change its Java path in Instance settings or switch to Global.</translation>
     <context>
         <name>LauncherCacheJanitor</name>
         <message>
+            <source>备份或还原任务正在进行</source>
+            <translation>A backup or restore task is running</translation>
+        </message>
+        <message>
+            <source>实例正在运行或正在被修改</source>
+            <translation>The instance is running or being modified</translation>
+        </message>
+        <message>
+            <source>读不到修复事务记录</source>
+            <translation>Repair transaction records can't be read</translation>
+        </message>
+        <message>
+            <source>实例有正在进行的智能体修复</source>
+            <translation>The instance has an Agent repair in progress</translation>
+        </message>
+        <message>
+            <source>被升级事务引用，删除后那趟升级无法回滚</source>
+            <translation>An upgrade transaction refers to it; deleting it makes that upgrade impossible to roll back</translation>
+        </message>
+        <message>
+            <source>属于一个还没结束的升级事务</source>
+            <translation>It belongs to an upgrade transaction that hasn't finished</translation>
+        </message>
+        <message>
+            <source>是链接，不碰</source>
+            <translation>It's a link and is left alone</translation>
+        </message>
+        <message>
+            <source>认不出这份快照（文件名不是本启动器写的，或所属实例已不在）</source>
+            <translation>This snapshot isn't recognized (the file name wasn't written by this launcher, or its instance is gone)</translation>
+        </message>
+        <message>
+            <source>不是备份 id</source>
+            <translation>Not a backup ID</translation>
+        </message>
+        <message>
+            <source>清单读不动</source>
+            <translation>The manifest can't be read</translation>
+        </message>
+        <message>
+            <source>不是文件备份</source>
+            <translation>Not a file backup</translation>
+        </message>
+        <message>
+            <source>认不出这份备份（所属实例已不在）</source>
+            <translation>This backup isn't recognized (its instance is gone)</translation>
+        </message>
+        <message>
+            <source>属于正在进行的智能体会话</source>
+            <translation>It belongs to an Agent session in progress</translation>
+        </message>
+        <message>
             <source>智能体工作区副本</source>
             <translation>Agent workspace copies</translation>
         </message>
@@ -19631,6 +19743,14 @@ Change its Java path in Instance settings or switch to Global.</translation>
         <message>
             <source>旧操作报告</source>
             <translation>Old operation reports</translation>
+        </message>
+        <message>
+            <source>实例快照</source>
+            <translation>Instance snapshots</translation>
+        </message>
+        <message>
+            <source>智能体文件备份</source>
+            <translation>Agent file backups</translation>
         </message>
     </context>
     <context>
@@ -20357,6 +20477,38 @@ Change its Java path in Instance settings or switch to Global.</translation>
 %1</translation>
         </message>
         <message>
+            <source>以下备份未清理</source>
+            <translation>Backups not cleaned up</translation>
+        </message>
+        <message>
+            <source>这些备份这次没有动：
+
+%1</source>
+            <translation>These backups were left alone this time:
+
+%1</translation>
+        </message>
+        <message>
+            <source>删除实例快照</source>
+            <translation>Delete instance snapshots</translation>
+        </message>
+        <message>
+            <source>另有 %1 份实例快照，占 %2。删除后无法用它们还原实例。</source>
+            <translation>There are also %1 instance snapshots taking up %2. Once deleted, the instance can't be restored from them.</translation>
+        </message>
+        <message>
+            <source>删除快照</source>
+            <translation>Delete snapshots</translation>
+        </message>
+        <message>
+            <source>删除智能体备份</source>
+            <translation>Delete Agent backups</translation>
+        </message>
+        <message>
+            <source>另有 %1 份智能体文件备份，占 %2。删除后对应的智能体写入、修复和安装无法撤销。</source>
+            <translation>There are also %1 Agent file backups taking up %2. Once deleted, the matching Agent writes, repairs and installs can't be undone.</translation>
+        </message>
+        <message>
             <source>删除回滚材料</source>
             <translation>Delete rollback data</translation>
         </message>
@@ -20853,6 +21005,10 @@ Incompatible files may prevent the game from launching. Install anyway?</transla
         <message>
             <source>安装整合包 %1</source>
             <translation>Install modpack %1</translation>
+        </message>
+        <message>
+            <source>此名称不能用作目录名，请更换名称后重试。</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>「%1」的前置模组已加入队列，轮到后开始下载。</source>
@@ -21599,6 +21755,14 @@ The rollback point is kept so you can retry.</translation>
         <message>
             <source>「%1」正在运行。请退出游戏后再修改此文件。</source>
             <translation>"%1" is running. Close the game before editing this file.</translation>
+        </message>
+        <message>
+            <source>这份快照现在不能删除。</source>
+            <translation>This snapshot can't be deleted right now.</translation>
+        </message>
+        <message>
+            <source>没有找到这份快照。</source>
+            <translation>This snapshot wasn't found.</translation>
         </message>
         <message>
             <source>「%1」正在被另一项文件操作占用（复制 / 备份 / 还原 / 安装），请等待任务完成后再修改此文件。</source>
@@ -23420,6 +23584,10 @@ Exit details: %4
             <source>服务端包「%1」已解压为服务端「%2」。</source>
             <translation>Server pack “%1” extracted as server “%2”.</translation>
         </message>
+        <message>
+            <source>「%1」已结束，退出码：%2</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>MainWindowDownloadPage</name>
@@ -23634,6 +23802,10 @@ Exit details: %4
             <translation>Theme</translation>
         </message>
         <message>
+            <source>清理智能体工作区副本、过期暂存和旧报告；实例快照与智能体备份会单独询问。</source>
+            <translation>Clears Agent workspace copies, expired temp files and old reports; instance snapshots and Agent backups are asked about separately.</translation>
+        </message>
+        <message>
             <source>可选择固定主题或跟随系统。</source>
             <translation>Choose a fixed theme or follow the system.</translation>
         </message>
@@ -23754,8 +23926,12 @@ Exit details: %4
             <translation>Game directory cache</translation>
         </message>
         <message>
-            <source>清理智能体工作区副本、过期暂存和旧报告。</source>
-            <translation>Removes agent workspace copies, stale staging files, and old reports.</translation>
+            <source>自动清理旧备份</source>
+            <translation>Clean up old backups automatically</translation>
+        </message>
+        <message>
+            <source>启动时删除程序自己创建且超过 7 天的备份（还原前、升级前和智能体操作前的那几份）。</source>
+            <translation>At startup, delete backups the launcher created itself more than 7 days ago (the ones made before a restore, an upgrade or an Agent action).</translation>
         </message>
         <message>
             <source>对新日志窗口生效。</source>
@@ -28906,6 +29082,14 @@ How to complete: Open the project page above, find the file matching the game ve
         <message>
             <source>模型服务返回 HTTP %1。</source>
             <translation>Model service returned HTTP %1.</translation>
+        </message>
+        <message>
+            <source>请求被限流。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>模型服务返回了错误。</source>
+            <translation type="unfinished"></translation>
         </message>
     </context>
     <context>
@@ -34410,6 +34594,10 @@ Try the same plan again?</translation>
         <message>
             <source>服务端 · %1</source>
             <translation>Server · %1</translation>
+        </message>
+        <message>
+            <source>%1 · 启动器重启后接回</source>
+            <translation type="unfinished"></translation>
         </message>
         <message>
             <source>不是有效的 class 文件</source>

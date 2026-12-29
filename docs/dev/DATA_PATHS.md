@@ -67,9 +67,9 @@
 | `presets/` | 本地预设库：`index.json`、`<预设 id>/manifest.json`、`<预设 id>/files/`、`drafts/`、`backups/<实例 id>/`、`.preset-summaries.json` |
 | `cache/agent-workspaces/<工作区 id>/` | 智能体测试启动/修复事务的隔离实例副本；登记与日志在 `%LOCALAPPDATA%\WTFML\agent\workspaces` |
 | `cache/ascii/<实例 id 哈希>/` | Java 8 的 ASCII 路径别名（`game`、`natives` 为目录联接，`jars/` 为硬链接，必须与游戏目录同卷） |
-| `cache/backups/worlds/` | 用户创建的世界备份 ZIP |
-| `cache/backups/instances/` | 用户创建的实例快照 ZIP（原地升级前完整快照也在这里） |
-| `cache/backups/files/<备份 id>/` | 智能体写入/修复前的文件级备份（`wtfml-backup.json` + 文件） |
+| `cache/backups/worlds/` | 用户创建的世界备份 ZIP（清理缓存不碰） |
+| `cache/backups/instances/` | 用户创建的实例快照 ZIP（原地升级前完整快照与还原前的安全快照也在这里） |
+| `cache/backups/files/<备份 id>/` | 智能体写入/修复/安装前的文件级备份（`wtfml-backup.json` + 文件） |
 | `cache/config-backups/<实例 id>/<时间戳>/` | 配置文件保存前的原文件备份（每个文件保留最近 20 代） |
 | `cache/icons/` | 资源项目图标与 `*.meta` 凭据缓存 |
 | `cache/instance-icons/<实例 id sha1>.json` | 实例模组身份反查缓存 |
@@ -93,7 +93,7 @@
 
 旧版本留在 `.minecraft` 根目录下的启动器文件（`logs/wtfml.log`、`cache/`、`java/`、`skins/`、`presets/`、`wtfml.folders` 等）和旧版按游戏目录保存的 `versions/.wtfml/wtfml.folders`、`wtfml.history`、`wtfml.updates` 不再读写，也不会自动搬走。
 
-`cache/agent-workspaces`、`cache/instance-upgrades/<事务号>/original|replaced`、`core-staging` / `loader-work` / `operation-staging` 与 `cache/operation-reports` 由 `src/operations/LauncherCacheJanitor` 盘点：设置「启动器数据 → 游戏目录缓存」手动清；启动时那趟保守回收只清事务已结束且超过 7 天的工作区副本和过期暂存。
+`cache/agent-workspaces`、`cache/instance-upgrades/<事务号>/original|replaced`、`core-staging` / `loader-work` / `operation-staging`、`cache/operation-reports`、`cache/backups/instances` 与 `cache/backups/files` 由 `src/operations/LauncherCacheJanitor` 盘点：设置「启动器数据 → 游戏目录缓存」手动清；启动时那趟保守回收只清事务已结束且超过 7 天的工作区副本、过期暂存，以及「自动清理旧备份」开着时程序自己创建且超过 7 天的实例快照与 Files 备份。
 
 ## 5. `%LOCALAPPDATA%\WTFML`
 
