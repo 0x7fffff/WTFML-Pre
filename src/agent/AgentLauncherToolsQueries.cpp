@@ -345,9 +345,9 @@ AgentToolResult AgentLauncherTools::handleBackupList(const Agent::ToolCall &call
                                  {QStringLiteral("sourceSessionId"), backup.sourceSessionId},
                                  {QStringLiteral("instanceId"), backup.instanceId},
                                  {QStringLiteral("restorable"), backup.restorable}});
-        preview += QStringLiteral("%1 · %2 · %3 · %4\n")
-                       .arg(backup.backupId, backup.owner, backup.label,
-                            backup.createdAt.toString(QStringLiteral("yyyy-MM-dd HH:mm")));
+        preview += QStringLiteral("%1 · %2 · %3\n")
+                       .arg(backup.owner, backup.label,
+                            backup.createdAt.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm")));
     }
     QList<AgentDiagnosticProjection::Evidence> evidence;
     addEvidence(&evidence, QStringLiteral("tool"), QStringLiteral("backup.list"),

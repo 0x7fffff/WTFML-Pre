@@ -3126,6 +3126,10 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Read-back mismatch after write (%1); reverted (record %2).</translation>
         </message>
         <message>
+            <source>已切到加载器 %1</source>
+            <translation>Switched to loader %1</translation>
+        </message>
+        <message>
             <source>快照存好并校验通过之后才会动文件。</source>
             <translation>Nothing is written until the snapshot is stored and verified.</translation>
         </message>
@@ -3168,10 +3172,6 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>写实例 json 失败：%1</source>
             <translation>Couldn't write the instance JSON: %1</translation>
-        </message>
-        <message>
-            <source>已切到加载器 %1（快照 %2）</source>
-            <translation>Switched to loader %1 (snapshot %2)</translation>
         </message>
         <message>
             <source>升级检查：%1 个候选目标</source>
@@ -3364,6 +3364,10 @@ Location: %4
             <translation>Restore backup: %1 (%2)</translation>
         </message>
         <message>
+            <source>恢复备份：%1</source>
+            <translation>Restore backup: %1</translation>
+        </message>
+        <message>
             <source>恢复前会先创建快照；来源会话已删除时也能恢复。</source>
             <translation>Creates a snapshot before restoring; works even if the source chat was deleted.</translation>
         </message>
@@ -3416,8 +3420,12 @@ Location: %4
             <translation>Creating backup…</translation>
         </message>
         <message>
-            <source>备份完成：%1（%2 个文件）</source>
-            <translation>Backup complete: %1 (%2 files)</translation>
+            <source>备份完成：%1 个文件</source>
+            <translation>Backup complete. Files: %1</translation>
+        </message>
+        <message>
+            <source>已恢复备份：%1</source>
+            <translation>Restored backup: %1</translation>
         </message>
         <message>
             <source>以下文件未能读取，未进入备份：%1</source>
@@ -3426,10 +3434,6 @@ Location: %4
         <message>
             <source>正在还原备份…</source>
             <translation>Restoring backup…</translation>
-        </message>
-        <message>
-            <source>已恢复备份 %1（恢复前快照 %2）</source>
-            <translation>Restored backup %1 (pre-restore snapshot: %2)</translation>
         </message>
         <message>
             <source>以下设置在修复后被改过，未还原：%1</source>
@@ -4550,10 +4554,6 @@ Location: %4
             <translation>Test launch host not connected.</translation>
         </message>
         <message>
-            <source>在事务工作区 %1 里二分：最多 %2 次启动、每次最多 %3 秒。</source>
-            <translation>Bisect in transaction workspace %1: up to %2 launches, %3 s max each.</translation>
-        </message>
-        <message>
             <source>反复启用/停用工作区 mods/ 并启动游戏，每轮把 config/ 与 options.txt 重置到二分开始时的快照；不写原实例、不下载、不改世界。结束后把 mods/、config/、options.txt 恢复成二分前的样子。</source>
             <translation>Toggles workspace mods/ and launches the game repeatedly, resetting config/ and options.txt to the initial snapshot each round. Never touches the original instance, downloads files, or modifies worlds; restores mods/, config/, and options.txt when finished.</translation>
         </message>
@@ -4576,10 +4576,6 @@ Location: %4
         <message>
             <source>模组修复、二分与删除只写事务工作区：先 repair.begin，再带 workspaceId 调用。</source>
             <translation>Mod repair, bisect, and removal write only to a transaction workspace: call repair.begin first, then pass workspaceId.</translation>
-        </message>
-        <message>
-            <source>修复模组：%1%2 → 事务工作区 %3</source>
-            <translation>Repair mod: %1%2 → transaction workspace %3</translation>
         </message>
         <message>
             <source>修复模组文件</source>
@@ -4622,8 +4618,16 @@ Location: %4
             <translation>unknown</translation>
         </message>
         <message>
+            <source>在事务工作区里二分：最多 %1 次启动、每次最多 %2 秒。</source>
+            <translation>Bisect in transaction workspace: up to %1 launches, %2 s max each.</translation>
+        </message>
+        <message>
             <source>replace 只能列 mods/ 下的 .jar / .jar.disabled 文件名（%1）。</source>
             <translation>replace can only list .jar or .jar.disabled filenames in mods/ (%1).</translation>
+        </message>
+        <message>
+            <source>修复模组：%1%2 → 事务工作区</source>
+            <translation>Repair mod: %1%2 → transaction workspace</translation>
         </message>
         <message>
             <source>先把文件下载到暂存目录并校验大小与 SHA-1，全部通过后才复制进工作区 mods/。会补齐版本声明的必需前置，任何一步失败都不改工作区，也不碰原实例。</source>
@@ -5105,8 +5109,8 @@ Location: %4
             <translation>Can't read this report; use operations.list to see what's there now.</translation>
         </message>
         <message>
-            <source>操作报告 %1：%2</source>
-            <translation>Operation report %1: %2</translation>
+            <source>操作报告：%1</source>
+            <translation>Operation report: %1</translation>
         </message>
         <message>
             <source>确认后只发送脱敏片段。</source>

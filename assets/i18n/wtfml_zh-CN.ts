@@ -3089,6 +3089,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>已切到加载器 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>快照存好并校验通过之后才会动文件。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -3130,10 +3134,6 @@
         </message>
         <message>
             <source>写实例 json 失败：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>已切到加载器 %1（快照 %2）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3322,6 +3322,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>恢复备份：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>恢复前会先创建快照；来源会话已删除时也能恢复。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -3374,7 +3378,11 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>备份完成：%1（%2 个文件）</source>
+            <source>备份完成：%1 个文件</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已恢复备份：%1</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3383,10 +3391,6 @@
         </message>
         <message>
             <source>正在还原备份…</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>已恢复备份 %1（恢复前快照 %2）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -4508,10 +4512,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>在事务工作区 %1 里二分：最多 %2 次启动、每次最多 %3 秒。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>反复启用/停用工作区 mods/ 并启动游戏，每轮把 config/ 与 options.txt 重置到二分开始时的快照；不写原实例、不下载、不改世界。结束后把 mods/、config/、options.txt 恢复成二分前的样子。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -4533,10 +4533,6 @@
         </message>
         <message>
             <source>模组修复、二分与删除只写事务工作区：先 repair.begin，再带 workspaceId 调用。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>修复模组：%1%2 → 事务工作区 %3</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -4580,7 +4576,15 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>在事务工作区里二分：最多 %1 次启动、每次最多 %2 秒。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>replace 只能列 mods/ 下的 .jar / .jar.disabled 文件名（%1）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>修复模组：%1%2 → 事务工作区</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -5063,7 +5067,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>操作报告 %1：%2</source>
+            <source>操作报告：%1</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

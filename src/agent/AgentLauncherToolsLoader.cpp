@@ -970,8 +970,8 @@ bool AgentLauncherTools::attachLoaderToInstance(const Pending &pending,
     if (result != nullptr) {
         result->status = AgentToolResult::Status::Ok;
         result->summary = QCoreApplication::translate("AgentLauncherTools",
-                                                      "已切到加载器 %1（快照 %2）")
-                              .arg(pending.loaderId, record.id);
+                                                      "已切到加载器 %1")
+                              .arg(pending.loaderId);
         result->data = QJsonObject{
             {QStringLiteral("loaderId"), pending.loaderId},
             {QStringLiteral("previousLoaderId"), oldLoaderId},

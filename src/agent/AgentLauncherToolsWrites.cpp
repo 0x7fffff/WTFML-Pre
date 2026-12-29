@@ -455,7 +455,13 @@ AgentToolResult AgentLauncherTools::handleBackupRestore(const Agent::ToolCall &c
     pending.context = context;
     pending.backup = target;
     pending.egress = writeEgress();
-    const QString summary = QCoreApplication::translate("AgentLauncherTools", "恢复备份：%1（%2）").arg(target.label, target.backupId);
+    // 同名备份可能有好几份，玩家靠时间认。
+    const QString summary =
+        target.createdAt.isValid()
+            ? QCoreApplication::translate("AgentLauncherTools", "恢复备份：%1（%2）")
+                  .arg(target.label,
+                       target.createdAt.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm")))
+            : QCoreApplication::translate("AgentLauncherTools", "恢复备份：%1").arg(target.label);
     const AgentApprovalPolicy::Verdict verdict = AgentApprovalPolicy::decide(
         call, policyContext(context, context.strictEgress || m_strictEgress));
     if (verdict.action == AgentApprovalPolicy::Action::Block) {
@@ -802,8 +808,7 @@ AgentToolResult AgentLauncherTools::startBackupCreate(const Pending &pending) {
                     AgentToolResult result;
                     result.status = AgentToolResult::Status::Ok;
                     const int count = pending.plan.relativePaths.size() - int(written.skipped.size());
-                    result.summary = QCoreApplication::translate("AgentLauncherTools", "备份完成：%1（%2 个文件）")
-                                         .arg(written.backupId)
+                    result.summary = QCoreApplication::translate("AgentLauncherTools", "备份完成：%1 个文件")
                                          .arg(count);
                     if (!written.skipped.isEmpty()) {
                         result.summary += QChar(0x0A);
@@ -840,8 +845,8 @@ AgentToolResult AgentLauncherTools::startBackupRestore(const Pending &pending) {
                     }
                     AgentToolResult result;
                     result.status = AgentToolResult::Status::Ok;
-                    result.summary = QCoreApplication::translate("AgentLauncherTools", "已恢复备份 %1（恢复前快照 %2）")
-                                         .arg(pending.backup.backupId, restored.preRestoreBackupId);
+                    result.summary = QCoreApplication::translate("AgentLauncherTools", "已恢复备份：%1")
+                                         .arg(pending.backup.label);
                     if (!restored.skippedSettings.isEmpty()) {
                         result.summary += QChar(0x0A);
                         result.summary += QCoreApplication::translate("AgentLauncherTools", "以下设置在修复后被改过，未还原：%1").arg(restored.skippedSettings.join(QStringLiteral("、")));  // i18n-ignore

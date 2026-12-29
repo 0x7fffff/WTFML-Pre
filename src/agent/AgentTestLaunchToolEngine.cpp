@@ -450,7 +450,7 @@ AgentToolResult AgentTestLaunchToolEngine::invoke(const Agent::ToolCall &call) {
             .arg(options.repeat);
     const QString preview =
         QStringLiteral("工作区：%1；观察窗口 %2 秒；期望：%3；%4")  // i18n-ignore
-            .arg(workspaceId.isEmpty() ? QStringLiteral("新建临时工作区") : workspaceId)  // i18n-ignore
+            .arg(workspaceId.isEmpty() ? QStringLiteral("新建临时工作区") : QStringLiteral("沿用现有工作区"))  // i18n-ignore
             .arg(options.settleSeconds)
             .arg(options.expectCrash ? QStringLiteral("复现崩溃") : QStringLiteral("稳定到里程碑"))  // i18n-ignore
             .arg(options.quickPlayWorld.isEmpty() ? QStringLiteral("不进世界")  // i18n-ignore
@@ -510,12 +510,12 @@ AgentToolResult AgentTestLaunchToolEngine::resolveApproval(const QString &approv
             const QString failureSummary =
                 out.data.value(QStringLiteral("failureSummary")).toString();
             out.summary = summary.ok
-                              ? QStringLiteral("测试启动达到目标（%1）。").arg(summary.launchId)  // i18n-ignore
+                              ? QStringLiteral("测试启动达到目标。")  // i18n-ignore
                               : (!summary.problem.isEmpty()
                                      ? summary.problem
                                      : (!failureSummary.isEmpty()
                                             ? failureSummary
-                                            : QStringLiteral("测试启动没有达到目标（%1）。").arg(summary.launchId)));  // i18n-ignore
+                                            : QStringLiteral("测试启动没有达到目标。")));  // i18n-ignore
             if (!summary.ok) {
                 out.error.kind = Agent::ErrorKind::ToolError;
                 out.error.message = out.summary;

@@ -1146,8 +1146,7 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
         }
         const QString summary =
             QCoreApplication::translate("AgentModToolEngine",
-                                        "在事务工作区 %1 里二分：最多 %2 次启动、每次最多 %3 秒。")  // i18n-ignore
-                .arg(workspaceId)
+                                        "在事务工作区里二分：最多 %1 次启动、每次最多 %2 秒。")  // i18n-ignore
                 .arg(pending.maxLaunches)
                 .arg(pending.timeoutSeconds);
         const QString preview =
@@ -1247,11 +1246,10 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
             pending.replaceFiles.append(name);
         }
         const QString summary =
-            QCoreApplication::translate("AgentModToolEngine", "修复模组：%1%2 → 事务工作区 %3")
+            QCoreApplication::translate("AgentModToolEngine", "修复模组：%1%2 → 事务工作区")
                 .arg(pending.projectId,
                      pending.versionId.isEmpty() ? QString()
-                                                 : QStringLiteral(" @ ") + pending.versionId,
-                     workspaceId);
+                                                 : QStringLiteral(" @ ") + pending.versionId);
         // 两个分支各是一句完整的话：不在句子里插可选子句，译文也不靠结尾的空格拼接。
         const QString preview =
             pending.installDependencies

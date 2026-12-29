@@ -293,8 +293,8 @@ AgentToolResult AgentOperationReportTools::handleReport(const Agent::ToolCall &c
         {QStringLiteral("failureText"), failureText},
         {QStringLiteral("failureTextArtifact"), modelArtifact}};
     const QString summary =
-        QCoreApplication::translate("AgentOperationReportTools", "操作报告 %1：%2")
-            .arg(report.id, summaryText);
+        QCoreApplication::translate("AgentOperationReportTools", "操作报告：%1")
+            .arg(summaryText);
     return deliver(call, data, summary, AgentRedaction::preview(failureText, 4000),
                    reason + QLatin1Char('\n') + failureText);
 }
