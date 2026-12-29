@@ -12,6 +12,7 @@
 #include "agent/AgentSettings.hpp"
 #include "agent/AgentWebTools.hpp"
 #include "agent/QtAgentWebTransport.hpp"
+#include "net/HttpClient.hpp"
 #include "net/LauncherProxyFactory.hpp"
 
 #include <QEventLoop>
@@ -19,6 +20,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkProxyFactory>
+#include <QNetworkReply>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
@@ -888,6 +890,23 @@ void testTransport() {
     request.timeoutMs = 60000;
     response = run(request, true);
     check(!response.ok && response.status == 0, "联网传输：掐断后按失败回");
+
+    // 连不上（没有状态码）：拿来的是 `HttpClient` 那一份中文短原因，不是 Qt 的英文原文。
+    // 端口 1 上不会有服务；真被防火墙丢包时就落到超时那一句，同样不是英文。
+    AgentHttpRequest deadRequest;
+    deadRequest.url = QUrl(QStringLiteral("http://127.0.0.1:1/"));
+    deadRequest.timeoutMs = 3000;
+    const AgentHttpResponse dead = run(deadRequest);
+    check(!dead.ok && dead.status == 0 && !dead.error.isEmpty() &&
+              !dead.error.contains(QStringLiteral("Connection")) &&
+              !dead.error.contains(QStringLiteral("refused")),
+          "★ 联网传输：连不上时回中文短原因（不是 Qt 的英文原文）", dead.error);
+    // 短原因只有一份出处（`HttpClient`），无错时回空串。
+    check(HttpClient::networkErrorReason(int(QNetworkReply::HostNotFoundError)) ==
+                  QStringLiteral("找不到服务器（域名解析失败）") &&
+              HttpClient::networkErrorReason(int(QNetworkReply::NoError)).isEmpty(),
+          "联网传输：错误码到短原因的分档在 HttpClient 里（无错回空串）",
+          HttpClient::networkErrorReason(int(QNetworkReply::HostNotFoundError)));
 }
 
 }  // namespace

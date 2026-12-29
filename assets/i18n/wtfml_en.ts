@@ -476,8 +476,8 @@ The current account's sign-in credentials were kept.</translation>
             <translation>Instance: %1</translation>
         </message>
         <message>
-            <source>本批共 %1 条符合条件的可合并只读调用，批准后一起放行。</source>
-            <translation>Approving allows all %1 eligible read-only calls in this batch.</translation>
+            <source>本批共 %1 项只读操作，批准后一并执行。</source>
+            <translation>This batch has %1 read-only actions; approving runs them all.</translation>
         </message>
         <message>
             <source>外发：%1</source>
@@ -37528,6 +37528,10 @@ Wait a minute or two and retry.</translation>
     </context>
     <context>
         <name>QtAgentWebTransport</name>
+        <message>
+            <source>找不到服务器（域名解析失败）</source>
+            <translation>Server not found (DNS lookup failed)</translation>
+        </message>
         <message>
             <source>域名无法解析为有效地址。</source>
             <translation>Hostname couldn't be resolved to a valid address.</translation>

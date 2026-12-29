@@ -5,6 +5,8 @@
 
 #include "QtAgentWebTransport.hpp"
 
+#include "net/HttpClient.hpp"
+
 #include <QHostInfo>
 #include <QNetworkAccessManager>
 #include <QNetworkProxy>
@@ -43,7 +45,9 @@ void QtAgentWebTransport::abortAll() {
 void QtAgentWebTransport::resolve(const QString &host, ResolveCallback done) {
     QHostInfo::lookupHost(host, this, [done](const QHostInfo &info) {
         if (info.error() != QHostInfo::NoError) {
-            if (done) done(false, {}, info.errorString());
+            // `info.errorString()` 是英文（`Host not found` 之类），端给玩家也做不了什么；
+            // 用和 `HttpClient` 同一句的说法。
+            if (done) done(false, {}, tr("找不到服务器（域名解析失败）"));
             return;
         }
         QList<QHostAddress> addresses = info.addresses();
@@ -106,7 +110,12 @@ void QtAgentWebTransport::send(const AgentHttpRequest &request, ResponseCallback
         }
         const QNetworkReply::NetworkError error = reply->error();
         if (error != QNetworkReply::NoError && error != QNetworkReply::OperationCanceledError) {
-            shared->error = reply->errorString();
+            // 没有 HTTP 状态码才是"请求连不上"：`AgentWebTools` 按状态码自己说 HTTP 4xx，
+            // 而 Qt 的英文原文（`Connection timed out` 之类）玩家照着什么都做不了，换成
+            // `HttpClient` 那一份中文短原因。有状态码的照旧。
+            shared->error = shared->status > 0
+                                ? reply->errorString()
+                                : HttpClient::networkErrorReason(int(error));
         } else if (error == QNetworkReply::OperationCanceledError && !shared->truncated) {
             shared->error = tr("请求超时或已取消。");
         }

@@ -462,7 +462,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>本批共 %1 条符合条件的可合并只读调用，批准后一起放行。</source>
+            <source>本批共 %1 项只读操作，批准后一并执行。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -36922,6 +36922,10 @@ Minecraft %2 / %3
     </context>
     <context>
         <name>QtAgentWebTransport</name>
+        <message>
+            <source>找不到服务器（域名解析失败）</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>域名无法解析为有效地址。</source>
             <translation type="unfinished"></translation>

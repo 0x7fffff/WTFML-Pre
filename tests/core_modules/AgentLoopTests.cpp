@@ -1766,7 +1766,7 @@ void runAgentLoopTests() {
         loop.start();
         check(waitFor([&] { return loop.state() == AgentLoop::State::AwaitingApproval; }),
               "#500 异步合并：同步那一发先弹卡");
-        check(cards == 1 && batchCount == 2, "#500 异步合并：卡上写明本批共 2 条",
+        check(cards == 1 && batchCount == 2, "#500 异步合并：卡上写明本批共 2 项只读操作",
               QStringLiteral("cards=%1 batch=%2").arg(cards).arg(batchCount));
         loop.resolveApproval(true);
         check(waitFor([&] {
@@ -2920,7 +2920,7 @@ void runAgentLoopTests() {
         loop.start();
         check(waitFor([&] { return loop.state() == AgentLoop::State::AwaitingApproval; }),
               "A10 合并卡：第一条只读调用弹卡");
-        check(cards == 1 && batchCount == 2, "A10 合并卡：卡上写明本批共 2 条",
+        check(cards == 1 && batchCount == 2, "A10 合并卡：卡上写明本批共 2 项只读操作",
               QStringLiteral("cards=%1 batch=%2").arg(cards).arg(batchCount));
         loop.resolveApproval(true);
         check(waitFor([&] { return loop.state() == AgentLoop::State::Completed; }),
