@@ -228,7 +228,6 @@ AgentSettingsPage::AgentSettingsPage(QWidget *parent) : QDialog(parent) {
         keep.setRetainSizeWhenHidden(true);
         slot->setSizePolicy(keep);
     }
-    m_modelNote->setMinimumHeight(2 * m_modelNote->fontMetrics().lineSpacing());
     {
         auto *modelRow = new QWidget(content);
         modelRow->setObjectName(QStringLiteral("agentModelRow"));
@@ -247,6 +246,8 @@ AgentSettingsPage::AgentSettingsPage(QWidget *parent) : QDialog(parent) {
         noteLine->setSpacing(8);
         noteLine->addWidget(m_modelNote, 1);
         noteLine->addWidget(m_manualToggle, 0, Qt::AlignVCenter);
+        // 高度由这根撑杆定，不靠标签和按钮的最小高度：它们换字色、换字时重新上样式，会有一帧量矮。
+        noteLine->addStrut(qMax(2 * m_modelNote->fontMetrics().lineSpacing(), Theme::actionHeight()));
         layout->addLayout(noteLine);
         layout->addWidget(m_modelInfo);
         layout->addWidget(m_catalogNote);

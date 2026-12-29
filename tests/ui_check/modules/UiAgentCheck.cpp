@@ -2154,6 +2154,40 @@ int UiAgentCheck() {
                       settingsPage.profile().model.isEmpty(),
                   "#456 回到列表：手填的 id 不在列表里就是未选");
             modelCombo->setCurrentIndex(0);
+            {
+                // 「获取失败」变「获取到」：说明那一行一帧都不许变矮，下面的密钥框不跳（A7）。
+                class Track final : public QObject {
+                public:
+                    QSet<int> heights;
+                protected:
+                    bool eventFilter(QObject *watched, QEvent *event) override {
+                        if (event->type() == QEvent::Resize) heights.insert(static_cast<QWidget *>(watched)->height());
+                        return false;
+                    }
+                } track;
+                settingsPage.show();
+                settingsPage.setModelsError(QStringLiteral("无法连接到服务器，请检查接口地址与网络后重试；也可以手动填写模型 ID。"));
+                settle();
+                const int tall = note->height(), keyAt = keyEdit->mapTo(&settingsPage, QPoint()).y();
+                note->installEventFilter(&track);
+                QSet<int> keys;
+                settingsPage.setAvailableModels({AgentView::ModelInfo{QStringLiteral("group/ds")},
+                                                 AgentView::ModelInfo{QStringLiteral("gpt-test")}});
+                for (int i = 0; i < 30; ++i) {
+                    settingsPage.grab();
+                    keys.insert(keyEdit->mapTo(&settingsPage, QPoint()).y());
+                    QApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+                    QApplication::processEvents(QEventLoop::AllEvents, 5);
+                }
+                note->removeEventFilter(&track);
+                QStringList seen;
+                for (const int h : std::as_const(track.heights)) seen << QString::number(h);
+                for (const int y : std::as_const(keys)) seen << QStringLiteral("y%1").arg(y);
+                check(note->height() == tall && (track.heights - QSet<int>{tall}).isEmpty() && keys == QSet<int>{keyAt},
+                      "设置页：获取失败变获取到，说明那一行的高度不变、密钥框不跳",
+                      QStringLiteral("%1 / %2：%3").arg(tall).arg(keyAt).arg(seen.join(QLatin1Char(' '))));
+                modelCombo->setCurrentIndex(0);
+            }
             settingsPage.setModelsError(QStringLiteral("接口返回 401：密钥无效或未填写。"));
             check(note->text() == QStringLiteral("未能获取模型列表。接口返回 401：密钥无效或未填写。"),
                   "#456 失败时按错误写明原因", note->text());
