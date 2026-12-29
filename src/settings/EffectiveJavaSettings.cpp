@@ -121,8 +121,19 @@ EffectiveJavaSettings resolveJavaSettings(const EffectiveJavaSettings &global,
     // 组合 —— 那个值为真时 JVM 起不来，而且报的是一句看不懂的初始化错误。
     result.xmx = qMax(kMinXmxMb, override.xmx.value_or(global.xmx));
     result.xms = qBound(kMinXmsMb, override.xms.value_or(global.xms), result.xmx);
-    result.autoMemory = global.autoMemory && !override.xmx.has_value();
+    // 分配方式：实例自己选了（自动 / 手动）就听实例的；没选 = 跟随全局，而实例钉了
+    // Xmx 时即使全局是自动档也按手动算（钉了值就不让自动重算）。
+    result.autoMemory =
+        override.autoMemory.value_or(global.autoMemory && !override.xmx.has_value());
 
+    return result;
+}
+
+JavaSettingsOverride withoutMemoryOverride(const JavaSettingsOverride &override) {
+    JavaSettingsOverride result = override;
+    result.xmx.reset();
+    result.xms.reset();
+    result.autoMemory.reset();
     return result;
 }
 

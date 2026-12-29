@@ -151,7 +151,34 @@ void InstanceSettingsDialog::setupLaunchPage(const GlobalValues &global, const Q
         QTimer::singleShot(0, this, &InstanceSettingsDialog::javaRuntimeChoicesRequested);
     }
 
-    // ---------- 内存：最大 / 最小 / 分配方式 ----------
+    // ---------- 分配方式 / 内存：最大 / 最小 ----------
+    {
+        // 分配方式：三档一颗下拉框（没有「跟随全局 / 自定义」那一对 —— 它自己就是那一对）。
+        QVBoxLayout *cellLayout = nullptr;
+        QWidget *cell = addTitledRow(grid, row, tr("分配方式"), this, &cellLayout);
+        row += 2;
+        m_memoryModeCombo = new QComboBox(cell);
+        m_memoryModeCombo->setObjectName(memoryModeComboName());
+        // 三项的**顺序就是下标**：`memoryModeFollowIndex()` / `memoryModeAutoIndex()` /
+        // `memoryModeManualIndex()`。那三个函数是档位的唯一出处，这里只是把它们摆成
+        // `addItem()` 的先后。
+        m_memoryModeCombo->addItem(memoryModeFollowText());
+        m_memoryModeCombo->addItem(memoryModeAutoText());
+        m_memoryModeCombo->addItem(memoryModeManualText());
+        // 下拉框也吃滚轮（在三项之间来回跳），而这一格上的滚轮多半是"想滚这一页"。
+        WheelGuard::install(m_memoryModeCombo);
+        cellLayout->addWidget(m_memoryModeCombo);
+        cell->setToolTip(tr("「跟随全局」用设置页那一份；「自动分配」按系统内存现算；「手动分配」用「最大内存」那一行。"));
+        m_memoryModeHint = new QLabel(cell);
+        m_memoryModeHint->setObjectName(memoryModeHintName());
+        m_memoryModeHint->setWordWrap(true);
+        m_memoryModeHint->setText(memoryBoundHint());
+        m_memoryModeHint->setVisible(global.memoryFollowsGlobal);
+        cellLayout->addWidget(m_memoryModeHint);
+        // 档位一变，内存那两行的可用性跟着变。
+        connect(m_memoryModeCombo, &QComboBox::currentIndexChanged, this,
+                &InstanceSettingsDialog::refreshHints);
+    }
     {
         QWidget *cell = addOverrideRow(grid, row, xmxField(), tr("最大内存"),
                                        tr("当前实例的最大内存。"));
@@ -239,11 +266,7 @@ void InstanceSettingsDialog::setupLaunchPage(const GlobalValues &global, const Q
         }
         cell->hide();
     }
-    // NOTE: 「内存分配」（自动 / 手动那一行）**整行不显示** —— 它和「最大内存」说的是
-    // 同一件事，只保留那个拖动的。收起来的是这一页对 autoMemory 的**入口**，盘上已经存过的
-    // autoMemory 覆盖照样由 JavaSettingsOverride 透传（见
-    // src/settings/EffectiveJavaSettings.cpp），不会因为开一次这一页就被抹掉 —— 和上面
-    // 「最小内存」那一行同一个态度。
+    // NOTE: 「分配方式」那一行在上面（自动 / 手动 / 跟随全局），这一页只管最大内存那个拖动的。
 
 
     // ---------- 窗口模式 / 窗口大小 ----------
@@ -536,6 +559,16 @@ void InstanceSettingsDialog::applyLaunchValues(const Override &current, const Gl
     setChoiceCustom(javaPathField(), current.javaPath.has_value());
     m_javaPathEdit->setText(current.javaPath.value_or(global.javaPath));
     m_javaPathEdit->setCursorPosition(0);
+
+    // 分配方式：有值就停在那一档（true = 自动、false = 手动），没值停在「跟随全局」。
+    // 挡信号：这一发是**灌值**，不是用户改的（和下面窗口模式那一格同一个理由）。
+    {
+        const QSignalBlocker blockMode(m_memoryModeCombo);
+        m_memoryModeCombo->setCurrentIndex(!current.autoMemory.has_value()
+                                               ? memoryModeFollowIndex()
+                                               : (*current.autoMemory ? memoryModeAutoIndex()
+                                                                      : memoryModeManualIndex()));
+    }
 
     setChoiceCustom(xmxField(), current.xmx.has_value());
     m_memoryMaxSpin->setValue(current.xmx.value_or(global.xmx));

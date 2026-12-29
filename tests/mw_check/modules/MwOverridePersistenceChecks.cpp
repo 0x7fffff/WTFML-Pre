@@ -147,6 +147,86 @@ int MwOverridePersistenceChecks(const QDir &root, const QString &settingsDir, co
                   QStringLiteral("%1 / %2").arg(probe.xmx()).arg(probe.autoMemory()));
         }
 
+        // ---- U3 主页选中的实例内存跟设置页走；没被选中的用自己那一份 ----
+        // 判据只有 `javaOverrideForLaunch()` 一处（启动、导出、诊断、智能体那几条路都走它），
+        // 这里直接问它：选中谁，谁的内存三项就不生效；换选之后两边对调。盘上一个字节都不写。
+        {
+            const QString otherId = QStringLiteral("覆盖测试二号");
+            const QDir otherDir(versionsDir.filePath(otherId));
+            otherDir.mkpath(QStringLiteral("."));
+            // 和一号一样摆成「已安装」的样子（jar + json），下拉框里才找得到它。
+            writeFileAt(otherDir.filePath(otherId + QStringLiteral(".jar")), QByteArrayLiteral("stub"));
+            writeFileAt(otherDir.filePath(otherId + QStringLiteral(".json")),
+                        QByteArrayLiteral("{\"id\":\"覆盖测试二号\",\"libraries\":[],"
+                                          "\"javaVersion\":{\"majorVersion\":17}}"));
+            const QString otherMetaPath = otherDir.filePath(QStringLiteral("wtfml.meta"));
+            const QByteArray otherMeta =
+                QByteArrayLiteral("{\"xmx\":3072,\"xms\":768,\"autoMemory\":false,"
+                                  "\"extraJvmArgs\":\"-Xss2M\"}");
+            writeFileAt(otherMetaPath, otherMeta);
+            const QByteArray metaBefore = readBytesAt(metaPath);
+            {
+                MainWindow w;
+                w.show();
+                QApplication::processEvents();
+                QComboBox *combo = comboByObjectName(&w, MainWindowUI::installedVersionComboName());
+                QMetaObject::invokeMethod(&w, "onVersionsFetched", Qt::DirectConnection,
+                                          Q_ARG(QStringList, QStringList({id, otherId})));
+                pumpUntil([&] { return combo != nullptr && combo->findData(otherId) >= 0; }, 10000);
+                QApplication::processEvents();
+                if (combo != nullptr) {
+                    combo->setCurrentIndex(combo->findData(id));
+                }
+                QApplication::processEvents();
+                check(combo != nullptr && selectedId(combo) == id,
+                      "U3 前提：主页选中的是「覆盖测试」",
+                      combo != nullptr ? selectedId(combo) : QString());
+
+                const JavaSettingsOverride bound = w.javaOverrideForLaunch(id);
+                check(w.memoryFollowsSettings(id) && !w.memoryFollowsSettings(otherId) &&
+                          !bound.xmx.has_value() && !bound.xms.has_value() &&
+                          !bound.autoMemory.has_value() && bound.javaPath.has_value(),
+                      "★ U3 主页选中的实例：内存三项不生效（Java 路径照旧）",
+                      QStringLiteral("xmx=%1 auto=%2")
+                          .arg(bound.xmx.has_value() ? QString::number(*bound.xmx)
+                                                     : QStringLiteral("<无>"))
+                          .arg(bound.autoMemory.has_value() ? QString::number(*bound.autoMemory)
+                                                            : QStringLiteral("<无>")));
+                const JavaSettingsOverride own = w.javaOverrideForLaunch(otherId);
+                check(own.xmx.has_value() && *own.xmx == 3072 && own.xms.has_value() &&
+                          *own.xms == 768 && own.autoMemory.has_value() && !*own.autoMemory &&
+                          own.extraJvmArgs.has_value(),
+                      "★ U3 没被选中的实例：用它自己那一份（分配方式、最大 / 最小内存）",
+                      QStringLiteral("xmx=%1 xms=%2 auto=%3")
+                          .arg(own.xmx.value_or(-1))
+                          .arg(own.xms.value_or(-1))
+                          .arg(own.autoMemory.has_value() ? QString::number(*own.autoMemory)
+                                                          : QStringLiteral("<无>")));
+
+                // 换选：两边对调。
+                if (combo != nullptr) {
+                    combo->setCurrentIndex(combo->findData(otherId));
+                }
+                QApplication::processEvents();
+                const JavaSettingsOverride switched = w.javaOverrideForLaunch(otherId);
+                const JavaSettingsOverride released = w.javaOverrideForLaunch(id);
+                check(!switched.xmx.has_value() && !switched.xms.has_value() &&
+                          !switched.autoMemory.has_value() && switched.extraJvmArgs.has_value(),
+                      "★ U3 换选之后：被选中的那个内存跟设置页走（额外参数照旧）");
+                check(released.xmx.has_value() && *released.xmx == 2048 &&
+                          released.autoMemory.has_value() && *released.autoMemory,
+                      "★ U3 换选之后：没被选中的那个恢复它自己的内存设置",
+                      QStringLiteral("xmx=%1 auto=%2")
+                          .arg(released.xmx.value_or(-1))
+                          .arg(released.autoMemory.has_value() ? QString::number(*released.autoMemory)
+                                                                : QStringLiteral("<无>")));
+            }
+            check(readBytesAt(metaPath) == metaBefore && readBytesAt(otherMetaPath) == otherMeta,
+                  "★ U3 绑定不写盘：两个实例的 meta 一个字节都没动");
+            QDir(otherDir.absolutePath()).removeRecursively();
+            check(!otherDir.exists(), "U3 二号实例的目录删干净了");
+        }
+
         // ---- U4～U7 「实例钉的 Java 和版本要求对不上」那个三岔口 ----
         //
         // 这一段用"假运行时"证到（U 段开头那条 NOTE 说的就是它）：要让 Java 那一步成功，
