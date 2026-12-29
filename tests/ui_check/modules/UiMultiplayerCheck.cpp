@@ -8,6 +8,7 @@
 #include "TitleBar.hpp"
 
 #include <QAbstractButton>
+#include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPointer>
@@ -229,6 +230,54 @@ int UiMultiplayerCheck(QApplication &) {
         page.setProbe(Page::Probe::Failed);
         check(textOf(page, "multiplayerProbeText").contains(QStringLiteral("异常")) && part(page, "multiplayerProbe")->isEnabled(),
               "网络状态：检测失败时写明并可重测");
+    }
+
+    // ---- 联机页自己的实例：列表、选中项与换实例 ----
+    {
+        Page page;
+        page.resize(960, 900);
+        page.show();
+        QString chosen;
+        QObject::connect(&page, &Page::instanceChosen, [&](const QString &id) { chosen = id; });
+        const QList<Page::Instance> instances = {
+            {QStringLiteral("a"), QStringLiteral("甲包"), QStringLiteral("Minecraft 1.21.4 · Fabric 0.16.9"), {}},
+            {QStringLiteral("b"), QStringLiteral("乙包"), QStringLiteral("Minecraft 1.20.1"), {}}};
+        page.setInstances(instances, QStringLiteral("b"));
+        pump();
+        auto *combo = part<QComboBox>(page, "multiplayerInstanceCombo");
+        check(combo != nullptr && combo->count() == 2 && combo->currentData().toString() == QLatin1String("b") &&
+                  textOf(page, "multiplayerCreateName") == QStringLiteral("乙包") && chosen.isEmpty(),
+              "实例：下拉框列出实例并选中指定的那个，程序摆的不发信号");
+        combo->setCurrentIndex(0);
+        pump();
+        check(chosen == QLatin1String("a"), "实例：在联机页换实例发出所选的那个", chosen);
+        page.setInstances(instances, QStringLiteral("c"));
+        pump();
+        check(combo->currentIndex() == -1 && textOf(page, "multiplayerCreateName") == QStringLiteral("未选择实例") &&
+                  !part(page, "multiplayerWaitLaunch")->isEnabled(),
+              "实例：选中项不在列表里时按没选处理，不能启动");
+        page.setInstances({}, QString());
+        pump();
+        check(combo->count() == 0 && !combo->isEnabled() && chosen == QLatin1String("a"),
+              "实例：没有实例时下拉框不可用");
+    }
+
+    // ---- 房间里换实例：房主等世界与房客页各有一颗 ----
+    {
+        Page page;
+        page.resize(960, 900);
+        page.show();
+        int switches = 0;
+        QObject::connect(&page, &Page::switchInstanceRequested, [&] { ++switches; });
+        enter(page, SessionState::HostScanning, ConnectStep::HostWaitWorld, hostRoom());
+        check(shown(page, "multiplayerWaitSwitch") && !shown(page, "multiplayerGuestSwitch"), "房主：等世界时可以换实例");
+        part(page, "multiplayerWaitSwitch")->click();
+        Network::RoomInfo guest;
+        guest.role = SessionRole::Guest;
+        enter(page, SessionState::GuestActive, ConnectStep::GuestFetchWorld, guest);
+        check(shown(page, "multiplayerGuestSwitch") && !shown(page, "multiplayerWaitSwitch"), "房客：加入后可以换实例");
+        part(page, "multiplayerGuestSwitch")->click();
+        check(switches == 2, "房间：两颗切换实例都发命令", QString::number(switches));
     }
 
     // ---- 房主：等待世界、多个世界、遮盖邀请码、入房申请 ----

@@ -26411,6 +26411,18 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>未选择实例</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>先在联机页选一个实例，再启动游戏。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法更新房间信息</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>切换实例</source>
             <translation type="unfinished"></translation>
         </message>
@@ -26630,6 +26642,22 @@ SHA-256：%2
         </message>
         <message>
             <source>取消</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>联机实例</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>暂无已安装的实例</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>建房、加入和启动游戏都用它，不跟随主页选中的实例。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

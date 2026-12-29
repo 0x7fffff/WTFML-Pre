@@ -372,7 +372,11 @@ LaunchController::StartupFilesResult LaunchController::verifyStartupFiles(
                                            : StartupFilesResult{summary(report), report, {}, {}};
 }
 
-void LaunchController::onStartButtonClicked() {
+void LaunchController::onStartButtonClicked() { start(QString()); }
+
+void LaunchController::startInstance(const QString &versionId) { start(versionId); }
+
+void LaunchController::start(const QString &requestedId) {
     // 这一条路是同步的（换令牌 / 挑 Java / startGame() 等进程起来都在 UI 线程上等），而前
     // 两段各自会转起一个**嵌套事件循环**（AuthManager 和 GlobalJavaSettings 里等网络用的
     // 那个 `QEventLoop::exec()`）。`enterSyncWait()` 里那次 `processEvents()` 排掉了用户
@@ -422,8 +426,9 @@ void LaunchController::onStartButtonClicked() {
     m_owner->m_pendingQuickPlay = QuickPlay::Target();
 
     // 先认"启动哪一个"：下面那道闸口是按版本判的（见那段说明），所以版本号要在它前面拿到。
-    // 只认"已安装版本"下拉框：启动只可能发生在本地已经装好的版本上。
-    const QString versionId = selectedVersionId(m_owner->m_ui->getInstalledVersionCombo());
+    // 没指定时只认"已安装版本"下拉框：启动只可能发生在本地已经装好的版本上。
+    const QString versionId = requestedId.isEmpty() ? selectedVersionId(m_owner->m_ui->getInstalledVersionCombo())
+                                                    : requestedId;
     if (versionId.isEmpty()) {
         InlineMessage::warning(m_owner->m_ui->overlay(), tr("未选择版本"),
                              tr("请先在「已安装版本」下拉框中选择一个版本。"));

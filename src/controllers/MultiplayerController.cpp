@@ -69,8 +69,6 @@ MultiplayerController::MultiplayerController(MainWindow *owner)
     connect(owner->m_ui->getTabWidget(), &QTabWidget::currentChanged, this, [this](int index) {
         if (index == MainWindowUI::multiplayerTabIndex()) onPageShown();
     });
-    connect(owner->m_ui->getInstalledVersionCombo(), &QComboBox::currentIndexChanged, this,
-            [this] { if (m_page->isVisible()) syncInstance(); });  // 读版本 json，页面没露出来时不读
     connect(owner->m_serverWorkspace, &ServerWorkspaceController::statusChanged, this,
             [this](const QString &id, ServerModel::Status status) {
                 syncServers();
@@ -118,8 +116,9 @@ void MultiplayerController::connectPage() {
         m_owner.m_ui->getTabWidget()->setCurrentIndex(MainWindowUI::instancesTabIndex());
     });
     connect(m_page, &Page::leaveRequested, this, &MultiplayerController::leave);
-    connect(m_page, &Page::launchRequested, this, [this] { m_owner.onStartButtonClicked(); });
+    connect(m_page, &Page::launchRequested, this, &MultiplayerController::launch);
     connect(m_page, &Page::switchInstanceRequested, this, &MultiplayerController::switchInstance);
+    connect(m_page, &Page::instanceChosen, this, &MultiplayerController::selectInstance);
     connect(m_page, &Page::worldChosen, this, [this](quint16 port) {
         QString problem;
         if (m_session->selectLanWorld(port, &problem)) setSharedServer(QString());
@@ -315,13 +314,16 @@ void MultiplayerController::checkClipboard() {
                                   : QString());
 }
 
-QString MultiplayerController::currentInstance() const {
+QString MultiplayerController::homeInstance() const {
     const QComboBox *combo = m_owner.m_ui->getInstalledVersionCombo();
     return combo->currentIndex() < 0 ? QString() : combo->currentData().toString();
 }
 
-Network::GameInfo MultiplayerController::gameInfo() const {
-    const QString id = currentInstance();
+QString MultiplayerController::currentInstance() const {
+    return m_instanceId.isEmpty() ? homeInstance() : m_instanceId;
+}
+
+Network::GameInfo MultiplayerController::gameInfoOf(const QString &id) const {
     if (id.isEmpty()) return {};
     Network::GameInfo info;
     info.instanceName = m_owner.instanceDisplayName(id);
@@ -331,20 +333,36 @@ Network::GameInfo MultiplayerController::gameInfo() const {
     return info;
 }
 
-void MultiplayerController::syncInstance() {
-    const QString id = currentInstance();
+Network::GameInfo MultiplayerController::gameInfo() const { return gameInfoOf(currentInstance()); }
+
+MultiplayerPage::Instance MultiplayerController::describeInstance(const QString &id) const {
     MultiplayerPage::Instance view;
-    if (!id.isEmpty()) {
-        const Network::GameInfo info = gameInfo();
-        view.id = id;
-        view.name = info.instanceName;
-        QStringList meta;
-        if (!info.mcVersion.isEmpty()) meta << QStringLiteral("Minecraft %1").arg(info.mcVersion);
-        if (!info.loader.isEmpty()) meta << QStringLiteral("%1 %2").arg(info.loader, info.loaderVersion).trimmed();
-        view.meta = meta.join(QStringLiteral(" · "));
-        view.icon = instanceCoverMark(m_owner.m_versionManager->displayParts(id), 64);
-    }
-    m_page->setInstance(view);
+    if (id.isEmpty()) return view;
+    const Network::GameInfo info = gameInfoOf(id);
+    view.id = id;
+    view.name = info.instanceName;
+    QStringList meta;
+    if (!info.mcVersion.isEmpty()) meta << QStringLiteral("Minecraft %1").arg(info.mcVersion);
+    if (!info.loader.isEmpty()) meta << QStringLiteral("%1 %2").arg(info.loader, info.loaderVersion).trimmed();
+    view.meta = meta.join(QStringLiteral(" · "));
+    view.icon = instanceCoverMark(m_owner.m_versionManager->displayParts(id), 64);
+    return view;
+}
+
+QList<MultiplayerPage::Instance> MultiplayerController::instances() const {
+    QList<MultiplayerPage::Instance> list;
+    for (const MainWindowUI::HomePickerInstance &row : m_owner.currentFolderInstancePickerRows(QString()))
+        list.append(describeInstance(row.id));
+    return list;
+}
+
+void MultiplayerController::syncInstance() {
+    const QList<MultiplayerPage::Instance> list = instances();
+    // 选中的实例不在了（删了、换了游戏文件夹）：回到主页选中的那个。
+    const bool kept = std::any_of(list.cbegin(), list.cend(),
+                                  [this](const MultiplayerPage::Instance &item) { return item.id == m_instanceId; });
+    if (!kept) m_instanceId = homeInstance();
+    m_page->setInstances(list, m_instanceId);
     syncVersionNotice();
 }
 
@@ -476,12 +494,36 @@ void MultiplayerController::leave() {
     if (m_state != SessionState::Ended && m_state != SessionState::Error) m_session->leaveRoom();
 }
 
+void MultiplayerController::launch() {
+    const QString id = currentInstance();
+    if (id.isEmpty()) {
+        warn(tr("未选择实例"), tr("先在联机页选一个实例，再启动游戏。"));
+        return;
+    }
+    // 启动联机页选的实例，主页下拉框不动。
+    m_owner.m_launchController->startInstance(id);
+}
+
+void MultiplayerController::selectInstance(const QString &id) {
+    if (id.isEmpty() || id == m_instanceId) return;
+    m_instanceId = id;
+    syncInstance();
+    // 房主在房间里换了实例：把新的游戏信息带给房客。共享本地服务端时房客看的是服务端，不改。
+    const bool hosting = m_room.role == SessionRole::Host &&
+                         (m_state == SessionState::HostPreparing || m_state == SessionState::HostScanning ||
+                          m_state == SessionState::HostActive || m_state == SessionState::Reconnecting);
+    if (!hosting || !m_serverId.isEmpty()) return;
+    QString problem;
+    if (!m_session->setHostGame(gameInfo(), &problem)) warn(tr("无法更新房间信息"), problem);
+}
+
 void MultiplayerController::switchInstance() {
     struct Row {
         QString id, text;
         bool match;
     };
     QList<Row> rows;
+    const bool guest = m_room.role == SessionRole::Guest;
     for (const MainWindowUI::HomePickerInstance &row : m_owner.currentFolderInstancePickerRows(currentInstance())) {
         const QString version = m_owner.m_versionManager->instanceDisplayGameVersion(row.id);
         const QString loader =
@@ -489,17 +531,17 @@ void MultiplayerController::switchInstance() {
         rows.append({row.id, QStringLiteral("%1 · %2").arg(row.title, row.subtitle),
                      version == m_room.game.mcVersion && loader.compare(m_room.game.loader, Qt::CaseInsensitive) == 0});
     }
-    // 和房主一致的排在前面，默认选中第一个。
-    std::stable_partition(rows.begin(), rows.end(), [](const Row &row) { return row.match; });
+    // 房客：和房主一致的排在前面，默认选中第一个；房主自己换实例不重排。
+    if (guest) std::stable_partition(rows.begin(), rows.end(), [](const Row &row) { return row.match; });
     QStringList items;
     for (const Row &row : std::as_const(rows)) items << row.text;
     int picked = -1;
     if (items.isEmpty() ||
         !InlineMessage::pickFromList(m_owner.m_ui->overlay(), tr("切换实例"),
-                                     rows.first().match ? QString() : tr("没有与房主版本和加载器一致的实例。"), items, 0, &picked))
+                                     guest && !rows.first().match ? tr("没有与房主版本和加载器一致的实例。") : QString(),
+                                     items, 0, &picked))
         return;
-    QComboBox *combo = m_owner.m_ui->getInstalledVersionCombo();
-    combo->setCurrentIndex(combo->findData(rows.at(picked).id));
+    selectInstance(rows.at(picked).id);
 }
 
 void MultiplayerController::share(const QString &serverId, quint16 port) {
