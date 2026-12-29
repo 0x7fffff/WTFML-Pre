@@ -12,6 +12,9 @@ void runAgentMarkdownTests() {
         const QString html = AgentMarkdown::toHtml(QStringLiteral("先查：\n1. 看日志\n2. 换版本\n- 备注"));
         check(html.contains(QStringLiteral("<ol><li>看日志</li><li>换版本</li></ol><ul><li>备注</li></ul>")),
               "Markdown：有序列表成 <ol>，和无序列表交替时各自闭合", html);
+        const QString split = AgentMarkdown::toHtml(QStringLiteral("1. 甲\n\n2. 乙"));
+        check(split.contains(QStringLiteral("<ol><li>甲</li></ol><ol start=\"2\"><li>乙</li></ol>")),
+              "Markdown：空行隔开的编号接着排", split);
     }
     {
         const QString html = AgentMarkdown::toHtml(QStringLiteral("<script>alert(1)</script>"));
@@ -36,6 +39,36 @@ void runAgentMarkdownTests() {
         const QString html = AgentMarkdown::toHtml(QStringLiteral("[坏链接](javascript:alert(1))"));
         check(!html.contains(QStringLiteral("href=\"javascript")),
               "Markdown：非 http(s) 链接不生成 href");
+    }
+    {
+        // 裸网址可点：句末标点、紧跟的中文、Markdown 记号都不算进去；路径里的中文与成对括号要留住。
+        const auto href = [](const char *markdown) {
+            const QString html = AgentMarkdown::toHtml(QString::fromUtf8(markdown));
+            const qsizetype from = html.indexOf(QStringLiteral("href=\"")) + 6;
+            return html.count(QStringLiteral("<a ")) == 1 ? html.mid(from, html.indexOf(QLatin1Char('"'), from) - from)
+                                                          : html;
+        };
+        const QList<std::pair<const char *, const char *>> cases{
+            {"见 https://a.example/x?y=1。", "https://a.example/x?y=1"},
+            {"（https://a.example/p）", "https://a.example/p"},
+            {"https://a.example/p.html的说明", "https://a.example/p.html"},
+            {"see (https://a.example/p).", "https://a.example/p"},
+            {"https://a.example/wiki/红石_(教程)，另见", "https://a.example/wiki/红石_(教程)"},
+            {"**https://a.example/p**", "https://a.example/p"},
+            {"mod_id 见 https://a.example/a_b", "https://a.example/a_b"},
+            {"[红石](https://a.example/Foo_(bar)) 完", "https://a.example/Foo_(bar)"},
+            {"[https://a.example/p](https://a.example/p)", "https://a.example/p"},
+        };
+        for (const auto &[markdown, url] : cases) {
+            check(href(markdown) == QString::fromUtf8(url),
+                  QStringLiteral("Markdown：网址可点：%1").arg(QString::fromUtf8(markdown)), href(markdown));
+        }
+        for (const char *markdown : {"file:///C:/Windows/x.exe", "javascript:alert(1)", "`https://a.example/p`",
+                                     "https://", "[x](file:///C:/x.exe)"}) {
+            const QString html = AgentMarkdown::toHtml(QString::fromUtf8(markdown));
+            check(!html.contains(QStringLiteral("<a ")),
+                  QStringLiteral("Markdown：不成链接：%1").arg(QString::fromUtf8(markdown)), html);
+        }
     }
     {
         const QString html = AgentMarkdown::toHtml(QStringLiteral("```cpp\nint a = 1;\n```"));

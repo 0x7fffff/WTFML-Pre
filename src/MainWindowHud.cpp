@@ -35,10 +35,15 @@
 #include "auth/AuthManager.hpp"
 #include "controllers/ActivityCenterController.hpp"
 #include "controllers/AgentController.hpp"
+#include "controllers/AgentGameHostImpl.hpp"
+#include "controllers/GameAskController.hpp"
 #include "controllers/GameSessionController.hpp"
 #include "controllers/HudInstanceOrder.hpp"
 #include "controllers/PlayAfterInstall.hpp"
+#include "agent/AgentSettings.hpp"
+#include "agent/GameBridge.hpp"
 #include "launcher/LauncherManager.hpp"
+#include "manage/ItemIcons.hpp"
 #include "settings/LauncherSettings.hpp"
 #include "tasks/TaskManager.hpp"
 
@@ -227,6 +232,70 @@ void MainWindow::setupHud() {
     });
 
     refreshHudInstances();
+    setupGameAsk();
+}
+
+void MainWindow::setupGameAsk() {
+    // 游戏内提问（#204）：模组连上来的那一条线。通信本身在 `GameBridge`，这里把 `game.*` 工具的宿主
+    // 接到智能体控制器上，把「游戏里问的一句」交给 `AgentController::sendFromGame()`，
+    // 再把游戏起停告诉界面那一层（`GameAskController`：小方、分步卡片、点开的对话框）。
+    // NOTE: 不带 Qt 父对象 —— 它由 unique_ptr 持有，两边都管就会删两次。
+    m_gameBridge = std::make_unique<GameBridge>();
+    m_agentGameHost = std::make_unique<AgentGameHostImpl>(m_gameBridge.get());
+    if (m_agentController != nullptr) m_agentController->setGameHost(m_agentGameHost.get());
+    GameBridge *bridge = m_gameBridge.get();
+    connect(bridge, &GameBridge::asked, this,
+            [this, bridge](const QString &sessionId, const QString &text, QJsonObject context) {
+                if (m_agentController == nullptr) return;
+                // 这一趟游戏跑的是哪个实例（会话键由 GameBridge::sessionKey() 给出，就是会话号）。
+                const QString instanceId =
+                    m_launcherManager->session(sessionId.toInt()).versionId;
+                const QJsonObject viewing = m_gameAsk->viewingStep(sessionId);
+                if (!viewing.isEmpty()) context.insert(QStringLiteral("viewingStep"), viewing);
+                const QString reason =
+                    m_agentController->sendFromGame(sessionId, instanceId, text, context);
+                // 没能发出去（智能体正忙、没配模型接口等）：把原因发回游戏聊天栏，不能悄悄丢掉。
+                // 小方旁边也写一行：聊天栏那句几秒就淡掉了。
+                if (reason.isEmpty()) return;
+                bridge->message(sessionId, reason);
+                m_gameAsk->showProblem(sessionId, reason);
+            });
+
+    m_gameAsk = std::make_unique<GameAskController>(m_agentController, bridge, m_hud, m_settings, [this] {
+        if (activeSurface() == m_hud && !m_hud->isVisible()) showHud();
+    });
+    // 合成表上的物品图标：从前台那个实例的游戏本体与模组 jar 里画。
+    m_gameAsk->setIconLoader([this](const QStringList &itemIds, std::function<void(const QHash<QString, QImage> &)> done) {
+        ItemIcons::load(ItemIcons::jarsFor(m_gameAsk->frontInstanceId()), itemIds, GameAskOverlay::kIconSize, this,
+                        std::move(done));
+    });
+    connect(m_launcherManager, &LauncherManager::gameStarted, this, [this](int sessionId) {
+        const LauncherManager::GameSession game = m_launcherManager->session(sessionId);
+        m_gameAsk->gameStarted(sessionId, game.processId, game.versionId);
+    });
+    // 重开启动器后接回来的会话（#510）：切游戏目录时再接的那几份也走这一条。
+    connect(m_launcherManager, &LauncherManager::adoptedSessionRestored, this,
+            [this](int sessionId) { restoreGameAsk(sessionId); });
+    // 启动那一趟的接回发生在构造函数前半段（`applyCurrentFolderToPaths()` 里），比建桥早：
+    // 那几份的信号已经发过了，这里按会话表补一遍。
+    for (const LauncherManager::GameSession &game : m_launcherManager->runningGames()) {
+        if (game.adopted) restoreGameAsk(game.sessionId);
+    }
+}
+
+void MainWindow::restoreGameAsk(int sessionId) {
+    // 接回来的一局要按**当初**的端口与令牌把桥接状态摆回去：模组只认启动时拿到的环境变量，
+    // 它每 5 秒重连一次，端口不对就永远连不上（见 GameBridge::restoreSession）。
+    if (m_gameBridge == nullptr || m_gameAsk == nullptr) return;
+    // 开关关着就不恢复：判据和启动那一刻 `LaunchController` 用的是同一个。没带模组的那些
+    // （旧账、开关关着时启动的）账上本来就没有环境表，这里拿到空表就走开。
+    if (!AgentSettings::gameAskEnabled()) return;
+    const QMap<QString, QString> environment = m_launcherManager->adoptedEnvironment(sessionId);
+    if (environment.isEmpty()) return;
+    if (!m_gameBridge->restoreSession(GameBridge::sessionKey(sessionId), environment)) return;
+    // 恢复成功：这一局和刚启动的那一局走同一条路（小方、步骤卡片、翻页、`/wtf` 照常）。
+    const LauncherManager::GameSession game = m_launcherManager->session(sessionId);
+    m_gameAsk->gameStarted(sessionId, game.processId, game.versionId);
 }
 
 void MainWindow::showHud() {
@@ -236,6 +305,7 @@ void MainWindow::showHud() {
         expandToFull();
         return;
     }
+    m_gameAsk->leaveDialog();
     const bool wasVisible = m_hud->isVisible();
     m_lastSurface = m_hud;
     if (!wasVisible) {
@@ -263,6 +333,7 @@ void MainWindow::expandToFull() {
     // 后面就算有提示收掉，也不要把他拉回 HUD（#4）。
     m_expandedForPrompt = false;
     m_lastSurface = this;
+    if (m_gameAsk != nullptr) m_gameAsk->leaveDialog();
     if (m_hud != nullptr && m_hud->isVisible()) m_hud->hide();
     setWindowState(windowState() & ~Qt::WindowMinimized);
     show();

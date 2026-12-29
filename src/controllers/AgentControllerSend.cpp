@@ -12,6 +12,7 @@
 #include "AgentControllerInternals.hpp"
 
 #include "agent/AgentContextBuilder.hpp"
+#include "agent/AgentGameAsk.hpp"
 #include "agent/AgentRedaction.hpp"
 #include "agent/AgentSessionLog.hpp"
 #include "agent/AgentSettings.hpp"
@@ -36,7 +37,7 @@ void AgentController::sendFromHud(const QString &text) {
     const QString trimmed = text.trimmed();
     if (trimmed.isEmpty() || m_loop->busy()) return;
     // #317 E6：HUD 跟随智能体页当前会话。无会话时新建一条；当前会话不可用（加密未解锁、
-    // 已归档、损坏等）时另建空会话并切过去，在 HUD 出一行「已新建对话。」。
+    // 已归档、损坏等）时另建空会话并切过去，在 HUD 出一行「已新建会话。」。
     if (m_session.meta.id.isEmpty()) {
         if (!ensureBlankSession(/*resetHud=*/false)) return;
         updateHeader();
@@ -46,7 +47,7 @@ void AgentController::sendFromHud(const QString &text) {
         if (!ensureBlankSession(/*resetHud=*/false)) return;
         updateHeader();
         refreshSessions();
-        emit hudNotice(QCoreApplication::translate("AgentController", "已新建对话。"));
+        emit hudNotice(QCoreApplication::translate("AgentController", "已新建会话。"));
     }
     // 去模式之后 HUD 不再切技能：同一套工具、同一份系统提示。常驻提示词不可用时照旧报错。
     if (!m_workflow.skill().promptAvailable()) {
@@ -60,18 +61,77 @@ void AgentController::sendFromHud(const QString &text) {
     // HUD 的每条消息都带 Surface 提示；play 手册只在没加载过时附一次（#317 E3）。
     m_pendingHudMessage = true;
     m_pendingAttachSkills.append(QStringLiteral("play"));
-    refreshChipBar();
+    refreshComposerChips();
     onSend(trimmed, {});
 }
+
+QString AgentController::sendFromGame(const QString &gameSessionKey, const QString &instanceId,
+                                      const QString &text, const QJsonObject &context) {
+    const QString trimmed = text.trimmed();
+    if (trimmed.isEmpty()) return {};
+    // 先查能不能发：不能发就回一句原因（由调用方发回游戏聊天栏），不建会话、不发消息、
+    // 不打开设置页 —— 玩家在游戏里要看到原因，而不是悄无声息地没有反应。
+    if (m_loop->busy()) {
+        return QCoreApplication::translate("AgentController", "智能体正忙，请稍候再试。");
+    }
+    if (m_imageProbePending) {
+        return QCoreApplication::translate("AgentController",
+                                           "正在确认当前模型是否支持图片输入，请稍候再试。");
+    }
+    const QString problem = configurationProblem();
+    if (!problem.isEmpty()) return problem;
+    if (!m_workflow.skill().promptAvailable()) {
+        logPromptProblem(m_workflow.skill());
+        return QCoreApplication::translate("AgentController",
+                                           "智能体提示词不可用，请重启启动器后再试。");
+    }
+    // 一次游戏一条对话：这次游戏已经有一条就接着用；玩家中途在启动器里切去了别的对话，
+    // 切回那条再发；那条已不可用（归档、损坏、加密未解锁）就另起一条。
+    const QString mapped = m_gameSessions.value(gameSessionKey);
+    bool usable = false;
+    if (!mapped.isEmpty()) {
+        AgentSession probe;
+        usable = m_store.load(mapped, &probe, nullptr) && !probe.meta.corrupt &&
+                 !probe.meta.archived && probe.meta.deletionState == QLatin1String("none");
+        if (usable && mapped != m_session.meta.id) selectSession(mapped);
+        usable = usable && m_session.meta.id == mapped;
+    }
+    if (!usable) {
+        const QString previous = m_session.meta.id;
+        if (!ensureBlankSession(/*resetHud=*/false)) {
+            return QCoreApplication::translate("AgentController", "无法新建会话，请稍后再试。");
+        }
+        updateHeader();
+        refreshSessions();
+        if (!previous.isEmpty() && previous != m_session.meta.id) {
+            emit hudNotice(QCoreApplication::translate("AgentController", "已新建会话。"));
+        }
+        m_gameSessions.insert(gameSessionKey, m_session.meta.id);
+    }
+    // 锁到这一次游戏的实例（与文件缺失转发同一个写法）。
+    lockInstanceForHandoff(findInstance(instanceId, false));
+    // 游戏内只答不改：`in-game` 手册只在没加载过时附一次（去重由 loadedSkills 管）。
+    // 现场只进 `modelContext`：用户气泡里还是玩家问的那句话。
+    m_pendingGameContext = AgentGameAsk::contextLine(context);
+    m_pendingAttachSkills.append(QStringLiteral("in-game"));
+    refreshComposerChips();
+    emit gameTurnStarting(gameSessionKey);
+    onSend(trimmed, {});
+    return {};
+}
+
+void AgentController::forgetGameSession(const QString &gameSessionKey) { m_gameSessions.remove(gameSessionKey); }
 
 void AgentController::onSend(const QString &text,
                              const QList<AgentView::PendingAttachment> &attachments) {
     if (m_loop->busy() || m_imageProbePending) return;
     const QString trimmed = text.trimmed();
     if (trimmed.isEmpty() && attachments.isEmpty()) return;
-    // 这两个标记只对**这一条**消息有效：HUD 的 Surface 行与待附带的 skill（#317 E3）。
+    // 这三个标记只对**这一条**消息有效：HUD 的 Surface 行、待附带的 skill（#317 E3）
+    // 与游戏内提问的现场（#204）。
     const bool fromHud = std::exchange(m_pendingHudMessage, false);
     QStringList attachSkills = std::exchange(m_pendingAttachSkills, QStringList{});
+    const QString gameContext = std::exchange(m_pendingGameContext, QString());
 
     refreshApiState();
     const QString problem = configurationProblem();
@@ -106,7 +166,7 @@ void AgentController::onSend(const QString &text,
         requestImageProbe(
             m_profile.baseUrl, m_profile.model, m_profile.authMode, currentApiKey(),
             qMin(m_profile.timeoutSec, 30),
-            [this, trimmed, encoded, fromHud, attachSkills, probeSessionId](
+            [this, trimmed, encoded, fromHud, attachSkills, gameContext, probeSessionId](
                 bool ok, bool supported, const QString &summary) {
                 Q_UNUSED(supported);  // 结论已经记进缓存，预检那边按缓存判
                 m_imageProbePending = false;
@@ -115,11 +175,11 @@ void AgentController::onSend(const QString &text,
                     showImageProbeBlocked(summary);
                     return;
                 }
-                proceedSend(trimmed, encoded, fromHud, attachSkills);
+                proceedSend(trimmed, encoded, fromHud, attachSkills, gameContext);
             });
         return;
     }
-    proceedSend(trimmed, encoded, fromHud, attachSkills);
+    proceedSend(trimmed, encoded, fromHud, attachSkills, gameContext);
 }
 
 bool AgentController::needsImageProbe(const QList<EncodedAttachment> &encoded) const {
@@ -139,8 +199,8 @@ bool AgentController::needsImageProbe(const QList<EncodedAttachment> &encoded) c
 void AgentController::showImageProbeBlocked(const QString &reason) const {
     const QString text =
         QCoreApplication::translate("AgentController",
-                                    "没能确认当前模型收不收图片，附件已保留在输入框。\n原因：%1\n"
-                                    "可以稍后重试，或在「API 与模型设置」里把「图片输入」改成「支持」。")
+                                    "未能确认当前模型是否支持图片输入，附件已保留在输入框。\n原因：%1\n"
+                                    "可稍后重试，或在「API 与模型设置」中将「图片输入」改为「支持」。")
             .arg(reason);
     const QString title = QCoreApplication::translate("AgentController", "附件不能发送");
     if (m_overlay != nullptr) {
@@ -151,7 +211,8 @@ void AgentController::showImageProbeBlocked(const QString &reason) const {
 }
 
 void AgentController::proceedSend(const QString &trimmed, const QList<EncodedAttachment> &encoded,
-                                  bool fromHud, const QStringList &attachSkills) {
+                                  bool fromHud, const QStringList &attachSkills,
+                                  const QString &gameContext) {
     if (m_loop->busy()) return;
     if (!encoded.isEmpty()) {
         AgentAttachmentPolicy::Request request;
@@ -270,6 +331,10 @@ void AgentController::proceedSend(const QString &trimmed, const QList<EncodedAtt
         user.modelContext += QStringLiteral(
             "\nSurface: HUD (small window). Keep replies to at most two short sentences.");
     }
+    // 游戏内提问（#204）：游戏报来的现场（版本、加载器、维度、手持物品）也只进 `modelContext`。
+    if (!gameContext.isEmpty()) {
+        user.modelContext += QLatin1Char('\n') + gameContext;
+    }
     // 旧会话：处置有 crashKey、但 crash-rescue 还没加载过（卡片转发前建的会话、或旧版本写下的
     // 会话）。附一次就记进 loadedSkills，之后不再重复（#317 E3）。
     QStringList skills = attachSkills;
@@ -333,7 +398,7 @@ void AgentController::onStop() {
     if (m_imageProbePending) {
         cancelImageProbe();
         const QString notice = QCoreApplication::translate(
-            "AgentController", "已取消图片输入实测，附件仍保留在输入框。");
+            "AgentController", "已取消图片输入检测，附件仍保留在输入框。");
         if (m_page != nullptr) m_page->showNotice(notice);
         emit hudNotice(notice);
         return;

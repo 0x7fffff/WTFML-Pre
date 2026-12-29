@@ -12,6 +12,7 @@
 #include <functional>
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QJsonValue>
 #include <QList>
 #include <QHash>
@@ -217,7 +218,7 @@ bool extractArchivesWithOptions(const QStringList &archives, const QString &targ
  */
 EntryStatus readEntry(const QString &archive, const QString &entryName, QByteArray *out,
                       QString *errorOut = nullptr,
-                      const QString &what = QStringLiteral("读压缩包条目"));
+                      const QString &what = QCoreApplication::translate("ZipUtil", "读取压缩包条目"));
 /// 带显式上限的那个：声明大小和实际解出来的字节**两头都卡**（`maximumBytes <= 0` 才是无上限）。
 EntryStatus readEntry(const QString &archive, const QString &entryName, QByteArray *out,
                       QString *errorOut, const QString &what, qint64 maximumBytes);
@@ -236,7 +237,7 @@ EntryStatus readEntry(const QString &archive, const QString &entryName, QByteArr
  */
 EntryStatus extractEntryToFile(const QString &archive, const QString &entryName,
                                const QString &targetPath, QString *errorOut = nullptr,
-                               const QString &what = QStringLiteral("解压压缩包条目"));
+                               const QString &what = QCoreApplication::translate("ZipUtil", "解压压缩包条目"));
 
 /**
  * @brief 列出压缩包里所有条目的名字（`/` 分隔，**原样**：不排序、不去重、不改大小写）。
@@ -252,7 +253,7 @@ EntryStatus extractEntryToFile(const QString &archive, const QString &entryName,
  * 但它是**另起一个 PowerShell 进程**，所以别放进每秒都要跑的那种循环里。
  */
 EntryStatus listEntries(const QString &archive, QStringList *out, QString *errorOut = nullptr,
-                        const QString &what = QStringLiteral("读取压缩包条目列表"));
+                        const QString &what = QCoreApplication::translate("ZipUtil", "读取压缩包条目列表"));
 
 /// 归档里的一个条目（只读元数据，不解压任何东西）。
 struct EntryInfo {
@@ -277,7 +278,7 @@ struct EntryInfo {
  */
 EntryStatus listEntryInfos(const QString &archive, QList<EntryInfo> *out,
                            QString *errorOut = nullptr,
-                           const QString &what = QStringLiteral("读取压缩包条目列表"),  // i18n-ignore
+                           const QString &what = QCoreApplication::translate("ZipUtil", "读取压缩包条目列表"),
                            int maxEntries = 0);
 
 /**

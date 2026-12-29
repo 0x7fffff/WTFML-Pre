@@ -19,7 +19,7 @@ struct AgentTestLaunchOptions {
     int settleSeconds = 10;     ///< 到达里程碑后再观察多久
     QString milestone = QStringLiteral("main_menu");  ///< process_started / main_menu / world_loaded
     int repeat = 1;             ///< 1–3
-    QString quickPlayWorld;     ///< 工作区 saves/ 里的世界名；空 = 不进世界
+    QString quickPlayWorld;     ///< 工作区 saves/ 里的世界名；空 = 不进入世界
     bool captureLogs = true;
     /// 会话 id（日志 artifact 落盘用）；空 = 不写 artifact。
     QString sessionId;

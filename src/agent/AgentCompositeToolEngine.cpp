@@ -176,9 +176,9 @@ AgentToolResult AgentCompositeToolEngine::applyAllowance(const Agent::ToolCall &
         pending.approval.insert(QStringLiteral("autoSafeReason"),
                                 result.approval.value(QStringLiteral("budgetRequiresConfirm")).toBool()
                                     ? QCoreApplication::translate("AgentCompositeToolEngine",
-                                                                  "本次事务预算超过自动上限，需要你确认。")
+                                                                  "本次事务预算超过自动上限，需要确认。")
                                     : QCoreApplication::translate("AgentCompositeToolEngine",
-                                                                  "验证没有通过，需要你确认后才能提交。"));
+                                                                  "验证未通过，确认后才能提交。"));
         return pending;
     }
     const AgentApprovalPolicy::Context context = policyContext(call, false);
@@ -383,7 +383,7 @@ AgentToolResult AgentCompositeToolEngine::invoke(const Agent::ToolCall &call) {
         result.status = AgentToolResult::Status::Error;
         result.summary = QCoreApplication::translate(
                              "AgentCompositeToolEngine",
-                             "服务端会话没有客户端实例，这个工具不可用：%1。服务端证据用 logs.* / crash.* / diagnostics.crashSnapshot。")
+                             "服务端会话没有客户端实例，该工具不可用：%1。服务端证据请使用 logs.* / crash.* / diagnostics.crashSnapshot。")
                              .arg(routed.name);
         result.error.kind = Agent::ErrorKind::ToolError;
         result.error.message = result.summary;
@@ -462,6 +462,8 @@ bool AgentCompositeToolEngine::pendingApprovalAllowsNow(const QString &approvalI
         internal == QStringLiteral("mods.verifyFiles")) {
         context.modHostAvailable = true;
     }
+    // 没出现过的网址：切到自动审批也不放行，只有完全访问放行。
+    context.webUrlUnseen = stored.value(QStringLiteral("webUrlUnseen")).toBool();
     // 外发只读卡要按**现在的** `m_strictEgress` 与 `m_permissionMode` 重算外发结论：
     // 直接照抄建卡当时存的 `decision == "confirm"` 会让切档 / 关严格外发永远放行不了只读卡。
     const QJsonObject egress = m_approvalRequests.value(approvalId)

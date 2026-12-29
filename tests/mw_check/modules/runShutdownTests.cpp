@@ -1,11 +1,15 @@
 #include "Support.hpp"
 #include "GameLogWindow.hpp"
+#include "agent/AgentSettings.hpp"
+#include "agent/GameBridge.hpp"
 #include "controllers/BackupController.hpp"
 #include "controllers/DownloadFilterController.hpp"
+#include "controllers/GameAskController.hpp"
 #include "controllers/GameSessionController.hpp"
 #include "controllers/ResourcePageController.hpp"
 #include "util/LauncherInstance.hpp"
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QThread>
@@ -499,6 +503,191 @@ void runShutdownTests() {
     }
     for (const qint64 pid : adoptPids) {
         killProcess(pid);
+    }
+
+    // ---------- ⑦ 接回来的那一局：桥按当初的端口与令牌恢复，界面认得这一局 ----------
+    //
+    // 「游戏内提问」的连接靠启动那一刻交给游戏的环境变量（桥接端口 + 令牌）：模组每 5 秒重连
+    // 一次，端口写在它拿到的环境变量里。启动器重开之后要接回这一局，桥得回去听**当初那个端口**、
+    // 认**当初那条令牌** —— 所以会话账上多了一栏加密的环境变量表（`environment`）。
+    // 这一段验：账上没有明文、接回之后按原端口原令牌握得上手、界面认得这一局、开关关着时不恢复，
+    // 以及没有那一栏的旧账照样接得回来。
+    {
+        // 先找一孔空端口当"当初那个桥端口"。
+        quint16 recordedPort = 0;
+        {
+            QTcpServer probe;
+            check(probe.listen(QHostAddress::LocalHost, 0), "T43.7 前提：找得到一个空端口");
+            recordedPort = probe.serverPort();
+        }
+        const QString recordedToken = QString(64, QLatin1Char('d'));
+        GameBridge::LaunchEnvironment environment;
+        environment.insert(QString::fromLatin1(GameBridge::kPortVariable), QString::number(recordedPort));
+        environment.insert(QString::fromLatin1(GameBridge::kTokenVariable), recordedToken);
+        EffectiveJavaSettings holderSettings;
+        holderSettings.javaPath = QCoreApplication::applicationFilePath();
+        const QStringList holderArgs{QStringLiteral("session-holder")};
+        qint64 askPid = 0;
+        {
+            MainWindow w;
+            w.show();
+            QApplication::processEvents();
+            LauncherManager *manager = w.findChild<LauncherManager *>();
+            check(manager != nullptr, "T43.7 前提：找得到那份 LauncherManager");
+            if (manager != nullptr) {
+                const int session = manager->startGame(
+                    holderArgs, holderSettings, idV, QStringLiteral("1.98.1"), QString(), QString(),
+                    ProcessPriority::Normal, LaunchWrapper::Command(), environment);
+                pumpUntil([manager] { return manager->runningGames().size() == 1; }, 5000);
+                askPid = manager->session(session).processId;
+                check(session > 0 && askPid > 0, "T43.7 前提：带环境变量的那一局起来了",
+                      QStringLiteral("会话 %1 / PID %2").arg(session).arg(askPid));
+                // 账文件原文里**搜不到明文令牌与变量名**：那一栏存的是密文的 base64。
+                QFile ledger(AppPaths::gameSessionRecordsPath());
+                const QString text = ledger.open(QIODevice::ReadOnly)
+                    ? QString::fromUtf8(ledger.readAll()) : QString();
+                ledger.close();
+                check(text.contains(QStringLiteral("\"environment\"")) && !text.contains(recordedToken) &&
+                          !text.contains(QStringLiteral("WTFML_BRIDGE")),
+                      "★ T43.7 会话账上有环境变量那一栏（密文），原文里搜不到明文令牌与变量名",
+                      QStringLiteral("%1 字符").arg(text.size()));
+                g_modalTitle.clear();
+                answerNextPrompt(0);
+                w.close();
+                QApplication::processEvents();
+                check(!w.isVisible() && g_modalTitle == QStringLiteral("仍有程序正在运行"),
+                      "T43.7 关窗照旧先问一句「仍有程序正在运行」", g_modalTitle);
+            }
+        }
+        check(askPid > 0 && processAlive(askPid), "T43.7 关掉启动器之后那一局还在跑");
+
+        // 重开启动器（开关开着）：这一局按原端口、原令牌接回来，界面也认得它。
+        {
+            MainWindow w;
+            w.show();
+            QApplication::processEvents();
+            LauncherManager *manager = w.findChild<LauncherManager *>();
+            const QList<LauncherManager::GameSession> games =
+                manager != nullptr ? manager->runningGames() : QList<LauncherManager::GameSession>();
+            const int sessionId = games.isEmpty() ? 0 : games.constFirst().sessionId;
+            check(games.size() == 1 && games.constFirst().adopted && games.constFirst().processId == askPid,
+                  "★ T43.7 重开启动器后那一局接回来了", QStringLiteral("在跑 %1 份").arg(games.size()));
+            const QMap<QString, QString> restored =
+                manager != nullptr ? manager->adoptedEnvironment(sessionId) : QMap<QString, QString>();
+            check(restored == environment, "★ T43.7 账上的环境表解回来和当初那张一模一样",
+                  QStringList(restored.keys()).join(QLatin1Char(',')));
+            GameBridge *bridge = w.gameBridge();
+            const QString key = GameBridge::sessionKey(sessionId);
+            check(bridge != nullptr && bridge->port() == recordedPort && bridge->hasSession(key),
+                  "★ T43.7 桥改听当初那个端口，这一局的槽位已经绑上",
+                  bridge != nullptr ? QString::number(bridge->port()) : QString());
+            // 模组下一次重连（拿的还是那一趟的环境变量）就握得上手。
+            QTcpSocket mod;
+            bool welcomed = false;
+            QObject::connect(&mod, &QTcpSocket::readyRead, &mod, [&] {
+                while (mod.canReadLine()) {
+                    const QJsonObject line = QJsonDocument::fromJson(mod.readLine()).object();
+                    if (line.value(QStringLiteral("type")).toString() == QLatin1String("welcome")) welcomed = true;
+                }
+            });
+            mod.connectToHost(QHostAddress::LocalHost, recordedPort);
+            const bool joined = pumpUntil([&] { return mod.state() == QAbstractSocket::ConnectedState; }, 5000);
+            mod.write(QJsonDocument(QJsonObject{
+                              {QStringLiteral("type"), QStringLiteral("hello")},
+                              {QStringLiteral("protocol"), GameBridge::kProtocolVersion},
+                              {QStringLiteral("token"), recordedToken},
+                              {QStringLiteral("keys"), QJsonObject{{QStringLiteral("ask"), QStringLiteral("`")}}}})
+                          .toJson(QJsonDocument::Compact) + '\n');
+            mod.flush();
+            check(joined && pumpUntil([&] { return welcomed; }, 5000) && bridge != nullptr &&
+                      bridge->isConnected(key),
+                  "★ T43.7 模组拿原令牌重连：握手成功、这一局算连着");
+            // 界面认得这一局：游戏到前台时小方出现（`GameAskController` 里有这一局的会话）。
+            GameAskController *ask = w.gameAsk();
+            GameWindowTracker::Target front{sessionId, quintptr(sessionId), QRect(0, 0, 1280, 720)};
+            if (ask != nullptr) {
+                ask->tracker()->setProbeForTest([&front](const GameWindowTracker::Sessions &) { return front; });
+                ask->tracker()->poll();
+            }
+            check(ask != nullptr && pumpUntil([&] { return ask->overlay()->isShown(); }, 5000),
+                  "★ T43.7 界面认得这一局：游戏在前台时小方出现");
+            mod.disconnectFromHost();
+            g_modalTitle.clear();
+            answerNextPrompt(0);
+            w.close();
+            QApplication::processEvents();
+        }
+
+        // 开关关着：不恢复（行为和以前一样，桥还听它自己那个随机端口）。
+        {
+            AgentSettings::setGameAskEnabled(false);
+            {
+                MainWindow w;
+                w.show();
+                QApplication::processEvents();
+                LauncherManager *manager = w.findChild<LauncherManager *>();
+                const QList<LauncherManager::GameSession> games =
+                    manager != nullptr ? manager->runningGames() : QList<LauncherManager::GameSession>();
+                const int sessionId = games.isEmpty() ? 0 : games.constFirst().sessionId;
+                GameBridge *bridge = w.gameBridge();
+                check(games.size() == 1 && games.constFirst().adopted && bridge != nullptr &&
+                          !bridge->hasSession(GameBridge::sessionKey(sessionId)) &&
+                          bridge->port() != recordedPort,
+                      "★ T43.7 「游戏内提问」开关关着时不恢复（桥还听随机端口）",
+                      bridge != nullptr ? QString::number(bridge->port()) : QString());
+                check(manager != nullptr && manager->adoptedEnvironment(sessionId) == environment,
+                      "T43.7 开关关着时账上的环境表照旧解得出来（只是没拿去恢复）");
+                g_modalTitle.clear();
+                answerNextPrompt(0);
+                w.close();
+                QApplication::processEvents();
+            }
+            AgentSettings::setGameAskEnabled(true);
+        }
+
+        // 没有那一栏的旧账：照样接得回来，只是这一局没有可恢复的桥。
+        {
+            QFile ledger(AppPaths::gameSessionRecordsPath());
+            QJsonObject root;
+            if (ledger.open(QIODevice::ReadOnly)) {
+                root = QJsonDocument::fromJson(ledger.readAll()).object();
+                ledger.close();
+            }
+            QJsonArray records = root.value(QStringLiteral("records")).toArray();
+            for (int i = 0; i < records.size(); ++i) {
+                QJsonObject record = records.at(i).toObject();
+                record.remove(QStringLiteral("environment"));
+                records.replace(i, record);
+            }
+            root.insert(QStringLiteral("records"), records);
+            if (ledger.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                ledger.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+                ledger.close();
+            }
+            MainWindow w;
+            w.show();
+            QApplication::processEvents();
+            LauncherManager *manager = w.findChild<LauncherManager *>();
+            const QList<LauncherManager::GameSession> games =
+                manager != nullptr ? manager->runningGames() : QList<LauncherManager::GameSession>();
+            const int sessionId = games.isEmpty() ? 0 : games.constFirst().sessionId;
+            GameBridge *bridge = w.gameBridge();
+            check(games.size() == 1 && games.constFirst().adopted && games.constFirst().processId == askPid,
+                  "★ T43.7 没有环境变量那一栏的旧账照样接得回来");
+            check(manager != nullptr && manager->adoptedEnvironment(sessionId).isEmpty() && bridge != nullptr &&
+                      !bridge->hasSession(GameBridge::sessionKey(sessionId)),
+                  "★ T43.7 旧账那一局没有环境表，桥不恢复（与以前一样）");
+            g_modalTitle.clear();
+            answerNextPrompt(0);
+            w.close();
+            QApplication::processEvents();
+        }
+        killProcess(askPid);
+        pumpUntil([askPid] { return !processAlive(askPid); }, 5000);
+        check(askPid > 0 && !processAlive(askPid), "T43.7 替身进程收拾干净了");
+        // 账上那一条留给下一扇窗自己去清（进程已经没了，接回时当场作废）；这里把账删掉，
+        // 后面的小节不会看见它。
+        QFile::remove(AppPaths::gameSessionRecordsPath());
     }
 
     restoreSettings();

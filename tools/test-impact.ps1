@@ -164,6 +164,8 @@ function Get-TestImpact([string[]]$Paths, [bool]$ForceFull = $false) {
             # 联机页与它的控制器：页面一套，真主窗口接线一套。
             '^(ui|src/controllers)/Multiplayer' { @('ui-multiplayer', 'multiplayer-window'); break }
             '^ui/Hud' { @('ui-hud', 'hud-window'); break }
+            # 游戏内提问的小方、卡片与接线：都在 HUD 那一套真主窗口上钉。
+            '^ui/GameAsk|^src/controllers/(GameAskController|GameWindowTracker)|^tests/mw_check/GameAskChecks' { @('hud-window'); break }
             # HUD 与托盘的 MainWindow 接线：真主窗口那一套 + 完整界面回归。
             '^src/MainWindowHud\.cpp$' { @('hud-window', 'window'); break }
             '^src/controllers/(AgentController|AgentLauncherHostImpl|AgentTestLaunchRunner)' { @('agent-window','window'); break }

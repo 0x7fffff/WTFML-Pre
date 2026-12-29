@@ -9,6 +9,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
+#include <QMap>
 #include <QObject>
 #include <QProcess>
 #include <QStringConverter>
@@ -244,6 +245,10 @@ public:
      * @param wrapper 这一次启动要不要在 java 前面插一条包装命令（`LaunchWrapper::Command`）。
      * 默认空 = 不插，和从前逐字一致。判据（空、引号、程序不存在）在这个函数**之前**由
      * `LaunchWrapper::resolve()` 判完：走到这儿的要么是一份能用的，要么是"没配"。
+     * @param extraEnvironment 只属于这一趟的环境变量（现在是游戏内提问的桥接端口与令牌，
+     * 键照 `GameBridge::kPortVariable` / `kTokenVariable`）。与 `generateJvmArguments()` 的
+     * `agentJvmArgs` 同一个做法：由调用方传进来，默认空 = 一个环境变量都不动。
+     * 「测试启动」那条路不带；开关关着时调用方给空表。
      * @return **这次会话的 id**（> 0）；没能起来时返回 0。
      *
      * NOTE: 返回值就是会话号 —— 语义是 `sessionId > 0` 就等于"进程真的
@@ -259,7 +264,8 @@ public:
                   const QString &versionId, const QString &displayName = QString(),
                   const QString &accountName = QString(), const QString &accountUuid = QString(),
                   ProcessPriority priority = ProcessPriority::Normal,
-                  const LaunchWrapper::Command &wrapper = LaunchWrapper::Command());
+                  const LaunchWrapper::Command &wrapper = LaunchWrapper::Command(),
+                  const QMap<QString, QString> &extraEnvironment = QMap<QString, QString>());
 
     /**
      * @brief 现在有哪些游戏进程**真的在跑**。
@@ -325,6 +331,16 @@ public:
      */
     int adoptRecordedSessions();
 
+    /**
+     * @brief 接回来的一份会话当初启动时带的环境变量（现在是游戏内提问的桥接端口与令牌）。
+     * @return 空表 = 那一份不是接回来的、或者当初启动没带环境变量（旧账、开关关着、没带模组）。
+     *
+     * 自己起的会话这里是空的：它那一趟的令牌在 `GameBridge` 自己手上，不用绕一圈。
+     *
+     * NOTE: 表里有令牌，只该交给 `GameBridge::restoreSession()` —— 不许写日志、不许再落盘。
+     */
+    QMap<QString, QString> adoptedEnvironment(int sessionId) const;
+
 
     /**
      * @brief 从最终命令行判断游戏进程的输出是不是 UTF-8。
@@ -362,6 +378,12 @@ signals:
     /// 接回来的那份会话结束了（进程自己退了，或者被用户从运行面板停掉）。
     /// 发之前那一份已经从表里摘掉，名字随信号带出来（接回的会话没有界面那一侧的账本）。
     void adoptedSessionFinished(int sessionId, const QString &displayName, int exitCode);
+
+    /// 一份会话接回来时带着当初启动的环境变量（见 `adoptedEnvironment()`）—— 界面层据此把
+    /// 这一局的游戏内提问接回去（`GameBridge::restoreSession()`）。
+    /// 发之前那一份已经在会话表里：`session(id)` 与 `adoptedEnvironment(id)` 都查得到。
+    /// 只在真的带着环境变量时发（旧账、没带模组的那几份不发）。
+    void adoptedSessionRestored(int sessionId);
 
 private:
     /// `generateJvmArguments()` 与 `classpathEntries()` 共用的那一份拼装结果（**唯一出处**）。
@@ -403,6 +425,10 @@ private:
         /// 这一份在会话账上那条记录的身份证（进程号 + 进程创建时间）；没记过账 = 两个 0。
         qint64 recordProcessId = 0;
         qint64 recordCreatedAtMs = 0;
+        /// 接回来的会话：当初启动那一趟带的环境变量，从账上那条记录解出来的（见
+        /// `adoptedEnvironment()`）。自己起的会话这里是空的。**有令牌，不许进日志。**
+        /// NOTE: 不叫 `adoptedEnvironment` —— 那和上面那个查询接口同名，读起来分不清是哪个。
+        QMap<QString, QString> sessionEnvironment;
     };
 
     /// 按某份会话**实际使用的**输出编码解码它的 stdout/stderr。
@@ -431,8 +457,10 @@ private:
     /// startGame() 与 adoptRecordedSessions() 共用，判据只有这一份。
     void assignInstanceNumber(int sessionId, const QString &versionId);
 
-    /// 启动成功后往会话账上记一条（进程号、创建时间、实例、身份、游戏目录、程序）。
-    void rememberSessionRecord(int sessionId, const QString &program);
+    /// 启动成功后往会话账上记一条（进程号、创建时间、实例、身份、游戏目录、程序；带了环境变量
+    /// 的那一趟另记一份加密后的表，见 `protectEnvironment()`）。
+    void rememberSessionRecord(int sessionId, const QString &program,
+                               const QMap<QString, QString> &extraEnvironment);
 
     /// 会话结束或被收回时把它那条记录从账上删掉。
     void forgetSessionRecord(const Entry &entry);

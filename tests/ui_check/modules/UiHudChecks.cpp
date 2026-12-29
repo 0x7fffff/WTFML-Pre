@@ -5,6 +5,8 @@
 #include "Support.hpp"
 #include "AgentApprovalCard.hpp"
 #include "Animations.hpp"
+#include "ElidedLabel.hpp"
+#include "InkProbe.hpp"
 #include "HudConversation.hpp"
 #include "HudWindow.hpp"
 #include "MicrosoftLoginPrompt.hpp"
@@ -81,25 +83,6 @@ void placeDefault(HudWindow &hud) {
     const QRect a = available();
     hud.setAnchor(QPoint(a.center().x(), a.top() + a.height() / 3 + HudWindow::kHeight));
 }
-
-/// 实际画出来的字色：只画控件本身（不铺底）到透明图上，取最不透明的那个像素（抗锯齿边上半透明，笔画中间才是原色）。
-QColor inkOf(QWidget *w) {
-    QImage canvas(w->size(), QImage::Format_ARGB32_Premultiplied);
-    canvas.fill(Qt::transparent);
-    w->render(&canvas, QPoint(), QRegion(), QWidget::DrawChildren);
-    const QImage img = canvas.convertToFormat(QImage::Format_ARGB32);
-    QRgb best = 0;
-    for (int y = 0; y < img.height(); ++y)
-        for (int x = 0; x < img.width(); ++x)
-            if (qAlpha(img.pixel(x, y)) > qAlpha(best)) best = img.pixel(x, y);
-    return QColor::fromRgba(best);
-}
-
-bool sameColor(const QColor &a, const QColor &b) {
-    return qAbs(a.red() - b.red()) <= 16 && qAbs(a.green() - b.green()) <= 16 && qAbs(a.blue() - b.blue()) <= 16;
-}
-
-QString rgbText(const QColor &c) { return QStringLiteral("(%1,%2,%3)").arg(c.red()).arg(c.green()).arg(c.blue()); }
 
 /// 让事件循环转 @p ms 毫秒（等定时器用）。
 void waitMs(int ms) {
@@ -836,6 +819,18 @@ int UiHudChecks(QApplication &app) {
         pump();
         check(conv->statusIndicator()->isVisible() && conv->statusIndicator()->toolTip() == QStringLiteral("搜索整合包"),
               "指示器：工具名放进悬停提示（不写字）", conv->statusIndicator()->toolTip());
+        check(!conv->statusLine()->isVisible(), "指示器：普通工具旁边不写字");
+        conv->setStatusHoldMs(0);
+        const QString searching = QStringLiteral("正在搜索「%1」").arg(QString(200, QChar(0x94c1)));
+        hud.showToolStatus(searching, false, true);
+        pump();
+        check(conv->statusLine()->isVisible() && conv->statusLine()->text() == searching &&
+                  conv->statusLine()->geometry().right() <= conv->width(),
+              "指示器：联网时旁边写出在查什么，太长不撑宽", QString::number(conv->statusLine()->geometry().right()));
+        hud.showToolStatus(QStringLiteral("搜索整合包"));
+        pump();
+        check(!conv->statusLine()->isVisible(), "指示器：换成普通工具，那句收起");
+        conv->setStatusHoldMs(800);
         check(conv->findChildren<QWidget *>(QStringLiteral("agentToolCard")).isEmpty(), "不画工具卡");
         // 停止：Thinking 时点 ▷ 发 stopRequested，不发 launchRequested；模型停下后 Cancelled
         play->click();
@@ -942,7 +937,7 @@ int UiHudChecks(QApplication &app) {
                 {QStringLiteral("source"), QStringLiteral("CurseForge")},
                 {QStringLiteral("downloadSize"), 205884168.0},
                 {QStringLiteral("java"), QStringLiteral("将自动下载 Java 21")},
-                {QStringLiteral("account"), QStringLiteral("未登录，装好后需登录才能启动")}};
+                {QStringLiteral("account"), QStringLiteral("未登录，安装完成后需登录才能启动")}};
             const auto captions = [&]() {
                 QStringList names;
                 auto *form = qobject_cast<QFormLayout *>(card->findChild<QWidget *>(QStringLiteral("agentApprovalPlayRows"))->layout());
@@ -968,7 +963,7 @@ int UiHudChecks(QApplication &app) {
             auto *java = card->findChild<QLabel *>(QStringLiteral("agentApprovalPlay_java"));
             const Theme::Tokens tk = Theme::tokens();
             const QString warn = Theme::textTone(tk.warnInk, tk.warn).name(QColor::HexArgb);
-            check(account != nullptr && account->text() == QStringLiteral("未登录，装好后需登录才能启动") &&
+            check(account != nullptr && account->text() == QStringLiteral("未登录，安装完成后需登录才能启动") &&
                       account->styleSheet().contains(warn) && java != nullptr && java->styleSheet().isEmpty(),
                   "play 卡：账号行用警示色，其余行不染", account != nullptr ? account->styleSheet() : QString());
             QJsonObject bare = atm;
@@ -1803,6 +1798,11 @@ int UiHudChecks(QApplication &app) {
         hud.showToolStatus(QStringLiteral("搜索整合包"));
         pump();
         inkCheck(conv->findChild<QLabel *>(QStringLiteral("hudUserLine")), t.text, t.secondary, QStringLiteral("对话正文仍是正文色"));
+        // 换主题之后，联网时小方旁那句仍是次要字色。
+        conv->setStatusHoldMs(0);
+        hud.showToolStatus(QStringLiteral("正在读取 mcmod.cn"), false, true);
+        pump();
+        inkCheck(conv->statusLine(), t.secondary, t.text, QStringLiteral("联网状态画成次要字色"));
         conv->markStopRequested();
         hud.setAgentStreaming(false);
         hud.showNotice(QCoreApplication::translate("AgentController", "已停止生成，已保留收到的部分。"));

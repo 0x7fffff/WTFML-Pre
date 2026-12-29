@@ -76,7 +76,7 @@ struct Result {
 ///   `status` = replace / missing / unknown / incompatible / needs_confirm / blocked）；
 /// - `dependencies[]`：依赖闭包里展开出来的必需前置（`requiredBy[]` 是谁要它）；
 /// - `unresolved[]`：没解决的那几行，带 `kind`（mod / dependency）、原因与 `options[]`；
-/// - `unidentified[]`：平台没认出项目号的文件；`disabled[]`：停用文件（不参与）；
+/// - `unidentified[]`：平台未能识别项目号的文件；`disabled[]`：停用文件（不参与）；
 /// - `conflicts[]`、`notes[]`、`truncated`。
 Result run(const Request &request, const Platform &platform);
 

@@ -1,0 +1,518 @@
+/**
+ * @file GameAskChecks.cpp
+ * @brief 真 MainWindow 上的游戏内提问界面（#204）：小方什么时候出现、卡片跟着回答走、翻页与追问、
+ *        键名、合成表、开关、桌面上的 HUD 收成小方再放回来。
+ *
+ * 模组那一头是真的本机连接；游戏窗口用假来源（离屏平台没有前台窗口可问），
+ * 真窗口上的跟随、重抬和不抢焦点在 `wtfml_desktop_acceptance --game-ask` 里量。
+ */
+
+#include "modules/Support.hpp"
+
+#include "GameAskOverlay.hpp"
+#include "HudConversation.hpp"
+#include "HudWindow.hpp"
+#include "agent/AgentLoop.hpp"
+#include "agent/AgentModelClient.hpp"
+#include "MainWindow.hpp"
+#include "agent/GameBridge.hpp"
+#include "controllers/AgentController.hpp"
+#include "controllers/GameAskController.hpp"
+#include "settings/LauncherSettings.hpp"
+
+#include <QLineEdit>
+#include <QTcpSocket>
+#include <QVariantAnimation>
+
+namespace {
+
+bool waitUntil(const std::function<bool()> &done, int timeoutMs = 5000) {
+    QElapsedTimer clock;
+    clock.start();
+    while (!done() && clock.elapsed() < timeoutMs) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QThread::msleep(5);
+    }
+    return done();
+}
+
+void pause(int ms) {
+    waitUntil([] { return false; }, ms);
+}
+
+/// 一段一段吐字的假模型：`say()` 追加，`finish()` 收尾。
+class ScriptedModel final : public AgentModelClient {
+public:
+    using AgentModelClient::AgentModelClient;
+    void start(const Agent::ModelRequest &request) override {
+        id = request.requestId;
+        context = request.messages.isEmpty() ? QString() : request.messages.constLast().modelContext;
+        text.clear();
+        ++starts;
+    }
+    void say(const QString &piece) {
+        text += piece;
+        emit textDelta(id, piece);
+    }
+    void finish() {
+        Agent::ModelReply reply;
+        reply.message.role = Agent::Role::Assistant;
+        reply.message.content = text;
+        reply.message.status = Agent::MessageStatus::Complete;
+        emit finished(id, reply);
+    }
+    void cancel(const QString &) override {}
+    void testConnection(const Agent::ModelRequest &request) override {
+        emit connectionTested(request.requestId, true, 200, QString());
+    }
+    QString id, text, context;
+    int starts = 0;
+};
+
+struct Mod {
+    QTcpSocket socket;
+    QList<QJsonObject> queries;
+    QStringList messages;
+
+    bool join(const GameBridge::LaunchEnvironment &environment, const QJsonObject &keys) {
+        QObject::connect(&socket, &QTcpSocket::readyRead, &socket, [this] {
+            while (socket.canReadLine()) {
+                const QJsonObject line = QJsonDocument::fromJson(socket.readLine()).object();
+                const QString type = line.value(QStringLiteral("type")).toString();
+                if (type == QLatin1String("query")) queries.append(line);
+                if (type == QLatin1String("message")) messages.append(line.value(QStringLiteral("text")).toString());
+            }
+        });
+        socket.connectToHost(QHostAddress::LocalHost,
+                             environment.value(QString::fromLatin1(GameBridge::kPortVariable)).toUShort());
+        if (!waitUntil([this] { return socket.state() == QAbstractSocket::ConnectedState; })) return false;
+        send({{QStringLiteral("type"), QStringLiteral("hello")},
+              {QStringLiteral("protocol"), 1},
+              {QStringLiteral("token"), environment.value(QString::fromLatin1(GameBridge::kTokenVariable))},
+              {QStringLiteral("minecraft"), QStringLiteral("1.20.1")},
+              {QStringLiteral("loader"), QStringLiteral("fabric")},
+              {QStringLiteral("keys"), keys}});
+        return true;
+    }
+    void send(const QJsonObject &line) {
+        socket.write(QJsonDocument(line).toJson(QJsonDocument::Compact) + '\n');
+        socket.flush();
+    }
+    void ask(const QString &text) {
+        send({{QStringLiteral("type"), QStringLiteral("ask")}, {QStringLiteral("text"), text}});
+    }
+    void press(const char *action) {
+        send({{QStringLiteral("type"), QStringLiteral("action")}, {QStringLiteral("action"), QString::fromLatin1(action)}});
+    }
+};
+
+QJsonObject keyNames(const char *ask, const char *prev, const char *next) {
+    return {{QStringLiteral("ask"), QString::fromUtf8(ask)},
+            {QStringLiteral("prev"), QString::fromUtf8(prev)},
+            {QStringLiteral("next"), QString::fromUtf8(next)}};
+}
+
+QJsonObject item(const char *id, const char *name) {
+    return {{QStringLiteral("id"), QString::fromUtf8(id)}, {QStringLiteral("name"), QString::fromUtf8(name)}};
+}
+
+void click(QWidget *window, const QPoint &global) {
+    const QPointF at = window->mapFromGlobal(global);
+    QMouseEvent press(QEvent::MouseButtonPress, at, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(window, &press);
+    QMouseEvent release(QEvent::MouseButtonRelease, at, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(window, &release);
+}
+
+/// 思考结束时小方停在哪：跳着的先落地，看着天的先收回眼睛；看不见就立刻停。
+void checkTileSettles() {
+    using Mood = GameAskView::Mood;
+    Anim::setEnabled(true);
+    GameAskOverlay overlay;
+    overlay.setBounds(QRect(0, 0, 1280, 720));
+    GameAskView view;
+    overlay.setView(view);
+    overlay.setShown(true);
+    auto *think = overlay.tileWindow()->findChild<QVariantAnimation *>(QStringLiteral("gameAskThink"));
+    const auto leaveAt = [&](int ms, Mood to) {
+        view.mood = Mood::Thinking;
+        overlay.setView(view);
+        think->setCurrentTime(ms);
+        view.mood = to;
+        overlay.setView(view);
+    };
+    const auto running = [&] { return think->state() == QAbstractAnimation::Running; };
+    for (const Mood to : {Mood::Idle, Mood::Failed, Mood::Confirm}) {
+        leaveAt(370, to);  // 跳到最高
+        const bool inAir = running() && think->currentLoopTime() < 760;
+        const bool stopped = waitUntil([&] { return !running(); });
+        check(inAir && stopped && think->currentLoopTime() >= 760 && think->currentLoopTime() < 900,
+              "游戏内提问：在半空时想完，先落地站稳再停", QString::number(think->currentLoopTime()));
+    }
+    leaveAt(1200, Mood::Idle);  // 正往上看
+    check(running() && think->currentLoopTime() >= 1800, "游戏内提问：往上看着时想完，直接把眼睛收回来",
+          QString::number(think->currentLoopTime()));
+    check(waitUntil([&] { return !running(); }), "游戏内提问：收完就停，不再转下一圈");
+    leaveAt(370, Mood::Idle);
+    overlay.setShown(false);
+    check(!running(), "游戏内提问：看不见时立刻停");
+    Anim::setEnabled(false);
+}
+
+/// 正文放不下时的右键，和卡片底的深浅。
+void checkCardFace() {
+    GameAskOverlay overlay;
+    overlay.setBounds(QRect(0, 0, 854, 480));
+    GameAskView view;
+    view.card = true;
+    view.body = QStringLiteral("很长的正文。").repeated(80);
+    view.writing = true;
+    view.nextEnabled = false;
+    overlay.setView(view);
+    overlay.setShown(true);
+    const auto next = [&] { return overlay.buttonRect(GameAskOverlay::Button::Next); };
+    check(!next().isEmpty(), "游戏内提问：写到一半还能往下滚时右键可用");
+    for (int i = 0; i < 20 && overlay.scrollBody(1); ++i) {}
+    check(next().isEmpty(), "游戏内提问：滚到头、下一步还没写时右键不可用");
+    QWidget *card = overlay.cardWindow();
+    const auto backing = [&] {  // 左缘中间那一点只有底色
+        const QRect face = overlay.cardRect().translated(-card->pos());
+        const QImage shot = card->grab().toImage();
+        return shot.pixelColor((QPointF(face.left() + 2, face.center().y()) * shot.devicePixelRatio()).toPoint()).alpha();
+    };
+    const int resting = backing();
+    QEnterEvent enter({}, {}, {});
+    QApplication::sendEvent(card, &enter);
+    const int hovered = backing();
+    QEvent leave(QEvent::Leave);
+    QApplication::sendEvent(card, &leave);
+    check(qAbs(resting - 128) <= 2 && qAbs(hovered - 204) <= 2 && backing() == resting,
+          "游戏内提问：卡片底平时五成，鼠标在上面八成，移开退回", QStringLiteral("%1 / %2").arg(resting).arg(hovered));
+}
+
+}  // namespace
+
+void runGameAskChecks(MainWindow &window) {
+    checkTileSettles();
+    checkCardFace();
+    {
+        HudWindow fresh;
+        const int inset = fresh.brandRect().x() - fresh.geometry().left();
+        check(inset > 0, "游戏内提问：没显示过的对话框也量得准 W 的位置", QString::number(inset));
+    }
+    using Mood = GameAskView::Mood;
+    using Button = GameAskOverlay::Button;
+    using Turn = GameAskView::Turn;
+    HudWindow *hud = window.hudWindow();
+    AgentController *agent = window.agentController();
+    GameAskController *ask = window.gameAsk();
+    GameBridge *bridge = window.gameBridge();
+    GameAskOverlay *overlay = ask->overlay();
+    auto *model = new ScriptedModel(&window);  // 控制器拿着它，得和主窗口同寿
+    agent->setModelClientForTest(model);
+
+    // 假的前台：哪个会话在前台、画面多大。
+    GameWindowTracker::Target front;
+    ask->tracker()->setProbeForTest([&front](const GameWindowTracker::Sessions &) { return front; });
+    const auto bringUp = [&](int session, const QRect &client) {
+        front = {session, quintptr(session), client};
+        ask->tracker()->poll();
+    };
+    const QRect game(0, 0, 1280, 720);
+    const auto view = [&]() -> const GameAskView & { return overlay->view(); };
+
+    // ---- 这一趟没带模组（开关关着、没配接口、没有对应的版本都是这样）：HUD 照旧 ----
+    window.showHud();
+    ask->gameStarted(901, 900001, QStringLiteral("1.20.1-HudA"));
+    bringUp(901, game);
+    check(!overlay->isShown() && hud->isVisible() && !hud->inGame(), "游戏内提问：没带模组的游戏不出小方，HUD 照旧在桌面上");
+    front = {};
+    ask->gameEnded(901);
+
+    // ---- 桌面上的 HUD 收成小方 ----
+    window.showHud();
+    const QPoint desktopAnchor = hud->anchor();
+    const GameBridge::LaunchEnvironment environment = bridge->beginLaunch();
+    const QString key = GameBridge::sessionKey(902);
+    ask->gameStarted(902, 900002, QStringLiteral("1.20.1-HudA"));
+    bridge->bindSession(key);
+    check(!overlay->isShown() && hud->isVisible(), "游戏内提问：游戏窗口还没到前台，HUD 照旧在桌面上");
+    bringUp(902, game);
+    check(waitUntil([&] { return overlay->isShown(); }) && !hud->isVisible(), "游戏内提问：游戏到前台，HUD 收成小方");
+    check(view().mood == Mood::Idle && view().line.isEmpty() && !view().card, "游戏内提问：平时只有小方");
+    const QRect tile = overlay->tileRect();
+    check(tile.center().x() < game.width() * 0.08 && qAbs(tile.top() - game.height() * 0.30) < game.height() * 0.04,
+          "游戏内提问：默认贴左边、高度约三成", QStringLiteral("%1,%2").arg(tile.x()).arg(tile.y()));
+
+    front = {};
+    ask->tracker()->poll();
+    check(!overlay->isShown() && !overlay->tileWindow()->isVisible() && !hud->isVisible(),
+          "游戏内提问：游戏不在前台就藏起来");
+    bringUp(902, game);
+    check(overlay->isShown() && overlay->tileWindow()->isVisible(), "游戏内提问：回到游戏再出现");
+
+    // ---- 启动器里问的不出卡片 ----
+    hud->submitted(QStringLiteral("启动器里问一句"));
+    check(waitUntil([&] { return agent->loop()->state() == AgentLoop::State::Requesting; }), "游戏内提问：启动器里那一句发出去了");
+    model->say(QStringLiteral("### 一\n一。\n\n### 二\n二。"));
+    model->finish();
+    waitUntil([&] { return !agent->loop()->busy(); });
+    pause(150);
+    check(!view().card && view().line.isEmpty() && view().mood == Mood::Idle, "游戏内提问：启动器里问的不出卡片、小方不动");
+
+    // ---- 游戏里问：思考 → 第 1 步写完就显示 ----
+    Mod mod;
+    check(mod.join(environment, keyNames("`", ";", "'")) && waitUntil([&] { return bridge->isConnected(key); }),
+          "游戏内提问：模组连上了");
+    const int startsBefore = model->starts;
+    mod.ask(QStringLiteral("信标怎么做"));
+    check(waitUntil([&] { return model->starts == startsBefore + 1; }) && view().mood == Mood::Thinking && !view().line.isEmpty(),
+          "游戏内提问：提问后小方转为思考，旁边一行状态", view().line);
+    emit agent->hudToolStatus(QStringLiteral("查游戏里的配方…"));
+    emit agent->hudToolStatus(QString());
+    check(view().line == QStringLiteral("查询完成，正在整理…"), "游戏内提问：查完之后等模型时写明", view().line);
+    auto *think = overlay->tileWindow()->findChild<QVariantAnimation *>(QStringLiteral("gameAskThink"));
+    check(think != nullptr && (think->state() == QAbstractAnimation::Running) == Anim::enabled(), "游戏内提问：思考时小方在动");
+    if (think != nullptr) {
+        bool clipped = false;
+        for (const int ms : {60, 370, 690, 1200}) {  // 压扁、跳到最高、落地、抬眼
+            think->setCurrentTime(ms);
+            const QImage tile = overlay->tileWindow()->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+            for (int i = 0; i < tile.width(); ++i)
+                clipped = clipped || qAlpha(tile.pixel(i, 0)) || qAlpha(tile.pixel(i, tile.height() - 1));
+            for (int i = 0; i < tile.height(); ++i)
+                clipped = clipped || qAlpha(tile.pixel(0, i)) || qAlpha(tile.pixel(tile.width() - 1, i));
+        }
+        check(!clipped, "游戏内提问：小方跳起来不被窗口边裁掉");
+    }
+    model->say(QStringLiteral("先凑材料再合成。\n\n### 准备材料\n玻璃、黑曜石、下界之星。"));
+    pause(200);
+    check(!view().card, "游戏内提问：第 1 步没写完不出卡片");
+    model->say(QStringLiteral("\n\n### 合成信标\n下界之星放中间"));
+    check(waitUntil([&] { return view().card; }) && view().title == QStringLiteral("准备材料") &&
+              view().summary == QStringLiteral("先凑材料再合成。") && !view().writing && view().mood == Mood::Thinking,
+          "游戏内提问：第 1 步写完就显示，不等全部写完", view().title);
+    check(view().prevKey == QStringLiteral(";") && view().nextKey == QStringLiteral("'"), "游戏内提问：按钮上是游戏报来的键名");
+    mod.press("next");
+    check(waitUntil([&] { return view().page == 1; }) && view().writing && view().summary.isEmpty() && view().pages == 0,
+          "游戏内提问：下一步没写完也翻得过去，写着正在写，总步数先不给");
+    mod.press("prev");
+    mod.press("prev");
+    check(waitUntil([&] { return !view().card; }) && view().line == QStringLiteral("第 1 步　准备材料"),
+          "游戏内提问：没写完就收成一行，也不写总步数", view().line);
+    mod.press("next");
+    mod.press("next");
+    check(waitUntil([&] { return view().page == 1; }), "游戏内提问：重新打开后接着往后翻");
+    model->say(QStringLiteral("，玻璃围一圈。\n[[recipe:minecraft:beacon]]\n\n### 放好信标\n搭一层铁块底座。\n\n来源：游戏内配方"));
+    model->finish();
+    check(waitUntil([&] { return view().mood == Mood::Idle; }) && view().pages == 3 && !view().writing,
+          "游戏内提问：写完后小方回到平时", QString::number(view().pages));
+    check(think != nullptr && think->state() == QAbstractAnimation::Stopped, "游戏内提问：不在思考时小方不动");
+
+    // ---- 合成表 ----
+    check(waitUntil([&] { return !mod.queries.isEmpty(); }) &&
+              mod.queries.constFirst().value(QStringLiteral("name")).toString() == QStringLiteral("recipes"),
+          "游戏内提问：翻到带合成表的一步就向游戏要配方");
+    if (!mod.queries.isEmpty()) {
+        const QJsonObject glass = item("minecraft:glass", "玻璃"), star = item("minecraft:nether_star", "下界之星");
+        const QJsonObject wrong{{QStringLiteral("type"), QStringLiteral("x")},
+                                {QStringLiteral("slots"), QJsonArray{QJsonArray{item("a:b", "泥土")}}},
+                                {QStringLiteral("result"), item("minecraft:beacon", "信标")}};
+        const QJsonObject raw{{QStringLiteral("type"), QStringLiteral("y")}, {QStringLiteral("raw"), QJsonObject{}}};
+        QJsonArray cells;
+        for (int i = 0; i < 9; ++i) cells.append(QJsonArray{i == 4 ? star : glass});
+        const QJsonObject right{{QStringLiteral("type"), QStringLiteral("minecraft:crafting_shaped")},
+                                {QStringLiteral("width"), 3},
+                                {QStringLiteral("height"), 3},
+                                {QStringLiteral("slots"), cells},
+                                {QStringLiteral("result"), item("minecraft:beacon", "信标")},
+                                {QStringLiteral("station"), QStringLiteral("工作台")}};
+        QJsonObject shipped = right;
+        shipped.insert(QStringLiteral("source"), QStringLiteral("default"));
+        check(GameAskController::pickRecipe({{QStringLiteral("recipes"), QJsonArray{shipped}}}, {}).station ==
+                  QStringLiteral("工作台 · 默认配方"),
+              "游戏内提问：游戏自带的默认配方，工作站名后面写明");
+        // 主窗口接上的加载口：真的去那个实例的游戏 jar 里画。只放下界之星，别的画不出来。
+        const QString jar = InstanceFiles::jarPath(QStringLiteral("1.20.1-HudA"));
+        QDir().mkpath(QFileInfo(jar).absolutePath());
+        QFile::remove(jar);
+        check(makeFakeJar(jar, {{QStringLiteral("assets/minecraft/models/item/nether_star.json"),
+                                 R"({"parent":"item/generated","textures":{"layer0":"minecraft:item/nether_star"}})"},
+                                {QStringLiteral("assets/minecraft/textures/item/nether_star.png"), makePngBytes(Qt::red)}}),
+              "游戏内提问 前提：造得出一份游戏 jar");
+        mod.send({{QStringLiteral("type"), QStringLiteral("result")},
+                  {QStringLiteral("id"), mod.queries.constFirst().value(QStringLiteral("id"))},
+                  {QStringLiteral("ok"), true},
+                  {QStringLiteral("data"), QJsonObject{{QStringLiteral("recipes"), QJsonArray{raw, wrong, right}}}}});
+        check(waitUntil([&] { return !view().recipes.isEmpty(); }) && view().recipes.constFirst().cells.size() == 9 &&
+                  view().recipes.constFirst().station == QStringLiteral("工作台"),
+              "游戏内提问：几张配方里画和这一步文字对得上的那张，没有格子的跳过");
+        const QHash<QString, QImage> drawn = overlay->icons();
+        check(drawn.size() == 1 && drawn.value(QStringLiteral("minecraft:nether_star")).width() == GameAskOverlay::kIconSize,
+              "游戏内提问：合成表的图标从这个实例的游戏 jar 里画，画不出来的不给", QStringList(drawn.keys()).join(QLatin1Char(' ')));
+
+        // 图标没回来之前合成表先不出，不先闪一下名字；回来了（哪怕一个也画不出）就出。
+        QStringList iconsAsked;
+        std::function<void(const QHash<QString, QImage> &)> answer;
+        ask->setIconLoader([&](const QStringList &ids, std::function<void(const QHash<QString, QImage> &)> done) {
+            iconsAsked = ids;
+            answer = std::move(done);
+        });
+        mod.press("prev");
+        mod.press("next");
+        check(waitUntil([&] { return bool(answer); }) && view().page == 1 && view().card && view().recipes.isEmpty() &&
+                  iconsAsked.contains(QStringLiteral("minecraft:beacon")),
+              "游戏内提问：等图标时先不出合成表", iconsAsked.join(QLatin1Char(' ')));
+        if (answer) answer({});
+        check(view().recipes.size() == 1 && overlay->icons().isEmpty(), "游戏内提问：图标答复之后合成表才出，画不出来就写名字");
+        ask->setIconLoader({});
+    }
+
+    // ---- 两头收起、重开；按钮也能点 ----
+    mod.press("next");
+    check(waitUntil([&] { return view().page == 2; }) && view().source == QStringLiteral("游戏内配方") && view().nextTurn == Turn::Fold,
+          "游戏内提问：来源在最后一步下面", view().source);
+    mod.press("next");
+    check(waitUntil([&] { return !view().card; }) && view().line.contains(QStringLiteral("放好信标")),
+          "游戏内提问：最后一步再往后收成一行", view().line);
+    mod.press("prev");
+    check(waitUntil([&] { return view().card; }) && view().page == 2, "游戏内提问：收着时按任一个都重新打开");
+    QWidget *focusBefore = QApplication::focusWidget();
+    click(overlay->cardWindow(), overlay->buttonRect(Button::Prev).center());
+    check(view().page == 1 && QApplication::focusWidget() == focusBefore, "游戏内提问：卡片上的按钮点得动，焦点没动");
+    check(overlay->tileWindow()->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus) &&
+              overlay->cardWindow()->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus),
+          "游戏内提问：小方和卡片都不接受焦点");
+
+    // ---- 改键 ----
+    mod.send({{QStringLiteral("type"), QStringLiteral("keys")}, {QStringLiteral("keys"), keyNames("G", "[", "]")}});
+    check(waitUntil([&] { return view().nextKey == QStringLiteral("]"); }) && view().prevKey == QStringLiteral("["),
+          "游戏内提问：改键后键名跟着变", view().nextKey);
+
+    // ---- 看着第 2 步追问：带上这一步；前面的答案留着 ----
+    check(ask->viewingStep(key).value(QStringLiteral("number")).toInt() == 2, "游戏内提问：知道玩家正在看第 2 步");
+    mod.ask(QStringLiteral("这步没懂"));
+    check(waitUntil([&] { return view().mood == Mood::Thinking; }) && !view().card && !view().line.isEmpty() &&
+              model->context.contains(QStringLiteral("viewing step 2: 合成信标")),
+          "游戏内提问：追问时现场行写着正在看的那一步", model->context.left(200));
+    mod.press("prev");
+    check(waitUntil([&] { return view().card; }) && view().title == QStringLiteral("合成信标") && !view().note.isEmpty(),
+          "游戏内提问：新答案写出来之前能翻回去看原来那一步", view().note);
+    model->say(QStringLiteral("分两下摆。\n\n### 摆下界之星\n放正中一格。\n\n### 围玻璃\n摆满上面三格和两侧。"));
+    model->finish();
+    check(waitUntil([&] { return view().mood == Mood::Idle; }) && view().title == QStringLiteral("摆下界之星") && view().pages == 2 &&
+              view().prevTurn == Turn::Answer,
+          "游戏内提问：新答案第 1 步写完就翻过去", view().title);
+    mod.press("prev");
+    check(waitUntil([&] { return view().title == QStringLiteral("合成信标"); }) && view().page == 1 && view().card,
+          "游戏内提问：第 1 步再往前，回到上一份答案离开时的那一步", view().title);
+    mod.press("next");
+    check(waitUntil([&] { return view().title == QStringLiteral("放好信标"); }) && view().nextTurn == Turn::Answer,
+          "游戏内提问：接着看原来的第 3 步", view().title);
+    mod.press("next");
+    check(waitUntil([&] { return view().title == QStringLiteral("摆下界之星"); }) && view().card,
+          "游戏内提问：旧答案的最后一步再往后，是下一份答案", view().title);
+
+    // ---- 正忙：聊天栏和小方旁都写原因 ----
+    hud->submitted(QStringLiteral("启动器里再问一句"));
+    waitUntil([&] { return agent->loop()->busy(); });
+    check(view().card && view().mood == Mood::Idle, "游戏内提问：启动器里另问时，游戏里的卡片留着不动");
+    mod.ask(QStringLiteral("再问"));
+    check(waitUntil([&] { return view().noteWarns; }) && view().title == QStringLiteral("摆下界之星"),
+          "游戏内提问：正忙时写一行原因、步骤不变", view().note);
+    check(waitUntil([&] { return !mod.messages.isEmpty(); }), "游戏内提问：正忙的原因也发回聊天栏");
+    model->say(QStringLiteral("好。"));
+    model->finish();
+    waitUntil([&] { return !agent->loop()->busy(); });
+
+    // ---- 出错 ----
+    mod.ask(QStringLiteral("会出错的一问"));
+    waitUntil([&] { return agent->loop()->state() == AgentLoop::State::Requesting && view().mood == Mood::Thinking; });
+    {
+        Agent::Error error;
+        error.kind = Agent::ErrorKind::Unauthorized;
+        error.message = QStringLiteral("API Key 无效");
+        emit model->failed(model->id, error);
+    }
+    check(waitUntil([&] { return view().mood == Mood::Failed; }) && view().card && view().note.contains(QStringLiteral("API Key 无效")),
+          "游戏内提问：出错时写一行原因，前面的答案还在", view().note + view().line);
+
+    // ---- 卡片的尺寸与位置 ----
+    mod.ask(QStringLiteral("量一量"));
+    waitUntil([&] { return agent->loop()->state() == AgentLoop::State::Requesting; });
+    model->say(QStringLiteral("### 一步\n") + QStringLiteral("很长的正文。").repeated(60) + QStringLiteral("\n\n### 两步\n完。"));
+    model->finish();
+    waitUntil([&] { return view().card && view().mood == Mood::Idle; });
+    for (const QRect &client : {QRect(0, 0, 2560, 1440), QRect(100, 50, 1280, 720), QRect(0, 0, 854, 480), QRect(0, 0, 700, 1200)}) {
+        for (const QPointF &at : {GameAskOverlay::defaultTileRatio(), QPointF(1.0, 0.3), QPointF(0.45, 0.4), QPointF(0.0, 1.0)}) {
+            bringUp(902, client);
+            overlay->setTileRatio(at);
+            const QRect card = overlay->cardRect();
+            const QString where = QStringLiteral("%1x%2 小方 %3,%4 卡片 %5,%6 %7x%8").arg(client.width()).arg(client.height())
+                                      .arg(at.x()).arg(at.y()).arg(card.x()).arg(card.y()).arg(card.width()).arg(card.height());
+            check(client.contains(card) && !card.contains(client.center()) && !card.intersects(overlay->tileRect()) &&
+                      card.width() <= client.width() * 0.45 + 1 && card.bottom() <= client.top() + client.height() * 0.62 + 1,
+                  "游戏内提问：卡片在画面里、不盖正中、不压小方、不过宽不过低", where);
+        }
+    }
+    bringUp(902, game);
+    overlay->setTileRatio(QPointF(1.0, 0.3));
+    check(overlay->cardRect().right() < overlay->tileRect().left(), "游戏内提问：小方拖到右边，卡片往左开");
+    overlay->setTileRatio(GameAskOverlay::defaultTileRatio());
+    mod.press("next");
+    check(waitUntil([&] { return overlay->view().page == 1; }, 400) == false, "游戏内提问：正文放不下时先滚，不直接翻走");
+    for (int i = 0; i < 12 && view().page == 0; ++i) {
+        mod.press("next");
+        pause(60);
+    }
+    check(view().page == 1, "游戏内提问：滚到头再按就翻页");
+
+    // ---- 点开小方：HUD 对话框 ----
+    click(overlay->tileWindow(), overlay->tileRect().center());
+    check(waitUntil([&] { return hud->isVisible(); }) && hud->inGame() && !overlay->isShown(), "游戏内提问：点小方变成 HUD 对话框");
+    auto *input = hud->findChild<QLineEdit *>(QStringLiteral("hudInput"));
+    check(input != nullptr && input->isReadOnly() && input->placeholderText().contains(QStringLiteral("「G」")),
+          "游戏内提问：对话框不给输入框，占位处写按哪个键提问", input != nullptr ? input->placeholderText() : QString());
+    check(hud->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus) && hud->belowPanel()->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus),
+          "游戏内提问：对话框和它的浮层都不接受焦点");
+    check(game.contains(hud->geometry()), "游戏内提问：对话框摆在游戏画面里");
+    mod.socket.disconnectFromHost();
+    check(waitUntil([&] { return !bridge->isConnected(key); }) && input->isReadOnly() &&
+              hud->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus),
+          "游戏内提问：连接断了也不给输入框、不接受焦点");
+    hud->findChild<QAbstractButton *>(QStringLiteral("hudMinimize"))->click();
+    check(waitUntil([&] { return overlay->isShown(); }) && !hud->isVisible() && !hud->inGame(), "游戏内提问：收回小方");
+
+    // ---- 游戏退出：HUD 恢复原样 ----
+    front = {};
+    ask->gameEnded(902);
+    bridge->endSession(key);
+    check(waitUntil([&] { return hud->isVisible(); }) && !overlay->isShown() && hud->anchor() == desktopAnchor &&
+              !hud->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus) && !input->isReadOnly(),
+          "游戏内提问：游戏退出后 HUD 回到桌面原处", QStringLiteral("%1,%2").arg(hud->anchor().x()).arg(hud->anchor().y()));
+
+    // ---- 两局同时开：跟着前台那个 ----
+    for (const int id : {903, 904}) {
+        bridge->beginLaunch();
+        bridge->bindSession(GameBridge::sessionKey(id));
+    }
+    ask->gameStarted(903, 900003, QStringLiteral("1.20.1-HudA"));
+    ask->gameStarted(904, 900004, QStringLiteral("1.21-HudB"));
+    bringUp(903, game);
+    waitUntil([&] { return overlay->isShown(); });
+    ask->showProblem(GameBridge::sessionKey(904), QStringLiteral("四号的原因"));
+    check(ask->frontInstanceId() == QStringLiteral("1.20.1-HudA") && view().line.isEmpty(), "游戏内提问：两局同时开，小方跟前台那个");
+    bringUp(904, QRect(0, 0, 1000, 700));
+    check(ask->frontInstanceId() == QStringLiteral("1.21-HudB") && view().line == QStringLiteral("四号的原因") &&
+              overlay->bounds().width() == 1000,
+          "游戏内提问：前台换成另一局，小方和内容跟过去", view().line);
+    front = {};
+    for (const int id : {903, 904}) {
+        ask->gameEnded(id);
+        bridge->endSession(GameBridge::sessionKey(id));
+    }
+
+    // ---- 位置记得住 ----
+    emit overlay->tileMoved(QPointF(0.25, 0.5));
+    check(LauncherSettings().gameAskTile() == QPointF(0.25, 0.5), "游戏内提问：拖过的位置按比例落盘");
+}

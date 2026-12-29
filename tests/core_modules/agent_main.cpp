@@ -58,6 +58,7 @@ void runAgentMcpTrustTests();
 void runAgentMcpClientTests();
 void runAgentWebPolicyTests();
 void runAgentWebToolsTests();
+void runAgentWebSearchTests();
 void runAgentCommandToolsTests();
 void runAgentPerformanceTests();
 void runAgentInstancePathTests();
@@ -78,6 +79,11 @@ void runAgentIntelligenceTests();
 void runAgentRescueRegressionTests();
 void runAgentAttachmentStoreTests();
 void runAgentAttachmentPolicyTests();
+void runAgentGameBridgeTests();
+void runAgentGameAnswerStepsTests();
+void runAgentGameToolsTests();
+void runAgentGameAskTests();
+void runGameAskDeckTests();
 
 
 // ---------------------------------------------------------------------------
@@ -269,6 +275,7 @@ int main(int argc, char **argv) {
     runAgentMcpClientTests();
     runAgentWebPolicyTests();
     runAgentWebToolsTests();
+    runAgentWebSearchTests();
     runAgentCommandToolsTests();
     runAgentPerformanceTests();
     runAgentInstancePathTests();
@@ -291,6 +298,12 @@ int main(int argc, char **argv) {
     runAgentSkillAttachTests();
     runAgentAttachmentStoreTests();
     runAgentAttachmentPolicyTests();
+    // 游戏内提问（#204）：通信服务、答案切分、现场行与三个 game.* 工具。
+    runAgentGameBridgeTests();
+    runAgentGameAnswerStepsTests();
+    runAgentGameToolsTests();
+    runAgentGameAskTests();
+    runGameAskDeckTests();
 
     out() << "agent: " << g_checks - g_failures << "/" << g_checks << "\n";
     return g_failures == 0 ? 0 : 1;

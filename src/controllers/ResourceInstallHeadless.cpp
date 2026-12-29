@@ -872,7 +872,7 @@ void ResourceInstallController::maybeStartHeadlessDependencyPlan(quint64 id) {
                                                         plan.unresolved.join(QLatin1Char('\n')));
         failure.unresolved = plan.unresolved;
         if (failure.error.isEmpty()) {
-            failure.error = MainWindow::tr("有必装前置没能解析出可下载的版本。");
+            failure.error = MainWindow::tr("部分必装前置未能解析出可下载的版本。");
         }
         concludeHeadless(id, failure);
         return;

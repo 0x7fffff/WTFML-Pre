@@ -9,10 +9,13 @@
 #include <QDate>
 #include <QObject>
 #include <QPoint>
+#include <QPointF>
 #include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
+
+#include <optional>
 
 #include "../download/DownloadConcurrency.hpp"
 #include "../download/DownloadProxy.hpp"
@@ -227,6 +230,10 @@ public:
     bool hasHudAnchor() const { return m_hasHudAnchor; }
     QPoint hudAnchor() const { return m_hudAnchor; }
     void setHudAnchor(const QPoint &anchor);
+
+    /// 游戏内提问的小方摆在游戏画面的哪里（`Launcher/GameAskTile`，横竖各 0..1 的比例）。没拖过是空值。
+    std::optional<QPointF> gameAskTile() const { return m_gameAskTile; }
+    void setGameAskTile(const QPointF &ratio);
 
     // ------------------------------------------------------------------
     // 下载源
@@ -540,6 +547,7 @@ private:
     StartupView m_startupView = StartupView::Full;
     bool m_hasHudAnchor = false;
     QPoint m_hudAnchor;
+    std::optional<QPointF> m_gameAskTile;
     DownloadSource m_downloadSource = DownloadSource::Official;
     /// 同时最多几个下载（见上面那一节）。默认取判据层那个出厂值 —— 别在这儿另写一个 24。
     int m_downloadConcurrency = DownloadConcurrency::kDefault;

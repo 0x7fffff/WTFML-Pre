@@ -147,8 +147,8 @@ QString budgetAlternativePath(const QString &internal) {
     if (internal == QStringLiteral("logs.search")) {
         return QCoreApplication::translate(
             "AgentExecutionController",
-            "上一次测试启动或验证的日志已经存成模型可读 artifact（结果里的 logArtifactId）："
-            "改用 artifact.search 在那份日志里搜同一个关键词。");
+            "上一次测试启动或验证的日志已保存为模型可读 artifact（结果中的 logArtifactId）："
+            "请改用 artifact.search 在该日志中搜索同一关键词。");
     }
     if (internal == QStringLiteral("mods.analyzeCompatibility")) {
         return QCoreApplication::translate(
@@ -598,7 +598,7 @@ AgentToolResult AgentExecutionController::invokeRouted(const Agent::ToolCall &ca
         // 卡上那句给玩家看，不能把给模型的原句（含内部工具名）原样搬上去（#294-6）。
         unknown.data.insert(QStringLiteral("cardReason"),
                             QCoreApplication::translate("AgentExecutionController",
-                                                        "这个会话没有这个工具，已跳过。"));
+                                                        "当前会话没有该工具，已跳过。"));
         recordOperation(call, unknown);
         return unknown;
     }
@@ -783,8 +783,8 @@ AgentToolResult AgentExecutionController::invokeRouted(const Agent::ToolCall &ca
         if (!coveredByPlan) {
             return fail(QCoreApplication::translate(
                             "AgentExecutionController",
-                            "参数 %1 是 $from 占位符（%2）。占位符只在计划步骤里由启动器解析，"
-                            "直接调用请填上一步结果里的具体值，或把这次调用写成计划步骤。")
+                            "参数 %1 是 $from 占位符（%2）。占位符仅在计划步骤中由启动器解析；"
+                            "直接调用时请填写上一步结果中的具体值，或将该调用写成计划步骤。")
                             .arg(placeholderField, placeholderReference),
                         QCoreApplication::translate(
                             "AgentExecutionController",
@@ -838,7 +838,7 @@ AgentToolResult AgentExecutionController::invokeRouted(const Agent::ToolCall &ca
         if (!activeTx.isEmpty() && !resolvedTx.isEmpty() && resolvedTx != activeTx) {
             return fail(QCoreApplication::translate(
                             "AgentExecutionController",
-                            "第 %1 步引用的 %2 属于已经结束的事务（当前活动事务是 %3），这一步未执行。")
+                            "第 %1 步引用的 %2 属于已结束的事务（当前活动事务是 %3），该步骤未执行。")
                             .arg(planIndex + 1)
                             .arg(resolvedTx, activeTx),
                         QCoreApplication::translate(
@@ -874,7 +874,7 @@ AgentToolResult AgentExecutionController::invokeRouted(const Agent::ToolCall &ca
             return fail(QCoreApplication::translate("AgentExecutionController", "参数无效：%1")
                             .arg(problem),
                         QCoreApplication::translate("AgentExecutionController",
-                                                    "按这条错误改正参数后重新提交；"
+                                                    "请根据该错误改正参数后重新提交，"
                                                     "不要原样重试。"),
                         false, QStringLiteral("invalid_arguments"));
         }
@@ -929,12 +929,12 @@ AgentToolResult AgentExecutionController::invokeRouted(const Agent::ToolCall &ca
             rewritten
                 ? QCoreApplication::translate(
                       "AgentExecutionController",
-                      "这一发上次已经失败且不可重试；它的参数被计划第 %1 步改写过，"
-                      "请按那一步的参数重发，不要换别的文件。")
+                      "该调用上次已失败且不可重试；其参数已由计划第 %1 步改写，"
+                      "请按该步骤的参数重新发送，不要改用其他文件。")
                       .arg(rewrittenPlanIndex + 1)
                 : QCoreApplication::translate(
                       "AgentExecutionController",
-                      "这次调用上次已经失败且不可重试，不再执行。请换参数或换一条路。"),
+                      "该调用上次已失败且不可重试，未再执行。请更换参数或改用其他方法。"),
             QString(), false,
             rewritten ? QStringLiteral("invalid_arguments")
                       : QStringLiteral("unsupported_operation"));
@@ -996,7 +996,7 @@ AgentToolResult AgentExecutionController::invokeRouted(const Agent::ToolCall &ca
             AgentToolResult reused = batch.value();
             reused.summary = QCoreApplication::translate(
                                  "AgentExecutionController",
-                                 "本轮同参数的调用已经跑过，已直接复用那一条结果（没有重新执行）。") +
+                                 "本轮已执行过相同参数的调用，已直接复用其结果（未重新执行）。") +
                              (reused.summary.isEmpty() ? QString()
                                                        : QLatin1Char('\n') + reused.summary);
             reused.data.insert(QStringLiteral("reusedRepeat"), true);
@@ -1011,7 +1011,7 @@ AgentToolResult AgentExecutionController::invokeRouted(const Agent::ToolCall &ca
         AgentToolResult reused = cached.value();
         reused.summary = QCoreApplication::translate(
                              "AgentExecutionController",
-                             "与上次调用完全相同且状态未变，已直接复用上次结果（没有重新执行）。") +
+                             "与上次调用完全相同且状态未变，已直接复用上次结果（未重新执行）。") +
                          (reused.summary.isEmpty() ? QString()
                                                    : QLatin1Char('\n') + reused.summary);
         reused.data.insert(QStringLiteral("reusedRepeat"), true);
@@ -1038,8 +1038,8 @@ AgentToolResult AgentExecutionController::invokeRouted(const Agent::ToolCall &ca
     const int limit = budgetFor(internal);
     if (limit > 0 && usedFor(internal) >= limit) {
         QString hint = QCoreApplication::translate("AgentExecutionController",
-                                                   "确实还需要再查，就用 %1 申请追加并写明理由；"
-                                                   "否则请换一条诊断路径。")
+                                                   "如确需继续查询，请用 %1 申请追加并写明理由；"
+                                                   "否则请更换诊断路径。")
                            .arg(budgetToolName());
         // 替代路径（#B3）：申请额度之外再给一条不用额度就能走的路。
         const QString alternative = budgetAlternativePath(internal);

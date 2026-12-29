@@ -216,7 +216,7 @@ QString backupBlockReason(const Item &item, const Context &ctx, const Options &o
         return QCoreApplication::translate("LauncherCacheJanitor", "实例正在运行或正在被修改");
     }
     if (!ctx.transactionProblem.isEmpty()) {
-        return QCoreApplication::translate("LauncherCacheJanitor", "读不到修复事务记录");
+        return QCoreApplication::translate("LauncherCacheJanitor", "无法读取修复事务记录");
     }
     if (ctx.repairBusyInstances.contains(item.instanceId)) {
         return QCoreApplication::translate("LauncherCacheJanitor", "实例有正在进行的智能体修复");
@@ -258,7 +258,7 @@ void scanWorkspaces(const QString &gameDir, const Options &options, const Contex
         item.path = record.rootPath;
         item.lastTouched = record.updatedAt.isValid() ? record.updatedAt : record.createdAt;
         if (!ctx.transactionProblem.isEmpty()) {
-            item.reason = QStringLiteral("读不到修复事务记录");  // i18n-ignore
+            item.reason = QStringLiteral("无法读取修复事务记录");  // i18n-ignore
         } else if (ctx.activeWorkspaces.contains(record.id)) {
             item.reason = QStringLiteral("修复事务还在进行");  // i18n-ignore
         } else if (!endedWorkspaceStatus(record.status)) {
@@ -300,7 +300,7 @@ void scanUpgradeRollback(const QString &gameDir, const Options &options, QList<I
             item.id = id;
             item.path = path;
             item.lastTouched = QFileInfo(path).lastModified();
-            // 回滚材料：只有用户明确点名才删，自动档一律不碰。
+            // 回滚数据：只有用户明确点名才删，自动档一律不碰。
             item.reclaimable = true;
             item.autoClean = false;
             if (options.measure) item.bytes = treeBytes(path);
@@ -411,7 +411,7 @@ void scanInstanceSnapshots(const QString &gameDir, const Options &options, const
         }
         if (item.instanceId.isEmpty()) {
             item.reason = QCoreApplication::translate(
-                "LauncherCacheJanitor", "认不出这份快照（文件名不是本启动器写的，或所属实例已不在）");
+                "LauncherCacheJanitor", "无法识别该快照（文件名不符合本启动器的格式，或所属实例已不存在）");
             items->append(item);
             continue;
         }
@@ -459,7 +459,7 @@ void scanAgentFilesBackups(const QString &gameDir, const Options &options, const
         const BackupFiles::Manifest manifest =
             BackupFiles::readManifest(item.path, &readable, nullptr);
         if (!readable) {
-            item.reason = QCoreApplication::translate("LauncherCacheJanitor", "清单读不动");
+            item.reason = QCoreApplication::translate("LauncherCacheJanitor", "无法读取清单");
             found.append(item);
             continue;
         }
@@ -471,7 +471,7 @@ void scanAgentFilesBackups(const QString &gameDir, const Options &options, const
         if (manifest.sourceInstanceId.isEmpty() ||
             !instanceExists(gameDir, manifest.sourceInstanceId)) {
             item.reason = QCoreApplication::translate(
-                "LauncherCacheJanitor", "认不出这份备份（所属实例已不在）");
+                "LauncherCacheJanitor", "无法识别该备份（所属实例已不存在）");
             found.append(item);
             continue;
         }
@@ -593,7 +593,7 @@ bool removeItem(const QString &gameDir, const Options &options, const Item &item
         bool readable = false;
         const BackupFiles::Manifest manifest =
             BackupFiles::readManifest(item.path, &readable, nullptr);
-        if (!readable) return refuse(QStringLiteral("清单读不动"));  // i18n-ignore
+        if (!readable) return refuse(QStringLiteral("无法读取清单"));  // i18n-ignore
         if (manifest.kind != BackupFiles::Kind::Instance) {
             return refuse(QStringLiteral("不是实例快照"));  // i18n-ignore
         }
@@ -626,7 +626,7 @@ bool removeItem(const QString &gameDir, const Options &options, const Item &item
         if (!readable || manifest.kind != BackupFiles::Kind::Files ||
             manifest.sourceInstanceId != item.instanceId ||
             programCreated(manifest) != item.programCreated) {
-            return refuse(QStringLiteral("清单读不动或与扫描时不一致"));  // i18n-ignore
+            return refuse(QStringLiteral("无法读取清单或与扫描时不一致"));  // i18n-ignore
         }
         const bool removed =
             removeTreeWithoutFollowingLinks(item.path) || !QFileInfo::exists(item.path);
@@ -727,7 +727,7 @@ QString categoryLabel(Category category) {
     case Category::AgentWorkspace:
         return QCoreApplication::translate("LauncherCacheJanitor", "智能体工作区副本");
     case Category::UpgradeRollback:
-        return QCoreApplication::translate("LauncherCacheJanitor", "升级回滚材料");
+        return QCoreApplication::translate("LauncherCacheJanitor", "升级回滚数据");
     case Category::StaleStaging:
         return QCoreApplication::translate("LauncherCacheJanitor", "过期暂存");
     case Category::OldReport:

@@ -527,7 +527,7 @@ void parse(const QString &fileName, const QHash<QString, QByteArray> &entries,
         if (match.hasMatch()) mod->fmlModType = match.captured(1).trimmed().toUpper();
     }
     if (mod->declarations.isEmpty() && mod->nestedJarEntries.isEmpty() && mod->fmlModType.isEmpty()) {
-        mod->problem = tr("JAR 里没有可识别的模组声明");
+        mod->problem = tr("JAR 中没有可识别的模组声明");
     }
     mod->requiredModIds.removeDuplicates();
     mod->requiredLoaderIds.removeDuplicates();

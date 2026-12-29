@@ -1004,7 +1004,7 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
         const QStringList replacing = dialog->upgradeReplaceMods();
         const int replaced =
             int(replacing.size()) - (replacing.contains(UpgradeAssessment::fabricApiRowKey()) ? 1 : 0);
-        QString summaryText = QObject::tr("当前实例：%1\n目标：Minecraft %2 / %3 %4\n\n保留启用：%5　替换适配版：%6　禁用但保留文件：%7　待确认：%8\n\n%9%10")
+        QString summaryText = QObject::tr("当前实例：%1\n目标：Minecraft %2 / %3 %4\n\n保留启用：%5 · 替换适配版：%6 · 禁用但保留文件：%7 · 待确认：%8\n\n%9%10")
             .arg(state->source, state->game, state->loader.isEmpty() ? QObject::tr("纯原版") : state->loader, state->loaderVersion)
             .arg(kept).arg(replaced)
             .arg(qMax(0, tree->property("upgradeModCount").toInt() - kept - pending - replaced))
@@ -1755,9 +1755,8 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
                     && !last.problem.isEmpty()) {
                     const bool retry = InlineMessage::question(
                         owner->m_ui->overlay(), QObject::tr("这个方案上次已经失败过"),
-                        QObject::tr("同一实例、同一目标、同一模组选择上次失败：\n\n%1\n\n原因报告 reportId=%2\n\n按同一方案再试一次吗？")
-                            .arg(last.problem.left(800),
-                                 last.reportId.isEmpty() ? QObject::tr("无") : last.reportId),
+                        QObject::tr("同一实例、同一目标、同一模组选择上次失败：\n\n%1\n\n按同一方案再试一次吗？")
+                            .arg(last.problem.left(800)),
                         QObject::tr("仍要重试"), QObject::tr("返回调整方案"), false);
                     if (!retry) return;
                 }

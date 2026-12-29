@@ -18,8 +18,6 @@ namespace Presets {
 
 namespace {
 
-[[maybe_unused]] QString planText(const char *source) { return QCoreApplication::translate("Presets", source); }
-
 QString resolvedTitle(const ModResolveInput &input, const ModReference &reference) {
     if (!input.title.trimmed().isEmpty()) {
         return input.title.trimmed();
@@ -390,7 +388,7 @@ static ModInstallPlan planModInstallPass(const ModInstallRequest &request) {
         if (input == nullptr) {
             row.status = ModInstallStatus::Unknown;
             row.problem = fromDependency
-                              ? QCoreApplication::translate("Presets", "尚未取得此必需依赖的版本列表。")
+                              ? QCoreApplication::translate("Presets", "尚未取得此必需前置的版本列表。")
                               : QCoreApplication::translate("Presets", "尚未从平台取得下载信息，暂时无法下载。");
             plan.rows.append(row);
             return;
@@ -607,7 +605,7 @@ static ModInstallPlan planModInstallPass(const ModInstallRequest &request) {
             row.problem = QCoreApplication::translate("PresetModInstaller", "已有文件的项目 / 发行版身份存在歧义或重复，未自动覆盖。");
         } else if (request.requireInstalledDependencyMetadata &&
                    row.status == ModInstallStatus::AlreadyInstalled && !row.version.dependencyMetadataKnown) {
-            row.problem = QCoreApplication::translate("PresetModInstaller", "已安装发行版的依赖身份尚未确认，不能当作前置已满足。");
+            row.problem = QCoreApplication::translate("PresetModInstaller", "已安装发行版的前置信息尚未确认，不能当作前置已满足。");
         } else {
             continue;
         }

@@ -3,6 +3,8 @@
 #include "AgentApprovalCard.hpp"
 #include "AgentMarkdown.hpp"
 #include "Animations.hpp"
+#include "ElidedLabel.hpp"
+#include "HudMascot.hpp"
 #include "TaskProgressBar.hpp"
 #include "Theme.hpp"
 
@@ -17,7 +19,6 @@
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QScrollBar>
-#include <QStyle>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QVariantAnimation>
@@ -76,11 +77,7 @@ private:
 /// 工具行画成了正文色。最可能的来路是换主题时 Theme::repolishWidgets 对每个控件 polish，QStyleSheetStyle
 /// 先把第一次 polish 时存下的调色板还原回去，而这几行第一次 polish 早于 restyle() 着色。
 void markSecondary(QLabel *label, bool on) {
-    const QByteArray role = Theme::textRolePropertyName().toUtf8();
-    if (label->property(role.constData()).isValid() == on) return;
-    label->setProperty(role.constData(), on ? QVariant(Theme::secondaryTextRoleValue()) : QVariant());
-    label->style()->unpolish(label);  // 属性变了要重算样式表
-    label->style()->polish(label);
+    Theme::setTextRole(label, on ? Theme::secondaryTextRoleValue() : QString());
 }
 
 /// 收尾行：Failed 垫一层淡危险色，Cancelled 不垫。
@@ -99,21 +96,18 @@ protected:
         p.drawRoundedRect(QRectF(rect()), 8, 8);
     }
 };
-/// 「模型在忙」的小指示器（#541 U3）：不写字，放在助手回话将要长出来的位置（对话下面、左对齐、一行字高）。
-/// 回话一开始出字它就收起，正文接在原位置。工具运行时的显示名只放在悬停提示里。
-/// 外形是「小方」：带一双眼睛的圆角小方块，原地轻跳一下，抬眼往右上想一想，中途眨一下眼，再回正。
-/// **外形只在 paintEvent 里画**，换动画只改那一个函数；时间轴按一周 2400 ms 的毫秒数 timeMs() 算。
+/// 「模型在忙」的小指示器（#541 U3）：自己不写字，放在助手回话将要长出来的位置（对话下面、左对齐、一行字高）。
+/// 回话一开始出字它就收起，正文接在原位置。工具运行时的显示名只放在悬停提示里；联网时由旁边的 `m_statusLine` 写出在查什么。
+/// 外形是「小方」，画法在 `HudMascot`（游戏里的小方也用它）；时间轴按一周 2400 ms 的毫秒数 timeMs() 算。
 /// 动画只在可见时跑（show 开始、hide 停止），HUD 闲着时不占 CPU；出现时只淡入 120 ms。
 /// `Anim::setEnabled(false)`（测试截图）时不起动画：停在 t = 0 那一帧（眼睛睁着、平视），淡入直接落到终态。
 class ThinkingIndicator final : public QWidget {
 public:
-    static constexpr int kWidth = 32;   ///< 固定 32 × 20 逻辑 px，换外形别越过这块
-    static constexpr int kHeight = 20;
-    static constexpr int kCycleMs = 2400;
+    static constexpr int kCycleMs = HudMascot::kCycleMs;
     static constexpr int kFadeMs = 120;
 
     explicit ThinkingIndicator(QWidget *parent) : QWidget(parent) {
-        setFixedSize(kWidth, kHeight);
+        setFixedSize(HudMascot::kWidth, HudMascot::kHeight);
         m_loop = new QVariantAnimation(this);
         m_loop->setStartValue(0.0);
         m_loop->setEndValue(qreal(kCycleMs));
@@ -153,55 +147,9 @@ protected:
         m_fade->stop();
         setGraphicsEffect(nullptr);
     }
-    /// 换外形只改这里：在 kWidth × kHeight 的框里按 timeMs() 画。几何、关键帧与缓动见 .tongxi/209/hud-fix-shots/r3-A/mascot/README.md。
     void paintEvent(QPaintEvent *) override {
-        constexpr qreal kPi = 3.14159265358979323846;
-        const auto seg = [](qreal t, qreal a, qreal b) { return std::clamp((t - a) / (b - a), 0.0, 1.0); };
-        const auto sine = [](qreal x) { return 0.5 - 0.5 * std::cos(kPi * x); };  // InOutSine
-        const qreal t = m_t;
-        // 跳：120–620 起跳落下，高 2.5 px；其余时间压扁回弹（保体积）
-        const qreal hop = std::sin(kPi * seg(t, 120, 620)) * 2.5;
-        qreal sy = 1.0;
-        if (t < 120) {
-            sy = 1 - 0.10 * std::sin(kPi * seg(t, 0, 120));
-        } else if (t >= 620 && t < 760) {
-            sy = 1 - 0.10 * std::sin(kPi * seg(t, 620, 760));
-        } else if (t >= 760) {
-            sy = 1 + 0.02 * std::sin(2 * kPi * seg(t, 760, kCycleMs));  // 极轻的呼吸
-        }
-        const qreal sx = 1 + (1 - sy) * 0.8;
-        // 眼神：900–1100 往右上看，停到 1800，1800–2000 回正；眨眼：1350–1490
-        const qreal gaze = sine(seg(t, 900, 1100)) - sine(seg(t, 1800, 2000));
-        const qreal eyeH = 3.2 + (0.6 - 3.2) * std::sin(kPi * seg(t, 1350, 1490));
-
-        const QColor accent = Theme::accentShade(Theme::AccentShade::Pure);
-        QColor accentHi(accent.red() + (255 - accent.red()) * 3 / 10, accent.green() + (255 - accent.green()) * 3 / 10,
-                        accent.blue() + (255 - accent.blue()) * 3 / 10);
-        accentHi.setAlpha(accent.alpha());
         QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing, true);
-        p.setPen(Qt::NoPen);
-        // 影子：跳高时变小变淡（深色主题黑 α .35，浅色主题用正文色 α .16）
-        const qreal k = hop / 2.5;
-        QColor shadow = Theme::isDark() ? QColor(0, 0, 0) : Theme::tokens().text;
-        shadow.setAlphaF((Theme::isDark() ? 0.35 : 0.16) * (1 - 0.5 * k));
-        p.setBrush(shadow);
-        const qreal rx = 6.5 * (1 - 0.3 * k);
-        p.drawEllipse(QRectF(16 - rx, 18.9 - 1.1, 2 * rx, 2.2));
-        // 身体：整块亮色，顶边往下 4.2·sy 起盖主色，形成一条亮一点的顶面
-        const qreal w = 15 * sx, h = 15 * sy, y1 = 17.8 - hop, y0 = y1 - h;
-        QPainterPath body;
-        body.addRoundedRect(QRectF(16 - w / 2, y0, w, h), 3.75, 3.75);
-        QPainterPath lower;
-        lower.addRect(QRectF(0, y0 + 4.2 * sy, kWidth, kHeight));
-        p.fillPath(body, accentHi);
-        p.fillPath(body.intersected(lower), accent);
-        // 眼睛：两只圆角竖条
-        p.setBrush(Theme::tokens().onPrimary);
-        for (const qreal ex : {16 - 3.0, 16 + 3.0}) {
-            const qreal x = ex + 1.2 * gaze, y = y0 + 9.2 * sy - 1.0 * gaze;
-            p.drawRoundedRect(QRectF(x - 1.0, y - eyeH / 2, 2.0, eyeH), 1.0, 1.0);
-        }
+        HudMascot::paint(p, QPointF(), 1.0, m_t);
     }
 
 private:
@@ -274,7 +222,17 @@ HudConversation::HudConversation(QWidget *parent) : QWidget(parent) {
         applyStatus(*m_statusPending);
         touched();
     });
-    m_flowLayout->addWidget(m_status, 0, Qt::AlignLeft);
+    m_statusLine = new ElidedLabel(m_flow);
+    m_statusLine->setObjectName(QStringLiteral("hudStatusLine"));
+    m_statusLine->setTextFormat(Qt::PlainText);
+    m_statusLine->setFont(pixelFont(m_statusLine->font(), Theme::textSize(Theme::TextRole::Caption)));
+    m_statusLine->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_statusLine->hide();
+    auto *statusRow = new QHBoxLayout;
+    statusRow->setSpacing(kSpacing);
+    statusRow->addWidget(m_status, 0, Qt::AlignLeft | Qt::AlignVCenter);
+    statusRow->addWidget(m_statusLine, 1, Qt::AlignVCenter);
+    m_flowLayout->addLayout(statusRow);
     m_card = new AgentApprovalCard(m_flow);
     m_card->hide();
     connect(m_card, &AgentApprovalCard::allowed, this, [this]() { answerApproval(true); });
@@ -346,7 +304,7 @@ HudConversation::HudConversation(QWidget *parent) : QWidget(parent) {
         }
     });
 
-    for (QLabel *label : {m_progressStep, m_endText, m_loginText}) markSecondary(label, true);
+    for (QLabel *label : {m_progressStep, m_endText, m_loginText, static_cast<QLabel *>(m_statusLine)}) markSecondary(label, true);
     Theme::follow(this, [this]() { restyle(); });
     restyle();
 }
@@ -361,6 +319,7 @@ void HudConversation::restyle() {
     tone(m_progressTitle, t.text);
     tone(m_progressStep, t.secondary);
     tone(m_loginText, t.secondary);
+    tone(m_statusLine, t.secondary);
     tone(m_endText, static_cast<EndRow *>(m_endRow)->failure ? Theme::textTone(t.dangerInk, t.danger) : t.secondary);
     for (QLabel *bubble : std::as_const(m_bubbles)) tone(bubble, t.text);
     update();
@@ -464,10 +423,11 @@ void HudConversation::upsertMessage(const AgentView::Message &message) {
     touched();
 }
 
-void HudConversation::setToolStatus(const QString &displayName, bool mutating) {
+void HudConversation::setToolStatus(const QString &displayName, bool mutating, bool spelledOut) {
     QString name = displayName.trimmed();
     if (name.endsWith(QChar(0x2026))) name.chop(1);  // 悬停提示里不带「…」
     if (!name.isEmpty() && mutating) m_toolUsed = true;
+    if (spelledOut) m_spelledOut = name;
     showStatus(name);  // 空串 = 工具跑完，回到只有动画、没有提示的「想着」
 }
 
@@ -499,6 +459,8 @@ void HudConversation::showStatus(const QString &tool) {
 
 void HudConversation::applyStatus(const QString &tool) {
     m_status->setToolTip(tool);
+    m_statusLine->setText(tool);
+    m_statusLine->setVisible(!tool.isEmpty() && tool == m_spelledOut);
     m_statusClock.restart();
     m_statusPending.reset();
     m_statusHold->stop();
@@ -507,6 +469,7 @@ void HudConversation::applyStatus(const QString &tool) {
 void HudConversation::hideStatus() {
     m_statusHold->stop();
     m_statusPending.reset();
+    m_statusLine->hide();
     m_status->hide();  // 收起优先于停留；调用方各自会 touched()
 }
 

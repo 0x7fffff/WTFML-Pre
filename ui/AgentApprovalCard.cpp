@@ -155,6 +155,8 @@ AgentApprovalCard::AgentApprovalCard(QWidget *parent) : QWidget(parent) {
     m_preview->setReadOnly(true);
     m_preview->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_preview->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    // 高度由 updatePreviewHeight() 定；留着默认的可拉伸，整张卡会跟着去分对话列的空余高度。
+    m_preview->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_preview->installEventFilter(this);
     layout->addWidget(m_preview);
     m_previewToggle = new QPushButton(tr("展开全文"), this);
@@ -230,7 +232,7 @@ AgentApprovalCard::AgentApprovalCard(QWidget *parent) : QWidget(parent) {
     layout->addWidget(m_elevation);
     auto *buttons = new QHBoxLayout;
     // 只有联网工具会让这个按钮出现，所以文案说“来源”而不是“目录”。
-    m_sessionAllow = new QPushButton(tr("本会话允许此来源"), this);
+    m_sessionAllow = new QPushButton(tr("本会话允许联网"), this);
     m_sessionAllow->setObjectName(QStringLiteral("agentApprovalSessionAllow"));
     Theme::markButton(m_sessionAllow, Theme::ButtonKind::Accent);
     m_sessionAllow->hide();
@@ -302,7 +304,10 @@ void AgentApprovalCard::setRequest(const QJsonObject &request) {
                                .toArray()
                                .isEmpty();
     m_target->setText((planCard ? tr("实例：%1") : tr("目标：%1")).arg(target));
-    m_target->setVisible(!target.isEmpty());
+    // 联网卡的去向在「外发」那一行写全了，不再写一遍目标。
+    const bool web = request.value(QStringLiteral("egress")).toObject().value(QStringLiteral("kind")).toString() ==
+                     QLatin1String("web");
+    m_target->setVisible(!target.isEmpty() && !web);
     m_summary->setText(request.value(QStringLiteral("summary")).toString());
     // 有序的「标签 值」行（resources.install），和 play 卡同一套画法；预览里那段拼接文字就不再显示。
     setRows(request.value(QStringLiteral("rows")).toArray(), QStringLiteral("agentApprovalRow_%1"));
@@ -324,7 +329,7 @@ void AgentApprovalCard::setRequest(const QJsonObject &request) {
                                .toObject()
                                .value(QStringLiteral("count"))
                                .toInt(0);
-    if (batchCount > 1) notes << tr("本批共 %1 条符合条件的可合并只读调用，批准后一起放行。").arg(batchCount);
+    if (batchCount > 1) notes << tr("本批共 %1 项只读操作，批准后一并执行。").arg(batchCount);
     m_note->setText(notes.join(QLatin1Char('\n')));
     m_note->setVisible(!notes.isEmpty());
     const QJsonObject egress = request.value(QStringLiteral("egress")).toObject();
@@ -355,7 +360,7 @@ void AgentApprovalCard::setRequest(const QJsonObject &request) {
     m_sessionAllow->setText(request.value(QStringLiteral("approvalTier")).toString() ==
                                     QStringLiteral("platform_query")
                                 ? tr("本会话允许平台查询")
-                                : tr("本会话允许此来源"));
+                                : tr("本会话允许联网"));
     m_sessionAllow->setVisible(
         request.value(QStringLiteral("sessionAllowAvailable")).toBool(false));
 }
@@ -368,6 +373,11 @@ void AgentApprovalCard::restyle() {
     setPlanSteps(steps, m_request.value(QStringLiteral("confirmEachTime")).toArray());
     m_preview->setPlainText(diff.isEmpty() ? preview : diff);
     if (!diff.isEmpty()) tintDiff(m_preview);
+    // 网址没出现过：这句是拦下来的原因，用警示色。
+    const Theme::Tokens t = Theme::tokens();
+    m_reason->setStyleSheet(m_request.value(QStringLiteral("webUrlUnseen")).toBool()
+                                ? QStringLiteral("color: %1;").arg(Theme::textTone(t.warnInk, t.warn).name())
+                                : QString());
     // 计划卡由步骤行替代预览：预览里那份「目标 + 步骤 + JSON」和步骤行一模一样。
     const bool rows = !m_request.value(QStringLiteral("rows")).toArray().isEmpty();
     m_preview->setVisible(steps.isEmpty() && !rows && (!diff.isEmpty() || !preview.isEmpty()));

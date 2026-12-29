@@ -229,7 +229,7 @@ AgentToolResult AgentOperationReportTools::handleReport(const Agent::ToolCall &c
         return errorResult(Agent::ErrorKind::ToolError,
                            problem.isEmpty()
                                ? QCoreApplication::translate("AgentOperationReportTools",
-                                                             "读不到这份报告；用 operations.list 看看现在有哪些。")
+                                                             "无法读取该报告；请用 operations.list 查看可用的报告。")
                                : problem,
                            QStringLiteral("not_found"));
     }
@@ -293,8 +293,8 @@ AgentToolResult AgentOperationReportTools::handleReport(const Agent::ToolCall &c
         {QStringLiteral("failureText"), failureText},
         {QStringLiteral("failureTextArtifact"), modelArtifact}};
     const QString summary =
-        QCoreApplication::translate("AgentOperationReportTools", "操作报告 %1：%2")
-            .arg(report.id, summaryText);
+        QCoreApplication::translate("AgentOperationReportTools", "操作报告：%1")
+            .arg(summaryText);
     return deliver(call, data, summary, AgentRedaction::preview(failureText, 4000),
                    reason + QLatin1Char('\n') + failureText);
 }
@@ -351,7 +351,7 @@ AgentToolResult AgentOperationReportTools::deliver(const Agent::ToolCall &call,
     const AgentToolSpec toolSpec = AgentToolRegistry::find(call.name);
     QJsonObject approval = AgentApprovalPolicy::request(
         call.name, toolSpec.displayName, QString(), summary, preview, QString(),
-        QCoreApplication::translate("AgentOperationReportTools", "确认后只发送脱敏片段。"),
+        QCoreApplication::translate("AgentOperationReportTools", "确认后仅发送脱敏片段。"),
         egressObject);
     approval.insert(QStringLiteral("approvalId"), approvalId);
     Pending pending;

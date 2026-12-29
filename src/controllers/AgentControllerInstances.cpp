@@ -15,6 +15,8 @@
 #include "AgentComposer.hpp"
 
 #include "agent/AgentContextBuilder.hpp"
+#include "agent/AgentGameHost.hpp"
+#include "agent/AgentGameToolEngine.hpp"
 #include "agent/AgentLaunchHost.hpp"
 #include "agent/AgentModHost.hpp"
 #include "agent/AgentModToolEngine.hpp"
@@ -108,7 +110,7 @@ bool AgentController::askAboutCrash(const QString &context, const QString &insta
     if (!server) m_pendingAttachSkills << QStringLiteral("crash-rescue") << QStringLiteral("repair-plan");
     flushSave(true);
     refreshSessions();
-    refreshChipBar();
+    refreshComposerChips();
     updateHeader();
 
     const QString prompt = server
@@ -151,7 +153,7 @@ bool AgentController::askAboutMissingFiles(const QString &context, const QString
                           << QStringLiteral("repair-plan");
     flushSave(true);
     refreshSessions();
-    refreshChipBar();
+    refreshComposerChips();
     updateHeader();
 
     // 三处入口（启动前校验、补全失败、完整性报告页）共用这一句：报告页那一条用户只跑过体检、
@@ -188,13 +190,13 @@ bool AgentController::askAboutUpgradeFailure(const QString &context, const QStri
                           << QStringLiteral("repair-plan");
     flushSave(true);
     refreshSessions();
-    refreshChipBar();
+    refreshComposerChips();
     updateHeader();
 
     const QString prompt =
         tr("「%1」的实例升级流程失败。请先核对升级阶段、失败原因、模组兼容性和文件状态，"
-           "再给出可执行的修复计划。失败明细用 operations.report 按正文里的 reportId 读，"
-           "读不到先调 operations.list；不要用 fs.read 读实例外路径。"
+           "再给出可执行的修复计划。失败明细请用 operations.report 按正文中的 reportId 读取，"
+           "无法读取时先调用 operations.list；不要用 fs.read 读取实例外的路径。"
            "需要修改文件时先备份并取得确认，完成后汇报原因、回退方式和未解决项。\n\n%2")
             .arg(instanceLabel(instanceId), handoffContext(context));
     m_page->composer()->setPlainText(prompt);
@@ -214,8 +216,8 @@ QString AgentController::handoffContext(const QString &context) {
         !m_artifacts.putModelReadable(m_session.meta.id, context, &artifactId, &artifactProblem)) {
         return context;
     }
-    return tr("完整清单共 %1 个字符，已整份存成模型可读 artifact（id：%2），"
-              "用 artifact.read 按 offset / length 分页读完再动手。\n\n开头一段：\n%3")
+    return tr("完整清单共 %1 个字符，已完整保存为模型可读 artifact（id：%2），"
+              "请用 artifact.read 按 offset / length 分页读完后再操作。\n\n开头一段：\n%3")
         .arg(context.size())
         .arg(artifactId, context.left(2000));
 }
@@ -492,6 +494,10 @@ void AgentController::setLauncherHost(AgentLauncherHost *host) {
 
 void AgentController::setPlayHost(AgentPlayHost *host) {
     if (m_playTools != nullptr) m_playTools->setHost(host);
+}
+
+void AgentController::setGameHost(AgentGameHost *host) {
+    if (m_gameTools != nullptr) m_gameTools->setHost(host);
 }
 
 QString AgentController::instanceFingerprint() const {

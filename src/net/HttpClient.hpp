@@ -81,6 +81,16 @@ public:
     static QString throttledText(const QString &what);
 
     /**
+     * @brief 网络错误码对应的**短原因**（`连接超时` / `找不到服务器（域名解析失败）` / `网络连接失败`）。
+     * @param errorCode Qt 的 `QNetworkReply::NetworkError` 数值（`Reply::errorCode` 那一格）。
+     * @return `NoError`（0）回空串 —— 那种情况下 `networkFailureText()` 给的是本层自己写的那句。
+     *
+     * NOTE: 分档只有这一处，`networkFailureText()` 也是拿它的结果拼句子：智能体的联网工具
+     * 只报原因、不说"该查什么"，用的是同一批句子。
+     */
+    static QString networkErrorReason(int errorCode);
+
+    /**
      * @brief 网络层失败的一句中文（**唯一出处**）：按 Qt 的错误码分档，带上主机名和下一步。
      * @param reply 失败的那一发。@param url 请求地址（只取主机名给用户看）。
      * @param what 这一步在做什么（"XSTS 授权失败"这种），拼在最前头。

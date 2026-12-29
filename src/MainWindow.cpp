@@ -2,7 +2,10 @@
 #include "controllers/AgentController.hpp"
 #include "controllers/MultiplayerController.hpp"
 #include "controllers/AgentLauncherHostImpl.hpp"
+#include "controllers/AgentGameHostImpl.hpp"
+#include "controllers/GameAskController.hpp"
 #include "controllers/AgentPlayHostImpl.hpp"
+#include "agent/GameBridge.hpp"
 #include "controllers/PlayAfterInstall.hpp"
 #include "AgentPage.hpp"
 #include "agent/AgentInstanceLock.hpp"
@@ -1274,7 +1277,7 @@ MainWindow::MainWindow(QWidget *parent)
     applyCurrentFolderToPaths();
     // #471 / #519：启动时保守回收当前游戏目录里「确定没人要」的缓存 —— 已结束事务留下的
     // 智能体工作区副本（默认留 7 天）、过期的 UUID 暂存，以及（设置开着时）程序自己做的
-    // 旧备份。后台跑，只写日志，不弹窗。升级回滚材料不在这一档：那是原地升级的回滚依据，
+    // 旧备份。后台跑，只写日志，不弹窗。升级回滚数据不在这一档：那是原地升级的回滚依据，
     // 只由用户在设置里点名删。
     //
     // 放在这一句之后：`applyCurrentFolderToPaths()` 刚把上次没关的游戏进程接回来

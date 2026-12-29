@@ -191,8 +191,8 @@ AgentToolResult AgentLauncherTools::handleModsSetEnabled(const Agent::ToolCall &
                 return errorResult(
                     Agent::ErrorKind::ToolError,
                     QCoreApplication::translate("AgentLauncherTools",
-                                                "这个工作区不属于活动事务（事务 %1，状态 %2），不能再改。"
-                                                "先 repair.begin，再带新的 workspaceId 调用。")
+                                                "该工作区不属于活动事务（事务 %1，状态 %2），无法继续修改。"
+                                                "请先调用 repair.begin，再使用新的 workspaceId 调用。")
                         .arg(record.id.isEmpty() ? QCoreApplication::translate(
                                                        "AgentLauncherTools", "未登记")
                                                  : record.id,
@@ -304,8 +304,8 @@ AgentToolResult AgentLauncherTools::handleModsRemove(const Agent::ToolCall &call
             return errorResult(
                 Agent::ErrorKind::ToolError,
                 QCoreApplication::translate("AgentLauncherTools",
-                                            "这个工作区不属于活动事务（事务 %1，状态 %2），不能再改。"
-                                            "先 repair.begin，再带新的 workspaceId 调用。")
+                                            "该工作区不属于活动事务（事务 %1，状态 %2），无法继续修改。"
+                                            "请先调用 repair.begin，再使用新的 workspaceId 调用。")
                     .arg(record.id.isEmpty()
                              ? QCoreApplication::translate("AgentLauncherTools", "未登记")
                              : record.id,
@@ -341,7 +341,7 @@ AgentToolResult AgentLauncherTools::handleModsRemove(const Agent::ToolCall &call
         pending, QCoreApplication::translate("AgentLauncherTools", "删除模组文件"), summary, summary,
         QString(),
         QCoreApplication::translate("AgentLauncherTools",
-                                    "只删事务工作区里的副本；原实例在 repair.finish commit 之前不动，"
+                                    "仅删除事务工作区中的副本；原实例在 repair.finish commit 之前不作改动，"
                                     "回滚即丢弃工作区。"),
         pending.egress);
 }
@@ -455,7 +455,13 @@ AgentToolResult AgentLauncherTools::handleBackupRestore(const Agent::ToolCall &c
     pending.context = context;
     pending.backup = target;
     pending.egress = writeEgress();
-    const QString summary = QCoreApplication::translate("AgentLauncherTools", "恢复备份：%1（%2）").arg(target.label, target.backupId);
+    // 同名备份可能有好几份，玩家靠时间认。
+    const QString summary =
+        target.createdAt.isValid()
+            ? QCoreApplication::translate("AgentLauncherTools", "恢复备份：%1（%2）")
+                  .arg(target.label,
+                       target.createdAt.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm")))
+            : QCoreApplication::translate("AgentLauncherTools", "恢复备份：%1").arg(target.label);
     const AgentApprovalPolicy::Verdict verdict = AgentApprovalPolicy::decide(
         call, policyContext(context, context.strictEgress || m_strictEgress));
     if (verdict.action == AgentApprovalPolicy::Action::Block) {
@@ -611,7 +617,7 @@ AgentToolResult AgentLauncherTools::resolveApproval(const QString &approvalId, b
             return errorResult(Agent::ErrorKind::ToolError,
                                problem.isEmpty()
                                    ? QCoreApplication::translate("AgentLauncherTools",
-                                                                 "无法选择这个 Java 主版本。")
+                                                                 "无法选择该 Java 主版本。")
                                    : problem,
                                QStringLiteral("invalid_arguments"));
         }
@@ -651,7 +657,7 @@ AgentToolResult AgentLauncherTools::resolveApproval(const QString &approvalId, b
         AgentToolResult result;
         result.status = AgentToolResult::Status::Ok;
         result.summary = QCoreApplication::translate("AgentLauncherTools",
-                                                    "已从工作区删除：%1（提交前原实例不动）")
+                                                    "已从工作区删除：%1（提交前不改动原实例）")
                              .arg(pending.fileName);
         result.data = QJsonObject{{QStringLiteral("fileName"), pending.fileName},
                                   {QStringLiteral("removed"), true},
@@ -751,7 +757,7 @@ AgentToolResult AgentLauncherTools::resolveApproval(const QString &approvalId, b
         out.status = AgentToolResult::Status::Ok;
         out.summary = already
                           ? QCoreApplication::translate("AgentLauncherTools",
-                                                        "已经恢复过了（状态一致，无需再改）。")
+                                                        "此前已恢复（状态一致，无需再次修改）。")
                           : QCoreApplication::translate("AgentLauncherTools",
                                                         "已恢复原加载器配置；共享文件未删除。");
         // 回滚只恢复记录里那几份文件（json / meta / 客户端 jar）；加载器目录与 libraries
@@ -802,12 +808,11 @@ AgentToolResult AgentLauncherTools::startBackupCreate(const Pending &pending) {
                     AgentToolResult result;
                     result.status = AgentToolResult::Status::Ok;
                     const int count = pending.plan.relativePaths.size() - int(written.skipped.size());
-                    result.summary = QCoreApplication::translate("AgentLauncherTools", "备份完成：%1（%2 个文件）")
-                                         .arg(written.backupId)
+                    result.summary = QCoreApplication::translate("AgentLauncherTools", "备份完成：%1 个文件")
                                          .arg(count);
                     if (!written.skipped.isEmpty()) {
                         result.summary += QChar(0x0A);
-                        result.summary += QCoreApplication::translate("AgentLauncherTools", "以下文件未能读取，未进入备份：%1").arg(written.skipped.join(QStringLiteral("、")));  // i18n-ignore
+                        result.summary += QCoreApplication::translate("AgentLauncherTools", "以下文件未能读取，未进入备份：%1").arg(written.skipped.join(QCoreApplication::translate("AgentLauncherTools", "、")));
                     }
                     result.data = QJsonObject{{QStringLiteral("backupId"), written.backupId},
                                               {QStringLiteral("scope"), pending.plan.scope},
@@ -840,11 +845,11 @@ AgentToolResult AgentLauncherTools::startBackupRestore(const Pending &pending) {
                     }
                     AgentToolResult result;
                     result.status = AgentToolResult::Status::Ok;
-                    result.summary = QCoreApplication::translate("AgentLauncherTools", "已恢复备份 %1（恢复前快照 %2）")
-                                         .arg(pending.backup.backupId, restored.preRestoreBackupId);
+                    result.summary = QCoreApplication::translate("AgentLauncherTools", "已恢复备份：%1")
+                                         .arg(pending.backup.label);
                     if (!restored.skippedSettings.isEmpty()) {
                         result.summary += QChar(0x0A);
-                        result.summary += QCoreApplication::translate("AgentLauncherTools", "以下设置在修复后被改过，未还原：%1").arg(restored.skippedSettings.join(QStringLiteral("、")));  // i18n-ignore
+                        result.summary += QCoreApplication::translate("AgentLauncherTools", "以下设置在修复后被改过，未还原：%1").arg(restored.skippedSettings.join(QCoreApplication::translate("AgentLauncherTools", "、")));
                     }
                     if (!restored.keptModified.isEmpty()) {
                         result.summary += QChar(0x0A);
@@ -901,7 +906,7 @@ AgentToolResult AgentLauncherTools::startLoaderInstall(const Pending &pending) {
         AgentToolResult denied = errorResult(
             Agent::ErrorKind::ToolError,
             QCoreApplication::translate("AgentLauncherTools",
-                                        "游戏目录现在只有读权限，需要管理员授权才能写。"),
+                                        "游戏目录当前为只读权限，需要管理员授权才能写入。"),
             QStringLiteral("elevation_required"));
         denied.data.insert(QStringLiteral("path"), AppPaths::minecraftDir());
         denied.data.insert(QStringLiteral("operation"), QStringLiteral("loader.install"));
@@ -982,7 +987,7 @@ AgentToolResult AgentLauncherTools::startLoaderInstall(const Pending &pending) {
         AgentToolResult done;
         done.status = AgentToolResult::Status::Ok;
         done.summary = QCoreApplication::translate("AgentLauncherTools",
-                                                  "已装好加载器 %1 %2；要用它请再调 loader.attach。")
+                                                  "已安装加载器 %1 %2；如需使用，请再调用 loader.attach。")
                            .arg(pending.loaderKind, pending.loaderVersion);
         const QString finalLoaderId = !installedId.isEmpty() ? installedId : expectedId;
         done.data = QJsonObject{
@@ -1005,7 +1010,7 @@ AgentToolResult AgentLauncherTools::startLoaderInstall(const Pending &pending) {
             {QStringLiteral("nextStep"),
              QCoreApplication::translate(
                  "AgentLauncherTools",
-                 "loader.attach（同版本 attach 是空操作；要重建档案得装不同版本再 attach）")},
+                 "loader.attach（对同一版本执行 attach 不会产生改动；如需重建档案，请安装其他版本后再 attach）")},
             {QStringLiteral("currentLoaderId"), status.value(QStringLiteral("loaderId"))}};
         return done;
     };

@@ -79,6 +79,9 @@ class AgentController;
 class MultiplayerController;
 class AgentLauncherHostImpl;
 class AgentPlayHostImpl;
+class AgentGameHostImpl;
+class GameAskController;
+class GameBridge;
 class PlayAfterInstall;
 class ServerSettingsController;
 class ServerManagementActions;
@@ -227,6 +230,11 @@ public:
     void syncHudPinnedForTest(int running) { syncHudPinned(running); }
     /// 测试钩子：play 技能的宿主（play.* 工具的实现），直接调它的 `launch()` 量 HUD 那一行。
     AgentPlayHostImpl *agentPlayHostForTest() const { return m_agentPlayHost.get(); }
+    /// 游戏内提问（#204）的通信服务：启动游戏时取那一趟的端口与令牌，游戏退出时收会话。
+    /// 界面那一层（小方、分步卡片）接它的 `connected` / `asked` / `actionTriggered` 三发信号。
+    GameBridge *gameBridge() const { return m_gameBridge.get(); }
+    /// 游戏内提问的界面接线（小方、分步卡片）。物品图标的加载口在它身上（`setIconLoader`）。
+    GameAskController *gameAsk() const { return m_gameAsk.get(); }
     /// 测试钩子：按设置里「启动后」那一档收窗（真实入口是启动成功那一刻）。
     void applyLauncherBehaviourAfterLaunchForTest() { applyLauncherBehaviourAfterLaunch(); }
 
@@ -1978,7 +1986,7 @@ private:
     void onClearLauncherCache();
     /// 「游戏目录缓存 → 清理缓存…」（#471、#519）：盘点 `versions/.wtfml/cache` 里可回收的那几类，
     /// 按类别分堆、一堆问一次再删（工作区副本 / 暂存 / 旧报告一份，实例快照一份，智能体文件
-    /// 备份一份，升级回滚材料一份）。见 `operations/LauncherCacheJanitor.hpp`。
+    /// 备份一份，升级回滚数据一份）。见 `operations/LauncherCacheJanitor.hpp`。
     void onClearGameDirCache();
     /// 「启动器数据 → 自动清理旧备份」那个勾选框（#519）：落盘，下次启动那趟回收照它办。
     void onAutoCleanProgramBackupsChanged();
@@ -2119,7 +2127,7 @@ private:
     /// 和上面那条同一个形状：读盘和用户改都走这一句，别各写一遍。
     void syncDownloadConcurrency();
     void syncDownloadSpeedLimit();
-    /// 把「代理」（设置 → 下载 → 代理）装到进程上（`QNetworkProxy::setApplicationProxy`）。
+    /// 把「代理」（设置 → 下载 → 代理）装到进程上（`LauncherProxyFactory`）。
     /// 读盘和用户改都走这一句。
     void syncDownloadProxy();
     /// 把 CurseForge 那两项设置交给数据层（VersionManager）。同上：读盘和用户改都走这一句。
@@ -2768,6 +2776,12 @@ private:
     std::unique_ptr<AgentLauncherHostImpl> m_agentLauncherHost;
     /// HUD play 技能的宿主（play.* 工具），与上面那个并列、生命周期跟着主窗口。
     std::unique_ptr<AgentPlayHostImpl> m_agentPlayHost;
+    /// 游戏内提问（#204）：模组连上来的通信服务（只监听本机回环）。
+    std::unique_ptr<GameBridge> m_gameBridge;
+    /// 游戏内提问的 `game.*` 工具宿主，包着 m_gameBridge。
+    std::unique_ptr<AgentGameHostImpl> m_agentGameHost;
+    /// 游戏内提问的界面：小方、分步卡片、点开的对话框。用着上面两个和 HUD，析构时先走。
+    std::unique_ptr<GameAskController> m_gameAsk;
     /// play.install 装完就启动：只放内存，重启不接着启动（方案 §6.3）。
     PlayAfterInstall *m_playAfterInstall = nullptr;
     LauncherManager *m_launcherManager;
@@ -2944,7 +2958,7 @@ private:
         QStringList lines;
         /// 有几步是失败的（收尾时决定记成功还是失败）。
         int failedSteps = 0;
-        /// 用户勾选「检查新增依赖并补全」时为真：收尾后检查成功更新的模组新增了哪些缺失必装前置。
+        /// 用户勾选「检查新增前置并补全」时为真：收尾后检查成功更新的模组新增了哪些缺失必装前置。
         bool checkNewDependencies = false;
         struct UpdatedModMeta {
             ResourceCatalog::Source source = ResourceCatalog::Source::Modrinth;
@@ -3227,6 +3241,12 @@ private:
     // ---------- HUD 小窗与托盘（MainWindowHud.cpp） ----------
     /// 构造末尾调一次：建 HUD、托盘，接上标题栏、设置行、覆盖层、游戏起停那几条线。
     void setupHud();
+    /// 游戏内提问（#204）：建通信服务与 `game.*` 的宿主，把「游戏里问的一句」接到智能体。
+    void setupGameAsk();
+    /// 游戏内提问（#204）：把一份**接回来**的游戏会话接回桥与界面（重开启动器之后，见
+    /// `LauncherManager::adoptedSessionRestored`）。建桥之前接回的那几份由 `setupGameAsk()`
+    /// 末尾按会话表补一遍。
+    void restoreGameAsk(int sessionId);
     /// 把当前文件夹的实例按 `HudInstanceOrder` 排好灌进 HUD（`updateHomeRecent()` 末尾调）。
     void refreshHudInstances();
     /// HUD 的 ▷：没账号先登录（成功后接着启动），有账号就排到下一轮启动。

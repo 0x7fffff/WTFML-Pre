@@ -491,7 +491,7 @@ public:
         AgentToolResult result;
         result.status = AgentToolResult::Status::Ok;
         result.summary = QStringLiteral("依赖图：87 个模组、381 条边");
-        result.data = QJsonObject{{QStringLiteral("nodes"), QString(payloadChars, QLatin1Char('x'))}};
+        result.data = QJsonObject{{QStringLiteral("nodes"), payload.isEmpty() ? QString(payloadChars, QLatin1Char('x')) : payload}};
         return result;
     }
     AgentToolResult resolveApproval(const QString &, bool) override {
@@ -506,6 +506,7 @@ public:
     }
     int invokeCount = 0;
     int payloadChars = 60000;
+    QString payload;  ///< 非空时代替 `payloadChars` 个 x
     bool advertiseArtifactRead = true;
     Agent::ToolCall lastCall;
 };
@@ -1765,7 +1766,7 @@ void runAgentLoopTests() {
         loop.start();
         check(waitFor([&] { return loop.state() == AgentLoop::State::AwaitingApproval; }),
               "#500 异步合并：同步那一发先弹卡");
-        check(cards == 1 && batchCount == 2, "#500 异步合并：卡上写明本批共 2 条",
+        check(cards == 1 && batchCount == 2, "#500 异步合并：卡上写明本批共 2 项只读操作",
               QStringLiteral("cards=%1 batch=%2").arg(cards).arg(batchCount));
         loop.resolveApproval(true);
         check(waitFor([&] {
@@ -2569,6 +2570,41 @@ void runAgentLoopTests() {
               QStringLiteral("落盘 %1 次 / 上下文 %2 字符").arg(sunk.size()).arg(toolContent.size()));
     }
     {
+        // 联网结果由工具自己裁过长度：上限放宽到历史预算的三分之一，不让模型多跑一轮回读；
+        // 小上下文装不下时照旧落盘。12000 个汉字约 12000 token，超过通用上限。
+        for (const int window : {131072, 16384}) {
+            FakeModelClient client;
+            client.scriptedRounds.append(QList<Agent::ToolCall>{
+                {QStringLiteral("web"), QStringLiteral("web_search"), {{QStringLiteral("goal"), window}}}});
+            BigResultEngine engine;
+            engine.payload = QString(12000, QChar(0x5B57));
+            AgentLoop loop(&client);
+            loop.setToolEngine(&engine);
+            AgentLoop::Config config;
+            config.profile.baseUrl = QStringLiteral("https://api.example.com/v1");
+            config.profile.model = QStringLiteral("m");
+            config.profile.contextWindow = window;
+            config.profile.maxOutput = 512;
+            config.apiKey = QStringLiteral("k");
+            config.sessionId = QStringLiteral("artifact-web");
+            loop.setConfig(config);
+            loop.setRetryDelaysForTest({0, 0});
+            int sunk = 0;
+            loop.setResultArtifactSink([&sunk](const QString &, const QString &) {
+                ++sunk;
+                return QStringLiteral("artifact-1");
+            });
+            loop.setHistory({user(QStringLiteral("查一下"))});
+            loop.start();
+            const bool done = waitFor([&] { return loop.state() == AgentLoop::State::Completed; });
+            check(done && sunk == (window > 100000 ? 0 : 1),
+                  QStringLiteral("联网结果：上下文 %1 时%2落盘")
+                      .arg(window)
+                      .arg(window > 100000 ? QStringLiteral("不") : QString()),
+                  QString::number(sunk));
+        }
+    }
+    {
         // #292-1 指针契约：外置后的引用要写明 tool=artifact_read、suggestedLength（每页建议
         // 长度=当前上限）与 chars/estimatedTokens，模型按它分页回读不会再撞超限。
         FakeModelClient client;
@@ -2884,7 +2920,7 @@ void runAgentLoopTests() {
         loop.start();
         check(waitFor([&] { return loop.state() == AgentLoop::State::AwaitingApproval; }),
               "A10 合并卡：第一条只读调用弹卡");
-        check(cards == 1 && batchCount == 2, "A10 合并卡：卡上写明本批共 2 条",
+        check(cards == 1 && batchCount == 2, "A10 合并卡：卡上写明本批共 2 项只读操作",
               QStringLiteral("cards=%1 batch=%2").arg(cards).arg(batchCount));
         loop.resolveApproval(true);
         check(waitFor([&] { return loop.state() == AgentLoop::State::Completed; }),
@@ -2935,7 +2971,7 @@ void runAgentLoopTests() {
         // 模型不必再 artifact_search 往返一趟；长字符串截到上限，artifactId 照旧留着深挖。
         AgentToolResult failed;
         failed.status = AgentToolResult::Status::Error;
-        failed.summary = QStringLiteral("事务验证没有达到目标：核心库缺失");
+        failed.summary = QStringLiteral("事务验证未达到目标：核心库缺失");
         failed.error.kind = Agent::ErrorKind::ToolError;
         failed.error.message = failed.summary;
         failed.data = QJsonObject{
@@ -3007,6 +3043,27 @@ void runAgentLoopTests() {
                   .arg(run.sunk.size())
                   .arg(keyFields.size())
                   .arg(ids.size()));
+    }
+    {
+        // 读网页一次最多 5 个：落成 artifact 后仍全列，没读到的也留着，联网卡重开会话才数得对。
+        QJsonArray pages;
+        for (int i = 0; i < 5; ++i) {
+            pages.append(QJsonObject{{QStringLiteral("url"), QStringLiteral("https://p%1.example/").arg(i)},
+                                     {QStringLiteral("text"), QString(20000, QLatin1Char('z'))}});
+        }
+        AgentToolResult read;
+        read.status = AgentToolResult::Status::Ok;
+        read.data = QJsonObject{
+            {QStringLiteral("pages"), pages},
+            {QStringLiteral("failed"),
+             QJsonArray{QJsonObject{{QStringLiteral("url"), QStringLiteral("https://bad.example/")},
+                                    {QStringLiteral("reason"), QStringLiteral("目标返回 HTTP 404。")}}}}};
+        const QJsonObject keyFields = pointerOf(runOversizeTool(QStringLiteral("web_fetch"), read))
+                                          .value(QStringLiteral("keyFields")).toObject();
+        check(keyFields.value(QStringLiteral("pages[].url")).toArray().size() == 5 &&
+                  keyFields.value(QStringLiteral("failed[].reason")).toArray().size() == 1,
+              "B2 读网页的指针带全部网址与没读到的原因",
+              QString::fromUtf8(QJsonDocument(keyFields).toJson(QJsonDocument::Compact)));
     }
     {
         // B2 边界：没登记关键字段的工具不带 keyFields；超限的对象整格丢掉，null 照留（没有下一页）。

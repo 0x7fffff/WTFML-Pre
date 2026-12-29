@@ -50,6 +50,7 @@
 #include "manage/VersionManager.hpp"
 #include "OverlayHost.hpp"
 #include "MainWindowPageLayout.hpp"
+#include "MultiplayerPage.hpp"
 #include "Popups.hpp"
 #include "server/ServerModel.hpp"
 #include "SettingsPageParts.hpp"
@@ -2658,6 +2659,83 @@ QList<HudWindow::Instance> siteHudInstances() {
     return list;
 }
 
+/// 联机页的官网演示数据：房间、世界、成员都用假名，不读本机配置。
+/// 邀请码按 ScaffoldingCode 的规则手挑：字符都在 34 个符号表（0-9、A-Z 去 I/O）里，
+/// 16 个符号按小端序拼成 34 进制数能被 7 整除。
+const QString &siteInviteCode() {
+    static const QString code = QStringLiteral("U/7K2M-9QXD-4HNP-T6WG");
+    return code;
+}
+
+MultiplayerPage::Instance siteMultiplayerInstance() {
+    const QString name = siteDemoInstanceName(3);
+    MultiplayerPage::Instance instance;
+    instance.id = name;
+    instance.name = name;
+    instance.meta = QStringLiteral("Minecraft 1.21.4");
+    instance.icon = VersionIcons::isoBlock(siteIconKindFor(name), 64);
+    return instance;
+}
+
+Network::RoomInfo siteHostRoom() {
+    Network::RoomInfo room;
+    room.role = Network::SessionRole::Host;
+    room.roomName = demoText("周末生存", "Weekend Survival");
+    room.worldName = demoText("新的世界", "New World");
+    room.inviteCode = siteInviteCode();
+    room.accessMode = QStringLiteral("code");
+    room.maxPlayers = 8;
+    room.source = Network::HostSource::LanWorld;
+    room.gamePort = 52341;
+    room.hostReady = true;
+    room.startedAt = QDateTime::currentDateTimeUtc().addSecs(-1865);
+    room.game.mcVersion = QStringLiteral("1.21.4");
+    room.game.instanceName = siteDemoInstanceName(3);
+    return room;
+}
+
+Network::RoomInfo siteGuestRoom() {
+    Network::RoomInfo room;
+    room.role = Network::SessionRole::Guest;
+    room.roomName = demoText("周末生存", "Weekend Survival");
+    room.worldName = demoText("新的世界", "New World");
+    room.hostName = QStringLiteral("Steve");
+    room.inviteCode = siteInviteCode();
+    room.localAddress = QStringLiteral("127.0.0.1:25565");
+    room.lanAnnounced = true;
+    room.hostReady = true;
+    room.startedAt = QDateTime::currentDateTimeUtc().addSecs(-1865);
+    room.game.mcVersion = QStringLiteral("1.21.4");
+    room.game.instanceName = siteDemoInstanceName(3);
+    return room;
+}
+
+Network::MemberInfo siteMember(const QString &id, const QString &name, Network::LinkMode link, qint64 latencyMs,
+                               bool self, bool host) {
+    Network::MemberInfo member;
+    member.id = id;
+    member.name = name;
+    member.virtualIp = QStringLiteral("10.144.0.%1").arg(id);
+    member.link = link;
+    member.latencyMs = latencyMs;
+    member.natType = QStringLiteral("FullCone");
+    member.isSelf = self;
+    member.isHost = host;
+    return member;
+}
+
+QList<Network::MemberInfo> siteHostMembers() {
+    return {siteMember(QStringLiteral("1"), QStringLiteral("Steve"), Network::LinkMode::Self, -1, true, true),
+            siteMember(QStringLiteral("2"), QStringLiteral("Alex"), Network::LinkMode::Direct, 24, false, false),
+            siteMember(QStringLiteral("3"), QStringLiteral("Kai"), Network::LinkMode::Direct, 38, false, false)};
+}
+
+QList<Network::MemberInfo> siteGuestMembers() {
+    return {siteMember(QStringLiteral("1"), QStringLiteral("Steve"), Network::LinkMode::Direct, 24, false, true),
+            siteMember(QStringLiteral("2"), QStringLiteral("Alex"), Network::LinkMode::Direct, 38, false, false),
+            siteMember(QStringLiteral("3"), QStringLiteral("Kai"), Network::LinkMode::Self, -1, true, false)};
+}
+
 /// HUD 出透明底 PNG：输入条和下方浮层是两个顶层窗，各自 grab() 后叠到透明画布上，胶囊外全透明（不垫底色、不带阴影）。
 /// 离屏的屏幕只有 400×300（800×600 ÷ QT_SCALE_FACTOR），下方放不下浮层会翻到胶囊上方；
 /// 真机上默认就在下方，这里照下方的位置摆（缝宽取翻转后实际量到的那一道）。
@@ -3713,7 +3791,46 @@ int runSite(QApplication &app, const ShotOptions &options) {
         pump();
     }
 
-    // ---- README / 官网首页组（1120×760 主页 + 900×619 三套主题与五页功能图）----
+    // ---- 联机：房主房间运行中 / 空闲建房 / 房客已加入（官网功能详解）----
+    {
+        ui.getTabWidget()->setCurrentIndex(MainWindowUI::multiplayerTabIndex());
+        if (MultiplayerPage *multiplayer = ui.getMultiplayerPage()) {
+            multiplayer->setDefaults(QStringLiteral("code"), 8);
+            multiplayer->setInstance(siteMultiplayerInstance());
+            multiplayer->setProbe(MultiplayerPage::Probe::Ok);
+            multiplayer->setClipboardOffer(QString());
+
+            // 房主：房间运行中，局域网世界「新的世界」，三名成员。
+            multiplayer->setState(Network::SessionState::HostActive);
+            multiplayer->setStep(Network::ConnectStep::HostReady);
+            multiplayer->setRoom(siteHostRoom());
+            multiplayer->setMembers(siteHostMembers());
+            pump();
+            std::printf("  联机·房间：世界「%s」，%d 名成员，邀请码 %s\n", qUtf8Printable(siteHostRoom().worldName),
+                        int(siteHostMembers().size()), qUtf8Printable(siteInviteCode()));
+            shot(QStringLiteral("multiplayer-room"));
+
+            // 空闲：来源停在局域网世界，实例已选好，网络检测正常。
+            multiplayer->setState(Network::SessionState::Idle);
+            multiplayer->setStep(Network::ConnectStep::None);
+            multiplayer->setRoom(Network::RoomInfo());
+            multiplayer->setMembers({});
+            pump();
+            shot(QStringLiteral("multiplayer-create"));
+
+            // 房客：已加入同一个房间，给出本机回环地址和房主信息。
+            multiplayer->setState(Network::SessionState::GuestActive);
+            multiplayer->setStep(Network::ConnectStep::GuestFetchWorld);
+            multiplayer->setRoom(siteGuestRoom());
+            multiplayer->setMembers(siteGuestMembers());
+            pump();
+            shot(QStringLiteral("multiplayer-guest"));
+        } else {
+            std::printf("  SKIP 联机：页面没建出来\n");
+        }
+    }
+
+    // ---- README / 官网首页组（1120×760 主页 + 900×619 三套主题与六页功能图）----
     {
         // 1. shot-home（1120×760，暮色雪山，带问候、每日一言、当前实例、启动按钮、Steve 立绘）
         ui.getTabWidget()->setCurrentIndex(MainWindowUI::homeTabIndex());
@@ -3921,6 +4038,17 @@ int runSite(QApplication &app, const ShotOptions &options) {
             }
             shot(QStringLiteral("shot-agent"));
         }
+
+        // 8. shot-multiplayer（900×619，联机·房间运行中，和 multiplayer-room 同一状态）
+        ui.getTabWidget()->setCurrentIndex(MainWindowUI::multiplayerTabIndex());
+        if (MultiplayerPage *multiplayer = ui.getMultiplayerPage()) {
+            multiplayer->setState(Network::SessionState::HostActive);
+            multiplayer->setStep(Network::ConnectStep::HostReady);
+            multiplayer->setRoom(siteHostRoom());
+            multiplayer->setMembers(siteHostMembers());
+            pump();
+        }
+        shot(QStringLiteral("shot-multiplayer"));
     }
 
     std::printf("\nsite shots: %d saved -> %s（窗 %dx%d，DPR %.0f）\n", saved, qUtf8Printable(options.out),

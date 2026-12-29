@@ -1,0 +1,8 @@
+{
+	"key.category.wtfml_companion.main": "WTFML 提问",
+	"key.wtfml_companion.ask": "提问",
+	"key.wtfml_companion.prev": "上一步",
+	"key.wtfml_companion.next": "下一步",
+	"wtfml_companion.usage": "用法：/wtf <问题>",
+	"wtfml_companion.offline": "未连接到 WTFML 启动器，问题未发送。"
+}

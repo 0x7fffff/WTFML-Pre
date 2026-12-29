@@ -208,7 +208,7 @@ Analysis analyzeLocal(const QList<InstalledFile> &files, const Target &target) {
             // 语言提供者/库类 JAR（如 kotlinforforge-all.jar）或仅打包嵌套 JAR 的容器不是坏文件。
             if (file.declaration.fmlModType.isEmpty() && file.declaration.embeddedIds.isEmpty()) {
                 addIssue(&analysis, QStringLiteral("unknown"), QStringLiteral("info"), QString(),
-                         file.fileName, tr("JAR 里没有可识别的模组声明"));
+                         file.fileName, tr("JAR 中没有可识别的模组声明"));
             }
             continue;
         }
@@ -293,7 +293,7 @@ Analysis analyzeLocal(const QList<InstalledFile> &files, const Target &target) {
         }
         if (modIdOf(file).isEmpty()) {
             addIssue(&analysis, QStringLiteral("unknown"), QStringLiteral("warning"), QString(),
-                     file.fileName, tr("读不到 mod id，依赖图里对不上"));
+                     file.fileName, tr("无法读取 mod id，不能在依赖图中匹配"));
         } else {
             const QString id = modIdOf(file).toLower();
             const auto providerList = topLevelProviders.value(id);
@@ -524,7 +524,7 @@ void applyPlatform(Analysis *analysis, const QList<InstalledFile> &files,
         if (it == bySha1.constEnd()) {
             if (platformComplete) {
                 addIssue(analysis, QStringLiteral("unknown"), QStringLiteral("info"), modIdOf(file),
-                         file.fileName, tr("平台没有这个哈希的记录（可能是自行构建的版本）"));
+                         file.fileName, tr("平台中没有该哈希的记录（可能是自行构建的版本）"));
             }
             continue;
         }

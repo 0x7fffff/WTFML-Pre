@@ -51,6 +51,7 @@ private:
     void refreshReasoningToggle();
 
     AgentView::Message m_message;
+    bool m_blank = false;  ///< 没有任何可显示的内容，整条收起
     QWidget *m_bubble = nullptr;  ///< 内容那一块；自己的话时它靠右、定宽，底色画在它下面
     QLabel *m_role = nullptr;
     QLabel *m_body = nullptr;

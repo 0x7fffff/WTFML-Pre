@@ -11,6 +11,7 @@
 #include "AgentPage.hpp"
 
 #include "AgentControllerInternals.hpp"
+#include "AgentWebCard.hpp"
 
 #include "agent/AgentSessionLog.hpp"
 #include "agent/AgentToolDetailText.hpp"
@@ -211,7 +212,7 @@ void AgentController::openSession(const QString &sessionId, bool resetHud) {
     }
     m_lastContextPercent = 0;
     updateLongConversationHint();
-    refreshChipBar();
+    refreshComposerChips();
 }
 
 void AgentController::updateHeader() {
@@ -300,8 +301,20 @@ void AgentController::upsertPageToolCard(const AgentView::ToolCard &card) {
     if (m_page != nullptr) m_page->upsertToolCard(card);
     // HUD 不画工具卡，只留一行状态（方案 §4.2）：进行中写「<显示名>…」，结束就收起这一行。
     const bool running = card.status == AgentView::ToolCardStatus::Running;
-    emit hudToolStatus(running ? card.title + QStringLiteral("…") : QString(),
-                       running && card.mutating);
+    // 联网那张卡的标题本身就是「正在搜索「…」」，原样给出去。
+    const bool web = card.id.startsWith(QLatin1String("web:"));
+    emit hudToolStatus(!running ? QString() : web ? card.title : card.title + QStringLiteral("…"),
+                       running && card.mutating, running && web);
+}
+
+bool AgentController::refreshWebCard(const QString &callId, const QString &toolName) {
+    if (!AgentWebCard::isWebTool(toolName)) return false;
+    const AgentView::ToolCard card =
+        AgentWebCard::build(m_session.messages, callId, m_loop->busy(),
+                            m_loop->state() == AgentLoop::State::AwaitingApproval);
+    if (card.id.isEmpty()) return false;
+    upsertPageToolCard(card);
+    return true;
 }
 
 void AgentController::showPageApproval(const QJsonObject &request) {
@@ -557,10 +570,23 @@ void AgentController::onExport(const QString &sessionId) {
 QList<AgentView::ToolCard> AgentController::toolCardsFromHistory() const {
     QList<AgentView::ToolCard> cards;
     QString lastVisibleMessageId;
+    bool webShown = false;  // 这一轮的联网卡已经摆过了
     for (const Agent::Message &message : m_session.messages) {
+        if (message.role == Agent::Role::User) webShown = false;
         if (message.role != Agent::Role::Tool) {
             lastVisibleMessageId = message.id;
             continue;
+        }
+        if (AgentWebCard::isWebTool(message.toolName)) {
+            if (webShown) continue;
+            const AgentView::ToolCard web =
+                AgentWebCard::build(m_session.messages, message.toolCallId, m_loop->busy(),
+                                    m_loop->state() == AgentLoop::State::AwaitingApproval);
+            if (!web.id.isEmpty()) {
+                webShown = true;
+                cards.append(web);
+                continue;
+            }
         }
         AgentView::ToolCard card;
         card.id = message.toolCallId.isEmpty() ? message.id : message.toolCallId;

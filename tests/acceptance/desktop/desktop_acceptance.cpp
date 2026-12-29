@@ -26,11 +26,13 @@
 #include "DesktopInputAcceptance.hpp"
 #include "DesktopDesignShots.hpp"
 #include "DesktopPageShots.hpp"
+#include "DesktopWebShots.hpp"
 #include "DesktopLaunchCardShots.hpp"
 #include "DesktopHomeStripShots.hpp"
 #include "DesktopRailRunShots.hpp"
 #include "DesktopHudShots.hpp"
 #include "DesktopAgentShots.hpp"
+#include "DesktopGameAsk.hpp"
 #include "DesktopMultiplayerLive.hpp"
 #include "DesktopMultiplayerShots.hpp"
 #include <QProcess>
@@ -38,6 +40,9 @@
 #include "launcher/LauncherManager.hpp"
 
 int main(int argc, char **argv) {
+#ifdef Q_OS_WIN
+    if (argc > 1 && qstrcmp(argv[1], "--fake-game") == 0) return GameAskAcceptance::FakeGame::run();
+#endif
     bool designShots = false;
     bool pageShots = false;
     bool launchCardShots = false;
@@ -45,6 +50,9 @@ int main(int argc, char **argv) {
     bool railRunShots = false;
     bool hudShots = false;
     bool agentShots = false;
+    bool gameAskShots = false;
+    bool webShots = false;
+    for (int i = 1; i < argc; ++i) webShots |= qstrcmp(argv[i], "--web-shots") == 0;
     bool multiplayerShots = false;
     bool multiplayerLive = false;
     for (int i = 1; i < argc; ++i) pageShots |= qstrcmp(argv[i], "--page-shots") == 0;
@@ -53,9 +61,10 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; ++i) railRunShots |= qstrcmp(argv[i], "--rail-run-shots") == 0;
     for (int i = 1; i < argc; ++i) hudShots |= qstrcmp(argv[i], "--hud-shots") == 0;
     for (int i = 1; i < argc; ++i) agentShots |= qstrcmp(argv[i], "--agent-shots") == 0;
+    for (int i = 1; i < argc; ++i) gameAskShots |= qstrcmp(argv[i], "--game-ask-shots") == 0;
     for (int i = 1; i < argc; ++i) multiplayerShots |= qstrcmp(argv[i], "--multiplayer-shots") == 0;
     for (int i = 1; i < argc; ++i) multiplayerLive |= qstrcmp(argv[i], "--multiplayer-live") == 0;
-    for (int i = 1; i < argc; ++i) designShots |= qstrcmp(argv[i], "--design-shots") == 0 || pageShots || launchCardShots || homeStripShots || railRunShots || hudShots || agentShots || multiplayerShots || multiplayerLive;
+    for (int i = 1; i < argc; ++i) designShots |= qstrcmp(argv[i], "--design-shots") == 0 || pageShots || launchCardShots || homeStripShots || railRunShots || hudShots || agentShots || gameAskShots || webShots || multiplayerShots || multiplayerLive;
     // grab() 也要截到毛玻璃底下的风景；真屏抓边缘样张时可从外面指定别的档（如 acrylic）。
     if (designShots && qEnvironmentVariableIsEmpty("WTFML_BACKDROP")) qputenv("WTFML_BACKDROP", "scene");
     // 离屏平台在 Windows 上用 FreeType 字库，只扫 Qt 自己的 lib/fonts（没有这个目录）：系统字体一支
@@ -90,6 +99,9 @@ int main(int argc, char **argv) {
     parser.addOption({"rail-run-shots", "Rail run-state entry (#85): collapsed / expanded, idle / running, task center"});
     parser.addOption({"agent-shots", "Agent page (#280): empty / rescue with Auto-safe / crash prompt / plan card / restore picker"});
     parser.addOption({"hud-shots", "HUD window (#432): collapsed / dropdown above and below / empty / unconfigured / login card / failed"});
+    parser.addOption({"game-ask-shots", "In-game ask (#204): tile, step card and dialog composed over game screenshots", "backgrounds"});
+    parser.addOption({"web-shots", "Agent web search (#204): settings group, web card, links, approvals and status lines", "backgrounds"});
+    parser.addOption({"game-ask-check", "In-game ask (#204): real mouse against a fake game window, about 25 seconds"});
     parser.addOption({"multiplayer-shots", "Multiplayer page: every session state, dialogs and settings"});
     parser.addOption({"multiplayer-live", "Two-process multiplayer run against the real engine: host or guest", "role"});
     parser.addOption({"peer-dir", "Existing directory shared by the two --multiplayer-live processes", "path"});
@@ -166,7 +178,16 @@ int main(int argc, char **argv) {
     window.show();
     if (designShots) {
         Anim::setEnabled(false);  // 截图要确定的终态
-        if (agentShots) {
+        if (gameAskShots) {
+            Anim::setEnabled(true);  // 小方思考时的 W 要停在流墨途中
+            QTimer::singleShot(0, &app, [&] {
+                GameAskAcceptance::runShots(app, window, parser.value("game-ask-shots"), root + "/ingame-ui");
+            });
+        } else if (webShots) {
+            QTimer::singleShot(0, &app, [&] {
+                WebShots::run(app, window, parser.value("web-shots"), root + "/web-search-ui");
+            });
+        } else if (agentShots) {
             AgentShots::run(app, window, root);
         } else if (multiplayerLive) {
             MultiplayerLive::run(app, window, root, parser.value("multiplayer-live"), parser.value("peer-dir"));
@@ -190,6 +211,13 @@ int main(int argc, char **argv) {
         QTimer::singleShot(multiplayerLive ? 1500000 : 150000, &app, [&] { app.exit(124); });
         return app.exec();
     }
+#ifdef Q_OS_WIN
+    if (parser.isSet("game-ask-check")) {
+        QTimer::singleShot(500, &window, [&] { GameAskAcceptance::runCheck(app, window, root); });
+        QTimer::singleShot(120000, &app, [&] { app.exit(124); });
+        return app.exec();
+    }
+#endif
     if (parser.isSet("manual-input")) {
         window.setWindowTitle("WTFML Keyboard Acceptance");
         new DesktopInputAcceptance(window, root);
