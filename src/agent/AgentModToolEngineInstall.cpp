@@ -652,36 +652,30 @@ void AgentModToolEngine::copyStagedIntoWorkspace(Run run) {
     if (alreadyInstalled) {
         summary = QCoreApplication::translate(
                       "AgentModToolEngine",
-                      "模组已存在：%1 个文件哈希与平台一致，未重复写入（事务 %2）")
-                      .arg(skippedExisting.size())
-                      .arg(run.pending.transactionId);
+                      "模组已存在：%1 个文件哈希与平台一致，未重复写入")
+                      .arg(skippedExisting.size());
     } else if (replaced.isEmpty()) {
         summary = skippedExisting.isEmpty()
-                      ? QCoreApplication::translate("AgentModToolEngine",
-                                                    "模组修复：%1 个文件已写进工作区（事务 %2）")
+                      ? QCoreApplication::translate("AgentModToolEngine", "模组修复：%1 个文件已写进工作区")
                             .arg(copied.size())
-                            .arg(run.pending.transactionId)
                       : QCoreApplication::translate(
                             "AgentModToolEngine",
-                            "模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件（事务 %3）")
+                            "模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件")
                             .arg(copied.size())
-                            .arg(skippedExisting.size())
-                            .arg(run.pending.transactionId);
+                            .arg(skippedExisting.size());
     } else {
         summary = skippedExisting.isEmpty()
                       ? QCoreApplication::translate(
                             "AgentModToolEngine",
-                            "模组修复：%1 个文件已写进工作区，删掉 %2 个旧文件（事务 %3）")
+                            "模组修复：%1 个文件已写进工作区，删掉 %2 个旧文件")
                             .arg(copied.size())
                             .arg(replaced.size())
-                            .arg(run.pending.transactionId)
                       : QCoreApplication::translate(
                             "AgentModToolEngine",
-                            "模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件，删掉 %3 个旧文件（事务 %4）")
+                            "模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件，删掉 %3 个旧文件")
                             .arg(copied.size())
                             .arg(skippedExisting.size())
-                            .arg(replaced.size())
-                            .arg(run.pending.transactionId);
+                            .arg(replaced.size());
     }
     if (!skippedDependencies.isEmpty()) {
         summary += QCoreApplication::translate(

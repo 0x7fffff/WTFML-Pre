@@ -212,7 +212,7 @@ void AgentController::openSession(const QString &sessionId, bool resetHud) {
     }
     m_lastContextPercent = 0;
     updateLongConversationHint();
-    refreshChipBar();
+    refreshComposerChips();
 }
 
 void AgentController::updateHeader() {

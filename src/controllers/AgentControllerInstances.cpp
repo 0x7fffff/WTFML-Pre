@@ -110,7 +110,7 @@ bool AgentController::askAboutCrash(const QString &context, const QString &insta
     if (!server) m_pendingAttachSkills << QStringLiteral("crash-rescue") << QStringLiteral("repair-plan");
     flushSave(true);
     refreshSessions();
-    refreshChipBar();
+    refreshComposerChips();
     updateHeader();
 
     const QString prompt = server
@@ -153,7 +153,7 @@ bool AgentController::askAboutMissingFiles(const QString &context, const QString
                           << QStringLiteral("repair-plan");
     flushSave(true);
     refreshSessions();
-    refreshChipBar();
+    refreshComposerChips();
     updateHeader();
 
     // 三处入口（启动前校验、补全失败、完整性报告页）共用这一句：报告页那一条用户只跑过体检、
@@ -190,7 +190,7 @@ bool AgentController::askAboutUpgradeFailure(const QString &context, const QStri
                           << QStringLiteral("repair-plan");
     flushSave(true);
     refreshSessions();
-    refreshChipBar();
+    refreshComposerChips();
     updateHeader();
 
     const QString prompt =

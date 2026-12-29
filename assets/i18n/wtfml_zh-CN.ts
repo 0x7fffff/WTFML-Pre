@@ -1077,14 +1077,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Auto-safe 已绑定事务 %1：隔离副本内的修改与测试启动不再逐步确认。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>事务已结束，Auto-safe 保持开启；审计已写入 %1（启动 %2 次）。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>API 未配置</source>
             <translation type="unfinished"></translation>
         </message>
@@ -4804,26 +4796,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>模组已存在：%1 个文件哈希与平台一致，未重复写入（事务 %2）</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>模组修复：%1 个文件已写进工作区（事务 %2）</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件（事务 %3）</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>模组修复：%1 个文件已写进工作区，删掉 %2 个旧文件（事务 %3）</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件，删掉 %3 个旧文件（事务 %4）</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>；保留本事务已改过的 %1 个同 mod id 前置文件（skippedDependencies）</source>
             <translation type="unfinished"></translation>
         </message>
@@ -4921,6 +4893,26 @@
         </message>
         <message>
             <source>正在解析下载地址…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>模组已存在：%1 个文件哈希与平台一致，未重复写入</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>模组修复：%1 个文件已写进工作区</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>模组修复：%1 个文件已写进工作区，删掉 %2 个旧文件</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件，删掉 %3 个旧文件</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -5231,10 +5223,6 @@
         </message>
         <message>
             <source>Ctrl+End 回到最新消息</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>思考强度</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

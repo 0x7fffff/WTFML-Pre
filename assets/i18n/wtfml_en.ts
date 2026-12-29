@@ -1095,14 +1095,6 @@ After you choose Grant, Windows asks for administrator confirmation once and the
             <translation>Administrator write access is now granted; run the failed step again.</translation>
         </message>
         <message>
-            <source>Auto-safe 已绑定事务 %1：隔离副本内的修改与测试启动不再逐步确认。</source>
-            <translation>Auto-safe is bound to transaction %1: changes and test launches inside the isolated copy no longer need step-by-step confirmation.</translation>
-        </message>
-        <message>
-            <source>事务已结束，Auto-safe 保持开启；审计已写入 %1（启动 %2 次）。</source>
-            <translation>Transaction ended; Auto-safe stays on. Audit written to %1 (%2 launches).</translation>
-        </message>
-        <message>
             <source>API 未配置</source>
             <translation>API not configured</translation>
         </message>
@@ -4846,26 +4838,6 @@ Location: %4
             <translation>Could not save %1</translation>
         </message>
         <message>
-            <source>模组已存在：%1 个文件哈希与平台一致，未重复写入（事务 %2）</source>
-            <translation>Mod already present: files matching the platform hash weren't written again: %1 (transaction %2)</translation>
-        </message>
-        <message>
-            <source>模组修复：%1 个文件已写进工作区（事务 %2）</source>
-            <translation>Mod repair: %1 files written to workspace (transaction %2)</translation>
-        </message>
-        <message>
-            <source>模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件（事务 %3）</source>
-            <translation>Mod repair: files written to the workspace: %1; existing files skipped: %2 (transaction %3)</translation>
-        </message>
-        <message>
-            <source>模组修复：%1 个文件已写进工作区，删掉 %2 个旧文件（事务 %3）</source>
-            <translation>Mod repair: %1 files written to workspace, %2 old files removed (transaction %3)</translation>
-        </message>
-        <message>
-            <source>模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件，删掉 %3 个旧文件（事务 %4）</source>
-            <translation>Mod repair: files written to the workspace: %1; existing files skipped: %2; old files deleted: %3 (transaction %4)</translation>
-        </message>
-        <message>
             <source>；保留本事务已改过的 %1 个同 mod id 前置文件（skippedDependencies）</source>
             <translation>; kept dependency files with the same mod ID that this transaction already changed: %1 (skippedDependencies)</translation>
         </message>
@@ -4964,6 +4936,26 @@ Location: %4
         <message>
             <source>正在解析下载地址…</source>
             <translation>Resolving download URLs…</translation>
+        </message>
+        <message>
+            <source>模组已存在：%1 个文件哈希与平台一致，未重复写入</source>
+            <translation>Mod already present: files matching the platform hash weren't written again: %1</translation>
+        </message>
+        <message>
+            <source>模组修复：%1 个文件已写进工作区</source>
+            <translation>Mod repair: %1 files written to workspace</translation>
+        </message>
+        <message>
+            <source>模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件</source>
+            <translation>Mod repair: files written to the workspace: %1; existing files skipped: %2</translation>
+        </message>
+        <message>
+            <source>模组修复：%1 个文件已写进工作区，删掉 %2 个旧文件</source>
+            <translation>Mod repair: %1 files written to workspace, %2 old files removed</translation>
+        </message>
+        <message>
+            <source>模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件，删掉 %3 个旧文件</source>
+            <translation>Mod repair: files written to the workspace: %1; existing files skipped: %2; old files deleted: %3</translation>
         </message>
         <message>
             <source>正在修复核心文件…</source>
@@ -5274,10 +5266,6 @@ Location: %4
         <message>
             <source>Ctrl+End 回到最新消息</source>
             <translation>Ctrl+End jumps to latest message</translation>
-        </message>
-        <message>
-            <source>思考强度</source>
-            <translation>Thinking effort</translation>
         </message>
         <message>
             <source>思考：%1</source>

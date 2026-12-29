@@ -2338,6 +2338,8 @@ int MwAgentChecks(QApplication &app) {
         check(bound.first == began.transactionId && !bound.second.isEmpty(),
               "B2-4：repair.begin 后授权器已绑定该事务",
               bound.first + QLatin1Char('/') + bound.second);
+        check(!page->noticeText().contains(QStringLiteral("已绑定事务")),
+              "智能体页：repair.begin 之后不出现事务绑定提示", page->noticeText());
         auto *railStatus = page->findChild<QLabel *>(QStringLiteral("agentWorkflowStatus"));
         // #317 E3 / C1-2：前缀看 crashKey，不看会话定义。换实例 = 新处置、crashKey 清空 → 不带前缀；
         // 同一会话里再来一次带 crashKey 的处置 → 立刻带上前缀。

@@ -61,7 +61,7 @@ void AgentController::sendFromHud(const QString &text) {
     // HUD 的每条消息都带 Surface 提示；play 手册只在没加载过时附一次（#317 E3）。
     m_pendingHudMessage = true;
     m_pendingAttachSkills.append(QStringLiteral("play"));
-    refreshChipBar();
+    refreshComposerChips();
     onSend(trimmed, {});
 }
 
@@ -114,7 +114,7 @@ QString AgentController::sendFromGame(const QString &gameSessionKey, const QStri
     // 现场只进 `modelContext`：用户气泡里还是玩家问的那句话。
     m_pendingGameContext = AgentGameAsk::contextLine(context);
     m_pendingAttachSkills.append(QStringLiteral("in-game"));
-    refreshChipBar();
+    refreshComposerChips();
     emit gameTurnStarting(gameSessionKey);
     onSend(trimmed, {});
     return {};

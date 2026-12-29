@@ -1432,15 +1432,13 @@ int UiAgentCheck() {
                          {QStringLiteral("egress"),
                           QJsonObject{{QStringLiteral("kind"), QStringLiteral("config-file")},
                                       {QStringLiteral("reason"), QStringLiteral("逐次确认")}}}};
-    // 胶囊行：没有技能胶囊与旧 Auto-safe 胶囊，只剩思考强度；不显示时整行收起。
+    // 没有技能胶囊与旧 Auto-safe 胶囊；单独的胶囊行已删，思考胶囊在输入框底栏。
     check(page->findChildren<QPushButton *>(QRegularExpression(QStringLiteral("^agentSkill_"))).isEmpty(),
           "智能体 UI：没有模式胶囊（agentSkill_*）");
     check(page->findChild<QPushButton *>(QStringLiteral("agentAutoSafeButton")) == nullptr,
           "智能体 UI：旧 Auto-safe 胶囊已移除");
-    auto *chipBar = page->findChild<QWidget *>(QStringLiteral("agentChipBar"));
-    check(chipBar != nullptr, "智能体 UI：胶囊行 agentChipBar 存在");
-    QApplication::processEvents();
-    check(chipBar != nullptr && !chipBar->isVisible(), "智能体 UI：思考胶囊不显示时整行收起");
+    check(page->findChild<QWidget *>(QStringLiteral("agentChipBar")) == nullptr,
+          "智能体 UI：输入框上方的胶囊行已删除");
 
     // 权限档下拉选择器（#317 E5）：位于输入框工具条里，默认「自动审批」，支持点击与键盘选档。
     auto *permComposerRow = page->findChild<QWidget *>(QStringLiteral("agentComposerRow"));
@@ -1553,13 +1551,6 @@ int UiAgentCheck() {
         page->clearAutoExecutedCards();
     }
 
-    page->setReasoningLevels({{QString(), QStringLiteral("不发送")}, {QStringLiteral("low"), QStringLiteral("低")}},
-                             QString());
-    QApplication::processEvents();
-    check(chipBar != nullptr && chipBar->isVisible(), "智能体 UI：只有思考胶囊时胶囊行也展开");
-    page->setReasoningLevels({}, QString());
-    QApplication::processEvents();
-    check(chipBar != nullptr && !chipBar->isVisible(), "智能体 UI：思考胶囊收起后整行收起");
     page->setWorkflowStatus(QStringLiteral("模式：实例诊断 · 阶段：collect"));
     QApplication::processEvents();
     auto *statusLabel = page->findChild<QLabel *>(QStringLiteral("agentWorkflowStatus"));
@@ -2277,7 +2268,7 @@ int UiAgentCheck() {
         settingsPage.close();
     }
     {
-        // 聊天页那颗「思考强度」胶囊：支持推理的模型给多档，不支持就只有"不发送"（收起）。
+        // 输入框底栏的「思考」胶囊：支持推理的模型给多档，不支持就只有"不发送"（收起）。
         page->setReasoningLevels({{QString(), QStringLiteral("不发送")},
                                   {QStringLiteral("low"), QStringLiteral("低")},
                                   {QStringLiteral("medium"), QStringLiteral("中")},
@@ -2285,16 +2276,68 @@ int UiAgentCheck() {
                                  QStringLiteral("medium"));
         QApplication::processEvents();
         auto *chip = page->findChild<QPushButton *>(QStringLiteral("agentReasoningChip"));
-        check(chip != nullptr && !chip->isHidden() && page->reasoningLevel() == QStringLiteral("medium"),
-              "智能体 UI：思考强度胶囊显示当前档位",
-              chip != nullptr ? chip->text() : QString());
+        auto *value = page->findChild<QLabel *>(QStringLiteral("agentReasoningValue"));
+        check(chip != nullptr && !chip->isHidden() && value != nullptr &&
+                  value->text() == QStringLiteral("思考：中") &&
+                  page->reasoningLevel() == QStringLiteral("medium"),
+              "智能体 UI：思考胶囊显示当前档位", value != nullptr ? value->text() : QString());
         QString chosen;
         QObject::connect(page, &AgentPage::reasoningLevelChosen, page,
                          [&chosen](const QString &level) { chosen = level; });
         if (chip != nullptr) chip->click();
         QApplication::processEvents();
-        check(chosen == QStringLiteral("high") && page->reasoningLevel() == QStringLiteral("high"),
-              "智能体 UI：点一下换下一档", chosen);
+        QWidget *menu = page->reasoningMenu();
+        const auto row = [&menu](const char *name) {
+            return menu != nullptr ? menu->findChild<QPushButton *>(QString::fromLatin1(name)) : nullptr;
+        };
+        check(menu != nullptr && menu->isVisible() && row("agentReasoningOption_") != nullptr &&
+                  row("agentReasoningOption_low") != nullptr && row("agentReasoningOption_high") != nullptr &&
+                  row("agentReasoningOption_medium") != nullptr &&
+                  row("agentReasoningOption_medium")->property("on").toBool() && chosen.isEmpty(),
+              "智能体 UI：点思考胶囊展开全部档位、当前档高亮，不直接换档");
+        if (auto *high = row("agentReasoningOption_high")) high->click();
+        QApplication::processEvents();
+        check(chosen == QStringLiteral("high") && page->reasoningLevel() == QStringLiteral("high") &&
+                  value != nullptr && value->text() == QStringLiteral("思考：高"),
+              "智能体 UI：选中档位后更新胶囊并发出信号", chosen);
+        if (chip != nullptr) {
+            QKeyEvent enterKey(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            QApplication::sendEvent(chip, &enterKey);
+            QApplication::processEvents();
+        }
+        check(page->reasoningMenu() != nullptr && page->reasoningMenu()->isVisible(),
+              "智能体 UI：思考胶囊按回车打开菜单");
+        if (page->reasoningMenu() != nullptr) page->reasoningMenu()->close();
+        QApplication::processEvents();
+
+        // 底栏排布用一个自己当窗口的 AgentPage 量：权限档右边同高；放不下时先收按键提示，胶囊不压缩。
+        {
+            AgentPage bar;
+            bar.setConfigured(true);
+            bar.setReasoningLevels({{QString(), QStringLiteral("不发送")}, {QStringLiteral("high"), QStringLiteral("高")}},
+                                   QStringLiteral("high"));
+            bar.setStrictEgressHint(true);
+            bar.resize(1100, 600);
+            bar.show();
+            QApplication::processEvents();
+            auto *thinking = bar.findChild<QPushButton *>(QStringLiteral("agentReasoningChip"));
+            auto *permission = bar.findChild<QPushButton *>(QStringLiteral("agentPermissionButton"));
+            auto *hint = bar.findChild<QLabel *>(QStringLiteral("agentComposerHint"));
+            const bool found = thinking != nullptr && permission != nullptr && hint != nullptr;
+            check(found && thinking->parentWidget() == permission->parentWidget() &&
+                      thinking->x() >= permission->x() + permission->width() &&
+                      thinking->height() == permission->height(),
+                  "智能体 UI：思考胶囊在输入框底栏、权限档右边、同高");
+            check(found && !hint->isHidden(), "智能体 UI：底栏放得下时露出按键提示");
+            bar.resize(560, 600);
+            QApplication::processEvents();
+            check(found && hint->isHidden(), "智能体 UI：底栏放不下时先收按键提示");
+            check(found && thinking->width() >= thinking->layout()->sizeHint().width() &&
+                      permission->width() >= permission->layout()->sizeHint().width(),
+                  "智能体 UI：放不下时两颗胶囊不压缩、文字完整",
+                  found ? QStringLiteral("perm=%1 reasoning=%2").arg(permission->width()).arg(thinking->width())
+                        : QString());
+        }
         page->setReasoningLevels({{QString(), QStringLiteral("不发送")}}, QString());
         QApplication::processEvents();
         check(chip != nullptr && chip->isHidden(),

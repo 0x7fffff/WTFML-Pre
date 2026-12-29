@@ -502,7 +502,7 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
 
     loadInitialSession();
     syncAutoSafeForPermissionMode();
-    refreshChipBar();
+    refreshComposerChips();
     refreshApiState();
 }
 
@@ -655,13 +655,6 @@ void AgentController::wirePage() {
                                  result.summary.left(300), encrypted)));
                 if (tool == QStringLiteral("repair.begin") &&
                     result.status == AgentToolResult::Status::Ok && m_autoSafe.enabled()) {
-                    if (m_page != nullptr) {
-                        m_page->showNotice(
-                            QCoreApplication::translate(
-                                "AgentController",
-                                "Auto-safe 已绑定事务 %1：隔离副本内的修改与测试启动不再逐步确认。")
-                                .arg(result.data.value(QStringLiteral("transactionId")).toString()));
-                    }
                     refreshExecutionUi();
                 }
                 if (tool == QStringLiteral("repair.finish")) {
@@ -671,14 +664,6 @@ void AgentController::wirePage() {
                         result.data.value(QStringLiteral("autoSafeAudit")).toObject();
                     if (m_autoSafe.enabled() || !audit.isEmpty()) {
                         m_autoSafe.bindTransaction(QString(), QString());
-                        if (m_page != nullptr && audit.contains(QStringLiteral("path"))) {
-                            m_page->showNotice(
-                                QCoreApplication::translate(
-                                    "AgentController",
-                                    "事务已结束，Auto-safe 保持开启；审计已写入 %1（启动 %2 次）。")
-                                    .arg(audit.value(QStringLiteral("path")).toString())
-                                    .arg(audit.value(QStringLiteral("launches")).toInt()));
-                        }
                         refreshExecutionUi();
                     }
                 }

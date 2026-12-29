@@ -590,8 +590,7 @@ AgentToolResult AgentRepairToolEngine::handleDiff(const Agent::ToolCall &call,
         settings.append(QJsonObject{{QStringLiteral("key"), it.key()},
                                     {QStringLiteral("entry"), it.value()}});
     }
-    const QString summary = QStringLiteral("事务 %1：%2 个文件改动，%3 个设置改动。")  // i18n-ignore
-                                .arg(record.id)
+    const QString summary = QStringLiteral("事务差异：%1 个文件改动，%2 个设置改动。")  // i18n-ignore
                                 .arg(changes.size())
                                 .arg(record.settings.size());
     QJsonObject data{
@@ -1012,14 +1011,12 @@ AgentToolResult AgentRepairToolEngine::handleFinish(const Agent::ToolCall &call,
         pending.transactionId = record.id;
         pending.nonFatalCommit = nonFatalCommit;
         pending.displayName = QCoreApplication::translate("AgentRepairToolEngine", "提交修复事务");
-        pending.summary = QStringLiteral("把事务 %1 的差异提交到原实例；提交前逐个核对基线哈希。")  // i18n-ignore
-                              .arg(record.id);
+        pending.summary = QStringLiteral("把事务差异提交到原实例；提交前逐个核对基线哈希。");  // i18n-ignore
         pending.preview = QStringLiteral("先备份原文件，再原子替换；失败自动回滚。");  // i18n-ignore
         if (nonFatalCommit) {
             // 这一张不归计划批准与 Auto-safe 替点「允许」：验证没过，用户自己点头才算数。
             pending.requiresUserConfirm = true;
-            pending.summary = QStringLiteral("验证没有通过（只剩环境噪音），仍要提交事务 %1。")  // i18n-ignore
-                                  .arg(record.id);
+            pending.summary = QStringLiteral("验证没有通过（只剩环境噪音），仍要提交事务。");  // i18n-ignore
             const QJsonArray noise =
                 record.verification.value(QStringLiteral("nonFatalSignals")).toArray();
             QStringList headlines;
@@ -1141,8 +1138,8 @@ AgentToolResult AgentRepairToolEngine::handleRecover(const Agent::ToolCall &call
         }
         AgentToolResult result;
         result.status = AgentToolResult::Status::Ok;
-        result.summary = QStringLiteral("事务 %1 已绑到当前会话（状态 %2）。")  // i18n-ignore
-                             .arg(record.id, record.state);
+        result.summary = QStringLiteral("事务已绑到当前会话（状态 %1）。")  // i18n-ignore
+                             .arg(record.state);
         result.data = QJsonObject{{QStringLiteral("transactionId"), record.id},
                                   {QStringLiteral("workspaceId"), record.workspaceId},
                                   {QStringLiteral("state"), record.state},
@@ -1320,8 +1317,7 @@ AgentToolResult AgentRepairToolEngine::resolveApproval(const QString &approvalId
                 result.status = begin.ok ? AgentToolResult::Status::Ok
                                          : AgentToolResult::Status::Error;
                 result.summary = begin.ok
-                                     ? QStringLiteral("事务已创建：%1（工作区 %2）。")  // i18n-ignore
-                                           .arg(begin.transactionId, begin.workspaceId)
+                                     ? QStringLiteral("事务已创建。")  // i18n-ignore
                                      : (begin.problem.isEmpty() ? QStringLiteral("事务没有创建。")  // i18n-ignore
                                                                 : begin.problem);
                 result.data = QJsonObject{{QStringLiteral("transactionId"), begin.transactionId},

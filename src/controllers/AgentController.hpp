@@ -458,7 +458,7 @@ private:
     QString stateBlockForCompaction(int maxTokens = 0) const;
     /// 状态落盘：加密会话去掉证据摘要原文。
     void saveRepairState(const AgentRepairState::State &state);
-    void refreshChipBar();
+    void refreshComposerChips();
     /// 把执行控制器的状态行（阶段 · 证据条数 · 预算）刷到界面。
     void refreshExecutionUi();
     /// 「思考强度」那颗胶囊：当前模型支持推理时才给 low/medium/high 三档。
