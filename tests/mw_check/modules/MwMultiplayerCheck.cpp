@@ -24,7 +24,10 @@
 #include "util/ZipUtil.hpp"
 
 #include <QClipboard>
+#include <QComboBox>
 #include <QCryptographicHash>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLineEdit>
 
 using Network::SessionState;
@@ -127,9 +130,29 @@ void writeServer(const QString &id, const QString &name, int port) {
           "夹具：写服务端端口");
 }
 
+/// 一个「看起来已安装」的实例：名字、实际版本和加载器写在 wtfml.meta 里。
+void writeInstance(const QString &id, const QString &name, const QString &realVersion, const QString &loader) {
+    const QString dir = AppPaths::versionDir(id);
+    QDir().mkpath(dir);
+    writeFileAt(dir + QLatin1Char('/') + id + QStringLiteral(".json"),
+                QJsonDocument(QJsonObject{{QStringLiteral("id"), id},
+                                          {QStringLiteral("type"), QStringLiteral("release")}})
+                    .toJson(QJsonDocument::Compact));
+    writeFileAt(dir + QLatin1Char('/') + id + QStringLiteral(".jar"), QByteArrayLiteral("mp-jar"));
+    writeFileAt(dir + QStringLiteral("/wtfml.meta"),
+                QJsonDocument(QJsonObject{{QStringLiteral("name"), name},
+                                          {QStringLiteral("realVersion"), realVersion},
+                                          {QStringLiteral("loaderName"), loader}})
+                    .toJson(QJsonDocument::Compact));
+}
+
 }  // namespace
 
 int MwMultiplayerCheck(QApplication &) {
+    const QString idA = QStringLiteral("mp-inst-a");
+    const QString idB = QStringLiteral("mp-inst-b");
+    writeInstance(idA, QStringLiteral("甲包"), QStringLiteral("1.21.4"), QStringLiteral("Fabric"));
+    writeInstance(idB, QStringLiteral("乙包"), QStringLiteral("1.20.1"), QString());
     Fixture f;
     writeServer(QStringLiteral("mp-server"), QStringLiteral("生存服"), 25571);
     MainWindow window;
@@ -203,6 +226,57 @@ int MwMultiplayerCheck(QApplication &) {
         settle();
         check(!problem->isVisible(), "加入：小写带空格的合法码不报错", problem->text());
         edit->clear();
+    }
+
+    // ---- 联机页自己选实例：不跟随主页，建房和房间里换实例都用它 ----
+    {
+        QComboBox *home = window.ui()->getInstalledVersionCombo();
+        auto *combo = page->findChild<QComboBox *>(QStringLiteral("multiplayerInstanceCombo"));
+        window.refreshInstalledVersionsForTest();
+        tabs->setCurrentIndex(MainWindowUI::homeTabIndex());
+        tabs->setCurrentIndex(MainWindowUI::multiplayerTabIndex());
+        settle();
+        const int rowA = home->findData(idA);
+        const int rowB = home->findData(idB);
+        check(combo != nullptr && rowA >= 0 && rowB >= 0 && combo->count() >= 2 &&
+                  combo->currentData().toString() == home->currentData().toString(),
+              "实例：联机页默认选中主页那一个",
+              combo != nullptr ? combo->currentData().toString() : QStringLiteral("没有下拉框"));
+        if (combo != nullptr && rowA >= 0 && rowB >= 0) {
+            combo->setCurrentIndex(combo->findData(idB));
+            settle();
+            home->setCurrentIndex(rowA);
+            settle();
+            check(combo->currentData().toString() == idB && session()->state() == SessionState::Idle,
+                  "实例：主页换版本，联机页的选中项不变", combo->currentData().toString());
+            page->findChild<QWidget *>(QStringLiteral("multiplayerSources"))->findChildren<QPushButton *>().at(2)->click();
+            settle();
+            click("multiplayerCreate");
+            f.ready();
+            check(session()->state() == SessionState::HostActive &&
+                      session()->roomInfo().game.instanceName == home->itemText(rowB),
+                  "实例：建房带上联机页选的实例", session()->roomInfo().game.instanceName);
+            emit page->instanceChosen(idA);
+            settle();
+            check(session()->state() == SessionState::HostActive &&
+                      session()->roomInfo().game.instanceName == home->itemText(rowA),
+                  "实例：房主在房间里换实例，房间的游戏信息跟着变", session()->roomInfo().game.instanceName);
+            // 再选同一个：房间信息可能不是按联机页选的实例算出来的（建房时共享的是本地服务端、之后换了
+            // 来源；选中的实例被删掉后回到了主页那个），这一下是把它改回来的唯一办法。
+            int pushed = 0;
+            const QMetaObject::Connection link =
+                QObject::connect(session(), &Network::MultiplayerSessionController::roomInfoUpdated, &window,
+                                 [&pushed](const Network::RoomInfo &) { ++pushed; });
+            emit page->instanceChosen(idA);
+            settle();
+            QObject::disconnect(link);
+            check(pushed > 0 && session()->roomInfo().game.instanceName == home->itemText(rowA),
+                  "实例：再选同一个实例也把房间信息推给房客", QString::number(pushed));
+            click("multiplayerLeave");
+            click("multiplayerEndedBack");
+            check(session()->state() == SessionState::Idle && page->currentPane() == MultiplayerPage::IdlePane,
+                  "实例：收尾回到空闲");
+        }
     }
 
     // ---- 共享本地服务端：建房、复制、关闭房间要确认 ----

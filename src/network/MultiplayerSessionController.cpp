@@ -457,6 +457,18 @@ bool MultiplayerSessionController::bindManualPort(quint16 port, QString *problem
     return true;
 }
 
+bool MultiplayerSessionController::setHostGame(const GameInfo &game, QString *problem) {
+    if (m_room.role != SessionRole::Host || !sessionLive()) {
+        return fail(problem, tr("当前没有正在运行的房间。"));
+    }
+    m_room.game = game;
+    // 报错后重试沿用最后一次建房时的游戏信息。
+    m_lastHost.game = game;
+    shareRoom();
+    emit roomInfoUpdated(m_room);
+    return true;
+}
+
 void MultiplayerSessionController::bindSource(HostSource source, quint16 port, const QString &worldName) {
     m_room.source = source;
     m_room.gamePort = port;

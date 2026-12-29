@@ -1278,6 +1278,12 @@ void testSessionController() {
 
     Network::HostRoomRequest bad = ControllerFixture::portRequest(80);
     check(!controller.createHostRoom(bad, &problem) && !problem.isEmpty(), "N24 端口不合法时拒绝并给原因", problem);
+    Network::GameInfo switched;
+    switched.mcVersion = QStringLiteral("1.20.1");
+    switched.loader = QStringLiteral("Forge");
+    switched.instanceName = QStringLiteral("乙包");
+    check(!controller.setHostGame(switched, &problem) && !problem.isEmpty() && controller.state() == SessionState::Idle,
+          "N24 没有房间时不能换游戏信息", problem);
     bad = ControllerFixture::portRequest();
     bad.playerName = QStringLiteral(" ");
     check(!controller.createHostRoom(bad, &problem), "N24 玩家名为空时拒绝", problem);
@@ -1299,6 +1305,11 @@ void testSessionController() {
     f.networkReady();
     check(controller.state() == SessionState::HostActive && controller.step() == ConnectStep::HostReady,
           "N24 网络就绪后进入运行中");
+    check(controller.setHostGame(switched, &problem) && controller.roomInfo().game.mcVersion == QStringLiteral("1.20.1") &&
+              controller.roomInfo().game.loader == QStringLiteral("Forge") &&
+              controller.roomInfo().game.instanceName == QStringLiteral("乙包") &&
+              controller.state() == SessionState::HostActive,
+          "N24 房主换实例：游戏信息更新，会话不变", problem);
     check(controller.roomInfo().startedAt.isValid(), "N24 记下开始时间");
     check(controller.members().size() == 1 && controller.members().first().isSelf &&
               controller.members().first().isHost &&
@@ -1337,6 +1348,7 @@ void testSessionController() {
           "N24 合法码（小写带空格）进入连接", problem);
     check(controller.state() == SessionState::GuestConnecting && controller.roomInfo().inviteCode == code,
           "N24 房客连接中");
+    check(!controller.setHostGame(switched, &problem), "N24 房客不能改房间的游戏信息", problem);
     controller.resetToIdle();
     check(controller.state() == SessionState::Idle && !f.manager->running(), "N24 取消加入回到空闲");
 }
@@ -1498,6 +1510,18 @@ void testTwoSides() {
     check(room.roomName == QStringLiteral("周末房间") && room.hostName == QStringLiteral("房主") &&
               room.game.mcVersion == QStringLiteral("1.21.4") && room.game.loader == QStringLiteral("Fabric"),
           "N25 拿到房间名、房主名与游戏信息");
+    {
+        Network::GameInfo next = host.roomInfo().game;
+        next.mcVersion = QStringLiteral("1.20.1");
+        next.loader = QStringLiteral("Forge");
+        next.instanceName = QStringLiteral("乙包");
+        check(host.setHostGame(next) &&
+                  waitFor([&] { return guest.roomInfo().game.mcVersion == QStringLiteral("1.20.1") &&
+                                       guest.roomInfo().game.loader == QStringLiteral("Forge"); },
+                          4000) &&
+                  guest.state() == SessionState::GuestActive,
+              "N25 房主换实例：房客拿到新的游戏信息，连接不断");
+    }
     check(room.startedAt.isValid() && room.lanAnnounced && room.gamePort == 0 && !room.awaitingApproval &&
               room.localAddress.startsWith(QStringLiteral("127.0.0.1:")),
           "N25 本机地址与局域网列表", room.localAddress);

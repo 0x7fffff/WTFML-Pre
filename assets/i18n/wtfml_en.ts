@@ -26944,6 +26944,18 @@ How to complete: Open the project page above, find the file matching the game ve
             <translation>The game is running. Leaving the room disconnects the current game from it.</translation>
         </message>
         <message>
+            <source>未选择实例</source>
+            <translation>No instance selected</translation>
+        </message>
+        <message>
+            <source>先在联机页选一个实例，再启动游戏。</source>
+            <translation>Pick an instance on the multiplayer page, then launch the game.</translation>
+        </message>
+        <message>
+            <source>无法更新房间信息</source>
+            <translation>Can't update the room info</translation>
+        </message>
+        <message>
             <source>切换实例</source>
             <translation>Switch instance</translation>
         </message>
@@ -27164,6 +27176,22 @@ How to complete: Open the project page above, find the file matching the game ve
         <message>
             <source>取消</source>
             <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>联机实例</source>
+            <translation>Multiplayer instance</translation>
+        </message>
+        <message>
+            <source>暂无已安装的实例</source>
+            <translation>No installed instances</translation>
+        </message>
+        <message>
+            <source>实例</source>
+            <translation>Instance</translation>
+        </message>
+        <message>
+            <source>建房、加入和启动游戏都用它，不跟随主页选中的实例。</source>
+            <translation>Used for hosting, joining and launching the game. It doesn't follow the instance selected on the home page.</translation>
         </message>
         <message>
             <source>创建房间</source>
