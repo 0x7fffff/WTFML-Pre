@@ -1,4 +1,5 @@
 #include "controllers/ResourceInstallController.hpp"
+#include "util/RegionPolicy.hpp"
 #include "controllers/ResourcePageController.hpp"
 #include "TextMarks.hpp"
 
@@ -59,7 +60,7 @@ void ResourcePageController::setup() {
     // 复制要能进日志。
     connect(m_page, &ResourceDetailPage::openExternalRequested, this,
             [this](const QString &url) {
-                if (url.isEmpty()) {
+                if (url.isEmpty() || RegionPolicy::blocksMcmod(QUrl(url))) {
                     return;
                 }
                 m_owner.appendLog(tr("正在打开 %1。").arg(url));
@@ -229,14 +230,16 @@ bool ResourcePageController::open(const QString &iconKey, const QString &kindKey
     // 按钮 —— 摆一颗点了没反应的键比不摆糟。
     header.openLabel = ResourceCatalog::sourceLabel(hit->source);
     header.openUrl = ResourceCatalog::projectPageUrl(hit->source, kind, hit->slug);
-    header.mcmodUrl = ResourceCatalog::mcmodSearchUrl(hit->title);
+    if (!RegionPolicy::restricted()) header.mcmodUrl = ResourceCatalog::mcmodSearchUrl(hit->title);
     if (!header.openUrl.isEmpty()) header.platformLinks.append({header.openLabel, header.openUrl});
     if (kind == ResourceCatalog::Kind::Mod) {
         const auto match = ModNameIndex::local().match(hit->source, hit->projectId, header.openUrl, hit->title);
         if (match.entry != nullptr) {
             header.title = ModNameIndex::displayName(hit->title, match.entry);
-            header.mcmodUrl = match.entry->wikiUrl();
-            header.mcmodDirect = true;
+            if (!RegionPolicy::restricted()) {
+                header.mcmodUrl = match.entry->wikiUrl();
+                header.mcmodDirect = true;
+            }
         }
         if (match.projectIdentity) {
             const auto alternate = hit->source == ResourceCatalog::Source::Modrinth

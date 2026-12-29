@@ -9,6 +9,7 @@
 #include "AuthlibClient.hpp"
 #include "TokenStore.hpp"
 #include "util/SettingsSyncRetry.hpp"
+#include "util/RegionPolicy.hpp"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -30,6 +31,40 @@ constexpr const char kMinecraftField[] = "minecraft";
 constexpr const char kOfflineField[] = "offline";
 // 刷新令牌失效标记（例如微软返回 invalid_grant）。
 constexpr const char kNeedsReloginField[] = "needs_relogin";
+
+bool verifiedJavaAccount(const QJsonObject &item) {
+    if (item.value(QLatin1String(kOfflineField)).toBool()) return false;
+    const auto mc = item.value(QLatin1String(kMinecraftField)).toObject();
+    const auto ms = item.value(QLatin1String(kMicrosoftField)).toObject();
+    const QString uuid = item.value(QLatin1String(kUuidField)).toString();
+    return !uuid.isEmpty() && mc.value(QLatin1String(kUuidField)).toString() == uuid &&
+           !AuthlibClient::isAuthlibPayload(mc) &&
+           !ms.value(QStringLiteral("refresh_token")).toString().isEmpty() &&
+           !mc.value(QStringLiteral("access_token")).toString().isEmpty() &&
+           mc.value(AccountStore::javaEntitlementField).toBool();
+}
+
+// 第三方角色的 UUID 由认证服务器提供，离线 UUID 由名字生成，两者都不能替换已验证的微软凭据。
+bool conflictsWithVerifiedAccount(const QJsonObject &existing, QString *errorOut) {
+    if (!RegionPolicy::restricted() || !verifiedJavaAccount(existing)) return false;
+    if (errorOut != nullptr) {
+        *errorOut = QCoreApplication::translate(
+            "AccountStore", "此角色的 UUID 与已验证的微软账号相同。原账号已保留，请选择其他角色。");
+    }
+    return true;
+}
+
+bool offlineAllowed(const QJsonArray &accounts) {
+    if (!RegionPolicy::restricted()) return true;
+    for (const auto &entry : accounts) {
+        if (verifiedJavaAccount(entry.toObject())) return true;
+    }
+    return false;
+}
+
+QString offlineReason() {
+    return QCoreApplication::translate("AccountStore", "请先登录拥有 Minecraft Java 版的微软账号，完成验证后将该账号保留在本机，即可使用离线账号。");
+}
 
 /// 读列表（整份 JSON）。
 ///
@@ -171,6 +206,11 @@ bool makeOfflineCurrent(const QString &uuid, QString *errorOut) {
 }
 }  // namespace
 
+QString AccountStore::offlineRestriction() {
+    if (!RegionPolicy::restricted() || offlineAllowed(readAccounts())) return {};
+    return offlineReason();
+}
+
 QList<SavedAccount> AccountStore::accounts() {
     const QString current = activeUuid();
     const QJsonArray array = readAccounts();
@@ -303,7 +343,8 @@ QString AccountStore::activeUuid() {
     if (entry.isEmpty() || !entry.value(QLatin1String(kOfflineField)).toBool()) {
         return QString();
     }
-    return recorded;
+    // 地区转换或删除最后一个已验证账号后，不恢复旧的离线选择。离线条目仍可管理。
+    return offlineRestriction().isEmpty() ? recorded : QString();
 }
 
 bool AccountStore::captureActive(QString *errorOut) {
@@ -354,10 +395,18 @@ bool AccountStore::captureActive(QString *errorOut) {
     for (int i = 0; i < array.size(); ++i) {
         const QJsonObject existing = array.at(i).toObject();
         if (existing.value(QLatin1String(kUuidField)).toString() == uuid) {
+            if (authlib && conflictsWithVerifiedAccount(existing, errorOut)) return false;
             // 保留已有的「需要重新登录」标记（登出 / 切离线前的保存不应把标记抹掉；
             // 成功登录或刷新成功会在写盘前显式清除该标记）。
             if (existing.value(QLatin1String(kNeedsReloginField)).toBool()) {
                 entry.insert(QLatin1String(kNeedsReloginField), true);
+            }
+            // 断网或在大陆刷新未查询权益时，沿用同一微软账号上次的结果。
+            // 服务明确返回无 Java 版权益时写入 false，不能继承旧的肯定结果。
+            if (!authlib && !minecraft.contains(javaEntitlementField) && verifiedJavaAccount(existing)) {
+                auto verified = minecraft;
+                verified.insert(javaEntitlementField, true);
+                entry.insert(QLatin1String(kMinecraftField), verified);
             }
             array.replace(i, entry);
             replaced = true;
@@ -384,7 +433,8 @@ bool AccountStore::captureActive(QString *errorOut) {
 
 bool AccountStore::activate(const QString &uuid, QString *errorOut) {
     QJsonObject entry;
-    for (const QJsonValue &value : readAccounts()) {
+    const auto saved = readAccounts();
+    for (const QJsonValue &value : saved) {
         const QJsonObject item = value.toObject();
         if (item.value(QLatin1String(kUuidField)).toString() == uuid) {
             entry = item;
@@ -401,6 +451,10 @@ bool AccountStore::activate(const QString &uuid, QString *errorOut) {
     // 离线账号**没有**副本可写（它本来就没有凭据）：切过去 = 清空活动槽 + 记下当前是它。
     // 所以下面那两个"凭据不完整"的判断对它不适用，得先返回。
     if (entry.value(QLatin1String(kOfflineField)).toBool()) {
+        if (!offlineAllowed(saved)) {
+            if (errorOut != nullptr) *errorOut = offlineReason();
+            return false;
+        }
         return makeOfflineCurrent(uuid, errorOut);
     }
 
@@ -502,7 +556,8 @@ bool AccountStore::remove(const QString &uuid, QString *errorOut) {
     // 收尾：离线账号的"当前"是靠列表里那一项证实的（见 activeUuid() 第二档），列表一改
     // 就问不出来了 —— 于是活动槽（本来就空的）和 `CurrentAccountUuid` 都不会被清，
     // 盘上留下一个指向不存在账号的孤儿键。
-    const bool wasCurrent = activeUuid() == uuid;
+    const QString current = activeUuid();
+    const bool wasCurrent = current == uuid;
     QJsonArray array = readAccounts();
     QJsonArray kept;
     bool found = false;
@@ -517,11 +572,17 @@ bool AccountStore::remove(const QString &uuid, QString *errorOut) {
     if (!found) {
         return false;
     }
+    const bool dropOfflineSelection = !wasCurrent && !current.isEmpty() &&
+                                      !offlineAllowed(kept) && isOffline(current);
     if (!writeAccounts(kept, nullptr)) {
         return false;
     }
 
     // 删的是当前账号 → 连活动槽一起清空（等于退出登录），理由见 .hpp 文件头。
+    if (dropOfflineSelection) {
+        // 只撤销选择，保留离线条目及皮肤。即便清理失败，activeUuid() 也会重新检查权益。
+        return TokenStore::clear(TokenStore::currentUuidKey(), errorOut);
+    }
     if (wasCurrent) {
         // R13 同一条：清不掉要说出来。列表项已经删了（上面那一步），所以这里返回 false
         // 的语义是"账号删了，但盘上的登录状态没清干净" —— 调用方照这个说。
@@ -623,9 +684,15 @@ bool AccountStore::addOffline(const QString &name, QString *errorOut) {
         }
         return false;
     }
+    if (!offlineAllowed(array)) {
+        if (errorOut != nullptr) *errorOut = offlineReason();
+        return false;
+    }
     bool replaced = false;
     for (int i = 0; i < array.size(); ++i) {
-        if (array.at(i).toObject().value(QLatin1String(kUuidField)).toString() == uuid) {
+        const QJsonObject existing = array.at(i).toObject();
+        if (existing.value(QLatin1String(kUuidField)).toString() == uuid) {
+            if (conflictsWithVerifiedAccount(existing, errorOut)) return false;
             array.replace(i, entry);
             replaced = true;
             break;
@@ -691,6 +758,8 @@ bool AccountStore::addAuthlib(const QJsonObject &payload, QString *errorOut) {
         }
         return false;
     }
+    // 先前只在活动槽里的微软账号也已收进列表。清空或覆盖任一凭据前先排除角色冲突。
+    if (RegionPolicy::restricted() && conflictsWithVerifiedAccount(entryFor(uuid), errorOut)) return false;
     // 微软那一格先清：第三方账号没有那一半，留着上一个账号的 refresh_token 就是
     // "换了人又没换到底"（见 activate() 同一句）。
     QString clearError;

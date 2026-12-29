@@ -240,7 +240,7 @@ public:
     // ------------------------------------------------------------------
 
     /// 当前下载源；盘上没有这一项、或者存的是不认识的值时是 Official。
-    DownloadSource downloadSource() const { return m_downloadSource; }
+    DownloadSource downloadSource() const;
 
     /// 设置下载源并立刻落盘。
     void setDownloadSource(DownloadSource source);

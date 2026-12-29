@@ -1,5 +1,6 @@
 #include "Support.hpp"
 #include "ListRowDelegate.hpp"
+#include "support/RegionScope.hpp"
 int MwMemoryPreferencesChecks(const bool settingsWired, const QString &kRenamed, MainWindow &window, QComboBox * &installed, QComboBox * &memoryMode, QLabel * &memoryHint, QSpinBox * &maxSpin, QComboBox * &behaviourCombo, QComboBox * &sourceCombo, QPlainTextEdit * &jvmEdit, SettingsParts::CommitOnFocusOut * &applyJvm, MemorySlider * &maxSlider) {
     if (settingsWired) {
         // ---- 内存：改一个数就落盘 ----
@@ -282,6 +283,18 @@ int MwMemoryPreferencesChecks(const bool settingsWired, const QString &kRenamed,
                   "存的是字符串（换源要重下几个 GB，把 old 值读歪的代价太大）",
                   raw.value(QStringLiteral("Download/Source")).toString());
         }
+        {
+            const RegionScope region(u"US");
+            LauncherSettings restricted;
+            check(restricted.downloadSource() == DownloadSource::Official &&
+                      restricted.versionManifestUrlOverride().isEmpty() &&
+                      restricted.curseForgeApiBaseOverride().isEmpty() && restricted.modrinthApiBaseOverride().isEmpty(),
+                  "受限地区忽略已存镜像偏好和版本清单、资源接口地址覆盖");
+            restricted.setDownloadSource(DownloadSource::Official);
+            restricted.save();
+        }
+        check(LauncherSettings().downloadSource() == DownloadSource::Mirror,
+              "受限地区保存设置后，回到大陆仍沿用原先的镜像偏好");
         // NOTE: 这个开关的最后一跳（VersionManager::setUseMirror → DownloadManager 真的
         // 换掉 URL 主机）在这里**看不到**：VersionManager 不往回暴露这个开关。
         // 而且这一跳**目前没有任何断言覆盖** —— mirrorUrl()/mirrorVersionJsonUrl()

@@ -20,7 +20,7 @@
 
 「Java 管理」页的「下载来源」下拉框决定逐行下载和「下载所有缺少的 Java」使用哪一家：
 
-- Temurin（Adoptium）：默认来源，沿用原有的 TUNA 镜像、Adoptium API 与 Microsoft OpenJDK 兜底。
+- Temurin（Adoptium）是默认来源。仅在中国大陆使用 TUNA 镜像，其他地区和未知地区从 Adoptium API 开始，保留 Microsoft OpenJDK 兜底。
 - Azul Zulu：查 Azul Metadata API 的最新稳定 Windows x64 JDK 包。
 - GraalVM CE：查 `graalvm-ce-builds` 的 GitHub release 资产；API 不可用时退回已知版本直链。
 - Oracle GraalVM（EE）：取 Oracle 官方 `download.oracle.com/graalvm/<主版本>/latest/` 归档。

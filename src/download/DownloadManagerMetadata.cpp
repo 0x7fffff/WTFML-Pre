@@ -8,6 +8,7 @@
  */
 
 #include "DownloadManager.hpp"
+#include "../util/RegionPolicy.hpp"
 
 #include "AssetNames.hpp"
 #include "../launcher/LibraryRules.hpp"
@@ -50,6 +51,7 @@ void DownloadManager::parseVersionManifest(const QJsonDocument &json) {
         version.id = vObj["id"].toString();
         version.type = vObj["type"].toString();
         version.url = vObj["url"].toString();
+        if (RegionPolicy::blocksMirror(version.url)) continue;
         version.time = vObj["time"].toString();
         version.releaseTime = vObj["releaseTime"].toString();
         availableVersions.append(version);
@@ -211,7 +213,8 @@ void DownloadManager::downloadClientJar(const QString &versionId, const QString 
     const QString effectiveUrl = mirrorPreferred() ? mirrorClientJarUrl(versionId) : url;
     // 第三个参数是官方那条地址（镜像那条是**按版本号拼**出来的，形状完全不一样，
     // 没法由它反推回去）。几十 MB 的 jar 要是取到一半超时，退一步比整批重来划算。
-    const QString alternate = !m_useMirror && !expectedSha1.isEmpty() ? mirrorClientJarUrl(versionId) : url;
+    const QString alternate = !RegionPolicy::restricted() && !m_useMirror && !expectedSha1.isEmpty()
+                                  ? mirrorClientJarUrl(versionId) : url;
     downloadFile(effectiveUrl, destinationPath, expectedSha1, expectedSize,
                  VerifyMode::SizeAndSha1, alternate);
 }

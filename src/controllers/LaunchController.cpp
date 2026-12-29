@@ -563,7 +563,8 @@ void LaunchController::onStartButtonClicked() {
 
             const AuthManager::RefreshFailureKind failureKind =
                 m_owner->m_authManager->lastRefreshFailureKind();
-            if (m_owner->m_authManager->loggedIn() &&
+            const QString restriction = AccountStore::offlineRestriction();
+            if (m_owner->m_authManager->loggedIn() && restriction.isEmpty() &&
                 failureKind == AuthManager::RefreshFailureKind::Network) {
                 const QString reason =
                     tokenError.isEmpty() ? tr("网络连接失败") : tokenError;
@@ -605,6 +606,11 @@ void LaunchController::onStartButtonClicked() {
                 }
             };
 
+            if (!restriction.isEmpty()) {
+                failReason = tokenError.isEmpty() ? restriction : tokenError + QStringLiteral("\n\n") + restriction;
+                warnWithLoginButton(tr("需要登录"), failReason);
+                return;
+            }
             if (m_owner->m_authManager->loggedIn() &&
                 failureKind == AuthManager::RefreshFailureKind::ReloginRequired) {
                 warnWithLoginButton(
@@ -1211,6 +1217,15 @@ void LaunchController::onStartButtonClicked() {
         return;
     }
 
+    // Java 安装、确认框和资源准备期间可能移除了最后一个已验证账号。
+    if (offlineMode || offlineFallbackLaunch) {
+        const QString restriction = AccountStore::offlineRestriction();
+        if (!restriction.isEmpty()) {
+            failReason = restriction;
+            InlineMessage::warning(m_owner->m_ui->overlay(), tr("需要登录"), restriction);
+            return;
+        }
+    }
     QString startFailure;
     // 游戏内提问（#204）：这一趟要加进游戏进程环境的那两条（端口 + 令牌）。带上了模组才有 ——
     // 开关关着、接口没配好、没有这个版本的 jar 或者没接上桥都是空表，环境变量一个字都不动。

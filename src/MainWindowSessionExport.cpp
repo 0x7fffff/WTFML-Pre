@@ -28,6 +28,7 @@
 #include "..\ui\GameLogWindow.hpp"
 #include "..\ui\InlineMessage.hpp"
 #include "..\ui\MainWindowUI.hpp"
+#include "auth/AccountStore.hpp"
 #include "auth/AuthManager.hpp"
 #include "controllers/AgentController.hpp"
 #include "controllers/CrashReportController.hpp"
@@ -311,6 +312,13 @@ void MainWindow::exportLaunchScript(const QString &versionId, const QString &pat
         if (token.isEmpty()) {
             // 导一份没有令牌的脚本 = 导一份起不来的脚本，所以这一档**不导**，说清为什么。
             appendLog(tr("导出启动脚本失败：%1").arg(tokenError));
+            if (tokenError.isEmpty()) {
+                const QString restriction = AccountStore::offlineRestriction();
+                if (!restriction.isEmpty()) {
+                    InlineMessage::warning(m_ui->overlay(), tr("导出失败"), restriction);
+                    return;
+                }
+            }
             InlineMessage::warning(
                 m_ui->overlay(), tr("导出失败"),
                 tokenError.isEmpty()

@@ -10,6 +10,7 @@
 #include "controllers/ActivityCenterController.hpp"
 #include "controllers/LaunchController.hpp"
 #include "controllers/TaskDetailController.hpp"
+#include "support/RegionScope.hpp"
 
 #include <QAbstractButton>
 #include <QKeyEvent>
@@ -1145,6 +1146,14 @@ void runBottomBarPanelTests() {
     }
 
     // ---- AH7 账号弹层：最近登录的三个账户（缓存里拿）+ 菜单区 ----
+    {
+        const RegionScope region(u"US");
+        QWidget *panel = openPanel(accountsButton);
+        check(panel && rowTitle(panel, 0) == QStringLiteral("Bob") &&
+                  rowTitle(panel, 1) == QStringLiteral("Carol") && rowTitle(panel, 2) == QStringLiteral("Alice") &&
+                  rowTitle(panel, 3) == MainWindowUI::accountSkinButtonText() && rowTitle(panel, 4).isEmpty(),
+              "未验证时先过滤离线账号再取最近三项，保留管理入口且不显示退出");
+    }
     const int refreshFailedBefore = countOccurrences(messagesSnapshot(), QStringLiteral("无法刷新「"));
     const int refreshedOnceBefore =
         countOccurrences(messagesSnapshot(), QStringLiteral("已自动更新"));

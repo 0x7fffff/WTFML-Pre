@@ -119,7 +119,7 @@
 
 | 位置 | 内容 |
 | --- | --- |
-| `HKCU\Software\WTFML` | 启动器设置、账号表与加密凭据（QSettings 实际键为 `HKCU\Software\WTFML\WTFML`）；令牌与下载恢复记录用 Windows DPAPI 加密 |
+| `HKCU\Software\WTFML` | 启动器设置、账号表与加密凭据（QSettings 实际键为 `HKCU\Software\WTFML\WTFML`）；令牌与下载恢复记录用 Windows DPAPI 加密。Java 版权益验证结果 `java_entitlement_verified` 随 Minecraft 凭据和对应 UUID 的账号记录加密保存，地区设置不另存 |
 | `%TEMP%\wtfml-directory-<sha256>.lock` | 数据目录会话锁（默认位置；同一游戏目录或启动器目录只允许一个窗口） |
 | `%TEMP%\wtfml-*.tmp` / `wtfml-entry-*` / `wtfml-entries-*` / `wtfml-ziptable-*` | 压缩包读取、NBT 读取等的一次性临时文件，正常结束即删除 |
 | 用户选择的导出路径 | 启动脚本、错误报告、日志导出、主题、旗帜设计、整合包导出等由文件对话框决定，不固定 |

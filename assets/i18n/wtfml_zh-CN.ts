@@ -152,6 +152,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>离线账号（需先验证微软账号）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>选择皮肤图片</source>
             <translation type="unfinished"></translation>
         </message>
@@ -194,6 +198,14 @@
     </context>
     <context>
         <name>AccountStore</name>
+        <message>
+            <source>此角色的 UUID 与已验证的微软账号相同。原账号已保留，请选择其他角色。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>请先登录拥有 Minecraft Java 版的微软账号，完成验证后将该账号保留在本机，即可使用离线账号。</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>无法解密已保存的账号列表。为保留原有账号，本次未写入。请在原设备上使用保存列表时的 Windows 账户重试。</source>
             <translation type="unfinished"></translation>
@@ -9630,6 +9642,10 @@
         </message>
         <message>
             <source>账号切换未完成。已清除本次登录获取的微软令牌，请重新登录。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>此版本未配置微软登录，请使用支持微软登录的版本验证账号。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -20145,6 +20161,10 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>需要登录</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>需要重新登录</source>
             <translation type="unfinished"></translation>
         </message>
@@ -23797,6 +23817,10 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>仅官方源</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>优先官方源</source>
             <translation type="unfinished"></translation>
         </message>
@@ -24724,6 +24748,10 @@ Minecraft 版本：%3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>使用 CurseForge 官方接口需要 API 密钥</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>下载的文件</source>
             <translation type="unfinished"></translation>
         </message>
@@ -24877,6 +24905,10 @@ Minecraft 版本：%3
         </message>
         <message>
             <source>服务端控制台</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>根据 Windows 的国家或地区设置，仅使用官方源。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -36743,6 +36775,10 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>请在「设置 → 下载」中填写 CurseForge API 密钥以使用官方接口。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>社区镜像请求失败。请稍后重试，或在「设置 → 下载」中填写自己的 CurseForge API 密钥以使用官方接口。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -36974,6 +37010,13 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>检查记录未能归档，原日志和两份目录均保留。</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>RegionPolicy</name>
+        <message>
+            <source>当前地区不使用镜像源，请改用官方地址。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -43388,6 +43431,10 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>正在获取 %1 %2 下载地址…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>未能在 %1 官网找到 %2 的下载地址，请稍后重试。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

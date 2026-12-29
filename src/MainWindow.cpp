@@ -1395,7 +1395,11 @@ MainWindow::MainWindow(QWidget *parent)
         [this](bool account) -> QList<MainWindowUI::PanelRow> {
             if (account) {
                 // 「最后登录的三个账户」—— 3 这个数只在这一处。
-                const QList<SavedAccount> saved = AccountStore::accounts();
+                QList<SavedAccount> saved = AccountStore::accounts();
+                const bool hasSavedAccounts = !saved.isEmpty();
+                if (!AccountStore::offlineRestriction().isEmpty()) {
+                    saved.removeIf([](const SavedAccount &entry) { return entry.offline; });
+                }
                 // 每个人的脸**一次算完**再交给 recentAccountPanelRows()：那个函数是纯函数
                 // （它不认识缓存目录、也不该认识）。这里给**全部**账号各算一张、不是只算
                 // 要显示的那三张 —— 挑哪三张是那个函数的事（它按 saved_at 倒序取前三个），
@@ -1418,7 +1422,7 @@ MainWindow::MainWindow(QWidget *parent)
                     if (!icon.isEmpty()) row.icon = VersionIcons::line(icon, 18, ink, 1.8);
                     return row;
                 };
-                if (saved.isEmpty()) {
+                if (!hasSavedAccounts) {
                     rows.append(menuRow(kAccountPanelLoginKey, tr("登录"), QString()));
                 } else {
                     rows.append(menuRow(kAccountPanelManageKey, MainWindowUI::accountSkinButtonText(),

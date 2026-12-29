@@ -18,6 +18,7 @@
  */
 
 #include "MainWindow.hpp"
+#include "util/RegionPolicy.hpp"
 #include "controllers/DailyQuoteController.hpp"
 
 #include "..\ui\InlineMessage.hpp"
@@ -285,8 +286,13 @@ void MainWindow::applySettingsToUi() {
 
     // ---------- 下载源 ----------
     QComboBox *sourceCombo = m_ui->getDownloadSourceCombo();
-    sourceCombo->addItem(tr("优先官方源"), int(DownloadSource::Official));
-    sourceCombo->addItem(tr("优先国内源"), int(DownloadSource::Mirror));
+    if (RegionPolicy::restricted()) {
+        sourceCombo->addItem(tr("仅官方源"), int(DownloadSource::Official));
+        sourceCombo->setEnabled(false);
+    } else {
+        sourceCombo->addItem(tr("优先官方源"), int(DownloadSource::Official));
+        sourceCombo->addItem(tr("优先国内源"), int(DownloadSource::Mirror));
+    }
     selectByEnumData(sourceCombo, m_settings->downloadSource());
 
     // ---------- 「同时最多下几个」 ----------

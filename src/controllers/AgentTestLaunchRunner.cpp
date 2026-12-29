@@ -14,6 +14,7 @@
 #include "MainWindow.hpp"
 
 #include "agent/AgentPaths.hpp"
+#include "auth/AccountStore.hpp"
 #include "launcher/LauncherManager.hpp"
 #include "launcher/QuickPlay.hpp"
 #include "manage/InstanceFiles.hpp"
@@ -271,6 +272,11 @@ void AgentTestLaunchRunner::onProcessStarted() {
 
 void AgentTestLaunchRunner::beginRun() {
     if (!m_active) return;
+    // 准备工作区或重复试启动期间，最后一个已验证账号可能已被移除。
+    if (const QString restriction = AccountStore::offlineRestriction(); !restriction.isEmpty()) {
+        finishAll(restriction);
+        return;
+    }
     m_runFinished = false;
     m_processStarted = false;
     m_crashed = false;
@@ -641,6 +647,11 @@ bool AgentTestLaunchRunner::start(const QString &instanceId, const QString &work
     }
     if (m_owner == nullptr) {
         if (problem != nullptr) *problem = QCoreApplication::translate("AgentTestLaunchRunner", "主窗口未接入。");
+        return false;
+    }
+    // 隔离工作区的试启动使用独立的离线身份，也遵循离线账号的地区规则。
+    if (const QString restriction = AccountStore::offlineRestriction(); !restriction.isEmpty()) {
+        if (problem != nullptr) *problem = restriction;
         return false;
     }
     if (instanceId.isEmpty() || !QDir(AppPaths::versionDir(instanceId)).exists()) {

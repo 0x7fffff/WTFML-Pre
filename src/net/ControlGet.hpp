@@ -1,5 +1,6 @@
 #pragma once
 #include "RequestBudget.hpp"
+#include "DownloadRequest.hpp"
 #include "HttpClient.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -96,6 +97,10 @@ private:
     void dispatch() {
         if (m_done || m_reply) return;
         if (!m_manager) { finish(nullptr, tr("网络请求已取消。")); return; }
+        if (RegionPolicy::blocksMirror(m_request.url())) {
+            finish(nullptr, RegionPolicy::mirrorUnavailable());
+            return;
+        }
         const int remaining = m_timeout - int(m_elapsed.elapsed());
         if (remaining <= 0) { finish(nullptr, tr("等待网络请求超时。")); return; }
         auto lease = tryAcquire(Lane::Control);
@@ -105,7 +110,8 @@ private:
         ++m_attempts;
         // 传输空闲截止不能比整项剩余的时间更长。
         m_request.setTransferTimeout(remaining);
-        auto *reply = m_isPost ? m_manager->post(m_request, m_body) : m_manager->get(m_request);
+        auto *reply = m_isPost ? m_manager->post(m_request, m_body)
+                               : DownloadRequest::send(m_manager, m_request);
         m_reply = reply;
         reply->setProperty("wtfmlControlQueuedMs", m_elapsed.elapsed());
         attach(reply, m_lease);
@@ -152,7 +158,13 @@ private:
         if (m_lease) m_lease->release();
         const QPointer<ControlGet> alive(this);
         auto completion = std::move(m_completion);
-        if (completion) completion(reply, error);
+        if (reply && reply->property(DownloadRequest::kBlockedMirrorProperty).toBool()) {
+            // 与直接请求镜像地址的错误一致，调用者不会把策略拒绝记作用户取消。
+            reply->deleteLater();
+            if (completion) completion(nullptr, RegionPolicy::mirrorUnavailable());
+        } else if (completion) {
+            completion(reply, error);
+        }
         if (alive) deleteLater();
     }
     QPointer<QNetworkAccessManager> m_manager;
