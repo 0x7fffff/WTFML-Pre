@@ -18584,7 +18584,7 @@ In-place upgrade keeps all user files.</translation>
         </message>
         <message>
             <source>回滚最近一次更新…</source>
-            <translation>Roll back last upgrade…</translation>
+            <translation>Roll back upgrade…</translation>
         </message>
         <message>
             <source>请选择目标版本</source>
@@ -19081,7 +19081,7 @@ Disabling existing mods is recommended (files will be kept with a .disabled suff
 请保存设置后再升级。确认继续？</source>
             <translation>Replace the core of "%1" with %2 / %3.
 
-World saves, screenshots, configs, and other user files are preserved. A full snapshot is created and verified beforehand; the original folder can be restored via "Roll back last upgrade…".
+World saves, screenshots, configs, and other user files are preserved. A full snapshot is created and verified beforehand; the original folder can be restored via "Roll back upgrade…".
 
 Save settings before upgrading. Continue?</translation>
         </message>
