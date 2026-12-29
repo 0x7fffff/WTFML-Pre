@@ -1178,7 +1178,7 @@ private slots:
     void onGameFinished(int sessionId, int exitCode, QProcess::ExitStatus exitStatus);
     /// 重开启动器后接回来的那份会话结束了（进程自己退了，或者被用户从运行面板停掉）。
     /// @param displayName 那一份的实例显示名（发信号时它已经从会话表里摘掉了）。
-    /// @param exitCode 退出码；读不到时是 -1（未知）。
+    /// @param exitCode 进程退出码（崩的时候是负数，见 `adoptedSessionFinished`）。
     /// @param startedAtMs 当初启动的时刻（也是从会话表里摘掉之前抄下来的）。
     void onAdoptedSessionFinished(int sessionId, const QString &displayName, int exitCode,
                                   qint64 startedAtMs);

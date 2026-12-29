@@ -536,12 +536,14 @@ void GameSessionController::onAdoptedSessionFinished(int sessionId, int exitCode
     // 不收的话主页那张卡会一直写着「还在玩」。认的还是**启动时刻**那一把钥匙（同 onGameFinished），
     // 而会话这会儿已经从 LauncherManager 的表里摘掉了 —— 所以启动时刻随信号带过来。
     //
-    // 判据只有退出码这一位（接回来的会话没有 QProcess 的 CrashExit）：退出码读不到是 -1，
-    // 那时按现状记「未知」、不判成崩溃；用户自己从运行面板停掉的不算异常（与 onGameFinished 同口径）。
+    // 判据只有退出码这一位（接回来的会话没有 QProcess 的 CrashExit）：非 0 都算异常，
+    // **负数也算** —— Minecraft 自己崩的时候退 -1 / -2，系统级崩溃是 0xC0000005 这类
+    // NTSTATUS，转成 int 还是负数；只认正数的话真崩溃恰好全漏。用户自己从运行面板停掉的
+    // 不算（与 onGameFinished 同口径）。`onGameFinished()` 里 `abnormalExit` 用的是同一个
+    // `GameExitDiagnosis::isAbnormal()`，两处不各判一套。
     // 游玩时长由 recordFinish() 按「启动时刻 → 此刻」算（`durationMs = -1`）：接回来的那一局
     // 前半段不在这个办法里计时，但时间差是完整的。
-    const bool abnormalExit = !userStopped && exitCode >= 0 &&
-                              GameExitDiagnosis::isAbnormal(exitCode, /*crashed=*/false);
+    const bool abnormalExit = !userStopped && GameExitDiagnosis::isAbnormal(exitCode, /*crashed=*/false);
     m_launchHistory->recordFinish(
         startedAtMs, LaunchHistoryController::resultFor(abnormalExit, /*neverStarted=*/false),
         QDateTime::currentMSecsSinceEpoch(), /*durationMs=*/-1, exitCode);

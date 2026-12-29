@@ -12,6 +12,7 @@
 #include "launcher/QuickPlay.hpp"
 #include "manage/LaunchHistory.hpp"
 #include "util/LauncherInstance.hpp"
+#include <QDateTime>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -740,6 +741,8 @@ void runShutdownTests() {
         const QString historyName = QStringLiteral("1.98.1 接回测试");
         qint64 pid = 0;
         qint64 startedAtMs = 0;
+        // 这一节往「上一次启动」那本账里写下的那几条（收尾时按启动时刻一条条拿掉）。
+        QList<qint64> writtenTimes;
         {
             MainWindow w;
             w.show();
@@ -761,6 +764,7 @@ void runShutdownTests() {
                 // 启动那一刻记进「上一次启动」那一条（`result` = 还在玩），退出时由 B3 那一笔写结局。
                 history->recordStart(idV, historyName, QStringLiteral("offline:acct"),
                                      QuickPlay::Target(), startedAtMs);
+                writtenTimes.append(startedAtMs);
                 const bool firstWritten = manager->rememberAgentConversation(session, firstConversation);
                 check(firstWritten && ledgerField(pid, QStringLiteral("agentConversation")) ==
                                           firstConversation,
@@ -857,6 +861,46 @@ void runShutdownTests() {
             check(ledgerField(pid, QStringLiteral("agentConversation")).isEmpty() &&
                       !recordHasPid(pid),
                   "T43.8 B3：结束的那一条已经从会话账上删掉（对话 id 那一栏跟着没了）");
+
+            // ---- B3：退出码怎么算异常（直接调控制器，不用再起几份进程）----
+            //
+            // 真崩溃的退出码是**负数**：Minecraft 自己崩退 -1 / -2，系统级崩溃是 0xC0000005 这类
+            // NTSTATUS（转成 int 还是负数）。那几格正是"把负数当成读不到"会整批漏掉的情形。
+            GameSessionController *sessions = w.findChild<GameSessionController *>();
+            check(sessions != nullptr, "T43.8 B3 前提：找得到那份 GameSessionController");
+            if (sessions != nullptr) {
+                qint64 at = QDateTime::currentMSecsSinceEpoch() - 60000;  // 一条条往前挪，互不相撞
+                int fakeSession = 9000;
+                const auto finishWith = [&](int exitCode, bool userStopped,
+                                            LaunchHistory::Result want, const QString &label) {
+                    const qint64 startedAt = at;
+                    at -= 1000;
+                    ++fakeSession;
+                    history->recordStart(idV, QStringLiteral("1.98.1 退出码用例"),
+                                         QStringLiteral("offline:acct"), QuickPlay::Target(),
+                                         startedAt);
+                    writtenTimes.append(startedAt);
+                    if (userStopped) w.markGameStopRequestedForTest(fakeSession);
+                    sessions->onAdoptedSessionFinished(fakeSession, exitCode, startedAt);
+                    const LaunchHistory::Record record = findRecord(startedAt);
+                    check(record.isValid() && record.result == want && record.exitCode == exitCode &&
+                              record.durationSeconds >= 0,
+                          label,
+                          QStringLiteral("结局 %1 / 退出码 %2 / 时长 %3 秒")
+                              .arg(static_cast<int>(record.result))
+                              .arg(record.exitCode)
+                              .arg(record.durationSeconds));
+                };
+                finishWith(-1, false, LaunchHistory::Result::Crash,
+                           "★ T43.8 B3：退出码 -1（Minecraft 自己崩）记成 Crash，不记成正常退出");
+                finishWith(static_cast<int>(0xC0000005u), false, LaunchHistory::Result::Crash,
+                           "★ T43.8 B3：退出码 0xC0000005（系统级崩溃，int 是负数）记成 Crash");
+                finishWith(0, false, LaunchHistory::Result::NormalExit,
+                           "T43.8 B3：退出码 0 记成 NormalExit");
+                finishWith(1, true, LaunchHistory::Result::NormalExit,
+                           "★ T43.8 B3：用户从运行面板停掉的（退出码 1）按正常退出记，不记成崩溃");
+            }
+
             g_modalTitle.clear();
             answerNextPrompt(0);
             w.close();
@@ -867,12 +911,12 @@ void runShutdownTests() {
         check(pid > 0 && !processAlive(pid), "T43.8 替身进程收拾干净了");
         QFile::remove(AppPaths::gameSessionRecordsPath());
         // 「上一次启动」那本是**启动器级**的账（跨游戏文件夹、后面的小节也读它）：只把这一节
-        // 写下的那一条拿掉，别处一个字都不动。
+        // 写下的那几条拿掉，别处一个字都不动。
         {
             QList<LaunchHistory::Record> kept;
             for (const LaunchHistory::Record &record :
                  LaunchHistory::load(LaunchHistory::historyPath())) {
-                if (record.startedAt.toMSecsSinceEpoch() != startedAtMs) kept.append(record);
+                if (!writtenTimes.contains(record.startedAt.toMSecsSinceEpoch())) kept.append(record);
             }
             LaunchHistory::save(LaunchHistory::historyPath(), kept);
         }

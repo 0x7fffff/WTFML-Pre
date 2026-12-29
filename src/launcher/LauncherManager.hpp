@@ -396,7 +396,9 @@ signals:
 
     /// 接回来的那份会话结束了（进程自己退了，或者被用户从运行面板停掉）。
     /// 发之前那一份已经从表里摘掉，名字随信号带出来（接回的会话没有界面那一侧的账本）。
-    /// @param exitCode 退出码；读不到时是 -1（未知，不编）。
+    /// @param exitCode 进程退出码（`GetExitCodeProcess()` 给的那一个）。崩的时候它会是负数：
+    ///        Minecraft 自己崩退 -1 / -2，系统级崩溃是 0xC0000005 这类 NTSTATUS ——
+    ///        界面那一侧就按「非 0 即异常」判，不把负数当「读不到」。
     /// @param startedAtMs 当初启动的时刻（`GameSession::startedAtMs`）—— 会话已经从表里摘掉，
     ///        界面要拿它去「上一次启动」那本账上找那一条、把结局与时长写下来。
     void adoptedSessionFinished(int sessionId, const QString &displayName, int exitCode,
