@@ -36,6 +36,21 @@ void runAgentMarkdownTests() {
               "Markdown：http(s) 链接");
     }
     {
+        // 数字两边都是 `*` 是乘法，不是斜体：`3*3 的平台` 不许被吃成斜体段、把数字改错。
+        const QString plainMult = AgentMarkdown::toHtml(QStringLiteral("3*3 的平台和 5*5 的坑"));
+        check(plainMult.contains(QStringLiteral("3*3 的平台和 5*5 的坑")) &&
+                  !plainMult.contains(QStringLiteral("<i>")),
+              "★ Markdown：数字两边的 * 原样保留（3*3 不是斜体）", plainMult);
+        const QString bold = AgentMarkdown::toHtml(QStringLiteral("**3*3** 的平台"));
+        check(bold.contains(QStringLiteral("<b>3*3</b>")) &&
+                  !bold.contains(QStringLiteral("<i>")),
+              "★ Markdown：加粗里的 3*3 走同一条规则（粗体照画、内层的 * 留着）", bold);
+        const QString italic = AgentMarkdown::toHtml(QStringLiteral("*斜体* 与 3*3"));
+        check(italic.contains(QStringLiteral("<i>斜体</i>")) &&
+                  italic.contains(QStringLiteral("3*3")),
+              "★ Markdown：真斜体照旧，旁边的乘法不受影响", italic);
+    }
+    {
         const QString html = AgentMarkdown::toHtml(QStringLiteral("[坏链接](javascript:alert(1))"));
         check(!html.contains(QStringLiteral("href=\"javascript")),
               "Markdown：非 http(s) 链接不生成 href");

@@ -96,6 +96,20 @@ int main(int argc, char *argv[]) {
     }
 
     if (argc >= 2 && std::strcmp(argv[1], "session-holder") == 0) {
+        if (argc >= 3 && std::strcmp(argv[2], "exit") == 0) {
+            // mw_check.exe session-holder exit <退出码> <哨兵文件>
+            //
+            // 接回来的那一局按**指定退出码**退出（T43.9 验"崩了要记成 Crash"：真崩溃退 -1 / -2
+            // 或 0xC0000005 这类负数）。等哨兵文件出现再退 —— 测试侧先让启动器接回它，再放哨兵，
+            // 这样"退"这件事一定发生在接回之后。没有哨兵那一格就睡够四分钟自己退。
+            const int code = argc >= 4 ? QByteArray(argv[3]).toInt() : 0;
+            const QString sentinel = argc >= 5 ? QString::fromLocal8Bit(argv[4]) : QString();
+            for (int attempt = 0; attempt < 24000; ++attempt) {
+                if (!sentinel.isEmpty() && QFileInfo::exists(sentinel)) return code;
+                Sleep(10);
+            }
+            return code;
+        }
         if (argc >= 3 && std::strcmp(argv[2], "live-log") == 0) {
             for (int attempt = 0; attempt < 3000; ++attempt) {
                 if (QFileInfo::exists(QStringLiteral("wtfml-live-log-continue"))) {

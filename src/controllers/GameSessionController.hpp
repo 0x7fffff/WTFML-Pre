@@ -179,8 +179,12 @@ public:
     void onSessionDiscarded(int sessionId);
     /// 接回来的那份会话结束了（`LauncherManager::adoptedSessionFinished`）：它不走
     /// `onGameFinished()` 那条路（没有输出、没有启动事实），只把「用户停过」那一笔记掉、
-    /// 把界面重画一遍。
-    void onAdoptedSessionFinished(int sessionId);
+    /// 往「上一次启动」那本账上补一笔结局与时长，再把界面重画一遍。
+    /// @param exitCode 进程退出码（崩的时候是负数：-1 / -2 或 0xC0000005 这类 NTSTATUS，
+    ///        按「非 0 即异常」判）。
+    /// @param startedAtMs 当初启动的时刻（会话那时已经从 `LauncherManager` 的表里摘掉了，
+    ///        只能随信号带过来）。
+    void onAdoptedSessionFinished(int sessionId, int exitCode, qint64 startedAtMs);
     /// 游戏第一次出窗口之前最多等多久（毫秒）；过了就按首条输出那一刻算成功。
     static int gameWindowWaitMs() { return 120000; }
 

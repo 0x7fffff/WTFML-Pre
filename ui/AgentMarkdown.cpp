@@ -95,7 +95,13 @@ QString inlineMarkdown(const QString &text, bool links = true) {
         }
         // 词中间的下划线（mod_id）不是强调，否则会一路配到后面网址里的下划线。
         const bool insideWord = text.at(i) == QLatin1Char('_') && i > 0 && text.at(i - 1).isLetterOrNumber();
-        if (!insideWord && (text.at(i) == QLatin1Char('*') || text.at(i) == QLatin1Char('_'))) {
+        // 数字两边都是 `*`（`3*3` 是乘法，不是斜体）：原样留着，不当强调的开关。
+        // 开头与结尾那一个 `*` 也按同一条判，所以只看左右各一个字。
+        const bool betweenDigits = text.at(i) == QLatin1Char('*') && i > 0 &&
+                                   text.at(i - 1).isDigit() && i + 1 < text.size() &&
+                                   text.at(i + 1).isDigit();
+        if (!insideWord && !betweenDigits &&
+            (text.at(i) == QLatin1Char('*') || text.at(i) == QLatin1Char('_'))) {
             const QChar marker = text.at(i);
             const int end = text.indexOf(marker, i + 1);
             if (end > i + 1) {

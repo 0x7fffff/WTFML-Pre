@@ -341,6 +341,37 @@ public:
      */
     QMap<QString, QString> adoptedEnvironment(int sessionId) const;
 
+    /**
+     * @brief 这一局的游戏内提问用的是哪条对话（会话账上 `agentConversation` 那一栏）。
+     * @return 空串 = 这一局还没在游戏里问过、不是接回来的、或者记这条账的那一版还没有这一栏。
+     *
+     * 重开启动器之后 `MainWindow::restoreGameAsk()` 拿它交给 `AgentController`，接着问就落在
+     * 同一条对话里。对话被删、被归档、打不开时不用在这里判：下一次 `sendFromGame()` 自己另起
+     * 一条并把新 id 记回来。
+     */
+    QString adoptedAgentConversation(int sessionId) const;
+
+    /**
+     * @brief 把这一局的游戏内提问用的对话 id 记进会话账（`agentConversation` 一栏，明文）。
+     * @return 账上那条记录真的写进去了返回 true；这一份没有账上那条记录、或者写不进去返回 false。
+     *
+     * 一次游戏里可能换几次对话（原来那条不可用了就另起一条），每次换都要更新这一栏 ——
+     * 认的是**进程号 + 创建时间**这一对身份（同 `rememberSessionRecord()`）。
+     */
+    bool rememberAgentConversation(int sessionId, const QString &conversationId);
+
+    /**
+     * @brief 会话账上**还认的**那些记录各自的启动时刻（Unix 毫秒，按账上的顺序）。
+     *
+     * 账上「上一次启动」那本要拿它分辨哪些 `Running` 是真的还在跑：游戏在启动器关着的时候
+     * 退出，会话账上那一条会被 `adoptRecordedSessions()` 当场清掉，这里就不再列出它。
+     *
+     * NOTE: 返回的是**账上所有游戏目录**的记录，不是 `runningGames()` —— 别的游戏目录起的那几份
+     * 还活着也不进会话表，只看会话表会把它们误判成"已经结束"。所以这一步要在
+     * `adoptRecordedSessions()` **之后**叫（它顺手把对不上的记录从账上删掉了）。
+     */
+    QList<qint64> recordedStartTimes() const;
+
 
     /**
      * @brief 从最终命令行判断游戏进程的输出是不是 UTF-8。
@@ -377,7 +408,13 @@ signals:
 
     /// 接回来的那份会话结束了（进程自己退了，或者被用户从运行面板停掉）。
     /// 发之前那一份已经从表里摘掉，名字随信号带出来（接回的会话没有界面那一侧的账本）。
-    void adoptedSessionFinished(int sessionId, const QString &displayName, int exitCode);
+    /// @param exitCode 进程退出码（`GetExitCodeProcess()` 给的那一个）。崩的时候它会是负数：
+    ///        Minecraft 自己崩退 -1 / -2，系统级崩溃是 0xC0000005 这类 NTSTATUS ——
+    ///        界面那一侧就按「非 0 即异常」判，不把负数当「读不到」。
+    /// @param startedAtMs 当初启动的时刻（`GameSession::startedAtMs`）—— 会话已经从表里摘掉，
+    ///        界面要拿它去「上一次启动」那本账上找那一条、把结局与时长写下来。
+    void adoptedSessionFinished(int sessionId, const QString &displayName, int exitCode,
+                                qint64 startedAtMs);
 
     /// 一份会话接回来时带着当初启动的环境变量（见 `adoptedEnvironment()`）—— 界面层据此把
     /// 这一局的游戏内提问接回去（`GameBridge::restoreSession()`）。
@@ -429,6 +466,9 @@ private:
         /// `adoptedEnvironment()`）。自己起的会话这里是空的。**有令牌，不许进日志。**
         /// NOTE: 不叫 `adoptedEnvironment` —— 那和上面那个查询接口同名，读起来分不清是哪个。
         QMap<QString, QString> sessionEnvironment;
+        /// 这一局在游戏里提问用的那条对话 id（账上 `agentConversation` 一栏，见
+        /// `adoptedAgentConversation()` 与 `rememberAgentConversation()`）。没问过是空串。
+        QString agentConversation;
     };
 
     /// 按某份会话**实际使用的**输出编码解码它的 stdout/stderr。
