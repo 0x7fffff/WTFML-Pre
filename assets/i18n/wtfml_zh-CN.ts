@@ -13170,10 +13170,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>需要确认，点击小方查看</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>第 %1 步&#x3000;%2</source>
             <translation type="unfinished"></translation>
         </message>
@@ -13183,6 +13179,14 @@
         </message>
         <message>
             <source>正在思考…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>需要确认，请按 Esc 后点击小方</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>查询完成，正在整理…</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -13209,11 +13213,19 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>向上滚动</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>上一步</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>上一个回答</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>向下滚动</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

@@ -13321,10 +13321,6 @@ Files already moved can be restored from the Recycle Bin.</translation>
             <translation>The agent gave no answer.</translation>
         </message>
         <message>
-            <source>需要确认，点击小方查看</source>
-            <translation>Approval needed. Click the cube.</translation>
-        </message>
-        <message>
             <source>第 %1 步&#x3000;%2</source>
             <translation>Step %1: %2</translation>
         </message>
@@ -13335,6 +13331,14 @@ Files already moved can be restored from the Recycle Bin.</translation>
         <message>
             <source>正在思考…</source>
             <translation>Thinking…</translation>
+        </message>
+        <message>
+            <source>需要确认，请按 Esc 后点击小方</source>
+            <translation>Press Esc, then click the cube to approve</translation>
+        </message>
+        <message>
+            <source>查询完成，正在整理…</source>
+            <translation>Lookup finished, preparing the answer…</translation>
         </message>
         <message>
             <source>正在写第 1 步…</source>
@@ -13360,12 +13364,20 @@ Files already moved can be restored from the Recycle Bin.</translation>
             <translation>Collapse</translation>
         </message>
         <message>
+            <source>向上滚动</source>
+            <translation>Scroll up</translation>
+        </message>
+        <message>
             <source>上一步</source>
             <translation>Back</translation>
         </message>
         <message>
             <source>上一个回答</source>
             <translation>Previous answer</translation>
+        </message>
+        <message>
+            <source>向下滚动</source>
+            <translation>Scroll down</translation>
         </message>
         <message>
             <source>下一步</source>
