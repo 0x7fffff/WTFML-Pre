@@ -9,9 +9,12 @@
 
 #include "AgentProviderCatalog.hpp"
 #include "AgentSecretEdit.hpp"
+#include "HudScale.hpp"
+#include "MainWindowUI.hpp"
 #include "SettingsPageParts.hpp"
 #include "Theme.hpp"
 #include "ToggleSwitch.hpp"
+#include "util/GameHudPercent.hpp"
 
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -22,6 +25,7 @@
 #include <QPushButton>
 #include <QToolButton>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QSpinBox>
 #include <QTimer>
 #include <QUrl>
@@ -341,6 +345,30 @@ AgentSettingsPage::AgentSettingsPage(QWidget *parent) : QDialog(parent) {
                                     "按键可在游戏的「按键绑定」中修改。"),
         QCoreApplication::translate("AgentSettingsPage",
                                     "支持 Fabric 1.20.1、1.21.1、26.2，Forge 1.20.1，NeoForge 1.21.1。"));
+    {
+        // 拖动就生效、就存，不等「保存」：同一个值在游戏里还能用 Ctrl + 滚轮改。
+        auto *slider = new QSlider(Qt::Horizontal, content);
+        slider->setObjectName(QStringLiteral("agentGameHudScaleSlider"));
+        slider->setRange(GameHudPercent::kMin, GameHudPercent::kMax);
+        slider->setSingleStep(GameHudPercent::kStep);
+        slider->setPageStep(2 * GameHudPercent::kStep);
+        WheelGuard::install(slider);
+        auto *value = new QLabel(content);
+        value->setObjectName(QStringLiteral("agentGameHudScaleValue"));
+        const auto show = [slider, value](int percent) {
+            slider->setValue(percent);
+            value->setText(QStringLiteral("%1%").arg(percent));
+        };
+        show(HudScale::gamePercent());
+        connect(slider, &QSlider::valueChanged, slider, [show](int at) {
+            HudScale::setGamePercent(at);
+            show(HudScale::gamePercent());  // 停在档位上
+        });
+        connect(HudScale::watch(), &HudScale::Watch::gamePercentChanged, slider, show);
+        row(inGame, QCoreApplication::translate("AgentSettingsPage", "游戏内 HUD 大小"),
+            SettingsParts::sliderWithValue(slider, value, content), Placement::Column,
+            QCoreApplication::translate("AgentSettingsPage", "在游戏中将鼠标移到 HUD 上，按住 Ctrl 滚动滚轮也可调节。"));
+    }
 
     // ---------- 隐私 ----------
     SettingsGroup *privacy = addGroup(QCoreApplication::translate("AgentSettingsPage", "隐私"));

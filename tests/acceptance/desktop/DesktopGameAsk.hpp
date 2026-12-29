@@ -2,12 +2,15 @@
 // 游戏内提问（#204）的两样开发工具，不进启动器（样张里的物品图标取自环境变量 WTFML_GAME_JAR 指的那份 26.2 游戏 jar）：
 // - `--game-ask-shots <底图目录>`：把小方、卡片、对话框按原尺寸叠到游戏截图上（离屏出，不动桌面）。
 //   底图按文件名取：day / snow / pack / bag / dark（2560×1440）、small（854×480）。
+// - `--game-ask-review <底图目录>`：同一套内容在几种底图、四种窗口大小下的卡片与对话框，展开与翻步逐帧，小方逐像素放大。
+//   底图：day / night（2560×1440）、day1080、day4k、small（854×480，2K 屏幕上的小窗）。屏幕多大由底图定，不看本机的。
 // - `--game-ask-check`：真桌面、真鼠标。开一个假的游戏窗口（失去焦点时，全屏的它会像 Minecraft 那样
 //   把自己最小化），量小方跟不跟得上、被盖住抬不抬得回来、点按钮滚动拖动抢不抢焦点。约 25 秒，期间别动鼠标。
 #include "AgentSettingsPage.hpp"
 #include "DesktopHudShots.hpp"
 #include "GameAskOverlay.hpp"
 #include "HudConversation.hpp"
+#include "HudScale.hpp"
 #include "HudWindow.hpp"
 #include "MainWindow.hpp"
 #include "Theme.hpp"
@@ -136,6 +139,11 @@ inline GameAskView stepView(int page) {
     return v;
 }
 
+/// 把屏幕当成 @p screen 这么大。
+inline void useScreen(const QSize &screen) {
+    HudScale::setScreensForTest({{QRect(QPoint(), screen), QRect(QPoint(), screen)}});
+}
+
 struct Shots {
     QApplication &app;
     QString backgrounds, out;
@@ -143,7 +151,9 @@ struct Shots {
     GameAskOverlay overlay;
 
     QImage background(const char *name) const {
-        return QImage(QStringLiteral("%1/%2.png").arg(backgrounds, QLatin1String(name))).convertToFormat(QImage::Format_RGB32);
+        const QImage image = QImage(QStringLiteral("%1/%2.png").arg(backgrounds, QLatin1String(name))).convertToFormat(QImage::Format_RGB32);
+        useScreen(image.width() < 1000 ? QSize(2560, 1440) : image.size());
+        return image;
     }
     static void put(QPainter &p, QWidget *w) {
         if (w == nullptr || !w->isVisible()) return;
@@ -192,14 +202,19 @@ struct Shots {
     }
 };
 
+inline void enterGame(HudWindow &hud, Shots &s, const QRect &client, const QString &askKey) {
+    s.overlay.setBounds(client);
+    hud.enterGame(client, askKey, s.overlay.scale());
+}
+
 inline void dialogShot(Shots &s, const char *bg, const char *name, const QString &askKey) {
     QImage canvas = s.background(bg);
     s.overlay.setShown(false);
     HudWindow hud;
     hud.setAgentConfigured(true);
     hud.setInstances(HudShots::demoInstances(), QStringLiteral("spring"));
-    hud.enterGame(canvas.rect(), askKey);
-    hud.setAnchor(QPoint(24 + HudWindow::kWidth / 2, 430 + HudWindow::kHeight));
+    enterGame(hud, s, canvas.rect(), askKey);
+    hud.setAnchor(QPoint(24 + hud.width() / 2, 430 + hud.height()));
     hud.show();
     const auto say = [&hud](const QString &id, bool user, const QString &text) {
         AgentView::Message m;
@@ -333,6 +348,21 @@ inline void sideBySide(Shots &s) {
     out.save(s.out + QStringLiteral("/19-小方特写-上HUD下游戏.png"));
 }
 
+/// 设置页「游戏中」那一组。
+inline void settingsShot(const QString &path) {
+    AgentSettingsPage page;
+    page.resize(820, 900);
+    page.setAutoFillBackground(true);
+    page.show();
+    pause(300);
+    auto *toggle = page.findChild<QWidget *>(QStringLiteral("agentGameAskToggle"));
+    if (toggle == nullptr) return;
+    if (auto *scroll = page.findChild<QScrollArea *>()) scroll->ensureWidgetVisible(toggle, 0, 200);
+    pause(300);
+    const int y = toggle->mapTo(&page, QPoint(0, 0)).y();
+    page.grab(QRect(0, std::max(0, y - 110), page.width(), 300)).save(path);
+}
+
 inline void runShots(QApplication &app, MainWindow &window, const QString &backgrounds, const QString &out) {
     window.hide();
     Shots s{app, backgrounds, out, qEnvironmentVariable("WTFML_GAME_JAR"), GameAskOverlay{}};
@@ -423,20 +453,217 @@ inline void runShots(QApplication &app, MainWindow &window, const QString &backg
     s.theme("dark");
     themeGrid(s);
     sideBySide(s);
-    {
-        s.overlay.setShown(false);
-        AgentSettingsPage page;
-        page.resize(820, 900);
-        page.setAutoFillBackground(true);
-        page.show();
-        pause(300);
-        if (auto *toggle = page.findChild<QWidget *>(QStringLiteral("agentGameAskToggle"))) {
-            if (auto *scroll = page.findChild<QScrollArea *>()) scroll->ensureWidgetVisible(toggle, 0, 160);
-            pause(300);
-            const int y = toggle->mapTo(&page, QPoint(0, 0)).y();
-            page.grab(QRect(0, std::max(0, y - 110), page.width(), 250)).save(out + QStringLiteral("/15-设置开关.png"));
+    s.overlay.setShown(false);
+    settingsShot(out + QStringLiteral("/15-设置开关.png"));
+    app.exit(0);
+}
+
+/// 内容照实机那几张：信标合成、放不下的长答案。
+inline GameAskView beaconView() {
+    GameAskView v = stepView(1);
+    v.page = 0;
+    v.pages = 2;
+    v.prevTurn = GameAskView::Turn::Fold;
+    v.summary = QStringLiteral("信标要在工作台里合成，需要 5 个玻璃、1 个下界之星和 3 个黑曜石。");
+    v.title = QStringLiteral("材料");
+    v.body = QStringLiteral("合成一次得到 1 个信标，共需要 5 个玻璃、1 个下界之星、3 个黑曜石，在工作台里摆放合成。"
+                            "玻璃用沙子烧制，黑曜石用水浇在岩浆上再用钻石镐挖。");
+    return v;
+}
+inline GameAskView longView() {
+    GameAskView v = beaconView();
+    v.pages = 1;
+    v.recipes.clear();
+    v.nextTurn = GameAskView::Turn::Fold;
+    v.summary = QStringLiteral("打末影龙前先备好装备和末影之眼，进末地后先拆水晶再打龙。");
+    v.title = QStringLiteral("从准备到打龙");
+    v.body = QStringLiteral(
+        "1. 先备齐装备：铁套或钻石套、铁剑或钻石剑、弓和至少一组箭。这些是打龙的基本保障，缺了很容易被末影人或龙息打死。\n"
+        "2. 再带消耗品：金苹果、水桶、垫脚的方块、食物，还可以带几张床。水桶能用来灭火和摔落缓冲，方块能垫高躲避攻击。\n"
+        "3. 用末影珍珠加烈焰粉合成末影之眼，烈焰粉来自烈焰人掉落的烈焰棒。建议做 12 个以上，因为传送门要 12 个，找路时眼睛还会碎。\n"
+        "4. 在开阔处扔末影之眼，它会朝要塞方向飞，跟着它走并反复扔。眼睛有概率碎掉，所以多带几个备用。\n"
+        "5. 找到要塞里的末地传送门框架，把 12 个框架全部放上末影之眼。填满后传送门激活，跳进去就到末地。\n"
+        "6. 进入末地后先站在黑曜石平台上别急着往下跳。主岛周围有末影人，掉下去容易被围攻。\n"
+        "7. 先处理黑曜石柱顶上的末影水晶，它们会持续给末影龙回血。用弓箭射掉，或者爬上去用镐挖掉，带铁栏杆的那种要靠近挖。\n"
+        "8. 末影龙俯冲时攻击头部，停在中央祭坛上时伤害最高。龙息落在地上的紫色雾气不能踩，可以用玻璃瓶收集。\n"
+        "9. 打完后中央的返回传送门会开，龙蛋在传送门顶上，用火把或活塞取下来。\n"
+        "10. 之后可以从外岛的折跃门去找末地城，那里有鞘翅和潜影贝。");
+    v.source = QStringLiteral("中文 Minecraft Wiki、MC百科");
+    return v;
+}
+
+/// 对话框叠在底图上，W 落在小方平时的位置。
+inline void reviewDialog(Shots &s, const char *bg, const QString &name) {
+    QImage canvas = s.background(bg);
+    s.overlay.setShown(false);
+    s.overlay.setBounds(canvas.rect());
+    s.overlay.setTileRatio(GameAskOverlay::defaultTileRatio());
+    HudWindow hud;
+    hud.setAgentConfigured(true);
+    hud.setInstances(HudShots::demoInstances(), QStringLiteral("spring"));
+    enterGame(hud, s, canvas.rect(), QStringLiteral("`"));
+    const QPoint tile = s.overlay.tileRect().center();
+    const int mark = hud.brandRect().center().x() - hud.geometry().left();
+    hud.setAnchor(QPoint(std::max(8, tile.x() - mark) + hud.width() / 2, tile.y() + hud.height() / 2));
+    hud.show();
+    const auto say = [&hud](const QString &id, bool user, const QString &text) {
+        AgentView::Message m;
+        m.id = id;
+        m.user = user;
+        m.content = text;
+        m.status = AgentView::MessageStatus::Complete;
+        hud.showAgentMessage(m);
+    };
+    hud.conversation()->beginTurn();
+    hud.setAgentStreaming(true);
+    say(QStringLiteral("u1"), true, QStringLiteral("刚才说的信标，最大的基座一共要多少个铁块"));
+    say(QStringLiteral("a1"), false,
+        QStringLiteral("满级信标基座要 164 个铁块，折合 1476 个铁锭。\n\n### 各层数量\n从下往上四层分别是 9×9、7×7、5×5、3×3，"
+                       "加起来 81+49+25+9 = 164 块。每层都要填满，不能空心。\n\n### 其他等级\n1 级只要 3×3 共 9 块，2 级 34 块，"
+                       "3 级 83 块，4 级才是 164 块。基座可以用铁块、金块、钻石块、绿宝石块或下界合金块，也可以混着用，效果只跟层数有关。\n\n"
+                       "### 摆放\n把信标放在最上层 3×3 的正中央，上方要直通天空。\n\n来源：中文 Minecraft Wiki、MC百科"));
+    hud.setAgentStreaming(false);
+    pause(1200);
+    const auto save = [&](const QString &as) {
+        QImage shot = canvas;
+        QPainter p(&shot);
+        Shots::put(p, &hud);
+        Shots::put(p, hud.belowPanel());
+        p.end();
+        shot.save(QStringLiteral("%1/%2.png").arg(s.out, as));
+    };
+    save(name);
+    hud.showApproval({{QStringLiteral("approvalId"), QStringLiteral("a")},
+                      {QStringLiteral("displayName"), QStringLiteral("读取网页")},
+                      {QStringLiteral("summary"), QStringLiteral("读取一个网页的正文，用来核对信标基座的数量。")},
+                      {QStringLiteral("egress"), QJsonObject{{QStringLiteral("kind"), QStringLiteral("web")},
+                                                             {QStringLiteral("reason"), QStringLiteral("向 zh.minecraft.wiki 请求页面")}}},
+                      {QStringLiteral("sessionAllowAvailable"), true}});
+    pause(400);
+    save(name + QStringLiteral("-等确认"));
+}
+
+/// 桌面上的 HUD：收起、列表、带对话，屏幕就是底图那么大。
+inline void desktopHud(Shots &s, const char *bg, const QString &name) {
+    const QImage canvas = s.background(bg);
+    HudWindow hud;
+    hud.setInstances(HudShots::demoInstances(), QStringLiteral("spring"));
+    hud.setAgentConfigured(true);
+    hud.setAnchor(HudWindow::defaultAnchor(canvas.rect()));
+    hud.show();
+    const auto save = [&](const char *state, std::initializer_list<QWidget *> windows) {
+        pause(500);
+        QImage shot = canvas;
+        QPainter p(&shot);
+        for (QWidget *w : windows) Shots::put(p, w);
+        p.end();
+        shot.save(QStringLiteral("%1/%2-%3.png").arg(s.out, name, QString::fromUtf8(state)));
+    };
+    save("收起", {&hud});
+    if (QGuiApplication::platformName() == QLatin1String("offscreen")) {  // 列表会要激活：真平台上不拍
+        hud.expandList();
+        save("列表", {&hud, hud.instancePopup()});
+        hud.collapseList();
+    }
+    hud.conversation()->beginTurn();
+    AgentView::Message m;
+    m.id = QStringLiteral("u1");
+    m.user = true;
+    m.content = QStringLiteral("帮我装一个 1.21.1 的 Fabric，再加上钠和锂");
+    m.status = AgentView::MessageStatus::Complete;
+    hud.showAgentMessage(m);
+    m.id = QStringLiteral("a1");
+    m.user = false;
+    m.content = QStringLiteral("可以。会新建一个 Fabric 1.21.1 实例，再装两个模组：\n\n- 钠：提高画面帧率\n- 锂：减轻逻辑线程负担\n\n确认后开始下载。");
+    hud.showAgentMessage(m);
+    hud.showApproval({{QStringLiteral("approvalId"), QStringLiteral("a")},
+                      {QStringLiteral("displayName"), QStringLiteral("安装模组")},
+                      {QStringLiteral("target"), QStringLiteral("春日生存")},
+                      {QStringLiteral("summary"), QStringLiteral("安装 2 个模组。")},
+                      {QStringLiteral("preview"), QStringLiteral("钠 0.6.13\n锂 0.15.0")}});
+    save("带对话", {&hud, hud.belowPanel()});
+}
+
+/// 展开、翻到更高的一步、状态行变长：各取几刻，横着排。
+inline void motionStrips(Shots &s) {
+    GameAskView line, longer, step = beaconView();
+    line.line = QStringLiteral("1 / 2　材料");
+    longer.mood = GameAskView::Mood::Thinking;
+    longer.line = QStringLiteral("正在搜索「信标 基座 铁块 数量」…");
+    GameAskView shortStep = stepView(0);
+    const std::pair<const char *, std::pair<GameAskView, GameAskView>> runs[] = {
+        {"展开", {line, step}}, {"换到更高的一步", {shortStep, step}}, {"状态行变长", {line, longer}}};
+    const QImage bg = s.background("day");
+    const QRect crop(60, 400, 640, 480);
+    const int moments[] = {0, 40, 80, 120, 160, 200, 240};
+    for (const auto &[name, views] : runs) {
+        s.take("day", "", views.first);
+        s.overlay.setIcons(ItemIcons::render({s.gameJar}, step.itemIds(), GameAskOverlay::kIconSize));
+        pause(400);
+        s.overlay.setView(views.second);
+        auto *flip = s.overlay.cardWindow()->findChild<QVariantAnimation *>(QStringLiteral("gameAskFlip"));
+        flip->pause();
+        QImage strip((crop.width() + 6) * int(std::size(moments)) - 6, crop.height(), QImage::Format_RGB32);
+        strip.fill(Qt::black);
+        QPainter out(&strip);
+        int x = 0;
+        for (const int ms : moments) {
+            flip->setCurrentTime(std::min(ms, flip->duration() - 1));
+            QImage frame = bg;
+            QPainter p(&frame);
+            for (QWidget *w : s.overlay.windows()) Shots::put(p, w);
+            p.end();
+            out.drawImage(x, 0, frame, crop.x(), crop.y(), crop.width(), crop.height());
+            x += crop.width() + 6;
+        }
+        out.end();
+        strip.save(QStringLiteral("%1/e-%2.png").arg(s.out, QString::fromUtf8(name)));
+        flip->resume();
+    }
+}
+
+inline void runReview(QApplication &app, MainWindow &window, const QString &backgrounds, const QString &out) {
+    window.hide();
+    Shots s{app, backgrounds, out, qEnvironmentVariable("WTFML_GAME_JAR"), GameAskOverlay{}};
+    QDir().mkpath(out);
+    s.theme("dark");
+    const QPointF side = GameAskOverlay::defaultTileRatio(), sky(0.615, 0.45);
+    s.take("day", "a1-信标合成", beaconView(), side);
+    s.take("day", "a2-长答案", longView(), side);
+    s.take("day", "a3-亮天空", beaconView(), sky);
+    s.take("night", "a4-夜里", beaconView(), side);
+    struct Size { const char *bg, *name; };
+    for (const Size &size : {Size{"small", "854x480"}, Size{"day1080", "1920x1080"}, Size{"day", "2560x1440"}, Size{"day4k", "3840x2160"}}) {
+        const QString name = QString::fromUtf8(size.name);
+        s.take(size.bg, qPrintable(QStringLiteral("b-") + name + QStringLiteral("-card")), beaconView(), side);
+        s.take(size.bg, qPrintable(QStringLiteral("b-") + name + QStringLiteral("-long")), longView(), side);
+        reviewDialog(s, size.bg, QStringLiteral("b-") + name + QStringLiteral("-dialog"));
+    }
+    for (const int percent : {80, 100, 150}) {
+        HudScale::setGamePercent(percent);
+        s.take("day", qPrintable(QStringLiteral("p-%1").arg(percent)), beaconView(), side);
+        reviewDialog(s, "day", QStringLiteral("p-%1-dialog").arg(percent));
+    }
+    HudScale::setGamePercent(100);
+    s.overlay.setShown(false);
+    for (const Size &size : {Size{"day1080", "1080p"}, Size{"day", "2K"}, Size{"day4k", "4K"}})
+        desktopHud(s, size.bg, QStringLiteral("h-桌面HUD-") + QLatin1String(size.name));
+    motionStrips(s);
+    // 小方：平时、思考里的抬眼、出错、等确认；窗口三种大小。原样像素，放大在外面做。
+    using Mood = GameAskView::Mood;
+    for (const Size &size : {Size{"day1080", "1080"}, Size{"day", "1440"}, Size{"day4k", "2160"}, Size{"night", "1440night"}}) {
+        for (const auto &[mood, word] : {std::pair{Mood::Idle, "idle"}, std::pair{Mood::Thinking, "think"},
+                                         std::pair{Mood::Failed, "failed"}, std::pair{Mood::Confirm, "confirm"}}) {
+            GameAskView v;
+            v.mood = mood;
+            const QImage canvas = s.take(size.bg, "", v, qstrcmp(size.bg, "day") == 0 ? sky : side);
+            canvas.copy(s.overlay.tileRect().adjusted(-12, -12, 12, 12))
+                .save(QStringLiteral("%1/c-tile-%2-%3.png").arg(out, QLatin1String(size.name), QLatin1String(word)));
         }
     }
+    s.overlay.setShown(false);
+    morphStrip(s, "d-胶囊变小方");
+    settingsShot(out + QStringLiteral("/s-设置页滑条.png"));
     app.exit(0);
 }
 

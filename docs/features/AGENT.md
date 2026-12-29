@@ -806,6 +806,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 - `src/controllers/GameAskController`：把 `AgentController` 的 `hud*` 信号按回合归到某一次游戏。`gameTurnStarting` 只在 `sendFromGame()` 真要发出时发，之后的回答归这次游戏，直到这一轮收尾或启动器里另发一句；没有这个信号的回合不出卡片。只服务带上了模组的那一趟启动（`GameBridge::hasSession()`，不等模组连上）。
 - `src/agent/GameAskDeck`：这次游戏的几份答案怎么翻页、收起，纯状态，只在内存里，游戏结束就清。
 - `ui/GameAskOverlay`：小方与卡片，只画 `GameAskView`。
+- `ui/HudScale`：HUD 画多大。屏幕系数、玩家定的百分比、屏幕范围都在这里；设置页滑条与 Ctrl + 滚轮改同一个值，主窗口负责读盘存盘。我们的窗口不拿焦点，Ctrl 按没按着用 `GetAsyncKeyState` 问系统。
 - 物品图标由 `GameAskController::setIconLoader()` 注入，主窗口接的是 `ItemIcons`（`src/manage/ItemIcons.hpp`），按前台那个实例的 jar 后台画；没给到的物品写名称。
 - 同时开着几个游戏时，`GameBridge::activate()` 让 `game.*` 工具查刚提问的那一个。
 

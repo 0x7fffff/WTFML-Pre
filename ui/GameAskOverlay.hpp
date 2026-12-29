@@ -5,12 +5,14 @@
  * 只是视图：显示什么由 `GameAskView` 给，点了什么以信号交出去，接线在 `src/controllers/GameAskController`。
  *
  * - **小方**：HUD 对话里「模型在忙」的那只（`HudMascot`），放大。平时睁眼不动、压低不透明度；思考时跑那一周动作，想完落稳了再停；
- *   出错、等确认换眼神并加一个角标。可拖动，位置按游戏画面的比例记（`tileRatio`）。
- * - **卡片**：平时没有底，只有文字和图标，带投影和黑描边（鼠标移上去垫深底），一次一步。旁边只有一行字时是同一块面收短。
+ *   出错、等确认换眼神并加一个角标。能拖到任意屏幕的任意位置，按游戏画面的比例记（`tileRatio`），
+ *   摆的时候保证整块留在某块屏幕里（`HudScale::roomFor()`）。
+ * - **卡片**：平时没有底，只有文字和图标，带投影（鼠标移上去垫深底），一次一步。旁边只有一行字时是同一块面收短。
  *   窗口取卡片能占到的整条区域，面在里面变形；没画到的像素点得穿。
  * - 两块窗口都不接受焦点、显示时不激活：全屏的游戏一失去焦点就会最小化。
  *
- * 坐标全是 Qt 逻辑像素；`setBounds()` 给的是游戏画面（客户区）。大小按画面高度缩放，1440 高为基准。
+ * 坐标全是 Qt 逻辑像素；`setBounds()` 给的是游戏画面（客户区）。大小按 `scale()` 缩放：
+ * 游戏所在屏幕的系数 × 玩家定的百分比（`HudScale`），和游戏窗口多大无关；窗口窄到放不下时只收窄卡片。
  */
 
 #pragma once
@@ -83,10 +85,12 @@ public:
     /// 游戏画面（全局逻辑坐标）。
     void setBounds(const QRect &client);
     QRect bounds() const { return m_bounds; }
-    /// 小方左上角在可活动范围里的比例（0..1），默认贴左边、高度约三成。
+    /// 现在按几倍画；点开的对话框也用它。
+    qreal scale() const { return m_scale; }
+    /// 小方左上角在游戏画面里的比例，默认贴左边、高度约三成；小于 0、大于 1 是放在画面外面。
     void setTileRatio(const QPointF &ratio);
     QPointF tileRatio() const { return m_ratio; }
-    /// 把小方中心摆到 @p center（对话框拖过之后收回时用）。
+    /// 把小方中心摆到 @p center（拖动时、对话框拖过之后）；出了屏幕就收回来。
     void setTileCenter(const QPoint &center);
 
     void setView(const GameAskView &view);
@@ -130,10 +134,12 @@ signals:
 private:
     friend class GameAskTile;
     friend class GameAskCard;
-    qreal unit() const;
+    /// 重算 `scale()`；真变了返回真。
+    bool rescale();
     void relayout();
 
     QRect m_bounds;
+    qreal m_scale = 1.0;
     QPointF m_ratio = defaultTileRatio();
     GameAskView m_view;
     bool m_shown = false;

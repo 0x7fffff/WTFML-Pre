@@ -12,6 +12,7 @@
 #include "ActivityPopover.hpp"
 #include "AgentPage.hpp"
 #include "HudConversation.hpp"
+#include "HudScale.hpp"
 #include "HudWindow.hpp"
 #include "InlineMessage.hpp"
 #include "MicrosoftLoginPrompt.hpp"
@@ -181,6 +182,8 @@ int MwHudChecks(QApplication &app) {
         seed.setHudAnchor(QPoint(-99999, -99999));
     }
 
+    // 离屏平台的屏幕只有 800×800：按 2560×1440 算大小，HUD 才是原尺寸。
+    HudScale::setScreensForTest({{QRect(0, 0, 2560, 1440), QGuiApplication::primaryScreen()->availableGeometry()}});
     MainWindow window;
     HudWindow *hud = window.hudWindow();
     OverlayHost *overlay = window.ui()->overlay();

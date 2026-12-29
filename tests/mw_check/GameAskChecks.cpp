@@ -11,6 +11,7 @@
 
 #include "GameAskOverlay.hpp"
 #include "HudConversation.hpp"
+#include "HudScale.hpp"
 #include "HudWindow.hpp"
 #include "agent/AgentLoop.hpp"
 #include "agent/AgentModelClient.hpp"
@@ -20,9 +21,12 @@
 #include "controllers/GameAskController.hpp"
 #include "settings/LauncherSettings.hpp"
 
+#include <QLabel>
 #include <QLineEdit>
+#include <QSettings>
 #include <QTcpSocket>
 #include <QVariantAnimation>
+#include <QWheelEvent>
 
 namespace {
 
@@ -175,7 +179,7 @@ void checkCardFace() {
     for (int i = 0; i < 20 && overlay.scrollBody(1); ++i) {}
     check(next().isEmpty(), "游戏内提问：滚到头、下一步还没写时右键不可用");
     QWidget *card = overlay.cardWindow();
-    // 描边：黑 75%（191）叠在投影上。只有两层投影时字外面到不了 180；有描边时字边上是 191 以上。
+    // 描边会在字边上留一整圈 180 以上的黑（量过是 5603 个像素）；只有投影时零星几十个。
     const QImage still = card->grab().toImage();
     int rim = 0;
     for (int y = 0; y < still.height(); ++y) {
@@ -184,7 +188,7 @@ void checkCardFace() {
             if (c.alpha() >= 180 && c.value() <= 40) ++rim;
         }
     }
-    check(rim >= 500, "游戏内提问：平时没有底，字外面有一圈黑描边", QString::number(rim));
+    check(rim < 500, "游戏内提问：字外面只有投影，没有黑描边", QString::number(rim));
     const auto backing = [&] {  // 左缘中间那一点只有底色
         const QRect face = overlay.cardRect().translated(-card->pos());
         const QImage shot = card->grab().toImage();
@@ -201,11 +205,144 @@ void checkCardFace() {
           QStringLiteral("%1 / %2").arg(resting).arg(hovered));
 }
 
+using HudScale::Screen;
+const QRect k2K(0, 0, 2560, 1440);
+const Screen kDesk{k2K, QRect(0, 0, 2560, 1392)};  // 底下 48 是任务栏
+
+void wheel(QWidget *target, int delta, Qt::KeyboardModifiers modifiers) {
+    const QPointF at = target->rect().center();
+    QWheelEvent event(at, target->mapToGlobal(at), QPoint(), QPoint(0, delta), Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(target, &event);
+}
+QString rectText(const QRect &r) {
+    return QStringLiteral("%1,%2 %3x%4").arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height());
+}
+
+/// 小方拖到哪都行，只是不出屏幕；大小看屏幕，不看游戏窗口。
+void checkPlacing() {
+    const QRect windowed(700, 300, 854, 480);
+    HudScale::setScreensForTest({kDesk});
+    GameAskOverlay overlay;
+    overlay.setBounds(windowed);
+    GameAskView view;
+    view.card = true;
+    view.title = QStringLiteral("一步");
+    view.body = QStringLiteral("很长的正文。").repeated(120);
+    overlay.setView(view);
+    overlay.setShown(true);
+
+    const QSize side = overlay.tileRect().size();
+    const auto at = [&] { return overlay.tileRect().center(); };
+    overlay.setTileCenter({200, 1100});
+    check(at() == QPoint(200, 1100) && overlay.tileRatio().x() < 0 && overlay.tileRatio().y() > 1,
+          "游戏内提问：小方拖得出游戏窗口，比例小于 0、大于 1", rectText(overlay.tileRect()));
+    const QRect card = overlay.cardRect();
+    check(kDesk.available.contains(card) && card.left() > overlay.tileRect().right() && card.height() > windowed.height(),
+          "游戏内提问：小方在画面外面时，卡片按屏幕排，不受 62% 限制", rectText(card));
+    overlay.setBounds(windowed.translated(60, -40));
+    check(at() == QPoint(260, 1060), "游戏内提问：窗口挪动，外面的小方跟着走", rectText(overlay.tileRect()));
+    overlay.setBounds(k2K);
+    const QRect tucked = overlay.tileRect();
+    check(k2K.contains(tucked) && tucked.left() == 0, "游戏内提问：切全屏，外面的小方收回屏幕边上", rectText(tucked));
+    overlay.setBounds(windowed);
+    check(at() == QPoint(200, 1100), "游戏内提问：退出全屏回到原处", rectText(overlay.tileRect()));
+
+    overlay.setTileCenter({5000, 5000});
+    check(overlay.tileRect().bottomRight() == kDesk.available.bottomRight(), "游戏内提问：拖过屏幕边就停在边上，不压任务栏",
+          rectText(overlay.tileRect()));
+    overlay.setBounds(k2K);
+    overlay.setTileCenter({5000, 5000});
+    check(overlay.tileRect().bottomRight() == k2K.bottomRight(), "游戏内提问：游戏全屏时可以停到任务栏那一条",
+          rectText(overlay.tileRect()));
+
+    const Screen second{QRect(2560, 0, 3840, 2160), QRect(2560, 0, 3840, 2100)};
+    HudScale::setScreensForTest({kDesk, second});
+    overlay.setBounds(windowed);
+    overlay.setTileCenter({4000, 900});
+    check(at() == QPoint(4000, 900) && overlay.tileRect().size() == side,
+          "游戏内提问：拖得到另一块屏幕，大小仍按游戏那块屏幕", rectText(overlay.tileRect()));
+    HudScale::setScreensForTest({kDesk});
+    check(kDesk.available.contains(overlay.tileRect()), "游戏内提问：那块屏幕拔掉，小方回到剩下的这块", rectText(overlay.tileRect()));
+
+    // 以前存下的 0..1 的比例，位置和原来一样
+    overlay.setTileRatio({1.0, 0.3});
+    check(overlay.tileRect() == QRect(700 + 854 - 20 - 48, 300 + 20 + qRound(392 * 0.3), 48, 48),
+          "游戏内提问：旧设置里的比例照读", rectText(overlay.tileRect()));
+
+    // 大小
+    overlay.setTileRatio(GameAskOverlay::defaultTileRatio());
+    const int narrow = overlay.cardRect().width();
+    for (const QRect &client : {k2K, QRect(100, 50, 1280, 720), QRect(0, 0, 700, 1200)}) {
+        overlay.setBounds(client);
+        check(overlay.scale() == 1.0 && overlay.tileRect().size() == side, "游戏内提问：游戏窗口变大变小，HUD 大小不变",
+              rectText(overlay.tileRect()));
+    }
+    overlay.setBounds(k2K);
+    check(narrow < overlay.cardRect().width() && overlay.cardRect().width() == 500, "游戏内提问：小窗里只收窄卡片",
+          QString::number(narrow));
+    HudScale::setScreensForTest({{QRect(0, 0, 3840, 2160), QRect(0, 0, 3840, 2100)}});
+    check(overlay.scale() == 1.5 && overlay.tileRect().width() == 72, "游戏内提问：屏幕分辨率变了，当场跟着变",
+          rectText(overlay.tileRect()));
+    HudScale::setScreensForTest({kDesk});
+
+    // 玩家自己调：小方中心不动
+    overlay.setTileCenter({900, 700});
+    wheel(overlay.tileWindow(), 120, Qt::NoModifier);
+    check(HudScale::gamePercent() == 100, "游戏内提问：没按 Ctrl 滚轮不改大小");
+    wheel(overlay.tileWindow(), 120, Qt::ControlModifier);
+    check(HudScale::gamePercent() == 105 && at() == QPoint(900, 700), "游戏内提问：Ctrl + 滚轮一格 5%，小方中心不动",
+          QStringLiteral("%1 %2").arg(HudScale::gamePercent()).arg(rectText(overlay.tileRect())));
+    wheel(overlay.cardWindow(), 120 * 20, Qt::ControlModifier);
+    check(HudScale::gamePercent() == 150 && overlay.scale() == 1.5 && at() == QPoint(900, 700),
+          "游戏内提问：在卡片上也能调，最大 150%", QString::number(HudScale::gamePercent()));
+    overlay.setTileCenter({5000, 700});
+    HudScale::setGamePercent(80);
+    HudScale::setGamePercent(150);
+    check(kDesk.available.contains(overlay.tileRect()), "游戏内提问：在屏幕边上放大，往里收", rectText(overlay.tileRect()));
+    wheel(overlay.tileWindow(), -120 * 40, Qt::ControlModifier);
+    check(HudScale::gamePercent() == 80, "游戏内提问：最小 80%", QString::number(HudScale::gamePercent()));
+    HudScale::setGamePercent(100);
+}
+
+/// 展开的途中，落在旧那一行外面的字也已经画出来了：没有一道看不见的边。
+void checkNotClipped() {
+    Anim::setEnabled(true);
+    GameAskOverlay overlay;
+    overlay.setBounds(k2K);
+    GameAskView view;
+    view.line = QStringLiteral("一");
+    overlay.setView(view);
+    overlay.setShown(true);
+    auto *flip = overlay.cardWindow()->findChild<QVariantAnimation *>(QStringLiteral("gameAskFlip"));
+    waitUntil([&] { return flip->state() != QAbstractAnimation::Running; });
+    view.card = true;
+    view.title = QStringLiteral("一步");
+    view.body = QStringLiteral("正文。").repeated(60);
+    overlay.setView(view);
+    flip->pause();
+    const QRect next = overlay.buttonRect(GameAskOverlay::Button::Next).translated(-overlay.cardWindow()->pos());
+    const auto strongest = [&](int ms) {
+        flip->setCurrentTime(ms);
+        const QImage shot = overlay.cardWindow()->grab(next).toImage();
+        int most = 0;
+        for (int y = 0; y < shot.height(); ++y)
+            for (int x = 0; x < shot.width(); ++x) most = std::max(most, qAlpha(shot.pixel(x, y)));
+        return most;
+    };
+    const int early = strongest(90), late = strongest(239);
+    check(early > 60 && early < late, "游戏内提问：卡片展开到一半，右下角的字已经在淡入，没有被切掉",
+          QStringLiteral("%1 → %2").arg(early).arg(late));
+    Anim::setEnabled(false);
+}
+
 }  // namespace
 
 void runGameAskChecks(MainWindow &window) {
+    HudScale::setScreensForTest({kDesk});
     checkTileSettles();
     checkCardFace();
+    checkPlacing();
+    checkNotClipped();
     {
         HudWindow fresh;
         const int inset = fresh.brandRect().x() - fresh.geometry().left();
@@ -486,7 +623,45 @@ void runGameAskChecks(MainWindow &window) {
           "游戏内提问：对话框不给输入框，占位处写按哪个键提问", input != nullptr ? input->placeholderText() : QString());
     check(hud->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus) && hud->belowPanel()->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus),
           "游戏内提问：对话框和它的浮层都不接受焦点");
-    check(game.contains(hud->geometry()), "游戏内提问：对话框摆在游戏画面里");
+    check(k2K.contains(hud->geometry()) && (hud->brandRect().center() - overlay->tileRect().center()).manhattanLength() <= 2,
+          "游戏内提问：对话框的 W 落在小方那里", rectText(hud->geometry()));
+    check(hud->size() == QSize(HudWindow::kWidth, HudWindow::kHeight), "游戏内提问：2K 屏幕上对话框和桌面 HUD 一样大");
+    {
+        const QPoint mark = hud->brandRect().center();
+        wheel(hud->conversation()->scrollArea()->viewport(), 240, Qt::ControlModifier);
+        check(HudScale::gamePercent() == 110 && hud->width() == 594 &&
+                  (hud->brandRect().center() - mark).manhattanLength() <= 2,
+              "游戏内提问：对话框上 Ctrl + 滚轮，当场变大，W 不动", rectText(hud->geometry()));
+        check(LauncherSettings().gameAskScale() == 110, "游戏内提问：调过的大小落盘");
+        // 人在设置页拖滑条时游戏不在前台：小方跟着改的位置也要落盘。
+        front = {};
+        ask->tracker()->poll();
+        HudScale::setGamePercent(80);
+        check(LauncherSettings().gameAskTile() == overlay->tileRatio(), "游戏内提问：游戏不在前台时调大小，位置一起落盘");
+        bringUp(902, game);
+        int least = 100;
+        for (const QLabel *label : hud->belowPanel()->findChildren<QLabel *>()) least = std::min(least, label->font().pixelSize());
+        check(least >= 12 && input->font().pixelSize() >= 12, "游戏内提问：缩到最小，字也不小于 12 像素", QString::number(least));
+        HudScale::setGamePercent(100);
+        // 拖出游戏窗口：停在哪就是哪，不出屏幕
+        const auto drag = [&](const QPoint &by) {
+            const QPointF grip(4, hud->height() / 2.0);
+            const QPointF from = hud->mapToGlobal(grip), to = from + by;
+            QMouseEvent press(QEvent::MouseButtonPress, grip, from, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(hud, &press);
+            QMouseEvent move(QEvent::MouseMove, grip + by, to, Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(hud, &move);
+            QMouseEvent release(QEvent::MouseButtonRelease, grip, to, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(hud, &release);
+        };
+        const QPoint before = hud->pos();
+        drag({1300, 100});
+        check(hud->pos() == before + QPoint(1300, 100) && !game.contains(hud->geometry()), "游戏内提问：对话框拖得出游戏窗口",
+              rectText(hud->geometry()));
+        drag({9000, 0});
+        check(k2K.contains(hud->geometry()), "游戏内提问：对话框拖不出屏幕", rectText(hud->geometry()));
+        overlay->setTileRatio(GameAskOverlay::defaultTileRatio());
+    }
     mod.socket.disconnectFromHost();
     check(waitUntil([&] { return !bridge->isConnected(key); }) && input->isReadOnly() &&
               hud->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus),
@@ -526,4 +701,13 @@ void runGameAskChecks(MainWindow &window) {
     // ---- 位置记得住 ----
     emit overlay->tileMoved(QPointF(0.25, 0.5));
     check(LauncherSettings().gameAskTile() == QPointF(0.25, 0.5), "游戏内提问：拖过的位置按比例落盘");
+    emit overlay->tileMoved(QPointF(-0.4, 1.7));
+    check(LauncherSettings().gameAskTile() == QPointF(-0.4, 1.7), "游戏内提问：画面外面的位置也落盘");
+    for (const auto &[written, read] : {std::pair{999, 150}, std::pair{0, 80}, std::pair{103, 105}, std::pair{102, 100}}) {
+        QSettings().setValue(QStringLiteral("Launcher/GameAskScale"), written);
+        check(LauncherSettings().gameAskScale() == read, "游戏内提问：存着的大小越界夹到边上，不在档上取最近一档",
+              QStringLiteral("%1 → %2").arg(written).arg(LauncherSettings().gameAskScale()));
+    }
+    QSettings().remove(QStringLiteral("Launcher/GameAskScale"));
+    check(LauncherSettings().gameAskScale() == 100, "游戏内提问：没调过是 100%");
 }
