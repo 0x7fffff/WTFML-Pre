@@ -38905,8 +38905,8 @@ Close the app using the port, or change the port in General.</translation>
     <context>
         <name>ServerConsolePage</name>
         <message>
-            <source>只筛选当前显示的行；「导出日志…」仍导出完整日志。</source>
-            <translation>Filters displayed lines only; "Export log…" still exports the full log.</translation>
+            <source>只筛选当前显示的行；「导出日志…」仍导出完整日志。不区分大小写。</source>
+            <translation>Filters displayed lines only; "Export log…" still exports the full log. Case-insensitive.</translation>
         </message>
         <message>
             <source>仅影响显示，日志本身不会减少。</source>
@@ -38919,10 +38919,6 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>保存存档、完成收尾后退出（推荐）。</source>
             <translation>Saves world data and exits cleanly (recommended).</translation>
-        </message>
-        <message>
-            <source>在此控制台中搜索…（不区分大小写）</source>
-            <translation>Search console… (case-insensitive)</translation>
         </message>
         <message>
             <source>导出日志…</source>
@@ -38947,6 +38943,10 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>%1 · 服务端控制台</source>
             <translation>%1 · Server Console</translation>
+        </message>
+        <message>
+            <source>搜索日志</source>
+            <translation>Search logs…</translation>
         </message>
         <message>
             <source>此窗口显示本次运行的服务端日志。关闭窗口后，服务端会继续运行。</source>
