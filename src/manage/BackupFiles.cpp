@@ -507,6 +507,39 @@ bool matchesBackupPrefix(const QString &fileName, const QString &prefix) {
     return QDateTime::fromString(stamp, QStringLiteral("yyyy-MM-dd-HHmmss")).isValid();
 }
 
+ParsedBackupName parseBackupFileName(const QString &fileName, const QString &prefix) {
+    ParsedBackupName out;
+    if (!fileName.startsWith(prefix, Qt::CaseInsensitive) ||
+        !fileName.endsWith(QLatin1String(".zip"), Qt::CaseInsensitive)) {
+        return out;
+    }
+    QString rest = fileName.mid(prefix.size()).chopped(4);
+    const int markLength = safetyMarkLength(rest);
+    out.safety = markLength > 0;
+    if (out.safety) rest.remove(0, markLength);
+    // 时间戳定宽：`yyyy-MM-dd-HHmmss` 正好 19 个字符，后面跟的才是事务号 / 撞名后缀。
+    // 逐字比回去（而不是只问 isValid()）：`fromString` 认得宽，13 月、25 点这类也
+    // 不能当成一份"认得出"的备份。
+    static const QString kStamp = QStringLiteral("yyyy-MM-dd-HHmmss");
+    if (rest.size() < kStamp.size()) return out;
+    const QString stampText = rest.left(kStamp.size());
+    const QDateTime stamp = QDateTime::fromString(stampText, kStamp);
+    if (!stamp.isValid() || stamp.toString(kStamp) != stampText) return out;
+    QString tail = rest.mid(kStamp.size());
+    if (!tail.isEmpty()) {
+        // 后缀只有两种来路：原地升级拼的 `-<事务号>`、`writeBackup()` 同秒撞名的 `-<N>`。
+        // 事务号本身就是 `[A-Za-z0-9-]{1,80}`（见 InstanceUpgrade 的 validate），撞名那一段
+        // 是 2–999 的纯数字，都落在这条形状里；不拆开认，免得 `-<数字>` 结尾的事务号被当
+        // 成撞名后缀（认错了会把它归到别的事务头上）。
+        static const QRegularExpression suffixShape(QStringLiteral("^-[A-Za-z0-9-]{1,80}$"));
+        if (!suffixShape.match(tail).hasMatch()) return out;
+        out.suffix = tail.mid(1);
+    }
+    out.stamp = stamp;
+    out.matched = true;
+    return out;
+}
+
 QList<FileRecord> collectFiles(const QString &rootDir, const QStringList &excludeTop,
                                QString *problemOut, const std::function<bool()> &cancelled) {
     if (problemOut != nullptr) {
