@@ -778,7 +778,10 @@ void HudWindow::leaveGame() {
     syncState();
 }
 
-QRect HudWindow::brandRect() const { return QRect(mapToGlobal(m_brand->pos()), m_brand->size()); }
+QRect HudWindow::brandRect() const {
+    layout()->activate();  // 从没显示过的窗口还没排版，W 停在 (0, 0)：量出来少一个左内边距
+    return QRect(mapToGlobal(m_brand->pos()), m_brand->size());
+}
 
 void HudWindow::nudgeInside(int extra) {
     const QRect avail = room().adjusted(8, 8, -8, -8);  // 和 PopupPlacement 留一样的边

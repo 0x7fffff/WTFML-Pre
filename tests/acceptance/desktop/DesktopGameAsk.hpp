@@ -18,6 +18,7 @@
 
 #include <QApplication>
 #include <QElapsedTimer>
+#include <QEnterEvent>
 #include <QImage>
 #include <QJsonArray>
 #include <QLineEdit>
@@ -349,7 +350,8 @@ inline void runShots(QApplication &app, MainWindow &window, const QString &backg
     s.take("pack", "02-小方-思考", mood(Mood::Thinking, QStringLiteral("查游戏里的配方…")));
     thinkStrip(s, mood(Mood::Thinking, {}));
     s.take("dark", "03-小方-出错", mood(Mood::Failed, QStringLiteral("网络连接超时，请稍候再试。")));
-    s.take("snow", "04-小方-等确认", mood(Mood::Confirm, QStringLiteral("需要确认，点击小方查看")));
+    s.take("snow", "03b-小方-出错-雪地", mood(Mood::Failed, QStringLiteral("网络连接超时，请稍候再试。")));
+    s.take("snow", "04-小方-等确认", mood(Mood::Confirm, QStringLiteral("需要确认，请按 Esc 后点击小方")));
     s.take("day", "05-卡片-第1步带结论", stepView(0));
     s.take("pack", "06-卡片-合成表-有图标", stepView(1));
     s.take("pack", "07-卡片-合成表-写名字", shieldView());
@@ -381,6 +383,33 @@ inline void runShots(QApplication &app, MainWindow &window, const QString &backg
     dialogShot(s, "pack", "11-对话框", QStringLiteral("`"));
     morphStrip(s, "12-胶囊变小方");
     s.take("small", "13-小窗854x480", stepView(1));
+    {
+        GameAskView list = stepView(1);
+        list.title = QStringLiteral("列表的圆点与编号");
+        list.body = QStringLiteral("按顺序做：\n1. 用沙子在熔炉里烧出 5 块玻璃，燃料用煤炭或木炭都可以。\n"
+                                   "2. 击败凋灵，拿到下界之星。\n\n10. 两位数的编号不越出左边界。\n\n"
+                                   "- 黑曜石要用钻石镐开采，换别的镐挖掉了什么也不掉。\n- 玻璃可以换成染色玻璃。");
+        list.recipes.clear();
+        s.take("pack", "20-卡片-列表的圆点与编号", list);
+        GameAskView tall = stepView(0);
+        tall.title = QStringLiteral("结论超过两行");
+        tall.summary = QStringLiteral("信标要用下界之星，得先击败凋灵；凋灵要用 4 块灵魂沙和 3 个凋灵骷髅头颅召唤，"
+                                      "头颅掉得很少，建议带抢夺附魔的剑去下界要塞多刷几轮，再准备好药水和弓箭。");
+        tall.source = QStringLiteral("游戏内配方；Minecraft Wiki《信标》《凋灵》《下界之星》《下界要塞》");
+        s.take("day", "21-卡片-结论超过两行", tall);
+        tall.title = QStringLiteral("小窗里放不下");
+        s.take("small", "22-小窗-右键是向下滚动", tall);
+    }
+    // 半透明底在四种背景上都要读得清：整合包、雪地是 06、08b，这里补白天、夜里，再拍鼠标移上去。
+    s.take("day", "23-卡片-合成表-白天", stepView(1));
+    s.take("dark", "24-卡片-合成表-夜里", stepView(1));
+    {
+        QEnterEvent enter({}, {}, {});
+        QApplication::sendEvent(s.overlay.cardWindow(), &enter);
+        s.take("day", "25-卡片-鼠标移上去", stepView(1));
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(s.overlay.cardWindow(), &leave);
+    }
     s.theme("emerald");
     s.take("day", "14-浅色主题-小方与卡片", stepView(0));
     s.overlay.setShown(false);

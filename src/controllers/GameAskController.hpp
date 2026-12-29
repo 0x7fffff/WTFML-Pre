@@ -128,5 +128,7 @@ private:
     bool m_awaitUser = false;    ///< 还没见到这一轮自己的那条用户消息
     bool m_streamed = false;
     bool m_confirming = false;
+    bool m_looked = false;       ///< 这一轮查过东西
     QString m_text, m_error, m_notice, m_tool;
+    QString m_textAtTool;        ///< 上一次工具状态变化时已经写出的正文
 };

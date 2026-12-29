@@ -12,6 +12,9 @@ void runAgentMarkdownTests() {
         const QString html = AgentMarkdown::toHtml(QStringLiteral("先查：\n1. 看日志\n2. 换版本\n- 备注"));
         check(html.contains(QStringLiteral("<ol><li>看日志</li><li>换版本</li></ol><ul><li>备注</li></ul>")),
               "Markdown：有序列表成 <ol>，和无序列表交替时各自闭合", html);
+        const QString split = AgentMarkdown::toHtml(QStringLiteral("1. 甲\n\n2. 乙"));
+        check(split.contains(QStringLiteral("<ol><li>甲</li></ol><ol start=\"2\"><li>乙</li></ol>")),
+              "Markdown：空行隔开的编号接着排", split);
     }
     {
         const QString html = AgentMarkdown::toHtml(QStringLiteral("<script>alert(1)</script>"));

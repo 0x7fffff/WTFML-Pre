@@ -159,10 +159,47 @@ void checkTileSettles() {
     Anim::setEnabled(false);
 }
 
+/// 正文放不下时的右键，和卡片底的深浅。
+void checkCardFace() {
+    GameAskOverlay overlay;
+    overlay.setBounds(QRect(0, 0, 854, 480));
+    GameAskView view;
+    view.card = true;
+    view.body = QStringLiteral("很长的正文。").repeated(80);
+    view.writing = true;
+    view.nextEnabled = false;
+    overlay.setView(view);
+    overlay.setShown(true);
+    const auto next = [&] { return overlay.buttonRect(GameAskOverlay::Button::Next); };
+    check(!next().isEmpty(), "游戏内提问：写到一半还能往下滚时右键可用");
+    for (int i = 0; i < 20 && overlay.scrollBody(1); ++i) {}
+    check(next().isEmpty(), "游戏内提问：滚到头、下一步还没写时右键不可用");
+    QWidget *card = overlay.cardWindow();
+    const auto backing = [&] {  // 左缘中间那一点只有底色
+        const QRect face = overlay.cardRect().translated(-card->pos());
+        const QImage shot = card->grab().toImage();
+        return shot.pixelColor((QPointF(face.left() + 2, face.center().y()) * shot.devicePixelRatio()).toPoint()).alpha();
+    };
+    const int resting = backing();
+    QEnterEvent enter({}, {}, {});
+    QApplication::sendEvent(card, &enter);
+    const int hovered = backing();
+    QEvent leave(QEvent::Leave);
+    QApplication::sendEvent(card, &leave);
+    check(qAbs(resting - 128) <= 2 && qAbs(hovered - 204) <= 2 && backing() == resting,
+          "游戏内提问：卡片底平时五成，鼠标在上面八成，移开退回", QStringLiteral("%1 / %2").arg(resting).arg(hovered));
+}
+
 }  // namespace
 
 void runGameAskChecks(MainWindow &window) {
     checkTileSettles();
+    checkCardFace();
+    {
+        HudWindow fresh;
+        const int inset = fresh.brandRect().x() - fresh.geometry().left();
+        check(inset > 0, "游戏内提问：没显示过的对话框也量得准 W 的位置", QString::number(inset));
+    }
     using Mood = GameAskView::Mood;
     using Button = GameAskOverlay::Button;
     using Turn = GameAskView::Turn;
@@ -231,6 +268,9 @@ void runGameAskChecks(MainWindow &window) {
     mod.ask(QStringLiteral("信标怎么做"));
     check(waitUntil([&] { return model->starts == startsBefore + 1; }) && view().mood == Mood::Thinking && !view().line.isEmpty(),
           "游戏内提问：提问后小方转为思考，旁边一行状态", view().line);
+    emit agent->hudToolStatus(QStringLiteral("查游戏里的配方…"));
+    emit agent->hudToolStatus(QString());
+    check(view().line == QStringLiteral("查询完成，正在整理…"), "游戏内提问：查完之后等模型时写明", view().line);
     auto *think = overlay->tileWindow()->findChild<QVariantAnimation *>(QStringLiteral("gameAskThink"));
     check(think != nullptr && (think->state() == QAbstractAnimation::Running) == Anim::enabled(), "游戏内提问：思考时小方在动");
     if (think != nullptr) {
