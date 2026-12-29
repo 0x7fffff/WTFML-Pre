@@ -661,7 +661,7 @@ add_mw_module(mw_check_hud modules/MwHudChecks.cpp MwHudChecks)
 target_sources(mw_check_hud_case PRIVATE GameAskChecks.cpp)
 # 联机：真 MainWindow + 假网络引擎，页面、命令、确认框、剪贴板和退出确认。
 add_mw_module(mw_check_multiplayer modules/MwMultiplayerCheck.cpp MwMultiplayerCheck)
- add_mw_module(mw_check_high_speed_download modules/MwHighSpeedDownloadCheck.cpp MwHighSpeedDownloadCheck)
+add_mw_module(mw_check_high_speed_download modules/MwHighSpeedDownloadCheck.cpp MwHighSpeedDownloadCheck)
 target_sources(mw_check_high_speed_download_case PRIVATE DownloadBatchChecks.cpp)
 add_mw_module(mw_check_download_retry modules/MwDownloadRetryCheck.cpp MwDownloadRetryCheck)
 target_sources(mw_check_download_retry_case PRIVATE RequestBudgetChecks.cpp)
