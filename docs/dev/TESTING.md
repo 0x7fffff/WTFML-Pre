@@ -71,6 +71,8 @@ exe 在 `build/verification-mingw13/WTFMinecraftLauncher.exe`，改完代码重�
 | `-RunnerMode` | `Auto` | `Compact` 把专用 UI/集成测试程序合并链接（完整分区运行时更省链接），`Standalone` 关闭；对应 CMake 选项 `-DWTFML_COMPACT_TEST_RUNNERS=ON/OFF`，默认 OFF |
 | `-NoBuild` / `-ListOnly` | 关 | 跳过构建 / 只列测试 |
 
+`-TestTimeoutSeconds` 上限 900 秒，本机跑完全部 68 组测试超过这个上限（2026-12-29 实测只跑到 60/68 就到点），全量验证要按 `ci-app`、`ci-core`、`ci-ui`、`ci-integration` 四套分开跑。
+
 ### 直接用 CMake preset
 
 `CMakePresets.json` 里有四个配置、四个构建和三个测试 preset：
