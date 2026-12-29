@@ -417,6 +417,23 @@ void AgentController::onInstanceMenuRequested() {
     m_page->showInstanceMenu(options, selected);
 }
 
+void AgentController::onInstanceSummaryRequested() {
+    if (m_page == nullptr || m_overlay == nullptr || !AgentSettings::strictEgress()) return;
+    const QString sessionId = m_session.meta.id;
+    const QString instanceId = lockedClientId();
+    const QString summary = lockedInstanceSummary();
+    if (summary.isEmpty()) {
+        m_page->showNotice(tr("无法读取关联实例的概况。"));
+        return;
+    }
+    // 把预览过的原文放进草稿，允许逐项删改。取消或切换会话都不改输入框。
+    if (!InlineMessage::question(m_overlay, tr("预览实例概况"), summary,
+                                 tr("加入输入框"), tr("取消"), false)) return;
+    if (m_page == nullptr || sessionId != m_session.meta.id || instanceId != lockedClientId()) return;
+    m_page->composer()->appendPlainText(summary);
+    m_page->composer()->setFocus();
+}
+
 void AgentController::onInstanceChosen(const QString &key) {
     if (m_page == nullptr) return;
     if (m_loop->busy() || !m_session.pendingApproval.isEmpty()) {
@@ -620,6 +637,6 @@ QString AgentController::lockedInstanceSummary() const {
     if (facts.usedJavaMajor > 0) {
         parts.append(QStringLiteral("javaInUse=%1").arg(facts.usedJavaMajor));
     }
-    // 固定英文、不走翻译：这一行只进 `modelContext`，不进用户气泡（同 `orphanTransactionNotice`）。
+    // 标准模式写入 modelContext，严格模式预览同一份英文原文。
     return QStringLiteral("Locked instance: %1.").arg(parts.join(QStringLiteral(", ")));
 }

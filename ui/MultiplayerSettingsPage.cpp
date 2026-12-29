@@ -89,6 +89,11 @@ MultiplayerSettingsPage::MultiplayerSettingsPage(QWidget *parent) : QDialog(pare
     m_maxPlayers->setRange(2, 32);
     InputSizing::shortValue(m_maxPlayers, 0);
     room->addRow({tr("默认人数上限"), {}, {}, Placement::Natural, {}}, Theme::makeNumberStepper(room, m_maxPlayers, 56));
+    m_broadcastWorldName = new ToggleSwitch(room);
+    m_broadcastWorldName->setObjectName(QStringLiteral("multiplayerBroadcastWorldName"));
+    m_broadcastWorldName->setAccessibleName(tr("广播真实世界名"));
+    room->addRow({tr("广播真实世界名"), tr("作为房客时，同一局域网内的其他设备也能看到房主的世界名。"),
+                  {}, Placement::Natural, {}}, m_broadcastWorldName);
     m_autoClose = new ToggleSwitch(room);
     m_autoClose->setObjectName(QStringLiteral("multiplayerAutoClose"));
     m_autoClose->setAccessibleName(tr("游戏退出后关闭房间"));
@@ -138,6 +143,7 @@ MultiplayerSettingsPage::MultiplayerSettingsPage(QWidget *parent) : QDialog(pare
 
     for (QPushButton *b : std::as_const(m_access)) connect(b, &QPushButton::clicked, this, &MultiplayerSettingsPage::commit);
     connect(m_maxPlayers, &QSpinBox::valueChanged, this, &MultiplayerSettingsPage::commit);
+    connect(m_broadcastWorldName, &QAbstractButton::toggled, this, &MultiplayerSettingsPage::commit);
     connect(m_autoClose, &QAbstractButton::toggled, this, &MultiplayerSettingsPage::commit);
     connect(m_node, &QLineEdit::editingFinished, this, &MultiplayerSettingsPage::commit);
     connect(m_ports, &QLineEdit::editingFinished, this, &MultiplayerSettingsPage::commit);
@@ -151,6 +157,7 @@ Network::MultiplayerConfig MultiplayerSettingsPage::config() const {
     Network::MultiplayerConfig config;
     config.defaultAccessMode = m_access.last()->isChecked() ? QStringLiteral("approval") : QStringLiteral("code");
     config.defaultMaxPlayers = m_maxPlayers->value();
+    config.broadcastWorldName = m_broadcastWorldName->isChecked();
     config.autoCloseOnGameExit = m_autoClose->isChecked();
     const QString node = m_node->text().trimmed();
     config.discoveryNode = node.isEmpty() ? QStringLiteral("auto") : node;
@@ -176,9 +183,11 @@ void MultiplayerSettingsPage::showText(QLineEdit *edit, QLabel *problem, const Q
 
 void MultiplayerSettingsPage::setConfig(const Network::MultiplayerConfig &config) {
     const QSignalBlocker blockMax(m_maxPlayers);
+    const QSignalBlocker blockBroadcast(m_broadcastWorldName);
     const QSignalBlocker blockClose(m_autoClose);
     m_access.at(config.defaultAccessMode == QLatin1String("approval") ? 1 : 0)->setChecked(true);
     m_maxPlayers->setValue(config.defaultMaxPlayers);
+    m_broadcastWorldName->setChecked(config.broadcastWorldName);
     m_autoClose->setChecked(config.autoCloseOnGameExit);
     showText(m_node, m_nodeProblem, config.discoveryNode == QLatin1String("auto") ? QString() : config.discoveryNode,
              tr("地址应以 http:// 或 https:// 开头，当前使用内置节点。"));

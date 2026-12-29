@@ -88,9 +88,8 @@ public:
     /// 认不出 access 时返回 false。文字字段截到 64 个字符并去掉控制字符。
     static bool decodeRoom(const QByteArray &body, GuestAccess *access, SharedRoom *room);
 
-    /// 本机的 machine_id：按硬件标识和启动器目录派生的稳定串，不暴露硬件标识。协议要求各端唯一，
-    /// 同一台机器上的两份启动器也不同。
-    static QString localMachineId();
+    /// 同一安装在同一房间重连时保持不变，便于去重和沿用房主的准入决定。
+    static QString localMachineId(const QString &roomScope);
 
     static constexpr quint8 kStatusOk = 0;
     static constexpr quint8 kStatusServerNotReady = 32;
@@ -205,6 +204,7 @@ private:
     quint16 m_serverPort = 0;
     SourceLookup m_lookup;
     SharedRoom m_room;
+    QByteArray m_profileSalt;  ///< 房间服务启动时生成，向成员展示的标识仅在此房间内一致。
     int m_maxGuests = 0;
     bool m_requireApproval = false;
     QHash<quint64, Session> m_sessions;

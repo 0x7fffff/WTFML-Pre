@@ -299,7 +299,9 @@ private:
     void onPin(const QString &sessionId, bool pinned);
     void onDelete(const QString &sessionId);
     void onEncryptToggled(bool encrypted);
+    void onStorageHistoryRequested();
     void onInstanceMenuRequested();
+    void onInstanceSummaryRequested();
     void onInstanceChosen(const QString &instanceId);
     void onExport(const QString &sessionId);
     AgentInstanceInfo homeInstance() const;

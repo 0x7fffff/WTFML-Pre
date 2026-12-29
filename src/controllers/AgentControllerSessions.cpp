@@ -489,11 +489,44 @@ void AgentController::onEncryptToggled(bool encrypted) {
     m_session.meta.encrypted = encrypted;
     if (m_page != nullptr) {
         m_page->setEncryptionChecked(encrypted);
-        m_page->showNotice(encrypted ? QCoreApplication::translate("AgentController", "本会话已加密存储（绑定当前 Windows 用户）")
-                                     : QCoreApplication::translate("AgentController", "此会话改为明文存储"));
+        m_page->showNotice(encrypted ? QCoreApplication::translate("AgentController", "正文已加密，绑定当前 Windows 用户。历史附件、快照及日志可在「存储范围与迁移」中处理。")
+                                     : QCoreApplication::translate("AgentController", "当前正文和新附件改为明文，历史附件、快照与日志保持原样。"));
     }
     refreshSessions();
 }
+
+void AgentController::onStorageHistoryRequested() {
+    if (m_overlay == nullptr || m_session.meta.id.isEmpty()) return;
+    const QString id = m_session.meta.id;
+    const QString title = tr("存储范围与迁移");
+    const QString scope = tr("正文随开关重写，标题和时间始终为明文。\n"
+                             "新附件和新快照随开关存储。旧附件和旧快照需单独迁移。\n"
+                             "日志文件不加密。开启后新消息只记摘要，旧日志仍可能含消息片段。");
+    if (!m_session.meta.encrypted) {
+        InlineMessage::information(m_overlay, title, scope + tr("\n先开启加密存储，即可迁移此会话的历史数据。"));
+        return;
+    }
+    if (m_loop->busy()) {
+        InlineMessage::information(m_overlay, title, scope + tr("\n请等当前回复结束后再迁移。"));
+        return;
+    }
+    bool clearLogs = false;
+    const int choice = InlineMessage::ask(
+        m_overlay, MessageKind::Question, title, scope,
+        {tr("迁移历史数据"), tr("取消")}, 1, -1, false,
+        tr("迁移会用当前 Windows 用户加密此会话的旧附件和恢复快照。保留原有恢复点。"),
+        tr("迁移成功后删除该会话的新旧日志，无法撤销"), &clearLogs);
+    if (choice != 0 || m_session.meta.id != id || !m_session.meta.encrypted || m_loop->busy()) return;
+    QString problem;
+    if (!m_store.encryptHistory(id, clearLogs, &problem)) {
+        InlineMessage::warning(m_overlay, title, problem);
+        return;
+    }
+    if (m_page != nullptr)
+        m_page->showNotice(clearLogs ? tr("历史附件和快照已加密，旧日志已清除。")
+                                     : tr("历史附件和快照已加密，旧日志已保留。"));
+}
+
 
 bool AgentController::deleteSessionForTest(const QString &sessionId) {
     if (sessionId.isEmpty()) return false;

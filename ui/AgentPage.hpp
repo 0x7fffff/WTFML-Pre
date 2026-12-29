@@ -155,8 +155,10 @@ signals:
     /// 流中断后点「继续」：控制器保留已收到的正文再发一轮，模型从断点接着写。
     void continueRequested(const QString &messageId);
     void encryptToggled(bool encrypted);
+    void storageHistoryRequested();
     /// 点了「实例」胶囊：控制器回一句 showInstanceMenu()。
     void instanceChipRequested();
+    void instanceSummaryRequested();
     /// 在实例下拉里选了一项；空串 = 跟随主页。
     void instanceChosen(const QString &instanceId);
     void approvalAllowed(const QString &approvalId);

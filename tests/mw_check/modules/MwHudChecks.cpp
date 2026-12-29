@@ -179,6 +179,11 @@ int MwHudChecks(QApplication &app) {
         seed.setHudAnchor(QPoint(-99999, -99999));
     }
 
+    // MainWindow 构造时会获取游戏版本清单。给测试窗口接上本机接口，关闭每日一言。
+    FakeNetwork startupNetwork;
+    if (!startupNetwork.start()) return 2;
+    installFakeNetworkSettings(startupNetwork);
+    QSettings().setValue(QStringLiteral("Launcher/DailyQuote"), false);
     MainWindow window;
     HudWindow *hud = window.hudWindow();
     OverlayHost *overlay = window.ui()->overlay();
@@ -1232,5 +1237,7 @@ int MwHudChecks(QApplication &app) {
 
     window.expandToFull();
     settle();
+    check(startupNetwork.hits.value(QStringLiteral("/version_manifest_v2.json")) > 0,
+          "#521 窗口启动时从本机模拟服务获取版本列表");
     return 0;
 }

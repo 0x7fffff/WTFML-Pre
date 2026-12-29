@@ -78,15 +78,6 @@ void openFileLocked(const QString &logsDir) {
     }
 }
 
-QString maskProxyText(const QString &text) {
-    const QUrl url(text);
-    if (url.isValid() && !url.host().isEmpty()) {
-        return DownloadDiag::safeUrl(url);
-    }
-    // `host:port` / 纯主机名：不按 URL 解，原样返回（这种写法里通常没有凭据）。
-    return text;
-}
-
 QString proxyText(const QNetworkProxy &proxy) {
     QString type;
     switch (proxy.type()) {
@@ -97,15 +88,11 @@ QString proxyText(const QNetworkProxy &proxy) {
     case QNetworkProxy::HttpCachingProxy: type = QStringLiteral("http-caching"); break;
     case QNetworkProxy::FtpCachingProxy: type = QStringLiteral("ftp-caching"); break;
     }
-    return QStringLiteral("%1 %2:%3%4")
-        .arg(type, proxy.hostName())
-        .arg(proxy.port())
-        .arg(proxy.user().isEmpty() ? QString() : QStringLiteral(" user=%1").arg(proxy.user()));
+    return type;
 }
 
 QString envText(const char *name) {
-    const QString value = qEnvironmentVariable(name);
-    return value.isEmpty() ? QStringLiteral("(unset)") : maskProxyText(value);
+    return qEnvironmentVariableIsEmpty(name) ? QStringLiteral("(unset)") : QStringLiteral("(set)");
 }
 
 }  // namespace

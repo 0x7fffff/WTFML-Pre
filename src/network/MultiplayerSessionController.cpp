@@ -16,6 +16,7 @@
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QScopedValueRollback>
 #include <QTcpSocket>
 #include <QTimer>
@@ -271,6 +272,8 @@ void MultiplayerSessionController::beginSession(SessionRole role, const QString 
     clearSession();
     m_playerName = playerName;
     m_room.role = role;
+    m_logStartedAt = QDateTime::currentDateTimeUtc();
+    m_broadcastWorldName = loadConfig().broadcastWorldName;
     m_members = {selfMember()};
     m_peakMembers = 1;
 }
@@ -283,6 +286,9 @@ void MultiplayerSessionController::clearSession() {
     clearRequests();
     m_room = {};
     m_roomId.clear();
+    m_log.clear();
+    m_logStartedAt = {};
+    m_error = {};
     m_members.clear();
     m_peakMembers = 0;
     m_joinTimer->stop();
@@ -819,9 +825,15 @@ void MultiplayerSessionController::enterGuestActive(quint16 localPort) {
     updateMembers();
 }
 
+void MultiplayerSessionController::setBroadcastWorldName(bool enabled) {
+    m_broadcastWorldName = enabled;
+    if (m_room.role == SessionRole::Guest && sessionLive()) refreshBeacon();
+}
+
 void MultiplayerSessionController::refreshBeacon() {
     const quint16 localPort = m_room.localAddress.section(QLatin1Char(':'), 1).toUShort();
-    const QString name = m_room.worldName.isEmpty() ? tr("WTFML 联机房间") : m_room.worldName;
+    const QString name = m_broadcastWorldName && !m_room.worldName.isEmpty()
+                             ? m_room.worldName : tr("WTFML 联机房间");
     if (localPort == 0 || !m_room.hostReady) {
         stopBeacon();
         return;
@@ -1081,6 +1093,19 @@ void MultiplayerSessionController::probeNetwork() {
 }
 
 QString MultiplayerSessionController::diagnosticsSummary() const {
+    const auto snapshot = m_manager->snapshot();
+    const QString scope = m_logStartedAt.isValid()
+                              ? tr("单个房间，从 %1 至 %2")
+                                    .arg(m_logStartedAt.toString(Qt::ISODate),
+                                         QDateTime::currentDateTimeUtc().toString(Qt::ISODate))
+                              : tr("未进入房间，生成于 %1").arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+    return QStringLiteral("WTFML · %1\nstate=%2 role=%3 error=%4\nmembers=%5 p2p=%6 relay=%7\n")
+        .arg(scope, SessionStateMachine::stateKey(state()), roleKey(m_room.role),
+             SessionStateMachine::errorKey(m_error.code))
+        .arg(m_members.size()).arg(snapshot.p2pPeers).arg(snapshot.relayActive ? 1 : 0);
+}
+
+QString MultiplayerSessionController::diagnosticDetails() const {
     const NetworkSnapshot snapshot = m_manager->snapshot();
     QString summary;
     summary += QStringLiteral("state=%1 role=%2 engine=easytier version=%3\n")
@@ -1096,7 +1121,7 @@ QString MultiplayerSessionController::diagnosticsSummary() const {
             summary += QStringLiteral("nat=%1(%2)\n").arg(member.virtualIp, member.natType);
         }
     }
-    return summary;
+    return masked(summary + QStringLiteral("\n--- log ---\n") + m_log.join(QLatin1Char('\n')));
 }
 
 void MultiplayerSessionController::appendLog(const QString &line) {
@@ -1130,25 +1155,13 @@ MultiplayerErrorCode MultiplayerSessionController::engineFailureCode() const {
                                        : MultiplayerErrorCode::CoreNotFound;
 }
 
-bool MultiplayerSessionController::exportLogs(const QString &directory, QString *problem) {
-    if (directory.isEmpty()) {
-        if (problem) *problem = tr("导出目录为空");
-        return false;
-    }
-    if (!QDir().mkpath(directory)) {
-        if (problem) *problem = tr("导出目录不可用：%1").arg(directory);
-        return false;
-    }
-    QFile file(QDir(directory).filePath(QStringLiteral("multiplayer.log")));
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+bool MultiplayerSessionController::writeDiagnosticLog(const QString &path, const QString &snapshot, QString *problem) {
+    QSaveFile file(path);
+    const QByteArray bytes = snapshot.toUtf8();
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
         if (problem) *problem = tr("日志写入失败：%1").arg(file.errorString());
         return false;
     }
-    file.write("# WTFML multiplayer diagnostics\n");
-    file.write(masked(diagnosticsSummary()).toUtf8());
-    file.write("\n--- log ---\n");
-    for (const QString &line : m_log) file.write(masked(line).toUtf8() + '\n');
-    file.close();
     return true;
 }
 

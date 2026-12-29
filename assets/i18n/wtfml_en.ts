@@ -1199,14 +1199,6 @@ Retry later, or set "Image input" to "Supported" in API and model settings.</tra
             <translation>Files are being saved and can't be stopped safely; chat wasn't deleted.</translation>
         </message>
         <message>
-            <source>本会话已加密存储（绑定当前 Windows 用户）</source>
-            <translation>This chat is encrypted (bound to the current Windows user).</translation>
-        </message>
-        <message>
-            <source>此会话改为明文存储</source>
-            <translation>This chat is now stored in plain text.</translation>
-        </message>
-        <message>
             <source>无可用的 API Key，请先在设置中配置。</source>
             <translation>No API key available. Configure one in Settings first.</translation>
         </message>
@@ -1285,6 +1277,18 @@ First part:
             <translation>InstanceUnavailable: The locked instance folder doesn't exist.</translation>
         </message>
         <message>
+            <source>无法读取关联实例的概况。</source>
+            <translation>Could not read the linked instance summary.</translation>
+        </message>
+        <message>
+            <source>预览实例概况</source>
+            <translation>Preview instance summary</translation>
+        </message>
+        <message>
+            <source>加入输入框</source>
+            <translation>Add to draft</translation>
+        </message>
+        <message>
             <source>有待确认或执行中的操作，暂不能切换实例。</source>
             <translation>Can't switch instances while an action is pending approval or running.</translation>
         </message>
@@ -1319,6 +1323,58 @@ First part:
         <message>
             <source>将删除本会话的正文、恢复快照、附件、缓存、artifacts、关联事务、工作区和日志；文件维护备份会保留。确认删除？</source>
             <translation>Deletes this chat's messages, recovery snapshots, attachments, cache, artifacts, linked transactions, workspaces, and logs; file maintenance backups are kept. Delete this chat?</translation>
+        </message>
+        <message>
+            <source>正文已加密，绑定当前 Windows 用户。历史附件、快照及日志可在「存储范围与迁移」中处理。</source>
+            <translation>The conversation is encrypted for this Windows user. Use Storage and migration to manage earlier attachments, snapshots, and logs.</translation>
+        </message>
+        <message>
+            <source>当前正文和新附件改为明文，历史附件、快照与日志保持原样。</source>
+            <translation>The conversation and new attachments are now saved as plain text. Earlier attachments, snapshots, and logs are unchanged.</translation>
+        </message>
+        <message>
+            <source>存储范围与迁移</source>
+            <translation>Storage and migration</translation>
+        </message>
+        <message>
+            <source>正文随开关重写，标题和时间始终为明文。
+新附件和新快照随开关存储。旧附件和旧快照需单独迁移。
+日志文件不加密。开启后新消息只记摘要，旧日志仍可能含消息片段。</source>
+            <translation>The switch rewrites the current conversation. Titles and timestamps remain in plain text.
+New attachments and snapshots follow the switch. Migrate earlier ones separately.
+Log files are unencrypted. With encryption on, new message text is logged as a hash. Earlier logs may still contain excerpts.</translation>
+        </message>
+        <message>
+            <source>
+先开启加密存储，即可迁移此会话的历史数据。</source>
+            <translation>
+Enable encryption first to migrate this chat’s history.</translation>
+        </message>
+        <message>
+            <source>
+请等当前回复结束后再迁移。</source>
+            <translation>
+Wait for the reply to finish before migrating.</translation>
+        </message>
+        <message>
+            <source>迁移历史数据</source>
+            <translation>Migrate history</translation>
+        </message>
+        <message>
+            <source>迁移会用当前 Windows 用户加密此会话的旧附件和恢复快照。保留原有恢复点。</source>
+            <translation>Encrypt earlier attachments and snapshots for this Windows user. Existing recovery points will be preserved.</translation>
+        </message>
+        <message>
+            <source>迁移成功后删除该会话的新旧日志，无法撤销</source>
+            <translation>Permanently delete this chat’s current and previous logs after migration</translation>
+        </message>
+        <message>
+            <source>历史附件和快照已加密，旧日志已清除。</source>
+            <translation>Earlier attachments and snapshots encrypted. Old logs deleted.</translation>
+        </message>
+        <message>
+            <source>历史附件和快照已加密，旧日志已保留。</source>
+            <translation>Earlier attachments and snapshots encrypted. Old logs retained.</translation>
         </message>
         <message>
             <source>导出失败</source>
@@ -1421,6 +1477,10 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>MCP 服务器</source>
             <translation>MCP servers</translation>
+        </message>
+        <message>
+            <source>无法读取附件「%1」，本轮没有发送该附件。</source>
+            <translation>Could not read “%1”. This attachment was omitted from the request.</translation>
         </message>
         <message>
             <source>不发送</source>
@@ -1605,10 +1665,6 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>发送</source>
             <translation>Send</translation>
-        </message>
-        <message>
-            <source>有附件读不到，本轮没有发给模型。</source>
-            <translation>Some attachments couldn't be read and weren't sent this turn.</translation>
         </message>
         <message>
             <source>按你的设置处理</source>
@@ -5158,10 +5214,6 @@ Location: %4
             <translation>Encrypted storage</translation>
         </message>
         <message>
-            <source>标题和时间仍为明文。</source>
-            <translation>Title and timestamps remain in plain text.</translation>
-        </message>
-        <message>
             <source>导出…</source>
             <translation>Export…</translation>
         </message>
@@ -5188,6 +5240,14 @@ Location: %4
         <message>
             <source>显示更早的消息</source>
             <translation>Show earlier messages</translation>
+        </message>
+        <message>
+            <source>开关控制当前正文和新附件。标题和时间仍为明文，历史附件、快照和日志保持原样。</source>
+            <translation>This switch controls the conversation and new attachments. Titles and timestamps remain in plain text. Earlier attachments, snapshots, and logs are unchanged.</translation>
+        </message>
+        <message>
+            <source>存储范围与迁移…</source>
+            <translation>Storage and migration…</translation>
         </message>
         <message>
             <source>Ctrl+End 回到最新消息</source>
@@ -5256,6 +5316,10 @@ Location: %4
         <message>
             <source>跟随主页</source>
             <translation>Follow Home</translation>
+        </message>
+        <message>
+            <source>预览实例概况…</source>
+            <translation>Preview instance summary…</translation>
         </message>
         <message>
             <source>取消固定</source>
@@ -6037,6 +6101,30 @@ Start a new chat for each separate problem.</translation>
             <translation>Can't delete old chat body: %1</translation>
         </message>
         <message>
+            <source>请先开启当前会话的加密存储。</source>
+            <translation>Enable encryption for this chat first.</translation>
+        </message>
+        <message>
+            <source>当前密文校验失败，未迁移历史数据。</source>
+            <translation>Could not verify the encrypted conversation. History was left unchanged.</translation>
+        </message>
+        <message>
+            <source>无法安全读取历史目录，已停止迁移。</source>
+            <translation>Could not safely read the history folders. Migration stopped.</translation>
+        </message>
+        <message>
+            <source>附件迁移未完成。已保留未转换的文件，可重试。</source>
+            <translation>Some attachments could not be migrated. The remaining originals were preserved. Try again.</translation>
+        </message>
+        <message>
+            <source>恢复快照迁移未完成。请检查快照后重试，未清理日志。</source>
+            <translation>Snapshot migration stopped. Check the recovery files and try again. Logs were retained.</translation>
+        </message>
+        <message>
+            <source>历史数据已加密，旧日志未能全部清除。</source>
+            <translation>History encrypted. Some old logs could not be deleted.</translation>
+        </message>
+        <message>
             <source>会话 id 为空。</source>
             <translation>Chat ID is empty.</translation>
         </message>
@@ -6303,6 +6391,10 @@ Start a new chat for each separate problem.</translation>
             <translation>Authentication is set to "No auth", so no API key is needed. Leave this blank.</translation>
         </message>
         <message>
+            <source>首条消息不自动附加实例概况。可在实例菜单预览并加入输入框。读取日志、崩溃报告或文件前须逐次确认。</source>
+            <translation>The first message omits the instance summary by default. Preview it in the instance menu and add it to your draft. Reading logs, crash reports, or files requires approval each time.</translation>
+        </message>
+        <message>
             <source>账号令牌、API 密钥等凭据永远不会发送。云端服务商如何保存对话由其自行决定；WTFML 不收集使用数据。</source>
             <translation>Credentials such as account tokens and API keys are never sent. Cloud providers handle chat retention under their own policies; WTFML collects no usage data.</translation>
         </message>
@@ -6537,10 +6629,6 @@ Start a new chat for each separate problem.</translation>
         <message>
             <source>尚未保存 API Key</source>
             <translation>No API key saved</translation>
-        </message>
-        <message>
-            <source>仅发送输入的文字。读取日志、崩溃报告或文件前，须逐次确认。发送前会显示内容。</source>
-            <translation>Only sends text you type. Reading logs, crash reports, or files requires per-action approval and previews content before sending.</translation>
         </message>
         <message>
             <source>发送输入的文字，以及关联实例的日志末尾、最新崩溃报告和版本信息。发送前移除账号信息。读取配置及其他文件前须确认。</source>
@@ -10938,6 +11026,41 @@ Reports may not exist if the process was force-stopped or exited before generati
         </message>
     </context>
     <context>
+        <name>DiagnosticExport</name>
+        <message>
+            <source>预览导出内容</source>
+            <translation>Preview export</translation>
+        </message>
+        <message>
+            <source>导出完整诊断，仅供本地排障</source>
+            <translation>Export full diagnostics for local troubleshooting</translation>
+        </message>
+        <message>
+            <source>取消</source>
+            <translation type="unfinished">Cancel</translation>
+        </message>
+        <message>
+            <source>完整内容可能包含玩家名、账号标识、地址、路径和日志正文。请勿直接公开。</source>
+            <translation>Full diagnostics may include player names, account IDs, addresses, paths, and log text. Keep this file private.</translation>
+        </message>
+        <message>
+            <source> 这里只预览末尾部分。</source>
+            <translation> Only the end is shown here.</translation>
+        </message>
+        <message>
+            <source>保存完整内容…</source>
+            <translation>Save full details…</translation>
+        </message>
+        <message>
+            <source>分享副本只包含下方字段。请检查后再分享，保存不会上传文件。</source>
+            <translation>The share copy contains only the fields below. Review them before sharing. Saving does not upload the file.</translation>
+        </message>
+        <message>
+            <source>保存分享副本…</source>
+            <translation>Save share copy…</translation>
+        </message>
+    </context>
+    <context>
         <name>DirectDownloadController</name>
         <message>
             <source>清空闲置续传缓存</source>
@@ -11688,6 +11811,38 @@ Instance is ready; preset partially applied:
         <message>
             <source>生成时间</source>
             <translation>Generated</translation>
+        </message>
+        <message>
+            <source>错误类别</source>
+            <translation>Error categories</translation>
+        </message>
+        <message>
+            <source>未识别</source>
+            <translation type="unfinished">Unknown</translation>
+        </message>
+        <message>
+            <source>WTFML · 单次游戏会话</source>
+            <translation>WTFML · One game session</translation>
+        </message>
+        <message>
+            <source>（异常终止）</source>
+            <translation> (abnormal exit)</translation>
+        </message>
+        <message>
+            <source>WTFML · 下载诊断日志末尾</source>
+            <translation>WTFML · End of download diagnostics</translation>
+        </message>
+        <message>
+            <source>WTFML · 最近一次游戏启动以来的主日志</source>
+            <translation>WTFML · Launcher log since the latest game launch</translation>
+        </message>
+        <message>
+            <source>WTFML · 启动器主日志末尾</source>
+            <translation>WTFML · End of launcher log</translation>
+        </message>
+        <message>
+            <source>代理类型</source>
+            <translation>Proxy type</translation>
         </message>
         <message>
             <source>启动器版本</source>
@@ -12489,14 +12644,6 @@ Files already moved can be restored from the Recycle Bin.</translation>
             <translation>Export error report…</translation>
         </message>
         <message>
-            <source>将全部游戏输出保存为文本文件（含已筛除的级别，最多 %1 行）。</source>
-            <translation>Save all game output to a text file (including hidden log levels, up to %1 lines).</translation>
-        </message>
-        <message>
-            <source>导出可直接发送的报告，含启动器版本、系统、当前实例、退出码、错误行与完整日志。</source>
-            <translation>Save a shareable report with the launcher version, system info, instance, exit code, error lines, and full log.</translation>
-        </message>
-        <message>
             <source>搜索日志</source>
             <translation>Search logs…</translation>
         </message>
@@ -12519,6 +12666,14 @@ Files already moved can be restored from the Recycle Bin.</translation>
         <message>
             <source>等待游戏输出…</source>
             <translation>Waiting for game output…</translation>
+        </message>
+        <message>
+            <source>默认预览分享副本。完整日志含筛除的级别，最多 %1 行。</source>
+            <translation>Preview a share copy by default. The full log includes filtered levels, up to %1 lines.</translation>
+        </message>
+        <message>
+            <source>默认分享错误类别、时间和退出码。完整报告可能含账号、路径和游戏输出。</source>
+            <translation>The default copy lists error categories, timestamps, and the exit code. Full reports may include accounts, paths, and game output.</translation>
         </message>
         <message>
             <source>当前筛选无日志。勾选要查看的日志级别。</source>
@@ -21873,8 +22028,24 @@ The rollback point is kept so you can retry.</translation>
             <translation>Delete account</translation>
         </message>
         <message>
+            <source>默认保留手动皮肤和模型设置。同名离线账号会继续使用它们。</source>
+            <translation>The custom skin and model are kept by default. An offline account with the same name will reuse them.</translation>
+        </message>
+        <message>
+            <source>同时删除本地皮肤副本和模型设置，保留原图</source>
+            <translation>Also remove the local skin copy and model settings. Keep the original image.</translation>
+        </message>
+        <message>
             <source>删除账号失败</source>
             <translation>Couldn't delete account</translation>
+        </message>
+        <message>
+            <source>账号已删除</source>
+            <translation>Account removed</translation>
+        </message>
+        <message>
+            <source>未能完全删除本地皮肤副本和模型设置，请检查文件是否被占用。</source>
+            <translation>Could not remove all local skin and model files. Check if they are in use.</translation>
         </message>
         <message>
             <source>已删除账号「%1」。</source>
@@ -22869,6 +23040,38 @@ Path: %5</translation>
         <message>
             <source>导出失败</source>
             <translation>Couldn't export</translation>
+        </message>
+        <message>
+            <source>选择要预览的日志。</source>
+            <translation>Choose a log to preview.</translation>
+        </message>
+        <message>
+            <source>启动器主日志</source>
+            <translation>Launcher log</translation>
+        </message>
+        <message>
+            <source>下载诊断</source>
+            <translation>Download diagnostics</translation>
+        </message>
+        <message>
+            <source>无法读取日志</source>
+            <translation>Could not read log</translation>
+        </message>
+        <message>
+            <source>当前没有可导出的日志。</source>
+            <translation>There is no log to export yet.</translation>
+        </message>
+        <message>
+            <source>请另选文件，保留正在写入的日志。</source>
+            <translation>Choose another file to preserve the active log.</translation>
+        </message>
+        <message>
+            <source>无法打开日志或目标文件。</source>
+            <translation>Could not open the log or destination file.</translation>
+        </message>
+        <message>
+            <source>无法完整复制日志。</source>
+            <translation>Could not copy the entire log.</translation>
         </message>
         <message>
             <source>文件写入失败（%1）：
@@ -23918,6 +24121,18 @@ Exit details: %4
             <translation>Log colors</translation>
         </message>
         <message>
+            <source>预览并导出…</source>
+            <translation>Preview and export…</translation>
+        </message>
+        <message>
+            <source>启动器日志</source>
+            <translation>Launcher log</translation>
+        </message>
+        <message>
+            <source>反馈问题时请先检查分享副本。完整日志可能包含个人信息。</source>
+            <translation>Review the share copy before reporting an issue. Full logs may contain personal information.</translation>
+        </message>
+        <message>
             <source>清理缓存…</source>
             <translation>Clear cache…</translation>
         </message>
@@ -23940,6 +24155,14 @@ Exit details: %4
         <message>
             <source>每日一言</source>
             <translation>Daily quote</translation>
+        </message>
+        <message>
+            <source>仅使用本地图标与缓存</source>
+            <translation>Use only local and cached icons</translation>
+        </message>
+        <message>
+            <source>关闭后，打开实例设置时可向 Modrinth 发送文件 SHA-1，向 CurseForge 或其镜像发送文件指纹，并联网下载图标。</source>
+            <translation>When off, opening instance settings may send file SHA-1 hashes to Modrinth and file fingerprints to CurseForge or its mirror, and download icons.</translation>
         </message>
         <message>
             <source>主页快速启动</source>
@@ -27220,6 +27443,10 @@ How to complete: Open the project page above, find the file matching the game ve
             <translation>Export multiplayer log</translation>
         </message>
         <message>
+            <source>文本文件 (*.log *.txt);;所有文件 (*)</source>
+            <translation type="unfinished">Text files (*.log *.txt);;All files (*)</translation>
+        </message>
+        <message>
             <source>已保存至 %1。</source>
             <translation>Saved to %1.</translation>
         </message>
@@ -28048,6 +28275,14 @@ How to complete: Open the project page above, find the file matching the game ve
             <translation>Default player limit</translation>
         </message>
         <message>
+            <source>广播真实世界名</source>
+            <translation>Broadcast actual world name</translation>
+        </message>
+        <message>
+            <source>作为房客时，同一局域网内的其他设备也能看到房主的世界名。</source>
+            <translation>When you join a room, other devices on your local network can see the host’s world name.</translation>
+        </message>
+        <message>
             <source>游戏退出后关闭房间</source>
             <translation>Close room when the game exits</translation>
         </message>
@@ -28792,12 +29027,12 @@ How to complete: Open the project page above, find the file matching the game ve
             <translation>There's nothing to retry right now.</translation>
         </message>
         <message>
-            <source>导出目录为空</source>
-            <translation>The export directory is empty</translation>
+            <source>单个房间，从 %1 至 %2</source>
+            <translation>One room, %1 to %2</translation>
         </message>
         <message>
-            <source>导出目录不可用：%1</source>
-            <translation>The export directory is unavailable: %1</translation>
+            <source>未进入房间，生成于 %1</source>
+            <translation>No room joined, generated at %1</translation>
         </message>
         <message>
             <source>日志写入失败：%1</source>
