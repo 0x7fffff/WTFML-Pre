@@ -7030,6 +7030,14 @@ Start a new chat for each separate problem.</translation>
             <translation>"Automatic" asks the endpoint whether this model accepts images (either declared in the model list, or tested once with a small image); you can also set it here directly.</translation>
         </message>
         <message>
+            <source>游戏内 HUD 大小</source>
+            <translation>In-game HUD size</translation>
+        </message>
+        <message>
+            <source>在游戏中将鼠标移到 HUD 上，按住 Ctrl 滚动滚轮也可调节。</source>
+            <translation>You can also hold Ctrl and scroll while the pointer is over the HUD in game.</translation>
+        </message>
+        <message>
             <source>允许诊断命令</source>
             <translation>Allow diagnostic commands</translation>
         </message>
@@ -7969,6 +7977,10 @@ Start a new chat for each separate problem.</translation>
         <message>
             <source>由本机直接访问网页。</source>
             <translation>This computer accesses the web pages directly.</translation>
+        </message>
+        <message>
+            <source>网址将发送至 %1，并由本机直接访问以获取图片。</source>
+            <translation>URLs will be sent to %1, and this computer accesses them directly to get the pictures.</translation>
         </message>
         <message>
             <source>网址将发送至 %1；读取失败时由本机直接访问。</source>
@@ -13347,6 +13359,10 @@ Files already moved can be restored from the Recycle Bin.</translation>
     </context>
     <context>
         <name>GameAskOverlay</name>
+        <message>
+            <source>图片来源：%1</source>
+            <translation>Image source: %1</translation>
+        </message>
         <message>
             <source>来源：%1</source>
             <translation>Source: %1</translation>

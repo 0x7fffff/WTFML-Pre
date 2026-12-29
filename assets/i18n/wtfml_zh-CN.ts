@@ -6986,6 +6986,14 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>游戏内 HUD 大小</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>在游戏中将鼠标移到 HUD 上，按住 Ctrl 滚动滚轮也可调节。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>允许诊断命令</source>
             <translation type="unfinished"></translation>
         </message>
@@ -7924,6 +7932,10 @@
         </message>
         <message>
             <source>由本机直接访问网页。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>网址将发送至 %1，并由本机直接访问以获取图片。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -13196,6 +13208,10 @@
     </context>
     <context>
         <name>GameAskOverlay</name>
+        <message>
+            <source>图片来源：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>来源：%1</source>
             <translation type="unfinished"></translation>
