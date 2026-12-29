@@ -1070,7 +1070,7 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
             const QString preview =
                 QCoreApplication::translate("AgentModToolEngine", "本地先读每个 JAR 的声明（不联网）；平台查询只发 SHA-1，不发文件名，"
                       "结果按哈希缓存。加 offline=true / platform=false 可只做本地分析。"
-                      "确认后，本会话内的平台查询不再询问。");  // i18n-ignore
+                      "确认后，本会话内的平台查询不再询问。");
             AgentToolResult asked = approvalRequired(
                 pending, QCoreApplication::translate("AgentModToolEngine", "模组兼容性分析"), summary,
                 preview, QCoreApplication::translate("AgentModToolEngine", "平台查询只发 SHA-1；本地分析不写盘。"),
@@ -1087,18 +1087,18 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
         AgentWorkspaceRecord workspace;
         if (!workspaces.load(workspaceId, &workspace, &problem)) {
             return withWorkspaceRecoveryHint(errorResult(Agent::ErrorKind::ToolError,
-                               problem.isEmpty() ? QCoreApplication::translate("AgentModToolEngine", "没有这个工作区。") : problem,  // i18n-ignore
+                               problem.isEmpty() ? QCoreApplication::translate("AgentModToolEngine", "没有这个工作区。") : problem,
                                QStringLiteral("not_found")));
         }
         if (workspace.sourceInstanceId != context.instanceId) {
             return errorResult(Agent::ErrorKind::ToolError,
-                               QCoreApplication::translate("AgentModToolEngine", "工作区不属于当前锁定的实例。"),  // i18n-ignore
+                               QCoreApplication::translate("AgentModToolEngine", "工作区不属于当前锁定的实例。"),
                                QStringLiteral("transaction_conflict"));
         }
         const QString root = QDir(workspaces.workspacesRoot()).absolutePath();
         if (!QDir::cleanPath(workspace.rootPath).startsWith(root + QLatin1Char('/'))) {
             return withWorkspaceRecoveryHint(errorResult(Agent::ErrorKind::ToolError,
-                               QCoreApplication::translate("AgentModToolEngine", "工作区路径不在登记目录下，拒绝执行。"),  // i18n-ignore
+                               QCoreApplication::translate("AgentModToolEngine", "工作区路径不在登记目录下，拒绝执行。"),
                                QStringLiteral("permission_denied")));
         }
         AgentRepairTransactionStore transactions;
@@ -1121,7 +1121,7 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
         }
         if (m_launchHost == nullptr) {
             return errorResult(Agent::ErrorKind::ToolError,
-                               QCoreApplication::translate("AgentModToolEngine", "测试启动宿主未接入。"),  // i18n-ignore
+                               QCoreApplication::translate("AgentModToolEngine", "测试启动宿主未接入。"),
                                QStringLiteral("missing_required_context"));
         }
         pending.job = Job::Bisect;
@@ -1146,14 +1146,14 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
         }
         const QString summary =
             QCoreApplication::translate("AgentModToolEngine",
-                                        "在事务工作区里二分：最多 %1 次启动、每次最多 %2 秒。")  // i18n-ignore
+                                        "在事务工作区里二分：最多 %1 次启动、每次最多 %2 秒。")
                 .arg(pending.maxLaunches)
                 .arg(pending.timeoutSeconds);
         const QString preview =
             QCoreApplication::translate("AgentModToolEngine",
-                                        "反复启用/停用工作区 mods/ 并启动游戏，每轮把 config/ 与 options.txt "  // i18n-ignore
-                                        "重置到二分开始时的快照；不写原实例、不下载、不改世界。结束后把 "  // i18n-ignore
-                                        "mods/、config/、options.txt 恢复成二分前的样子。");  // i18n-ignore
+                                        "反复启用/停用工作区 mods/ 并启动游戏，每轮把 config/ 与 options.txt "
+                                        "重置到二分开始时的快照；不写原实例、不下载、不改世界。结束后把 "
+                                        "mods/、config/、options.txt 恢复成二分前的样子。");
         policyContext.checkPreconditions = false;
         const AgentApprovalPolicy::Verdict verdict =
             AgentApprovalPolicy::decide(call, policyContext);
@@ -1166,10 +1166,10 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
         return approvalRequired(pending,
                                 QCoreApplication::translate("AgentModToolEngine", "依赖感知二分"),
                                 summary, preview,
-                                QCoreApplication::translate("AgentModToolEngine", "只启动隔离工作区里的游戏；进程用 Job Object 清理。"),  // i18n-ignore
+                                QCoreApplication::translate("AgentModToolEngine", "只启动隔离工作区里的游戏；进程用 Job Object 清理。"),
                                 QJsonObject{{QStringLiteral("kind"), QStringLiteral("local")},
                                             {QStringLiteral("decision"), QStringLiteral("auto")},
-                                            {QStringLiteral("reason"), QCoreApplication::translate("AgentModToolEngine", "只在本机工作区启动")},  // i18n-ignore
+                                            {QStringLiteral("reason"), QCoreApplication::translate("AgentModToolEngine", "只在本机工作区启动")},
                                             {QStringLiteral("redactionHits"), 0}});
     }
 

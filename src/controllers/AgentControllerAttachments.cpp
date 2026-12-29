@@ -108,7 +108,7 @@ void AgentController::showAttachmentsBlocked(const AgentAttachmentPolicy::Result
         if (issue.severity != AgentAttachmentPolicy::Severity::Block) continue;
         lines.append(issue.attachmentName.isEmpty()
                          ? QStringLiteral("· %1").arg(issue.message)
-                         : QStringLiteral("· %1：%2").arg(issue.attachmentName, issue.message));  // i18n-ignore
+                         : QCoreApplication::translate("AgentController", "· %1：%2").arg(issue.attachmentName, issue.message));
         if (issue.attachmentName.isEmpty()) {
             allBlocked = true;
         } else {

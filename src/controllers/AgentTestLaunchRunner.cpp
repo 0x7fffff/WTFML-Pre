@@ -115,7 +115,7 @@ AgentTestLaunchRunner::AgentTestLaunchRunner(MainWindow *owner, QObject *parent)
         if (!m_active || m_runFinished) return;
         evaluate();
         if (m_active && !m_runFinished && m_phase != QStringLiteral("crashed")) {
-            m_detail = QStringLiteral("测试启动超时。");  // i18n-ignore
+            m_detail = QCoreApplication::translate("AgentTestLaunchRunner", "测试启动超时。");
             finishRun(false, QStringLiteral("timed_out"), m_detail);
         }
     });
@@ -125,7 +125,7 @@ AgentTestLaunchRunner::AgentTestLaunchRunner(MainWindow *owner, QObject *parent)
     m_startTimer->setInterval(kStartTimeoutMs);
     connect(m_startTimer, &QTimer::timeout, this, [this] {
         if (!m_active || m_runFinished || m_processStarted) return;
-        m_detail = QStringLiteral("java 进程没有在 %1 秒内启动。").arg(kStartTimeoutMs / 1000);  // i18n-ignore
+        m_detail = QCoreApplication::translate("AgentTestLaunchRunner", "java 进程没有在 %1 秒内启动。").arg(kStartTimeoutMs / 1000);
         finishRun(false, QStringLiteral("not_started"), m_detail);
     });
 }
@@ -237,8 +237,8 @@ void AgentTestLaunchRunner::checkCrashReports() {
                                     : QStringLiteral("new_hs_err_pid"));
         if (crashReport) m_newCrashReport = true;
         if (m_detail.isEmpty()) {
-            m_detail = crashReport ? QStringLiteral("出现新的崩溃报告。")  // i18n-ignore
-                                   : QStringLiteral("出现 hs_err_pid 日志。");  // i18n-ignore
+            m_detail = crashReport ? QCoreApplication::translate("AgentTestLaunchRunner", "出现新的崩溃报告。")
+                                   : QCoreApplication::translate("AgentTestLaunchRunner", "出现 hs_err_pid 日志。");
         }
     };
     for (const QString &name : crashReportNames()) inspect(name, true);
@@ -299,7 +299,7 @@ void AgentTestLaunchRunner::beginRun() {
         m_javaPath = QStandardPaths::findExecutable(QStringLiteral("java"));
     }
     if (m_javaPath.isEmpty()) {
-        finishRun(false, QStringLiteral("not_started"), QStringLiteral("找不到 Java 可执行文件。"));  // i18n-ignore
+        finishRun(false, QStringLiteral("not_started"), QCoreApplication::translate("AgentTestLaunchRunner", "找不到 Java 可执行文件。"));
         return;
     }
 
@@ -367,7 +367,7 @@ void AgentTestLaunchRunner::beginRun() {
                     m_crashed = true;
                     addCrashTrigger(QStringLiteral("abnormal_exit"));
                     if (m_detail.isEmpty()) {
-                        m_detail = QStringLiteral("java 进程异常退出（退出码 %1）。").arg(exitCode);  // i18n-ignore
+                        m_detail = QCoreApplication::translate("AgentTestLaunchRunner", "java 进程异常退出（退出码 %1）。").arg(exitCode);
                     }
                 }
                 m_processStarted = true;
@@ -382,12 +382,12 @@ void AgentTestLaunchRunner::beginRun() {
                                              qint64(m_options.settleSeconds) * 1000;
                     finishRun(settled && !m_crashed, settled ? QStringLiteral("stable")
                                                              : QStringLiteral("exited"),
-                              settled ? QString() : QStringLiteral("进程在达到观察窗口前退出。"));  // i18n-ignore
+                              settled ? QString() : QCoreApplication::translate("AgentTestLaunchRunner", "进程在达到观察窗口前退出。"));
                 }
             });
     connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
         if (m_runFinished) return;
-        m_detail = QStringLiteral("启动游戏进程失败：%1").arg(m_process->errorString());  // i18n-ignore
+        m_detail = QCoreApplication::translate("AgentTestLaunchRunner", "启动游戏进程失败：%1").arg(m_process->errorString());
         finishRun(false, QStringLiteral("not_started"), m_detail);
     });
 
@@ -435,7 +435,7 @@ void AgentTestLaunchRunner::evaluate() {
         QDateTime::currentMSecsSinceEpoch() - m_runStartMs >=
             qint64(m_options.timeoutSeconds) * 1000) {
         addCrashTrigger(QStringLiteral("timed_out"));
-        m_detail = QStringLiteral("测试启动超时。");  // i18n-ignore
+        m_detail = QCoreApplication::translate("AgentTestLaunchRunner", "测试启动超时。");
         finishRun(false, QStringLiteral("timed_out"), m_detail);
     }
 }
@@ -636,19 +636,19 @@ bool AgentTestLaunchRunner::start(const QString &instanceId, const QString &work
                                   const AgentTestLaunchOptions &options,
                                   const AgentLaunchHost::Completion &done, QString *problem) {
     if (m_active) {
-        if (problem != nullptr) *problem = QStringLiteral("已有一个测试启动在运行。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentTestLaunchRunner", "已有一个测试启动在运行。");
         return false;
     }
     if (m_owner == nullptr) {
-        if (problem != nullptr) *problem = QStringLiteral("主窗口未接入。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentTestLaunchRunner", "主窗口未接入。");
         return false;
     }
     if (instanceId.isEmpty() || !QDir(AppPaths::versionDir(instanceId)).exists()) {
-        if (problem != nullptr) *problem = QStringLiteral("实例目录不存在。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentTestLaunchRunner", "实例目录不存在。");
         return false;
     }
     if (m_owner->m_launcherManager->isVersionRunning(instanceId)) {
-        if (problem != nullptr) *problem = QStringLiteral("这个实例正在运行，不能同时做测试启动。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentTestLaunchRunner", "这个实例正在运行，不能同时做测试启动。");
         return false;
     }
 
@@ -666,7 +666,7 @@ bool AgentTestLaunchRunner::start(const QString &instanceId, const QString &work
 
     m_versionJson = m_owner->m_versionManager->getVersionJson(instanceId);
     if (m_versionJson.isEmpty()) {
-        finishAll(QStringLiteral("读不到实例的 version.json。"));  // i18n-ignore
+        finishAll(QCoreApplication::translate("AgentTestLaunchRunner", "读不到实例的 version.json。"));
         return true;
     }
     const JavaSettingsOverride override = m_owner->javaOverrideForLaunch(instanceId);
@@ -688,8 +688,8 @@ bool AgentTestLaunchRunner::start(const QString &instanceId, const QString &work
     m_owner->resolveMemoryForLaunch(instanceId, m_javaSettings, override);
     m_versionJvmArgs = m_owner->m_versionManager->versionJvmArgs(instanceId);
     if (unsafeJvmArgs()) {
-        finishAll(QStringLiteral("实例的 JVM 参数包含能加载本地代码的选项（-javaagent/-agentlib 等），"  // i18n-ignore
-                                 "测试启动拒绝执行。"));  // i18n-ignore
+        finishAll(QCoreApplication::translate("AgentTestLaunchRunner", "实例的 JVM 参数包含能加载本地代码的选项（-javaagent/-agentlib 等），"
+                                 "测试启动拒绝执行。"));
         return true;
     }
 
@@ -715,7 +715,7 @@ bool AgentTestLaunchRunner::start(const QString &instanceId, const QString &work
         QString storeProblem;
         if (!m_store.load(workspaceId, &record, &storeProblem) ||
             record.sourceInstanceId != instanceId) {
-            finishAll(storeProblem.isEmpty() ? QStringLiteral("工作区与当前实例不匹配。")  // i18n-ignore
+            finishAll(storeProblem.isEmpty() ? QCoreApplication::translate("AgentTestLaunchRunner", "工作区与当前实例不匹配。")
                                              : storeProblem);
             return true;
         }
@@ -767,13 +767,13 @@ bool AgentTestLaunchRunner::start(const QString &instanceId, const QString &work
                 if (sourceBytes > kWorkspaceLimitBytes) break;
             }
             if (sourceBytes > kWorkspaceLimitBytes) {
-                prepared.problem = QStringLiteral("实例超过 16 GB 工作区上限，改用只读诊断。");  // i18n-ignore
+                prepared.problem = QCoreApplication::translate("AgentTestLaunchRunner", "实例超过 16 GB 工作区上限，改用只读诊断。");
                 return prepared;
             }
             const QStorageInfo storage(workspaceRoot);
             if (storage.isValid() && storage.bytesAvailable() <
                                           sourceBytes + kWorkspaceHeadroomBytes) {
-                prepared.problem = QStringLiteral("工作区所在磁盘空间不足。");  // i18n-ignore
+                prepared.problem = QCoreApplication::translate("AgentTestLaunchRunner", "工作区所在磁盘空间不足。");
                 return prepared;
             }
             if (!versions->copyInstanceFrom(sourceDir, sourceInstance, workspaceRoot, versionId,
@@ -786,14 +786,14 @@ bool AgentTestLaunchRunner::start(const QString &instanceId, const QString &work
                 workspaceRoot + QStringLiteral("/versions/") + versionId);
         }
         if (!QDir(workspaceRoot + QStringLiteral("/versions/") + versionId).exists()) {
-            prepared.problem = QStringLiteral("工作区实例目录没有建出来。");  // i18n-ignore
+            prepared.problem = QCoreApplication::translate("AgentTestLaunchRunner", "工作区实例目录没有建出来。");
             return prepared;
         }
         if (cancelFlag->load()) return prepared;
         QString javaProblem;
         if (!javaStore->ensureJavaForVersion(prepared.java, javaMajor, component, allowAutoSelect,
                                              &javaProblem, false, false, {}, cancelFlag.get())) {
-            prepared.problem = javaProblem.isEmpty() ? QStringLiteral("找不到可用的 Java。")  // i18n-ignore
+            prepared.problem = javaProblem.isEmpty() ? QCoreApplication::translate("AgentTestLaunchRunner", "找不到可用的 Java。")
                                                      : javaProblem;
             return prepared;
         }
@@ -828,11 +828,11 @@ void AgentTestLaunchRunner::onPrepared(const Prepared &prepared) {
         const QString worldDir =
             roots.versionDir + QStringLiteral("/saves/") + m_options.quickPlayWorld;
         if (!QDir(worldDir).exists()) {
-            finishAll(QStringLiteral("工作区里没有世界 %1。").arg(m_options.quickPlayWorld));  // i18n-ignore
+            finishAll(QCoreApplication::translate("AgentTestLaunchRunner", "工作区里没有世界 %1。").arg(m_options.quickPlayWorld));
             return;
         }
         if (!QuickPlay::supports(m_versionJson, QuickPlay::Kind::Singleplayer)) {
-            finishAll(QStringLiteral("这个版本不支持 --quickPlaySingleplayer。"));  // i18n-ignore
+            finishAll(QCoreApplication::translate("AgentTestLaunchRunner", "这个版本不支持 --quickPlaySingleplayer。"));
             return;
         }
         quickPlay.kind = QuickPlay::Kind::Singleplayer;
@@ -854,7 +854,7 @@ void AgentTestLaunchRunner::onPrepared(const Prepared &prepared) {
         m_javaSettings, true, javaMajorFor(m_versionJson), m_versionJvmArgs,
         QStringLiteral("WTFML-Test"), QString(), window, screen, quickPlay, &roots);
     if (m_args.isEmpty()) {
-        finishAll(QStringLiteral("没有拼出启动参数。"));  // i18n-ignore
+        finishAll(QCoreApplication::translate("AgentTestLaunchRunner", "没有拼出启动参数。"));
         return;
     }
     m_store.updateStatus(m_workspaceId, QStringLiteral("running"));

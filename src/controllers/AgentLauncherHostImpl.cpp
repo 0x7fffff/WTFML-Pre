@@ -234,7 +234,7 @@ bool AgentLauncherHostImpl::lookupModPlatform(const QString &instanceId,
     Q_UNUSED(instanceId);
     Q_UNUSED(loaderVersion);
     if (m_owner == nullptr) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");
         return false;
     }
     const quint64 jobId = beginPlatformQuery();
@@ -266,7 +266,7 @@ bool AgentLauncherHostImpl::lookupCurseForgeModFile(const QString &instanceId,
                                                     QString *problem) {
     Q_UNUSED(instanceId);
     if (m_owner == nullptr) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");
         return false;
     }
     if (filePath.trimmed().isEmpty()) {
@@ -311,7 +311,7 @@ bool AgentLauncherHostImpl::resolveModTarget(const QString &instanceId, const QS
                                              const ResolveCompletion &done, QString *problem) {
     Q_UNUSED(instanceId);
     if (m_owner == nullptr) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");
         return false;
     }
     const QString sourceKey = source.trimmed().isEmpty() ? QStringLiteral("modrinth")
@@ -380,7 +380,7 @@ bool AgentLauncherHostImpl::listModVersions(const QString &instanceId, const QSt
                                             const QString &loader) {
     if (m_owner == nullptr) {
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");  // i18n-ignore
+            *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");
         }
         return false;
     }
@@ -491,7 +491,7 @@ bool AgentLauncherHostImpl::lookupModProjects(const QString &instanceId, const Q
                                               const ProjectCompletion &done, QString *problem) {
     Q_UNUSED(instanceId);
     if (m_owner == nullptr) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");
         return false;
     }
     const QString sourceKey = source.trimmed().isEmpty() ? QStringLiteral("modrinth")
@@ -544,7 +544,7 @@ bool AgentLauncherHostImpl::upgradePreflight(const QString &instanceId, const QS
         return false;
     };
     if (m_owner == nullptr) {
-        return fail(QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。"),  // i18n-ignore
+        return fail(QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。"),
                     QStringLiteral("missing_required_context"));
     }
     const QString target = targetId.trimmed();
@@ -692,7 +692,7 @@ bool AgentLauncherHostImpl::downloadModFile(const AgentHostModTarget &target,
                                             const QString &stagingDir,
                                             const DownloadCompletion &done, QString *problem) {
     if (m_owner == nullptr) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");
         return false;
     }
     if (m_modDownloadJob) {
@@ -768,7 +768,7 @@ bool AgentLauncherHostImpl::repairCoreFiles(const QString &instanceId,
                                             const QStringList &flaggedPaths,
                                             const RepairCompletion &done, QString *problem) {
     if (m_owner == nullptr || m_owner->m_versionManager == nullptr) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");
         return false;
     }
     if (const QString reason = m_owner->m_importController->downloadBlockReason(); !reason.isEmpty()) {

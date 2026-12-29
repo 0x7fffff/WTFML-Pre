@@ -9,6 +9,7 @@
 #include "../manage/FolderManager.hpp"
 #include "../util/AppPaths.hpp"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -110,17 +111,17 @@ QString AgentWorkspaceStore::workspaceRoot(const QString &id) const {
 bool AgentWorkspaceStore::writeRecord(const AgentWorkspaceRecord &record,
                                       QString *problem) const {
     if (!QDir().mkpath(m_recordsRoot)) {
-        if (problem != nullptr) *problem = QStringLiteral("无法创建工作区登记目录。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "无法创建工作区登记目录。");
         return false;
     }
     QSaveFile file(recordPath(record.id));
     if (!file.open(QIODevice::WriteOnly)) {
-        if (problem != nullptr) *problem = QStringLiteral("无法写入工作区登记文件。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "无法写入工作区登记文件。");
         return false;
     }
     file.write(QJsonDocument(record.toJson()).toJson(QJsonDocument::Indented));
     if (!file.commit()) {
-        if (problem != nullptr) *problem = QStringLiteral("工作区登记文件保存失败。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "工作区登记文件保存失败。");
         return false;
     }
     return true;
@@ -128,19 +129,19 @@ bool AgentWorkspaceStore::writeRecord(const AgentWorkspaceRecord &record,
 
 bool AgentWorkspaceStore::create(const AgentWorkspaceRecord &record, QString *problem) {
     if (!validId(record.id) || record.sourceInstanceId.isEmpty() || record.versionId.isEmpty()) {
-        if (problem != nullptr) *problem = QStringLiteral("工作区登记信息不完整。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "工作区登记信息不完整。");
         return false;
     }
     if (!samePath(record.rootPath, workspaceRoot(record.id))) {
-        if (problem != nullptr) *problem = QStringLiteral("工作区路径与登记 id 不匹配。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "工作区路径与登记 id 不匹配。");
         return false;
     }
     if (QFileInfo::exists(recordPath(record.id))) {
-        if (problem != nullptr) *problem = QStringLiteral("工作区 id 已存在。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "工作区 id 已存在。");
         return false;
     }
     if (!QDir().mkpath(workspaceRoot(record.id)) || !QDir().mkpath(logsDir(record.id))) {
-        if (problem != nullptr) *problem = QStringLiteral("无法创建工作区目录。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "无法创建工作区目录。");
         return false;
     }
     AgentWorkspaceRecord stored = record;
@@ -154,22 +155,22 @@ bool AgentWorkspaceStore::create(const AgentWorkspaceRecord &record, QString *pr
 bool AgentWorkspaceStore::load(const QString &id, AgentWorkspaceRecord *record,
                                QString *problem) const {
     if (!validId(id)) {
-        if (problem != nullptr) *problem = QStringLiteral("工作区 id 不合法。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "工作区 id 不合法。");
         return false;
     }
     QFile file(recordPath(id));
     if (!file.open(QIODevice::ReadOnly)) {
-        if (problem != nullptr) *problem = QStringLiteral("找不到工作区登记。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "找不到工作区登记。");
         return false;
     }
     const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
     if (!doc.isObject()) {
-        if (problem != nullptr) *problem = QStringLiteral("工作区登记不是有效 JSON。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "工作区登记不是有效 JSON。");
         return false;
     }
     AgentWorkspaceRecord loaded = AgentWorkspaceRecord::fromJson(doc.object());
     if (loaded.id != id || !samePath(loaded.rootPath, workspaceRoot(id))) {
-        if (problem != nullptr) *problem = QStringLiteral("工作区登记与 id 不匹配。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "工作区登记与 id 不匹配。");
         return false;
     }
     if (record != nullptr) *record = loaded;
@@ -205,11 +206,11 @@ bool AgentWorkspaceStore::removeWorkspaceTree(const QString &id, QString *proble
     if (!load(id, &record, problem)) return false;
     if (!QFileInfo::exists(record.rootPath)) return true;  // 已经不在了：算成功
     if (!samePath(record.rootPath, workspaceRoot(id))) {
-        if (problem != nullptr) *problem = QStringLiteral("拒绝删除路径不匹配的工作区。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "拒绝删除路径不匹配的工作区。");
         return false;
     }
     if (!removeTreeWithoutFollowingLinks(record.rootPath)) {
-        if (problem != nullptr) *problem = QStringLiteral("工作区目录删不掉，可能仍被占用。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "工作区目录删不掉，可能仍被占用。");
         return false;
     }
     return true;
@@ -227,17 +228,17 @@ bool AgentWorkspaceStore::remove(const QString &id, bool removeWorkspace, QStrin
     if (!load(id, &record, problem)) return false;
     if (removeWorkspace && QFileInfo::exists(record.rootPath)) {
         if (!samePath(record.rootPath, workspaceRoot(id))) {
-            if (problem != nullptr) *problem = QStringLiteral("拒绝删除路径不匹配的工作区。");  // i18n-ignore
+            if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "拒绝删除路径不匹配的工作区。");
             return false;
         }
         if (!removeTreeWithoutFollowingLinks(record.rootPath)) {
-            if (problem != nullptr) *problem = QStringLiteral("工作区目录删不掉，可能仍被占用。");  // i18n-ignore
+            if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "工作区目录删不掉，可能仍被占用。");
             return false;
         }
     }
     const QString dir = recordDir(id);
     if (QFileInfo::exists(dir) && !removeTreeWithoutFollowingLinks(dir)) {
-        if (problem != nullptr) *problem = QStringLiteral("工作区日志目录删不掉。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "工作区日志目录删不掉。");
         return false;
     }
     QFile::remove(recordPath(id));

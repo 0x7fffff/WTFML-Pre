@@ -16,6 +16,7 @@
 #include "manage/VersionManager.hpp"
 #include "util/AppPaths.hpp"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -122,26 +123,26 @@ bool AgentRepairRunner::begin(const QString &instanceId, const QStringList &scop
                               const AgentRepairBudgetRequest &budget,
                               const AgentRepairHost::BeginCompletion &done, QString *problem) {
     if (m_active || m_beginWatcher != nullptr || m_finishWatcher != nullptr) {
-        if (problem != nullptr) *problem = QStringLiteral("已有事务操作在运行。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairRunner", "已有事务操作在运行。");
         return false;
     }
     if (m_owner == nullptr || instanceId.isEmpty()) {
-        if (problem != nullptr) *problem = QStringLiteral("主窗口或实例未接入。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairRunner", "主窗口或实例未接入。");
         return false;
     }
     const QString sourceRoot = AppPaths::versionDir(instanceId);
     if (!QDir(sourceRoot).exists()) {
-        if (problem != nullptr) *problem = QStringLiteral("实例目录不存在。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairRunner", "实例目录不存在。");
         return false;
     }
     if (m_owner->m_launcherManager->isVersionRunning(instanceId) ||
         m_owner->installingVersionIds().contains(instanceId)) {
-        if (problem != nullptr) *problem = QStringLiteral("实例正在运行或安装，不能开始事务。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairRunner", "实例正在运行或安装，不能开始事务。");
         return false;
     }
     QString txProblem;
     if (m_transactions.activeForInstance(instanceId, nullptr, &txProblem)) {
-        if (problem != nullptr) *problem = QStringLiteral("这个实例已有活动事务。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairRunner", "这个实例已有活动事务。");
         return false;
     }
 
@@ -282,7 +283,7 @@ bool AgentRepairRunner::begin(const QString &instanceId, const QStringList &scop
             return prepared;
         }
         if (decision.needsUserConfirm && !budget.userConfirmed) {
-            prepared.problem = QStringLiteral("本次事务预算 %1 MB 超过自动上限 %2 MB，需要用户确认。")  // i18n-ignore
+            prepared.problem = QCoreApplication::translate("AgentRepairRunner", "本次事务预算 %1 MB 超过自动上限 %2 MB，需要用户确认。")
                                    .arg(decision.grantBytes / (1024 * 1024))
                                    .arg(AgentRepairBudget::kAutoCeilingBytes / (1024 * 1024));
             prepared.errorCode = QStringLiteral("budget_exceeded");
@@ -298,13 +299,13 @@ bool AgentRepairRunner::begin(const QString &instanceId, const QStringList &scop
         }
         if (bytes > kTransactionLimitBytes) {
             // 整实例的硬红线：预算批的是范围，这条线不跟着预算走，只能换一条路。
-            prepared.problem = QStringLiteral("实例超过 16 GB 事务上限。");  // i18n-ignore
+            prepared.problem = QCoreApplication::translate("AgentRepairRunner", "实例超过 16 GB 事务上限。");
             prepared.errorCode = QStringLiteral("unsupported_operation");
             return prepared;
         }
         const QStorageInfo storage(workspaceRoot);
         if (storage.isValid() && storage.bytesAvailable() < bytes + kTransactionHeadroomBytes) {
-            prepared.problem = QStringLiteral("事务工作区所在磁盘空间不足。");  // i18n-ignore
+            prepared.problem = QCoreApplication::translate("AgentRepairRunner", "事务工作区所在磁盘空间不足。");
             prepared.errorCode = QStringLiteral("insufficient_space");
             return prepared;
         }
@@ -320,7 +321,7 @@ bool AgentRepairRunner::begin(const QString &instanceId, const QStringList &scop
         AgentWorkspaceSeed::pruneRuntimeNoise(workspaceRoot + QStringLiteral("/versions/") +
                                               versionId);
         if (cancel->load()) {
-            prepared.problem = QStringLiteral("事务创建已取消。");  // i18n-ignore
+            prepared.problem = QCoreApplication::translate("AgentRepairRunner", "事务创建已取消。");
             return prepared;
         }
         QString baselineProblem;
@@ -354,12 +355,12 @@ bool AgentRepairRunner::measureScopeBytes(const QString &instanceId, const QStri
                                          qint64 *scopeBytes, QString *problem) {
     if (scopeBytes != nullptr) *scopeBytes = 0;
     if (instanceId.isEmpty()) {
-        if (problem != nullptr) *problem = QStringLiteral("实例未接入。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairRunner", "实例未接入。");
         return false;
     }
     const QString sourceRoot = AppPaths::versionDir(instanceId);
     if (!QDir(sourceRoot).exists()) {
-        if (problem != nullptr) *problem = QStringLiteral("实例目录不存在。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairRunner", "实例目录不存在。");
         return false;
     }
     return AgentRepairTransactionStore::measureScope(sourceRoot, scopes, scopeBytes, problem);
@@ -368,7 +369,7 @@ bool AgentRepairRunner::measureScopeBytes(const QString &instanceId, const QStri
 bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
                                const AgentRepairHost::FinishCompletion &done, QString *problem) {
     if (m_active || m_beginWatcher != nullptr || m_finishWatcher != nullptr) {
-        if (problem != nullptr) *problem = QStringLiteral("已有事务操作在运行。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairRunner", "已有事务操作在运行。");
         return false;
     }
     AgentRepairTransactionRecord record;
@@ -378,12 +379,12 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
         return false;
     }
     if (!record.active()) {
-        if (problem != nullptr) *problem = QStringLiteral("事务已经结束。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairRunner", "事务已经结束。");
         return false;
     }
     if (commit && !record.verification.value(QStringLiteral("ok")).toBool() &&
         !record.verification.value(QStringLiteral("allowNonFatalCommit")).toBool()) {
-        if (problem != nullptr) *problem = QStringLiteral("事务还没有通过的验证，不能提交。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairRunner", "事务还没有通过的验证，不能提交。");
         return false;
     }
     m_finishTransactionId = transactionId;
@@ -428,8 +429,8 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
                             backupRoot + QLatin1Char('/') + change.relativePath;
                         if (QFileInfo(backupPath).isFile()) {
                             if (!copyFile(backupPath, sourcePath)) {
-                                restoreProblem = QStringLiteral("回滚文件失败：%1")  // i18n-ignore
-                                                     .arg(change.relativePath);  // i18n-ignore
+                                restoreProblem = QCoreApplication::translate("AgentRepairRunner", "回滚文件失败：%1")
+                                                     .arg(change.relativePath);
                                 break;
                             }
                             changed.insert(change.relativePath);
@@ -440,7 +441,7 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
                     }
                 }
             } else {
-                restoreProblem = QStringLiteral("找不到事务工作区登记。");  // i18n-ignore
+                restoreProblem = QCoreApplication::translate("AgentRepairRunner", "找不到事务工作区登记。");
             }
         }
         if (!uncommitted) {
@@ -496,17 +497,17 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
         if (!entry.contains(QStringLiteral("old")) || !entry.contains(QStringLiteral("new"))) {
             // 记录不完整的设置没法回放：以前直接跳过、事务照样报提交成功，设置却没落盘。
             return failCommit(
-                QStringLiteral("设置 %1 的事务记录不完整，无法提交。").arg(it.key()));  // i18n-ignore
+                QCoreApplication::translate("AgentRepairRunner", "设置 %1 的事务记录不完整，无法提交。").arg(it.key()));
         }
         const QJsonValue oldValue = entry.value(QStringLiteral("old"));
         const QJsonValue newValue = entry.value(QStringLiteral("new"));
         if (m_readSetting && m_readSetting(it.key()) != oldValue) {
             return failCommit(
-                QStringLiteral("设置 %1 已被外部修改。").arg(it.key()));  // i18n-ignore
+                QCoreApplication::translate("AgentRepairRunner", "设置 %1 已被外部修改。").arg(it.key()));
         }
         QString applyProblem;
         if (!m_applySetting || !m_applySetting(it.key(), newValue, &applyProblem)) {
-            return failCommit(applyProblem.isEmpty() ? QStringLiteral("设置提交失败。")  // i18n-ignore
+            return failCommit(applyProblem.isEmpty() ? QCoreApplication::translate("AgentRepairRunner", "设置提交失败。")
                                                      : applyProblem);
         }
         appliedSettings.append({it.key(), oldValue});
@@ -578,7 +579,7 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
             return prepared;
         }
         if (changes.size() > 2000) {
-            prepared.problem = QStringLiteral("事务差异超过 2000 个文件。");  // i18n-ignore
+            prepared.problem = QCoreApplication::translate("AgentRepairRunner", "事务差异超过 2000 个文件。");
             return prepared;
         }
         // 空差异、也没改设置的提交是成功的空操作：不写备份（没东西可备），backupId 为空。
@@ -591,7 +592,7 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
         QHash<QString, QString> expectedSha;
         for (const AgentRepairFileChange &change : changes) {
             if (!safeRelative(change.relativePath)) {
-                prepared.problem = QStringLiteral("事务差异里有不安全路径。");  // i18n-ignore
+                prepared.problem = QCoreApplication::translate("AgentRepairRunner", "事务差异里有不安全路径。");
                 return prepared;
             }
             if (change.kind == AgentRepairFileChange::Kind::Added) continue;
@@ -601,8 +602,8 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
             if (!QFileInfo(sourcePath).isFile() ||
                 !fileHashes(sourcePath, &fileSha256, &fileSha1) ||
                 fileSha256 != change.beforeSha256) {
-                prepared.problem = QStringLiteral("源文件在提交前被修改：%1")  // i18n-ignore
-                                       .arg(change.relativePath);  // i18n-ignore
+                prepared.problem = QCoreApplication::translate("AgentRepairRunner", "源文件在提交前被修改：%1")
+                                       .arg(change.relativePath);
                 return prepared;
             }
             backupPaths.append(change.relativePath);
@@ -652,17 +653,17 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
         if (!written.ok) {
             // 备份不成立就整次不提交：宁可不修，也不做半份备份、不动原实例。
             prepared.problem = written.tooLarge
-                ? QStringLiteral("本次修复要替换的原文件超过 %1 MB，未应用修复。")  // i18n-ignore
+                ? QCoreApplication::translate("AgentRepairRunner", "本次修复要替换的原文件超过 %1 MB，未应用修复。")
                       .arg(backupBudget / (1024 * 1024))
                 : written.noSpace
-                      ? QStringLiteral("磁盘空间不足，无法在修复前备份原文件，未应用修复。")  // i18n-ignore
+                      ? QCoreApplication::translate("AgentRepairRunner", "磁盘空间不足，无法在修复前备份原文件，未应用修复。")
                       : written.problem;
             return prepared;
         }
         for (const BackupFiles::FileRecord &file : written.manifest.files) {
             if (expectedSha.value(file.path) != file.sha1) {
                 QDir(backupDir).removeRecursively();
-                prepared.problem = QStringLiteral("源文件在提交前被修改：%1")  // i18n-ignore
+                prepared.problem = QCoreApplication::translate("AgentRepairRunner", "源文件在提交前被修改：%1")
                                        .arg(file.path);
                 return prepared;
             }
@@ -673,7 +674,7 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
         if (!m_transactions.save(stamped, nullptr)) {
             QDir(backupDir).removeRecursively();
             prepared.problem =
-                QStringLiteral("无法记录修复前备份的位置，未应用修复。");  // i18n-ignore
+                QCoreApplication::translate("AgentRepairRunner", "无法记录修复前备份的位置，未应用修复。");
             return prepared;
         }
         const QString backupFileRoot = backupDir + QStringLiteral("/files");
@@ -684,20 +685,20 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
             applied.append(change);
             if (change.kind == AgentRepairFileChange::Kind::Deleted) {
                 if (!QFile::remove(sourcePath)) {
-                    prepared.problem = QStringLiteral("删除源文件失败：%1")  // i18n-ignore
-                                           .arg(change.relativePath);  // i18n-ignore
+                    prepared.problem = QCoreApplication::translate("AgentRepairRunner", "删除源文件失败：%1")
+                                           .arg(change.relativePath);
                     break;
                 }
             } else {
                 if (!QFileInfo(workspacePath).isFile()) {
-                    prepared.problem = QStringLiteral("工作区文件不存在：%1")  // i18n-ignore
-                                           .arg(change.relativePath);  // i18n-ignore
+                    prepared.problem = QCoreApplication::translate("AgentRepairRunner", "工作区文件不存在：%1")
+                                           .arg(change.relativePath);
                     break;
                 }
                 QFile source(workspacePath);
                 if (!source.open(QIODevice::ReadOnly)) {
-                    prepared.problem = QStringLiteral("读工作区文件失败：%1")  // i18n-ignore
-                                           .arg(change.relativePath);  // i18n-ignore
+                    prepared.problem = QCoreApplication::translate("AgentRepairRunner", "读工作区文件失败：%1")
+                                           .arg(change.relativePath);
                     break;
                 }
                 // 新增的文件可能落在源实例还不存在的子目录里（config/newmod/foo.toml）：
@@ -705,8 +706,8 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
                 QDir().mkpath(QFileInfo(sourcePath).absolutePath());
                 QSaveFile target(sourcePath);
                 if (!target.open(QIODevice::WriteOnly)) {
-                    prepared.problem = QStringLiteral("写入源文件失败：%1")  // i18n-ignore
-                                           .arg(change.relativePath);  // i18n-ignore
+                    prepared.problem = QCoreApplication::translate("AgentRepairRunner", "写入源文件失败：%1")
+                                           .arg(change.relativePath);
                     break;
                 }
                 // 流式复制并同步算哈希：事务上限 16 GB，把每个改动文件整份读进内存会炸；
@@ -725,30 +726,30 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
                 }
                 if (source.error() != QFileDevice::NoError) {
                     target.cancelWriting();
-                    prepared.problem = QStringLiteral("读工作区文件失败：%1")  // i18n-ignore
-                                           .arg(change.relativePath);  // i18n-ignore
+                    prepared.problem = QCoreApplication::translate("AgentRepairRunner", "读工作区文件失败：%1")
+                                           .arg(change.relativePath);
                     break;
                 }
                 if (!writeOk) {
                     target.cancelWriting();
-                    prepared.problem = QStringLiteral("写入源文件失败：%1")  // i18n-ignore
-                                           .arg(change.relativePath);  // i18n-ignore
+                    prepared.problem = QCoreApplication::translate("AgentRepairRunner", "写入源文件失败：%1")
+                                           .arg(change.relativePath);
                     break;
                 }
                 if (QString::fromLatin1(hash.result().toHex()) != change.afterSha256) {
                     target.cancelWriting();
-                    prepared.problem = QStringLiteral("工作区文件在提交前变化：%1")  // i18n-ignore
-                                           .arg(change.relativePath);  // i18n-ignore
+                    prepared.problem = QCoreApplication::translate("AgentRepairRunner", "工作区文件在提交前变化：%1")
+                                           .arg(change.relativePath);
                     break;
                 }
                 if (!target.commit()) {
-                    prepared.problem = QStringLiteral("写入源文件失败：%1")  // i18n-ignore
-                                           .arg(change.relativePath);  // i18n-ignore
+                    prepared.problem = QCoreApplication::translate("AgentRepairRunner", "写入源文件失败：%1")
+                                           .arg(change.relativePath);
                     break;
                 }
                 if (sha256Of(sourcePath) != change.afterSha256) {
-                    prepared.problem = QStringLiteral("提交后哈希不匹配：%1")  // i18n-ignore
-                                           .arg(change.relativePath);  // i18n-ignore
+                    prepared.problem = QCoreApplication::translate("AgentRepairRunner", "提交后哈希不匹配：%1")
+                                           .arg(change.relativePath);
                     break;
                 }
             }
@@ -775,8 +776,7 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
             } else {
                 prepared.backupId = backupId;
                 prepared.problem +=
-                    QStringLiteral("修复未能完成，部分文件未能回滚；修复前的原文件备份已保留，")  // i18n-ignore
-                    + QStringLiteral("可在实例设置「备份与操作」页的「从快照恢复…」中还原。");  // i18n-ignore
+                    QCoreApplication::translate("AgentRepairRunner", "修复未能完成，部分文件未能回滚；修复前的原文件备份已保留，可在实例设置「备份与操作」页的「从快照恢复…」中还原。");
             }
             return prepared;
         }

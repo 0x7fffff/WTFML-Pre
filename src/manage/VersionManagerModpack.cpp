@@ -587,8 +587,7 @@ void VersionManager::commitModpackImport(const QList<ModpackImport::FileIssue> &
                              : (project.isEmpty() ? tr("项目 %1").arg(issue.ref.projectId)
                                                   : project));
         }
-        QString listed = names.join(QStringLiteral("、") // i18n-ignore
-        );
+        QString listed = names.join(tr("、"));
         if (issues.size() > names.size()) listed += tr(" 等");
         extra += tr("\n\n有 %1 个文件未能自动获取：%2。实例已按缺失文件状态完成导入，可先启动；补齐这些文件后，"
                     "在导入报告中选择「完成安装」。")

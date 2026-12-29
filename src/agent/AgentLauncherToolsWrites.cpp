@@ -812,7 +812,7 @@ AgentToolResult AgentLauncherTools::startBackupCreate(const Pending &pending) {
                                          .arg(count);
                     if (!written.skipped.isEmpty()) {
                         result.summary += QChar(0x0A);
-                        result.summary += QCoreApplication::translate("AgentLauncherTools", "以下文件未能读取，未进入备份：%1").arg(written.skipped.join(QStringLiteral("、")));  // i18n-ignore
+                        result.summary += QCoreApplication::translate("AgentLauncherTools", "以下文件未能读取，未进入备份：%1").arg(written.skipped.join(QCoreApplication::translate("AgentLauncherTools", "、")));
                     }
                     result.data = QJsonObject{{QStringLiteral("backupId"), written.backupId},
                                               {QStringLiteral("scope"), pending.plan.scope},
@@ -849,7 +849,7 @@ AgentToolResult AgentLauncherTools::startBackupRestore(const Pending &pending) {
                                          .arg(pending.backup.label);
                     if (!restored.skippedSettings.isEmpty()) {
                         result.summary += QChar(0x0A);
-                        result.summary += QCoreApplication::translate("AgentLauncherTools", "以下设置在修复后被改过，未还原：%1").arg(restored.skippedSettings.join(QStringLiteral("、")));  // i18n-ignore
+                        result.summary += QCoreApplication::translate("AgentLauncherTools", "以下设置在修复后被改过，未还原：%1").arg(restored.skippedSettings.join(QCoreApplication::translate("AgentLauncherTools", "、")));
                     }
                     if (!restored.keptModified.isEmpty()) {
                         result.summary += QChar(0x0A);

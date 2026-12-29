@@ -1755,9 +1755,8 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
                     && !last.problem.isEmpty()) {
                     const bool retry = InlineMessage::question(
                         owner->m_ui->overlay(), QObject::tr("这个方案上次已经失败过"),
-                        QObject::tr("同一实例、同一目标、同一模组选择上次失败：\n\n%1\n\n原因报告 reportId=%2\n\n按同一方案再试一次吗？")
-                            .arg(last.problem.left(800),
-                                 last.reportId.isEmpty() ? QObject::tr("无") : last.reportId),
+                        QObject::tr("同一实例、同一目标、同一模组选择上次失败：\n\n%1\n\n按同一方案再试一次吗？")
+                            .arg(last.problem.left(800)),
                         QObject::tr("仍要重试"), QObject::tr("返回调整方案"), false);
                     if (!retry) return;
                 }

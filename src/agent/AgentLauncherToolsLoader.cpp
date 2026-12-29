@@ -258,8 +258,8 @@ AgentToolResult AgentLauncherTools::handleLoaderInspect(const Agent::ToolCall &c
         }
         data.insert(QStringLiteral("note"),
                     data.contains(QStringLiteral("versionConflicts"))
-                        ? QStringLiteral("实例的 Minecraft 版本来源互相矛盾，停止比对加载器版本。")  // i18n-ignore
-                        : QStringLiteral("认不出这个实例的 Minecraft 版本，无法比对加载器版本。")  // i18n-ignore
+                        ? QCoreApplication::translate("AgentLauncherTools", "实例的 Minecraft 版本来源互相矛盾，停止比对加载器版本。")
+                        : QCoreApplication::translate("AgentLauncherTools", "认不出这个实例的 Minecraft 版本，无法比对加载器版本。")
         );
         return deliverRead(
             context, call, AgentEgressPolicy::Kind::InstanceMetadata, QString(),
@@ -320,14 +320,15 @@ AgentToolResult AgentLauncherTools::handleLoaderInspect(const Agent::ToolCall &c
                     }
                     QString note;
                     if (!sessionWritable) {
-                        note = QStringLiteral("本会话只读：能查、能比，装/回滚要走启动器自己的安装流程。");  // i18n-ignore
+                        note = QCoreApplication::translate("AgentLauncherTools", "本会话只读：能查、能比，装/回滚要走启动器自己的安装流程。");
                     } else if (!available) {
-                        note = QStringLiteral("加载器 %1 不在可用列表里，装不了；先用 loader.listVersions 确认版本号。")  // i18n-ignore
+                        note = QCoreApplication::translate("AgentLauncherTools", "加载器 %1 不在可用列表里，装不了；先用 loader.listVersions 确认版本号。")
                                    .arg(target);
                     } else {
-                        note = QStringLiteral("可以装：依次调 loader.install(loaderVersion=\"%1\") 装成独立版本目录，"  // i18n-ignore
-                                              "再调 loader.attach(loaderId=…) 切到当前实例，最后用 loader.verify 核对；"  // i18n-ignore
-                                              "切换前会先存快照，可用 loader.rollback 还原。")  // i18n-ignore
+                        note = QCoreApplication::translate("AgentLauncherTools",
+                                              "可以装：依次调 loader.install(loaderVersion=\"%1\") 装成独立版本目录，"
+                                              "再调 loader.attach(loaderId=…) 切到当前实例，最后用 loader.verify 核对；"
+                                              "切换前会先存快照，可用 loader.rollback 还原。")
                                    .arg(target);
                     }
                     {

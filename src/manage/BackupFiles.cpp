@@ -1315,7 +1315,7 @@ QString sha1Of(const QByteArray &bytes) {
 QString keptModifiedLine(const QStringList &paths) {
     if (paths.isEmpty()) return QString();
     constexpr qsizetype kListed = 5;
-    QString listed = paths.mid(0, kListed).join(QStringLiteral("、"));  // i18n-ignore: 顿号
+    QString listed = paths.mid(0, kListed).join(QObject::tr("、"));
     if (paths.size() > kListed) {
         listed = QObject::tr("%1 等 %2 个文件").arg(listed).arg(paths.size());
     }
