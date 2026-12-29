@@ -1151,8 +1151,12 @@ void testLanDiscovery() {
           "N22 联机房间的广播带标记，世界名改不了端口");
 
     LanWorldListener listener;
+    // 单播验收用系统分配的端口，避免与本机游戏或其他程序的监听冲突。
+    problem.clear();
     check(listener.start(0, &problem), "N22 监听器启动", problem);
     if (!listener.isListening()) return;
+    check(listener.listeningPort() != 0 && listener.listeningPort() != LanDiscovery::multicastPort(),
+          "N22 单播测试使用临时端口", QString::number(listener.listeningPort()));
     QEventLoop loop;
     QTimer guard;
     guard.setSingleShot(true);
@@ -1165,9 +1169,10 @@ void testLanDiscovery() {
     QObject::connect(&guard, &QTimer::timeout, &loop, &QEventLoop::quit);
 
     QUdpSocket sender;
-    sender.writeDatagram(LanDiscovery::encode(QStringLiteral("世界"), 25567), QHostAddress::LocalHost,
-                        listener.listeningPort());
-    loop.exec();
+    const QByteArray localPacket = LanDiscovery::encode(QStringLiteral("世界"), 25567);
+    const qint64 sent = sender.writeDatagram(localPacket, QHostAddress::LocalHost, listener.listeningPort());
+    check(sent == localPacket.size(), "N22 发送本机单播", sender.errorString());
+    if (sent == localPacket.size()) loop.exec();
     check(detected == 25567, "N22 收到局域网世界", QString::number(detected));
     listener.stop();
 

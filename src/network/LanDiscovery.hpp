@@ -51,7 +51,8 @@ public:
     explicit LanWorldListener(QObject *parent = nullptr);
     ~LanWorldListener() override;
 
-    bool start(quint16 port = 0, QString *problem = nullptr);
+    /// 默认监听游戏的多播端口，传 0 时由系统分配单播测试端口。
+    bool start(quint16 port = LanDiscovery::multicastPort(), QString *problem = nullptr);
     void stop();
     bool isListening() const;
     quint16 listeningPort() const;

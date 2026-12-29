@@ -74,18 +74,17 @@ LanWorldListener::~LanWorldListener() { stop(); }
 bool LanWorldListener::start(quint16 port, QString *problem) {
     if (m_socket != nullptr) stop();
     m_socket = new QUdpSocket(this);
-    const quint16 bindPort = port == 0 ? LanDiscovery::multicastPort() : port;
-    if (!m_socket->bind(QHostAddress::AnyIPv4, bindPort,
+    if (!m_socket->bind(QHostAddress::AnyIPv4, port,
                         QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint)) {
         if (problem) *problem = QCoreApplication::translate("Network", "无法监听局域网广播：%1").arg(m_socket->errorString());
         m_socket->deleteLater();
         m_socket = nullptr;
         return false;
     }
-    // 加入多播组；某些虚拟网卡上会失败，但单播验收仍然可用，所以不当作启动失败。
-    m_socket->joinMulticastGroup(QHostAddress(LanDiscovery::multicastAddress()));
+    // 某些虚拟网卡不能加入多播组，仍可接收本机单播。
+    if (port != 0) m_socket->joinMulticastGroup(QHostAddress(LanDiscovery::multicastAddress()));
     connect(m_socket, &QUdpSocket::readyRead, this, &LanWorldListener::onReadyRead);
-    m_port = bindPort;
+    m_port = m_socket->localPort();
     return true;
 }
 

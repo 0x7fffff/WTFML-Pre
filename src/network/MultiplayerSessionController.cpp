@@ -433,7 +433,7 @@ void MultiplayerSessionController::watchLanWorlds() {
     m_listener = new LanWorldListener(this);
     connect(m_listener, &LanWorldListener::worldDetected, this, &MultiplayerSessionController::onLanWorld);
     QString problem;
-    if (!m_listener->start(0, &problem)) appendLog(problem);
+    if (!m_listener->start(LanDiscovery::multicastPort(), &problem)) appendLog(problem);
     m_lanTimer->start();
     bindSource(HostSource::LanWorld, 0, {});
 }
