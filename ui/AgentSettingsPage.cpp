@@ -217,6 +217,14 @@ AgentSettingsPage::AgentSettingsPage(QWidget *parent) : QDialog(parent) {
     m_modelNote = captionLabel(content, QStringLiteral("agentModelListNote"));
     m_modelInfo = captionLabel(content, QStringLiteral("agentModelInfo"));
     m_catalogNote = captionLabel(content, QStringLiteral("agentCatalogNote"));
+    // 列表取之前、取的时候、取到、失败，这几样时有时无：位置一直留着，下面的密钥框不跟着移动。
+    // 说明留两行，失败原因折行也放得下。
+    for (QWidget *slot : std::initializer_list<QWidget *>{m_modelNote, m_manualToggle, m_modelInfo}) {
+        QSizePolicy keep = slot->sizePolicy();
+        keep.setRetainSizeWhenHidden(true);
+        slot->setSizePolicy(keep);
+    }
+    m_modelNote->setMinimumHeight(2 * m_modelNote->fontMetrics().lineSpacing());
     {
         auto *modelRow = new QWidget(content);
         modelRow->setObjectName(QStringLiteral("agentModelRow"));
