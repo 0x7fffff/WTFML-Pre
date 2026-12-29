@@ -49,6 +49,7 @@ using SettingsParts::ExpandSection;
 using SettingsParts::Placement;
 using SettingsParts::RowSpec;
 using SettingsParts::SettingsGroup;
+using SettingsParts::sliderWithValue;
 
 QWidget *MainWindowUI::setupSettingsTab() {
     QWidget *settingsTab = new ThemeBackground(Theme::Part::PageBackground, tabWidget);
@@ -122,26 +123,6 @@ SettingsParts::SettingsRow *addSwitch(SettingsGroup *group, QCheckBox *check, co
     Theme::markSwitch(check);
     check->setAccessibleDescription(help.isEmpty() ? tip : help);  // 给读屏与测试：这一项的按需说明
     return addRow(group, label, check, Placement::Natural, help, tip);
-}
-
-/// 「滑块 + 数值」：滑块吃剩余宽度，数值 44px 右对齐。
-QWidget *sliderWithValue(QSlider *slider, QLabel *value, QWidget *parent) {
-    auto *box = new QWidget(parent);
-    auto *layout = new QHBoxLayout(box);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(10);
-    slider->setMinimumWidth(0);
-    slider->setMaximumWidth(QWIDGETSIZE_MAX);
-    slider->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    layout->addWidget(slider, 1);
-    value->setFixedWidth(44);
-    value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    QFont font = value->font();
-    font.setPixelSize(Theme::textSize(Theme::TextRole::Caption));
-    value->setFont(font);
-    markTextRole(value, Theme::secondaryTextRoleValue());
-    layout->addWidget(value, 0);
-    return box;
 }
 
 /// 按行摆一串控件（无外边距横排）。

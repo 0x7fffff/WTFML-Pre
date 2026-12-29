@@ -52,6 +52,9 @@ int chromeNativeFrameActive(QWidget *window);
 /// 给真 HWND 发一条 `WM_NCACTIVATE`（走 Qt 的窗口过程 → nativeEvent），模拟窗口得到 / 失去焦点时系统发的那条。
 void chromeNativeSendNcActivate(QWidget *window, bool active);
 
+/// 这扇窗口鼠标穿得过去（WS_EX_TRANSPARENT）、不拿焦点（WS_EX_NOACTIVATE），现在也不在前台。1 / 0；没有真 HWND 返回 -1。
+int chromeNativePassive(QWidget *window);
+
 /// HTLEFT / HTRIGHT / HTBOTTOM / HTBOTTOMLEFT / HTBOTTOMRIGHT 的数值，依次。
 QList<int> chromeHtSides();
 /// HTCAPTION / HTCLIENT 的数值。

@@ -16,7 +16,8 @@
  *    动效关着时直接落到终值。
  * 7. 窗口边（Win11）：客户区铺满窗口矩形（留着非客户区就有 1px 亮边）、Qt 几何对账、三边能拖着缩放、
  *    重开和最大化往返不漂。
- * offscreen 下 2~5、7 跳过并明说，1、6 和配方照量。
+ * 8. 游戏内提问的大图（#204）：不拿焦点、鼠标穿得过去；真鼠标不在小图上时自己收起。
+ * offscreen 下 2~5、7、8 跳过并明说，1、6 和配方照量。
  */
 
 #include "Support.hpp"
@@ -25,7 +26,9 @@
 #include "Animations.hpp"
 #include "ChromeDialog.hpp"
 #include "GameLogWindow.hpp"
+#include "GameAskOverlay.hpp"
 #include "Glass.hpp"
+#include "HudScale.hpp"
 #include "OverlayHost.hpp"
 #include "Popups.hpp"
 #include "SystemBackdrop.hpp"
@@ -612,6 +615,33 @@ int UiWindowChromeCheck(QApplication &) {
         popup.hide();
         settle();
         check(shadow != nullptr && !shadow->isVisible(), "UI问题 #1 浮层收起，阴影窗跟着收起");
+    }
+
+    // ---- 8) 游戏内提问的大图 ----
+    if (chromeNativeAvailable()) {
+        const QRect away(-20000, 0, 2560, 1440);  // 屏外：不盖用户的屏幕，真鼠标也到不了
+        HudScale::setScreensForTest({{away, away}});
+        GameAskOverlay overlay;
+        overlay.setBounds(away);
+        GameAskView view;
+        view.card = true;
+        view.title = QStringLiteral("一步");
+        view.picture = QImage(1080, 550, QImage::Format_RGB32);
+        view.picture.fill(Qt::darkGreen);
+        overlay.setView(view);
+        overlay.setShown(true);
+        QWidget *card = overlay.cardWindow(), *big = overlay.pictureWindow();
+        const QPoint at = overlay.buttonRect(GameAskOverlay::Button::Picture).center();
+        for (const auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+            QMouseEvent event(type, at - card->pos(), at, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(card, &event);
+        }
+        check(big->isVisible() && chromeNativePassive(big) == 1, "WC 游戏内提问的大图：不拿焦点，鼠标穿得过去");
+        settle();
+        settle();
+        check(!big->isVisible(), "WC 游戏内提问的大图：真鼠标不在小图上，自己收起");
+        overlay.setShown(false);
+        HudScale::setScreensForTest({});
     }
 
     // ---- 原生子窗口的来源：对子控件调 winId() 的后果，和「打开方式」挂的那个 owner ----

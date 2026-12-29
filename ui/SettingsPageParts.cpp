@@ -742,6 +742,25 @@ void SavedToast::paintEvent(QPaintEvent *) {
                p.fontMetrics().elidedText(text(), Qt::ElideMiddle, width() - 36));
 }
 
+QWidget *sliderWithValue(QSlider *slider, QLabel *value, QWidget *parent) {
+    auto *box = new QWidget(parent);
+    auto *layout = new QHBoxLayout(box);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(10);
+    slider->setMinimumWidth(0);
+    slider->setMaximumWidth(QWIDGETSIZE_MAX);
+    slider->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    layout->addWidget(slider, 1);
+    value->setFixedWidth(44);
+    value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    QFont font = value->font();
+    font.setPixelSize(Theme::textSize(Theme::TextRole::Caption));
+    value->setFont(font);
+    markTextRole(value, Theme::secondaryTextRoleValue());
+    layout->addWidget(value, 0);
+    return box;
+}
+
 // ---------------------------------------------------------------------------
 // CommitOnFocusOut / watchSaved
 // ---------------------------------------------------------------------------
