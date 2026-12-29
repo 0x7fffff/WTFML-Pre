@@ -336,6 +336,8 @@ add_ui_module(ui_check_fold_motion modules/UiFoldMotionChecks.cpp UiFoldMotionCh
 add_ui_module(ui_check_loading_state modules/UiLoadingStateChecks.cpp UiLoadingStateChecks)
 add_ui_module(ui_check_design_defaults modules/UiDesignDefaultsChecks.cpp UiDesignDefaultsChecks)
 add_ui_module(ui_check_group_editor modules/UiGroupEditorChecks.cpp UiGroupEditorChecks)
+# 设置「启动器数据」那一组（#519）：清理缓存按类别分堆、一堆问一次；「自动清理旧备份」开关。
+add_ui_module(ui_check_cache_clean modules/UiCacheCleanCheck.cpp UiCacheCleanCheck)
 add_ui_module(ui_check_daily_quote modules/UiDailyQuoteCheck.cpp UiDailyQuoteCheck)
 add_ui_module(ui_check_daily_quote_shots modules/UiDailyQuoteShots.cpp UiDailyQuoteShots)  # 样张，不进 ctest
 add_ui_module(ui_check_long_instance_name modules/UiLongInstanceNameChecks.cpp UiLongInstanceNameChecks)
@@ -531,6 +533,12 @@ set_tests_properties(wtfml.design-defaults PROPERTIES
 )
 wtfml_add_test(NAME wtfml.group-editor COMMAND ui_check_group_editor)
 set_tests_properties(wtfml.group-editor PROPERTIES
+    LABELS "ui"
+    TIMEOUT 60
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;${WTFML_TEST_RUNTIME_ENVIRONMENT}"
+)
+wtfml_add_test(NAME wtfml.ui-cache-clean COMMAND ui_check_cache_clean)
+set_tests_properties(wtfml.ui-cache-clean PROPERTIES
     LABELS "ui"
     TIMEOUT 60
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;${WTFML_TEST_RUNTIME_ENVIRONMENT}"

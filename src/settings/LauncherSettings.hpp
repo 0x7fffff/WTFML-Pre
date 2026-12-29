@@ -467,6 +467,14 @@ public:
     /// 设置这一项并立刻落盘。
     void setWarnWorldLoss(bool warn);
 
+    /// 启动那趟缓存回收要不要带上**程序自己做的备份**（还原前、升级前、智能体写 / 修 / 装
+    /// 之前的那几份；用户自己点的「创建快照」和 `backup.create` 不算），落盘超过 7 天的删掉
+    /// （#519）。默认 **true**。判据见 `operations/LauncherCacheJanitor.hpp`。
+    bool autoCleanProgramBackups() const { return m_autoCleanProgramBackups; }
+
+    /// 设置这一项并立刻落盘。
+    void setAutoCleanProgramBackups(bool enabled);
+
     // ------------------------------------------------------------------
     // 枚举 <-> 存储值
     // ------------------------------------------------------------------
@@ -564,6 +572,8 @@ private:
     /// 两条启动提醒。**默认开**：它们是"挡一下手滑"的，默认关就等于没做。
     bool m_warnDuplicateLaunch = true;
     bool m_warnWorldLoss = true;
+    /// 「自动清理旧备份」默认开（见上面那个访问器）。
+    bool m_autoCleanProgramBackups = true;
     /// CurseForge 那两项（见上面那两个访问器）。**都是空串 = 默认档**：
     /// 走那台不要 key 的社区镜像。
     QString m_curseForgeApiKey;

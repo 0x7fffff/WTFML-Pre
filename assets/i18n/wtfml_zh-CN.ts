@@ -3684,6 +3684,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>压缩摘要被单次输出上限截断，无法安全交接，请新建会话。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>回复被单次输出上限截断，工具参数可能不完整。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -4362,18 +4366,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>projectIds 里至少要有一个项目号。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>向 %1 查 %2 个项目号的名称与支持范围（只发项目号，不发文件名与哈希）</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>查询 %1 个项目号的项目信息</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>给 modId 或 fileName 之一。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -4471,6 +4463,18 @@
         </message>
         <message>
             <source>修复模组文件</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>projectIds 里至少要有一个项目号。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>向 %1 查 %2 个项目号的名称与支持范围（只发项目号，不发文件名与哈希）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>查询 %1 个项目号的项目信息</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -9265,6 +9269,44 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>删除一份快照…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>删除快照</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>选择要删除的快照。删除后无法还原。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>将永久删除这份快照，删除后无法用它还原实例：
+%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>快照未删除</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>这份快照现在不能删除。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已删除快照：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>快照已删除</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已删除：
+%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>「%1」正在复制、备份、还原或安装，请完成后再备份此世界。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -12644,6 +12686,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>未找到该实例的日志文件：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>%1游戏已由用户停止。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -12683,6 +12729,10 @@
         </message>
         <message>
             <source>此实例已结束。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法结束「%1」：没有结束该进程的权限。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -17004,6 +17054,14 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>打开快照文件夹</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>打开这个实例快照所在的备份目录。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>原地更新将先创建完整快照，确认后开始。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -19264,6 +19322,58 @@ Minecraft %2 / %3 %4</source>
     <context>
         <name>LauncherCacheJanitor</name>
         <message>
+            <source>备份或还原任务正在进行</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例正在运行或正在被修改</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>读不到修复事务记录</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例有正在进行的智能体修复</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>被升级事务引用，删除后那趟升级无法回滚</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>属于一个还没结束的升级事务</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>是链接，不碰</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>认不出这份快照（文件名不是本启动器写的，或所属实例已不在）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>不是备份 id</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>清单读不动</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>不是文件备份</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>认不出这份备份（所属实例已不在）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>属于正在进行的智能体会话</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>智能体工作区副本</source>
             <translation type="unfinished"></translation>
         </message>
@@ -19277,6 +19387,14 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>旧操作报告</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例快照</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>智能体文件备份</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -19997,6 +20115,36 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>以下备份未清理</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>这些备份这次没有动：
+
+%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>删除实例快照</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>另有 %1 份实例快照，占 %2。删除后无法用它们还原实例。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>删除快照</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>删除智能体备份</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>另有 %1 份智能体文件备份，占 %2。删除后对应的智能体写入、修复和安装无法撤销。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>删除回滚材料</source>
             <translation type="unfinished"></translation>
         </message>
@@ -20471,6 +20619,10 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>安装整合包 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>此名称不能用作目录名，请更换名称后重试。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -21176,6 +21328,14 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>「%1」正在运行。请退出游戏后再修改此文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>这份快照现在不能删除。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>没有找到这份快照。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -22928,6 +23088,10 @@ Minecraft 版本：%3
             <source>服务端包「%1」已解压为服务端「%2」。</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>「%1」已结束，退出码：%2</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>MainWindowDownloadPage</name>
@@ -23142,6 +23306,10 @@ Minecraft 版本：%3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>清理智能体工作区副本、过期暂存和旧报告；实例快照与智能体备份会单独询问。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>可选择固定主题或跟随系统。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -23262,7 +23430,11 @@ Minecraft 版本：%3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>清理智能体工作区副本、过期暂存和旧报告。</source>
+            <source>自动清理旧备份</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启动时删除程序自己创建且超过 7 天的备份（还原前、升级前和智能体操作前的那几份）。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -28372,6 +28544,14 @@ SHA-256：%2
         </message>
         <message>
             <source>模型服务返回 HTTP %1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>请求被限流。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>模型服务返回了错误。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -33831,6 +34011,10 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>服务端 · %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 · 启动器重启后接回</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -43006,6 +43190,18 @@ Minecraft %2 / %3
         <message>
             <source>锁文件仍被系统占用，未能删除：
 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>另一份启动器仍在运行（进程号 %1），它占着这个数据目录。
+
+本程序已经请它把窗口摆出来，但没有收到应答。请在任务栏或游戏日志窗口里找到它；它若已经卡死，可在任务管理器结束进程 %1 后重试。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>另一份启动器仍在运行，它占着这个数据目录。
+
+本程序已经请它把窗口摆出来，但没有收到应答。请在任务栏或游戏日志窗口里找到它。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

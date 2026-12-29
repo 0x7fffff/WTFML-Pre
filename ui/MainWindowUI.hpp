@@ -3789,6 +3789,7 @@ public:
     QComboBox *getServerConsoleBehaviorCombo() const { return serverConsoleBehaviorCombo; }
     QPushButton *getClearLauncherCacheButton() const { return clearLauncherCacheButton; }
     QPushButton *getClearGameDirCacheButton() const { return clearGameDirCacheButton; }
+    QCheckBox *getAutoCleanProgramBackupsCheck() const { return autoCleanProgramBackupsCheck; }
     QPushButton *getFirstRunTestButton() const { return firstRunTestButton; }
     QComboBox *getDownloadConcurrencyCombo() const { return downloadConcurrencyCombo; }
     QComboBox *getDownloadSpeedLimitCombo() const { return downloadSpeedLimitCombo; }
@@ -4190,6 +4191,8 @@ private:
     QCheckBox *downloadAutoIntoInstanceCheck = nullptr;
     QPushButton *clearLauncherCacheButton = nullptr;
     QPushButton *clearGameDirCacheButton = nullptr;
+    /// 「启动器数据」里「自动清理旧备份」那个勾选框（#519）。
+    QCheckBox *autoCleanProgramBackupsCheck = nullptr;
     QPushButton *firstRunTestButton = nullptr;
     /// 同一栏里「缺失前置提醒」那个勾选框。
     QCheckBox *warnMissingDependenciesCheck = nullptr;

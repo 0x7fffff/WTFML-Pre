@@ -182,7 +182,7 @@ agent/
 
 删除会话删正文（含损坏隔离的 `.corrupt-*`）、快照、附件、缓存（`cache/<id>/`）、artifacts、关联事务与暂存（`transactions/<tx-id>*`、`loader-*`、`installs/install-*`、`staging/<tx-id>-*` / `bisect-<tx-id>-*`）、关联工作区（`workspaces/<ws-id>*` 及当前游戏目录下对应的物理副本）、元数据、处置状态与该会话的日志（`logs/<id>.log` 与轮转旧档 `.log.1`），不删备份；关联事务处于 `committing` 或 `rolling_back` 时拒绝删除；活动会话先取消/等待，文件提交阶段拒绝强行中断；启动时清理已删除会话留下的孤立残留（及旧版共享 `cache/nested/`），保留活动事务、损坏会话与现存会话引用的数据；`owner=launcher/user/shared` 只删引用；来源会话删除后备份仍可恢复。
 
-智能体备份（#129）写进当前游戏目录的 `versions/.wtfml/cache/backups/files/<id>/`：`wtfml-backup.json`（`kind=files`，记来源实例、`trigger`、会话 id 与标题、逐文件大小与 sha1）+ `files/<相对路径>`，不加密，目录先写暂存再改名发布。
+智能体备份（#129）写进当前游戏目录的 `versions/.wtfml/cache/backups/files/<id>/`：`wtfml-backup.json`（`kind=files`，记来源实例、`trigger`、会话 id 与标题、逐文件大小与 sha1）+ `files/<相对路径>`，不加密，目录先写暂存再改名发布。这些备份由缓存清理接手（#519）：设置「启动器数据 → 游戏目录缓存 → 清理缓存…」里单独问一次后删除；「自动清理旧备份」开着时，`fs.write` / `before-restore` / `repair.commit` / `resources.install` 这四种程序顺手做的备份落盘超过 7 天在启动时自动删，每个实例最新 5 份与活动会话的备份不动，`backup.create` 那份不自动删。
 
 - 列表：实例设置「备份与操作」页的「从快照恢复…」把这个实例的智能体备份与 zip 快照按时间混排，行内写明来源与范围；`fs.write` 的写前备份按会话归一行，选中即撤销这次会话的修改（每个文件取会话里最早那份原文）。会话里先新建、后改写的文件按新增算：整组还原时删掉，不放回。
 - 还原前的安全快照默认上限为 512 MiB。修复事务记录的实例和备份目录都匹配时，沿用原事务预算。备份页按当前文件大小估算占用，超出预算时可由用户单次提高上限，最高 32 GiB。智能体工具不自行扩容。流式备份按实际写入字节检查，超限不发布。实例和备份各自检查所在卷的剩余空间。

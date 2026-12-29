@@ -509,7 +509,17 @@ void MainWindowUI::setupSettingsLaunchPanel(QStackedWidget *stack) {
     Theme::markButton(clearGameDirCacheButton, Theme::ButtonKind::Accent);
     addRow(data, QCoreApplication::translate("MainWindowSettingsPage", "游戏目录缓存"), clearGameDirCacheButton,
            Placement::Natural,
-           QCoreApplication::translate("MainWindowSettingsPage", "清理智能体工作区副本、过期暂存和旧报告。"));
+           QCoreApplication::translate("MainWindowSettingsPage", "清理智能体工作区副本、过期暂存和旧报告；实例快照与智能体备份会单独询问。"));
+    {
+        // 「自动清理旧备份」（#519）：默认开。checked 状态由 MainWindow 灌（值在 LauncherSettings）。
+        auto *autoClean = new QCheckBox(
+            QCoreApplication::translate("MainWindowSettingsPage", "自动清理旧备份"), form);
+        autoClean->setObjectName(QStringLiteral("autoCleanProgramBackupsCheck"));
+        addSwitch(data, autoClean, QCoreApplication::translate("MainWindowSettingsPage", "自动清理旧备份"),
+                  QCoreApplication::translate("MainWindowSettingsPage",
+                                              "启动时删除程序自己创建且超过 7 天的备份（还原前、升级前和智能体操作前的那几份）。"));
+        autoCleanProgramBackupsCheck = autoClean;
+    }
     firstRunTestButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "打开测试窗口"), form);
     firstRunTestButton->setObjectName(QStringLiteral("firstRunTestButton"));
     Theme::markButton(firstRunTestButton, Theme::ButtonKind::Accent);

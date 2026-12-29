@@ -32,7 +32,7 @@ function Get-TestImpact([string[]]$Paths, [bool]$ForceFull = $false) {
         runner = @('test-runner', 'test-modules', 'ci-partitions', 'surface-registry', 'agent-release')
         ui = @('ui-refresh', 'install-layout', 'lifecycle', 'input-widths', 'window-size', 'files-rows',
                'ui-daily-quote', 'ui-long-instance-name', 'surface-sweep', 'fold-motion', 'loading-state',
-               'design-defaults', 'group-editor', 'window-motion', 'launch-card', 'upgrade-report'); theme = @('theme')
+               'design-defaults', 'group-editor', 'window-motion', 'launch-card', 'upgrade-report', 'ui-cache-clean'); theme = @('theme')
         popups = @('popups', 'popups-scale')
         'ui-history' = @('ui-bootstrap', 'ui-language')
         window = @('main-window', 'window-chrome'); workspace = @('workspace', 'activity-selection')
@@ -88,6 +88,8 @@ function Get-TestImpact([string[]]$Paths, [bool]$ForceFull = $false) {
         'tests/ui_check/ArmorTrimChecks.cpp' = 'toolbox'
         # 主页「每日一言」那一行：挨着主题/字号走，归 ui 那一组。
         'tests/ui_check/modules/UiDailyQuoteCheck.cpp' = 'ui'
+        # 设置「启动器数据」那一组（#519）：清理缓存按类别分堆、一堆问一次。
+        'tests/ui_check/modules/UiCacheCleanCheck.cpp' = 'ui'
         'tests/ui_check/modules/UiLongInstanceNameChecks.cpp' = 'ui'
         'tests/ui_check/modules/UiFilesRowsCheck.cpp' = 'ui'
     }
