@@ -260,6 +260,78 @@ void runAgentGameAnswerStepsTests() {
                   finishedSource.source);
         }
 
+        // ---- 结论与标题按纯文字画：行内记号、括号里的物品编号去掉，正文照旧（B1）----
+        {
+            const QString marked =
+                QStringLiteral("**沉重核心**（`minecraft:heavy_core`）不会自然生成，"
+                               "见[MC百科](https://mcmod.cn/x)。\n\n"
+                               "### **先找**（`minecraft:heavy_core`）\n"
+                               "正文里的 `minecraft:heavy_core` 与 **加粗** 照旧。\n");
+            const AgentAnswer answer = AgentAnswerSteps::split(marked, /*finished=*/true);
+            check(answer.summary == QStringLiteral("沉重核心不会自然生成，见MC百科。"),
+                  "★ 结论：反引号、加粗与链接都去掉，括号里只有物品编号时连括号一起去掉",
+                  answer.summary);
+            check(answer.steps.size() == 1 && answer.steps.at(0).title == QStringLiteral("先找"),
+                  "★ 标题：同一套去掉记号的规则", titlesOf(answer));
+            check(answer.steps.size() == 1 &&
+                      answer.steps.at(0).body ==
+                          QStringLiteral("正文里的 `minecraft:heavy_core` 与 **加粗** 照旧。"),
+                  "★ 正文不动（反引号与加粗留在正文里，界面那边按 Markdown 画）",
+                  answer.steps.size() == 1 ? answer.steps.at(0).body : QString());
+
+            // 半角括号与不带括号的编号；全角括号里的编号同样去掉。
+            check(AgentAnswerSteps::split(QStringLiteral("末地城的(minecraft:heavy_core)箱子里有。\n"),
+                                          /*finished=*/true)
+                          .summary == QStringLiteral("末地城的箱子里有。"),
+                  "结论：半角括号里只有物品编号时连括号一起去掉");
+            check(AgentAnswerSteps::split(QStringLiteral("`minecraft:heavy_core` 只在末地城。\n"),
+                                          /*finished=*/true)
+                          .summary == QStringLiteral("minecraft:heavy_core 只在末地城。"),
+                  "结论：不在括号里的编号只去反引号、编号本身留着");
+            check(AgentAnswerSteps::split(QStringLiteral("玻璃（minecraft:glass）和信标"
+                                                         "（minecraft:beacon）都要。\n"),
+                                          /*finished=*/true)
+                          .summary == QStringLiteral("玻璃和信标都要。"),
+                  "结论：一行里两个编号括号一起去掉");
+
+            // 正常的中文 / 英文括号不许误删（括号里没有物品编号）。
+            const AgentAnswer beacon = AgentAnswerSteps::split(
+                QStringLiteral("信标（Beacon）要放在水下。\n### 三格玻璃(Glass)\n摆成一排。\n"),
+                /*finished=*/true);
+            check(beacon.summary == QStringLiteral("信标（Beacon）要放在水下。"),
+                  "★ 结论：括号里不是物品编号时原样留着", beacon.summary);
+            check(beacon.steps.size() == 1 && beacon.steps.at(0).title == QStringLiteral("三格玻璃(Glass)"),
+                  "★ 标题：半角括号里没有编号时原样留着", titlesOf(beacon));
+            check(AgentAnswerSteps::split(QStringLiteral("来源见游戏内数据（game.recipes）。\n"),
+                                          /*finished=*/true)
+                          .summary == QStringLiteral("来源见游戏内数据（game.recipes）。"),
+                  "结论：没有冒号的括号不当物品编号（`game.recipes` 那类括号留着）");
+
+            // 斜体与链接只留文字。
+            const AgentAnswer italic = AgentAnswerSteps::split(
+                QStringLiteral("*别* 用[下界之星](https://minecraft.wiki/w/Nether_Star)合成信标。\n"),
+                /*finished=*/true);
+            check(italic.summary == QStringLiteral("别 用下界之星合成信标。"),
+                  "结论：斜体与链接都只留文字", italic.summary);
+
+            // 流式写到一半：这一帧的结论照样是纯文字（不等到写完整份才去记号）。
+            const AgentAnswer halfway = AgentAnswerSteps::split(marked, /*finished=*/false);
+            check(halfway.summary == QStringLiteral("沉重核心不会自然生成，见MC百科。"),
+                  "★ 流式写到一半时结论也去掉记号", halfway.summary);
+            const AgentAnswer halfHeadingOnly =
+                AgentAnswerSteps::split(QStringLiteral("沉重核心（`minecraft:heavy_core`）不会自然生成。\n"),
+                                        /*finished=*/false);
+            check(halfHeadingOnly.summary == QStringLiteral("沉重核心不会自然生成。") &&
+                      halfway.steps.size() == 1 && !halfway.steps.at(0).complete,
+                  "流式半截：一句话答完那一帧的结论同样去掉编号括号",
+                  halfHeadingOnly.summary);
+            // 正文里的记号在流式期间同样不动。
+            check(AgentAnswerSteps::split(marked, /*finished=*/false).steps.size() == 1 &&
+                      AgentAnswerSteps::split(marked, /*finished=*/false).steps.at(0).body.contains(
+                          QStringLiteral("`minecraft:heavy_core`")),
+                  "流式半截：正文里的反引号照旧留着");
+        }
+
         // 没有内容的输入与只有空白的输入都不炸。
         const AgentAnswer empty = AgentAnswerSteps::split(QString(), /*finished=*/true);
         const AgentAnswer blank = AgentAnswerSteps::split(QStringLiteral("  \n\n"), /*finished=*/true);

@@ -162,6 +162,74 @@ QString cleanSourceText(const QString &text) {
     return tidied.trimmed();
 }
 
+/// 结论与标题按**纯文字**画（见 .hpp），Markdown 记号在这里去掉：`[文字](网址)` 只留文字，
+/// 反引号、`**` 与 `*` 去掉、里面的字留着。正文照旧交给 Markdown 渲染，这一层不碰。
+QString stripInlineMarkers(const QString &text) {
+    QString out;
+    out.reserve(text.size());
+    int i = 0;
+    while (i < text.size()) {
+        const QChar ch = text.at(i);
+        if (ch == QLatin1Char('`')) {
+            const int end = text.indexOf(QLatin1Char('`'), i + 1);
+            if (end > i) {
+                out += text.mid(i + 1, end - i - 1);
+                i = end + 1;
+                continue;
+            }
+        }
+        if (text.mid(i, 2) == QLatin1String("**")) {
+            const int end = text.indexOf(QStringLiteral("**"), i + 2);
+            if (end > i) {
+                out += stripInlineMarkers(text.mid(i + 2, end - i - 2));
+                i = end + 2;
+                continue;
+            }
+        }
+        if (ch == QLatin1Char('*')) {
+            const int end = text.indexOf(QLatin1Char('*'), i + 1);
+            if (end > i + 1) {
+                out += stripInlineMarkers(text.mid(i + 1, end - i - 1));
+                i = end + 1;
+                continue;
+            }
+        }
+        if (ch == QLatin1Char('[')) {
+            const int close = text.indexOf(QStringLiteral("]("), i + 1);
+            const int end = close >= 0 ? text.indexOf(QLatin1Char(')'), close + 2) : -1;
+            if (close > i && end > close) {
+                out += stripInlineMarkers(text.mid(i + 1, close - i - 1));
+                i = end + 1;
+                continue;
+            }
+        }
+        out += ch;
+        ++i;
+    }
+    return out;
+}
+
+/// 括号里**只有**物品编号（`命名空间:路径`）时连括号一起去掉：`沉重核心（minecraft:heavy_core）`
+/// → `沉重核心`。全角、半角括号都算，编号两边多出来的空格不管。不带冒号的括号（`信标（Beacon）`、
+/// `（game.recipes）`）不是编号，原样留着。
+QString dropItemIdParens(const QString &text) {
+    static const QRegularExpression idInParens(QStringLiteral(
+        R"(（\s*[A-Za-z0-9_.-]+:[A-Za-z0-9_./-]+\s*）|\(\s*[A-Za-z0-9_.-]+:[A-Za-z0-9_./-]+\s*\))"));  // i18n-ignore: 标点不是文案
+    QString out = text;
+    out.replace(idInParens, QString());
+    return out;
+}
+
+/// 一行结论 / 标题的纯文字形态。
+QString plainLine(const QString &text) { return dropItemIdParens(stripInlineMarkers(text)); }
+
+/// 逐行去掉记号（结论可以是几行，见 .hpp）。
+QString plainLines(const QString &text) {
+    QStringList lines;
+    for (const QString &line : text.split(QLatin1Char('\n'))) lines.append(plainLine(line));
+    return lines.join(QLatin1Char('\n'));
+}
+
 QString firstNonEmptyLine(const QString &text) {
     for (const QString &line : text.split(QLatin1Char('\n'))) {
         const QString trimmed = line.trimmed();
@@ -257,7 +325,7 @@ AgentAnswer AgentAnswerSteps::split(const QString &markdown, bool finished) {
 
     if (firstHeading < 0) {
         // 没有 `###`：整段作一步；一句话答完的那种答案就落在这里。
-        answer.summary = firstNonEmptyLine(intro);
+        answer.summary = plainLine(firstNonEmptyLine(intro));
         AgentAnswerStep step;
         QStringList bodyLines;
         for (int i = 0; i < pieces.size(); ++i) {
@@ -274,7 +342,7 @@ AgentAnswer AgentAnswerSteps::split(const QString &markdown, bool finished) {
         return answer;
     }
 
-    answer.summary = intro;
+    answer.summary = plainLines(intro);
     // 第一个 `###` 之前出现的 `[[recipe:…]]` 并进第一步（放在它自己那几个之前）。
     QStringList introRecipes;
     for (int i = 0; i < firstHeading; ++i) {
@@ -292,7 +360,7 @@ AgentAnswer AgentAnswerSteps::split(const QString &markdown, bool finished) {
             step.recipeIds = introRecipes;
             firstStep = false;
         }
-        step.title = pieces.at(index).text;
+        step.title = plainLine(pieces.at(index).text);
         ++index;
         QStringList bodyLines;
         while (index < pieces.size() && pieces.at(index).kind != kHeading) {
