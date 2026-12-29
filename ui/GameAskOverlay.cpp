@@ -801,11 +801,8 @@ private:
         const GameAskView &view = m_owner->m_view;
         const qreal u = unit();
         if (!view.card) {
-            const QColor tone = view.mood == GameAskView::Mood::Failed    ? m_t.danger
-                                : view.mood == GameAskView::Mood::Confirm ? m_t.warn
-                                                                          : m_t.text;
             if (m_hot == Button::Line) plate(p, QRectF(QPointF(), size), 0, alpha(Qt::white, 0.06));
-            text(&p, view.line, font(17, false, 13), tone, QPointF(14 * u, 8 * u), size.width() - 28 * u,
+            text(&p, view.line, font(17, false, 13), m_t.text, QPointF(14 * u, 8 * u), size.width() - 28 * u,
                  lineLimit(view.mood));
             m_hits.append({Button::Line, QRectF(QPointF(), size)});
             return;
