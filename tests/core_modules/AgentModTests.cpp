@@ -1112,7 +1112,7 @@ version="1.0.0"
         AgentModCompat::applyPlatform(&incomplete, files, {}, target, false);
         bool platformUnknown = false;
         for (const AgentModCompat::Issue &issue : incomplete.issues) {
-            if (issue.detail.contains(QStringLiteral("平台没有"))) platformUnknown = true;
+            if (issue.detail.contains(QStringLiteral("平台中没有"))) platformUnknown = true;
         }
         check(!platformUnknown, "平台结果：没问成时不逐文件报“平台没有记录”");
     }

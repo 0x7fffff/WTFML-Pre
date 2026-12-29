@@ -385,7 +385,7 @@ void runAgentWorkflowTests() {
                          QJsonObject{{QStringLiteral("$from"),
                                       QStringLiteral("step:0.result.data.workspaceId")}}}}));
         check(direct.status == AgentToolResult::Status::Error &&
-                  direct.summary.contains(QStringLiteral("占位符只在计划步骤里由启动器解析")) &&
+                  direct.summary.contains(QStringLiteral("占位符仅在计划步骤中由启动器解析")) &&
                   direct.data.value(QStringLiteral("errorCode")).toString() ==
                       QStringLiteral("missing_required_context") &&
                   writeStub.calls == 0,

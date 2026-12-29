@@ -313,7 +313,7 @@ void runAgentSkillLibraryTests() {
                   repeated.data.value(QStringLiteral("id")).toString() == QStringLiteral("alpha") &&
                   repeated.data.value(QStringLiteral("version")).toInt() == 3 &&
                   !repeated.data.contains(QStringLiteral("text")) &&
-                  repeated.summary.contains(QStringLiteral("已经附上或加载过")),
+                  repeated.summary.contains(QStringLiteral("已在本对话中附加或加载")),
               "skill.load 去重：附上过的只回 {id, version, alreadyLoaded}，不回正文",
               repeated.summary);
 
@@ -361,7 +361,7 @@ void runAgentSkillLibraryTests() {
         const AgentToolResult betaAgain = skillEngine.invoke(skillCall(QStringLiteral("beta")));
         check(betaAgain.data.value(QStringLiteral("alreadyLoaded")).toBool() &&
                   !betaAgain.data.contains(QStringLiteral("text")) &&
-                  betaAgain.summary.contains(QStringLiteral("已经附上或加载过")),
+                  betaAgain.summary.contains(QStringLiteral("已在本对话中附加或加载")),
               "skill.load 去重：引擎按加载记账回摘要", betaAgain.summary);
     }
 
