@@ -517,7 +517,7 @@ ParsedBackupName parseBackupFileName(const QString &fileName, const QString &pre
     const int markLength = safetyMarkLength(rest);
     out.safety = markLength > 0;
     if (out.safety) rest.remove(0, markLength);
-    // 时间戳定宽：`yyyy-MM-dd-HHmmss` 正好 19 个字符，后面跟的才是事务号 / 撞名后缀。
+    // 时间戳定宽：`yyyy-MM-dd-HHmmss` 正好 17 个字符，后面跟的才是事务号 / 撞名后缀。
     // 逐字比回去（而不是只问 isValid()）：`fromString` 认得宽，13 月、25 点这类也
     // 不能当成一份"认得出"的备份。
     static const QString kStamp = QStringLiteral("yyyy-MM-dd-HHmmss");
