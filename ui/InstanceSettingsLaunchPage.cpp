@@ -369,6 +369,8 @@ void InstanceSettingsDialog::setupLaunchPage(const GlobalValues &global, const Q
 
         // 开合动效与设置页「高级」同一份（200ms、每帧排完版面）；窗口缩回去等动画落定后再做。
         auto *advancedMotion = new SettingsParts::FoldMotion(m_advancedBox, /*fillsSpace=*/false, m_advancedToggle);
+        // 追加游戏参数后内容可能超过视口。展开时保持标题在原位，下面的选项可在本页滚动查看。
+        advancedMotion->setAutoScrollEnabled(false);
         connect(m_advancedToggle, &QAbstractButton::toggled, this, [this, advancedMotion](bool expanded) {
             // 展开前这个窗有多高：折回时按它还原（用户自己拉过的也算数 —— 记的是"展开
             // 那一刻"的高度，不是构造时那个 820x560）。
