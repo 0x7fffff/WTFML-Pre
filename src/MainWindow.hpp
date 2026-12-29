@@ -1986,7 +1986,7 @@ private:
     void onClearLauncherCache();
     /// 「游戏目录缓存 → 清理缓存…」（#471、#519）：盘点 `versions/.wtfml/cache` 里可回收的那几类，
     /// 按类别分堆、一堆问一次再删（工作区副本 / 暂存 / 旧报告一份，实例快照一份，智能体文件
-    /// 备份一份，升级回滚材料一份）。见 `operations/LauncherCacheJanitor.hpp`。
+    /// 备份一份，升级回滚数据一份）。见 `operations/LauncherCacheJanitor.hpp`。
     void onClearGameDirCache();
     /// 「启动器数据 → 自动清理旧备份」那个勾选框（#519）：落盘，下次启动那趟回收照它办。
     void onAutoCleanProgramBackupsChanged();

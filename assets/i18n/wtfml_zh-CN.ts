@@ -44458,6 +44458,26 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>打包「%1」时出错：%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>「%1」解压后超过 %2 上限，已停止解压。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>「%1」的压缩比超过 %2，已停止解压。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>压缩包解压后的总大小超过 %1 上限，已停止解压。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>解压「%1」时出错：%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>%1已取消或超时。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -44595,6 +44615,18 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>打包失败</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>读取压缩包条目</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>解压压缩包条目</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>读取压缩包条目列表</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

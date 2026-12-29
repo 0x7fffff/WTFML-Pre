@@ -2005,7 +2005,7 @@ This server runs with your Windows user privileges and can access local files an
         </message>
         <message>
             <source>读取压缩包条目</source>
-            <translation>Read archive entry</translation>
+            <translation>Reading archive entry</translation>
         </message>
         <message>
             <source>条目解压后超过 32 MB 上限，不读取。</source>
@@ -45198,6 +45198,26 @@ This world can only be viewed and backed up because its save data couldn't be re
             <translation>%1 bytes</translation>
         </message>
         <message>
+            <source>打包「%1」时出错：%2</source>
+            <translation>Couldn't add "%1" to the archive: %2</translation>
+        </message>
+        <message>
+            <source>「%1」解压后超过 %2 上限，已停止解压。</source>
+            <translation>"%1" exceeds the %2 limit once extracted; extraction stopped.</translation>
+        </message>
+        <message>
+            <source>「%1」的压缩比超过 %2，已停止解压。</source>
+            <translation>The compression ratio of "%1" exceeds %2; extraction stopped.</translation>
+        </message>
+        <message>
+            <source>压缩包解压后的总大小超过 %1 上限，已停止解压。</source>
+            <translation>The archive exceeds the total size limit of %1 once extracted; extraction stopped.</translation>
+        </message>
+        <message>
+            <source>解压「%1」时出错：%2</source>
+            <translation>Couldn't extract "%1": %2</translation>
+        </message>
+        <message>
             <source>%1已取消或超时。</source>
             <translation>%1 canceled or timed out.</translation>
         </message>
@@ -45336,6 +45356,18 @@ This world can only be viewed and backed up because its save data couldn't be re
         <message>
             <source>打包失败</source>
             <translation>Couldn't create archive</translation>
+        </message>
+        <message>
+            <source>读取压缩包条目</source>
+            <translation>Reading archive entry</translation>
+        </message>
+        <message>
+            <source>解压压缩包条目</source>
+            <translation>Extracting archive entry</translation>
+        </message>
+        <message>
+            <source>读取压缩包条目列表</source>
+            <translation>Listing archive entries</translation>
         </message>
     </context>
     <context>

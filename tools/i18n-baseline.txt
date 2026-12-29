@@ -32,5 +32,4 @@ src/util/DownloadDiagnostics.cpp	1
 src/util/FileAssociations.cpp	31
 src/util/LogFileReader.cpp	4
 src/util/SecretProtector.cpp	4
-src/util/ZipUtil.cpp	10
-src/util/ZipUtil.hpp	3
+src/util/ZipUtil.cpp	1

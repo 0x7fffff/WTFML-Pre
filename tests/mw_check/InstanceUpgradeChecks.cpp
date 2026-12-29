@@ -1871,8 +1871,8 @@ int runInstanceUpgradeChecks() {
         ZipUtil::ExtractFailure limitFailure = ZipUtil::ExtractFailure::None;
         const bool blocked = ZipUtil::extractArchivesWithOptions(
             {archive}, scratch.path() + "/extract-limits-blocked", limited, &limitProblem, &limitFailure);
-        // 只钉**分类**（进程退出码），不钉 PowerShell 那句中文：stderr 跟着控制台代码页走，
-        // 在英文机器上会变乱码。
+        // 这一块只钉**分类**（进程退出码）；句子由 C++ 按原因代码与条目名拼（#524），
+        // 条目名原样带回来的那一份在下面一块单独验。
         if (blocked || limitFailure != ZipUtil::ExtractFailure::Limit) {
             std::printf("  untrusted extraction: blocked=%d failure=%d problem=%s\n", int(blocked),
                         int(limitFailure), limitProblem.toUtf8().constData());
@@ -1889,6 +1889,34 @@ int runInstanceUpgradeChecks() {
         check(extracted && trustedFailure == ZipUtil::ExtractFailure::None
                   && read(scratch.path() + "/extract-limits-trusted/root/big.bin").size() == 4096,
               "★★ trusted extraction ignores the external bomb limits");
+    }
+    {
+        // #524：撞上单条上限时，那条句子由 C++ 按脚本报的原因代码与条目名拼出来；
+        // 条目名带中文、空格、单引号、`|` 和 `%1` 也得原样出现在句子里（Base64 往返）。
+        const QString archive = scratch.path() + "/extract-limit-name.zip";
+        const QString payload = scratch.path() + "/extract-limit-name/big.bin";
+        const QString entryName = QStringLiteral("root/中文 空格 '单引号' | 竖线 %1.bin");
+        check(write(payload, QByteArray(4096, 'x')) &&
+                  ZipUtil::createZip(archive, {{entryName, payload}}),
+              "prepare an archive with a tricky entry name for the limit-message check");
+        ZipUtil::ExtractOptions limited;
+        limited.limits.maxEntryBytes = 1024;
+        QString limitProblem;
+        ZipUtil::ExtractFailure limitFailure = ZipUtil::ExtractFailure::None;
+        const bool blocked = ZipUtil::extractArchivesWithOptions(
+            {archive}, scratch.path() + "/extract-limit-name-out", limited, &limitProblem,
+            &limitFailure);
+        if (blocked || limitFailure != ZipUtil::ExtractFailure::Limit ||
+            !limitProblem.contains(entryName)) {
+            std::printf("  limit message: blocked=%d failure=%d problem=%s\n", int(blocked),
+                        int(limitFailure), limitProblem.toUtf8().constData());
+        }
+        check(!blocked && limitFailure == ZipUtil::ExtractFailure::Limit &&
+                  limitProblem.contains(entryName) &&
+                  limitProblem.contains(QStringLiteral("解压后超过")) &&
+                  limitProblem.contains(QStringLiteral("1024 字节")),
+              "★★ extraction limit message is composed in C++ with the full entry name",
+              limitProblem);
     }
     {
         // #468：校验没过时按真实原因说话，盘上不留孤儿快照。

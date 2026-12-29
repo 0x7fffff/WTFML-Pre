@@ -300,7 +300,7 @@ void scanUpgradeRollback(const QString &gameDir, const Options &options, QList<I
             item.id = id;
             item.path = path;
             item.lastTouched = QFileInfo(path).lastModified();
-            // 回滚材料：只有用户明确点名才删，自动档一律不碰。
+            // 回滚数据：只有用户明确点名才删，自动档一律不碰。
             item.reclaimable = true;
             item.autoClean = false;
             if (options.measure) item.bytes = treeBytes(path);

@@ -141,6 +141,16 @@ QString describeProcessFailure(QProcess::ProcessError failure, const QString &de
  * `_x000D__x000A_` 那种转义），那种**不解**：解出来是给排查的人看的，不是给用户
  * 看的；那种形态只说明脚本自己就没跑起来，弹给用户的框里说不了。
  */
+/// 去掉 Windows 的长路径前缀（`\\?\` 与 `\\?\UNC\`）：那是 PowerShell 侧的 IO 写法，
+/// 不该出现在给用户看的路径里（#524 之前只对脚本那一行做，现在脚本还原出来的路径、
+/// 系统原文也要过一遍）。
+QString stripLongPathPrefix(const QString &text) {
+    QString out = text;
+    out.replace(QStringLiteral("\\\\?\\UNC\\"), QStringLiteral("\\\\"), Qt::CaseInsensitive);
+    out.replace(QStringLiteral("\\\\?\\"), QString());
+    return out;
+}
+
 QString readProcessError(const QString &raw) {
     const QStringList lines = raw.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
     for (const QString &line : lines) {
@@ -150,10 +160,7 @@ QString readProcessError(const QString &raw) {
             text.startsWith(QLatin1String("<Objs"))) {
             continue;
         }
-        QString human = text;
-        human.replace(QStringLiteral("\\\\?\\UNC\\"), QStringLiteral("\\\\"), Qt::CaseInsensitive);
-        human.replace(QStringLiteral("\\\\?\\"), QString());
-        return human;
+        return stripLongPathPrefix(text);
     }
     return QString();
 }
@@ -169,6 +176,52 @@ QString limitLabel(qint64 bytes) {
             .arg(QString::number(double(bytes) / (1024.0 * 1024), 'f', 1));
     }
     return QCoreApplication::translate("ZipUtil", "%1 字节").arg(bytes);
+}
+
+/**
+ * @brief 脚本那一行 `__WTFML_ERR__:动作:对象:原因:参数` 还原成给用户看的句子（#524）。
+ * @param line 脚本写到原生 stderr 的那一行（已经过 readProcessError 过滤）。
+ * @param limits 上限那一侧的数字从这儿取（脚本只报原因代码与条目名，不拼句子）。
+ * @return 还原出来的句子；**不是这个格式就原样返回**（gunzip 那一路、以及脚本自己没跑起来
+ * 的那一档仍是裸文本，交给调用方照旧处理）。
+ *
+ * 对象和参数是 UTF-8 的 Base64：条目名里可以有中文、空格、单引号、换行、`|`、`%1`，
+ * 直接按分隔符塞进 stderr 早就串行了。原因四档：`entry` / `ratio` / `total` / `system`。
+ * 句子用一次 `.arg(a, b)` 填完两个占位符（条目名里可能有 `%1`，连着两次 `.arg()` 会把它
+ * 当成占位符）。
+ */
+QString scriptErrorSentence(const QString &line, const ZipUtil::ExtractLimits &limits) {
+    static const QString kMarker = QStringLiteral("__WTFML_ERR__:");
+    if (!line.startsWith(kMarker)) return line;
+    const QStringList parts = line.mid(kMarker.size()).split(QLatin1Char(':'), Qt::KeepEmptyParts);
+    if (parts.size() != 4) return line;
+    const QString action = parts.at(0);
+    const QString target = stripLongPathPrefix(
+        QString::fromUtf8(QByteArray::fromBase64(parts.at(1).toLatin1())));
+    const QString reason = parts.at(2);
+    const QString detail = stripLongPathPrefix(
+        QString::fromUtf8(QByteArray::fromBase64(parts.at(3).toLatin1())));
+    if (action == QLatin1String("pack")) {
+        if (reason != QLatin1String("system")) return line;
+        return QCoreApplication::translate("ZipUtil", "打包「%1」时出错：%2").arg(target, detail);
+    }
+    if (action != QLatin1String("extract")) return line;
+    if (reason == QLatin1String("entry")) {
+        return QCoreApplication::translate("ZipUtil", "「%1」解压后超过 %2 上限，已停止解压。")
+            .arg(detail, limitLabel(limits.maxEntryBytes));
+    }
+    if (reason == QLatin1String("ratio")) {
+        return QCoreApplication::translate("ZipUtil", "「%1」的压缩比超过 %2，已停止解压。")
+            .arg(detail, QString::number(limits.maxRatio, 'f', 0));
+    }
+    if (reason == QLatin1String("total")) {
+        return QCoreApplication::translate("ZipUtil", "压缩包解压后的总大小超过 %1 上限，已停止解压。")
+            .arg(limitLabel(limits.maxTotalBytes));
+    }
+    if (reason == QLatin1String("system")) {
+        return QCoreApplication::translate("ZipUtil", "解压「%1」时出错：%2").arg(target, detail);
+    }
+    return line;
 }
 
 /// 起一次 PowerShell 跑这段脚本。返回 false 时 errorOut 里是原因。
@@ -375,19 +428,15 @@ bool ZipUtil::extractArchivesWithOptions(const QStringList &archives, const QStr
     // 实例里有一个 > 2 GiB 的文件就被拦下的话，原地升级永远过不了校验（#468）。
     QString limitChecks;
     if (!options.trustedSource) {
-        // %2 / %4 / %6 插在 PowerShell 的**单引号字符串里面**（那几句话是拼给用户看的），
-        // 所以只能插裸文本：再套一层 psQuote 会把字符串从中间截断，脚本直接语法错。
-        // 这三个值只含数字、空格和单位，不带单引号。
+        // 阈值插的是纯数字，不带引号、不带句子：撞上限时只记原因代码与条目名，句子由
+        // scriptErrorSentence() 在 C++ 这侧拼（#524）——脚本里拼中文，英文界面就翻不了。
         limitChecks = QStringLiteral(
-                           "      if($e.Length -gt %1){$limitHit=$true; throw ('「' + $full + '」解压后超过 %2 上限，按压缩炸弹拦下了')}\n"
-                           "      if($e.Length -gt 1048576 -and ($e.Length / [Math]::Max($e.CompressedLength,1)) -gt %3){$limitHit=$true; throw ('「' + $full + '」的压缩比超过 %4，按压缩炸弹拦下了')}\n"
-                           "      if(($total + $e.Length) -gt %5){$limitHit=$true; throw '整包解压后累计超过 %6 上限，按压缩炸弹拦下了'}\n")
+                           "      if($e.Length -gt %1){$limitHit=$true; $limitReason='entry'; $limitEntry=$full; throw '__WTFML_LIMIT__'}\n"
+                           "      if($e.Length -gt 1048576 -and ($e.Length / [Math]::Max($e.CompressedLength,1)) -gt %2){$limitHit=$true; $limitReason='ratio'; $limitEntry=$full; throw '__WTFML_LIMIT__'}\n"
+                           "      if(($total + $e.Length) -gt %3){$limitHit=$true; $limitReason='total'; $limitEntry=''; throw '__WTFML_LIMIT__'}\n")
                            .arg(options.limits.maxEntryBytes)
-                           .arg(limitLabel(options.limits.maxEntryBytes))
                            .arg(QString::number(options.limits.maxRatio, 'f', 0))
-                           .arg(QString::number(options.limits.maxRatio, 'f', 0))
-                           .arg(options.limits.maxTotalBytes)
-                           .arg(limitLabel(options.limits.maxTotalBytes));
+                           .arg(options.limits.maxTotalBytes);
     }
     const QString script =
         QStringLiteral("$ErrorActionPreference='Stop'\n"
@@ -396,6 +445,8 @@ bool ZipUtil::extractArchivesWithOptions(const QStringList &archives, const QStr
                        "[void][System.IO.Directory]::CreateDirectory($out)\n"
                        "$total=[long]0\n"
                        "$limitHit=$false\n"
+                       "$limitReason=''\n"
+                       "$limitEntry=''\n"
                        "foreach($z in %2){\n"
                        "  $zip=$null\n"
                        "  try{\n"
@@ -432,7 +483,12 @@ bool ZipUtil::extractArchivesWithOptions(const QStringList &archives, const QStr
                        "    if($limitHit){ $code=5 }\n"
                        "    elseif($ex -and ($ex.HResult -eq 0x80070070 -or $ex.HResult -eq 0x8007006F)){ $code=4 }\n"
                        "    elseif($msg -match 'not enough space'){ $code=4 }\n"
-                       "    [Console]::Error.WriteLine(('解压「' + $z + '」时出错：' + $msg))\n"
+                       // 只写原因代码和参数（对象 = 压缩包路径，参数 = 条目名或系统原文），
+                       // 两边都是 UTF-8 的 Base64；句子由 C++ 的 scriptErrorSentence() 拼（#524）。
+                       "    $reason='system'\n"
+                       "    $detail=$msg\n"
+                       "    if($limitHit){ $reason=$limitReason; $detail=[string]$limitEntry }\n"
+                       "    [Console]::Error.WriteLine('__WTFML_ERR__:extract:' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$z)) + ':' + $reason + ':' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$detail)))\n"
                        "    exit $code\n"
                        "  } finally { if($zip){ $zip.Dispose() } }\n"
                        "}\n")
@@ -469,7 +525,7 @@ bool ZipUtil::extractArchivesWithOptions(const QStringList &archives, const QStr
         if (errorOut) {
             *errorOut = failureText.isEmpty()
                             ? QCoreApplication::translate("ZipUtil", "解压失败（%1 个压缩包）").arg(archives.size())
-                            : failureText;
+                            : scriptErrorSentence(failureText, options.limits);
         }
         return false;
     }
@@ -1578,6 +1634,8 @@ bool ZipUtil::extractSubtrees(const QStringList &archives, const QString &target
                        "$excludes=%4\n"
                        "$count=0\n"
                        "$total=[long]0\n"
+                       "$limitReason=''\n"
+                       "$limitEntry=''\n"
                        "foreach($z in %3){\n"
                        "  $zip=$null\n"
                        "  try{\n"
@@ -1596,9 +1654,11 @@ bool ZipUtil::extractSubtrees(const QStringList &archives, const QString &target
                        "        if($rel.StartsWith('/') -or $rel.Contains(':')){continue}\n"
                        // 解压后的大小 / 压缩比上限（R10）：和 extractArchives() 里那三条同一个
                        // 口径（那边有完整来路）。恢复备份这一条收的也是外部来的 zip。
-                       "        if($e.Length -gt 2147483648){throw ('「' + $full + '」解压后超过 2 GiB 上限，按压缩炸弹拦下了')}\n"
-                       "        if($e.Length -gt 1048576 -and ($e.Length / [Math]::Max($e.CompressedLength,1)) -gt 10000){throw ('「' + $full + '」的压缩比超过 10000，按压缩炸弹拦下了')}\n"
-                       "        if(($total + $e.Length) -gt 17179869184){throw '整包解压后累计超过 16 GiB 上限，按压缩炸弹拦下了'}\n"
+                       // 这三个数就是 `ExtractLimits` 的默认值（那边按默认值拼句子）；撞上时只记
+                       // 原因代码与条目名，句子由 C++ 的 scriptErrorSentence() 拼（#524）。
+                       "        if($e.Length -gt 2147483648){$limitReason='entry'; $limitEntry=$full; throw '__WTFML_LIMIT__'}\n"
+                       "        if($e.Length -gt 1048576 -and ($e.Length / [Math]::Max($e.CompressedLength,1)) -gt 10000){$limitReason='ratio'; $limitEntry=$full; throw '__WTFML_LIMIT__'}\n"
+                       "        if(($total + $e.Length) -gt 17179869184){$limitReason='total'; $limitEntry=''; throw '__WTFML_LIMIT__'}\n"
                        // 跳过的前缀（剥完之后的名字，小写、`/` 分隔）。`libraries/` 这种
                        // 是整层目录；`options.txt` 这种是单独一份文件。两边都已经小写。
                        "        if($excludes.Count -gt 0){\n"
@@ -1623,7 +1683,12 @@ bool ZipUtil::extractSubtrees(const QStringList &archives, const QString &target
                        // 哪个包、哪句 .NET 的原话，而不是一句「PowerShell 退出码 1」。
                        "    $msg=$_.Exception.GetBaseException().Message\n"
                        "    if([string]::IsNullOrEmpty($msg)){ $msg=$_.Exception.Message }\n"
-                       "    [Console]::Error.WriteLine(('解压「' + $z + '」时出错：' + $msg))\n"
+                       // 原因代码 + UTF-8 Base64 的参数（对象 = 压缩包路径，参数 = 条目名或系统原文），
+                       // 句子在 C++ 那侧拼（#524）。
+                       "    $reason='system'\n"
+                       "    $detail=$msg\n"
+                       "    if($limitReason -ne ''){ $reason=$limitReason; $detail=[string]$limitEntry }\n"
+                       "    [Console]::Error.WriteLine('__WTFML_ERR__:extract:' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$z)) + ':' + $reason + ':' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$detail)))\n"
                        "    exit 3\n"
                        "  } finally { if($zip){ $zip.Dispose() } }\n"
                        "}\n"
@@ -1636,7 +1701,8 @@ bool ZipUtil::extractSubtrees(const QStringList &archives, const QString &target
     if (!runPowershell(script, 900 * 1000, &stdoutBytes, &failure,
                        QCoreApplication::translate("ZipUtil", "解压压缩包"), cancelled)) {
         if (errorOut) {
-            *errorOut = failure;
+            // 脚本里写死的三个阈值就是 `ExtractLimits` 的默认值，句子里那几个数按默认值写。
+            *errorOut = scriptErrorSentence(failure, ExtractLimits{});
         }
         return false;
     }
@@ -1912,7 +1978,9 @@ bool ZipUtil::createZip(const QString &targetZip, const QList<ZipSource> &entrie
                        // 那一句 .NET 的原文（英文、带着完整路径）**照旧带上** —— 它是唯一
                        // 说得出"哪个文件怎么了"的东西；前面这半句是给用户看的主语，因为
                        // 这一条最后是要**弹出来的**（能挡住用户操作的那种错）。
-                       "  [Console]::Error.WriteLine(('打包「' + $current + '」时出错：' + $msg))\n"
+                       // 只写原因代码与参数（对象 = 当前条目名，参数 = 系统原文），句子在
+                       // C++ 那侧拼（#524）。
+                       "  [Console]::Error.WriteLine('__WTFML_ERR__:pack:' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$current)) + ':system:' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$msg)))\n"
                        "  exit 3\n"
                        "}\n")
             .arg(psFilePath(targetZip), psFilePath(tablePath));
@@ -1928,7 +1996,9 @@ bool ZipUtil::createZip(const QString &targetZip, const QList<ZipSource> &entrie
         // 半成品删掉（见 .hpp）。NOTE: 删的是**我们写的那个目标路径**，不碰别的。
         QFile::remove(targetZip);
         if (errorOut != nullptr) {
-            *errorOut = failure.isEmpty() ? QCoreApplication::translate("ZipUtil", "打包失败") : failure;
+            *errorOut = failure.isEmpty()
+                            ? QCoreApplication::translate("ZipUtil", "打包失败")
+                            : scriptErrorSentence(failure, ExtractLimits{});
         }
         return false;
     }
