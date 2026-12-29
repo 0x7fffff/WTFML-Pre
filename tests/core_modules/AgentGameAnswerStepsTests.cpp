@@ -157,6 +157,109 @@ void runAgentGameAnswerStepsTests() {
                   noSource.steps.at(0).body.contains(QStringLiteral("来源要写全。")),
               "切分：最后一行不是来源行时不认来源", noSource.source);
 
+        // ---- 来源行下面另起几行链接（模型常这么写）：那些行也算来源，不进正文 ----
+        {
+            // 标签后面已经有名字，后面跟着两行裸网址：网址行丢掉，来源就是那个名字。
+            const AgentAnswer bareList = AgentAnswerSteps::split(
+                QStringLiteral("信标要放在水里。\n\n### 怎么做\n三格玻璃。\n\n"
+                               "来源：游戏内数据\n"
+                               "https://minecraft.wiki/w/Beacon\n"
+                               "https://zh.minecraft.wiki/w/信标\n"),
+                /*finished=*/true);
+            check(bareList.source == QStringLiteral("游戏内数据"),
+                  "切分：标签行后面跟几行裸网址时，来源还是标签后面那个名字",
+                  bareList.source);
+            check(bareList.steps.size() == 1 &&
+                      bareList.steps.at(0).body == QStringLiteral("三格玻璃。"),
+                  "切分：标签行与它后面那几行网址都不进正文", bareList.steps.at(0).body);
+
+            // 标签后面是空的、下面列着链接：来源用各条链接的文字拼（中文标签用「、」）。
+            const AgentAnswer linkList = AgentAnswerSteps::split(
+                QStringLiteral("信标要放在水里。\n\n### 怎么做\n三格玻璃。\n\n"
+                               "来源：\n"
+                               "- [MC百科](https://mcmod.cn/x)\n"
+                               "- [Minecraft Wiki](https://minecraft.wiki/w/Beacon)\n"),
+                /*finished=*/true);
+            check(linkList.source == QStringLiteral("MC百科、Minecraft Wiki"),
+                  "切分：标签是空的时用各条链接的文字拼来源（中文标签用「、」）", linkList.source);
+            check(linkList.steps.size() == 1 &&
+                      linkList.steps.at(0).body == QStringLiteral("三格玻璃。"),
+                  "切分：那几行链接不进正文", linkList.steps.at(0).body);
+
+            // 英文标签：分隔符是 `, `。
+            const AgentAnswer englishList = AgentAnswerSteps::split(
+                QStringLiteral("Beacons need water.\n\n### Make it\nGlass and a star.\n\n"
+                               "Sources:\n"
+                               "- [Minecraft Wiki](https://minecraft.wiki/w/Beacon)\n"
+                               "- [MC百科](https://mcmod.cn/x)\n"),
+                /*finished=*/true);
+            check(englishList.source == QStringLiteral("Minecraft Wiki, MC百科"),
+                  "切分：英文标签的链接文字用 `, ` 拼", englishList.source);
+
+            // 标签是空的、下面只有裸网址：一条文字都没有 ⇒ 没有来源行（标签行照样不进正文）。
+            const AgentAnswer emptyLabel = AgentAnswerSteps::split(
+                QStringLiteral("信标要放在水里。\n\n### 怎么做\n三格玻璃。\n\n"
+                               "来源：\n"
+                               "https://minecraft.wiki/w/Beacon\n"),
+                /*finished=*/true);
+            check(emptyLabel.source.isEmpty(),
+                  "★ 切分：标签是空的、又没有能当名字的链接 ⇒ 没有来源行", emptyLabel.source);
+            check(emptyLabel.steps.size() == 1 &&
+                      emptyLabel.steps.at(0).body == QStringLiteral("三格玻璃。"),
+                  "切分：标签行与那行裸网址都不进正文", emptyLabel.steps.at(0).body);
+
+            // 来源行里带链接：只留名字，网址（连它空出来的括号）都去掉。
+            const AgentAnswer sourceWithLinks = AgentAnswerSteps::split(
+                QStringLiteral("信标要放在水里。\n\n### 怎么做\n三格玻璃。\n\n"
+                               "来源：[MC百科](https://mcmod.cn/x)、"
+                               "Minecraft Wiki（https://minecraft.wiki/w/Beacon）\n"),
+                /*finished=*/true);
+            check(sourceWithLinks.source == QStringLiteral("MC百科、Minecraft Wiki"),
+                  "★ 切分：来源行里的链接只留文字、裸网址去掉", sourceWithLinks.source);
+            const AgentAnswer sourceWithBareTail = AgentAnswerSteps::split(
+                QStringLiteral("信标要放在水里。\n\n### 怎么做\n三格玻璃。\n\n"
+                               "来源：MC百科、https://mcmod.cn/x\n"),
+                /*finished=*/true);
+            check(sourceWithBareTail.source == QStringLiteral("MC百科"),
+                  "切分：网址删掉后剩下的顿号也收拾掉", sourceWithBareTail.source);
+
+            // 正文末尾有链接、但没有标签行：一行都不丢，照旧当正文。
+            const AgentAnswer linkInBody = AgentAnswerSteps::split(
+                QStringLiteral("信标要放在水里。\n\n### 怎么做\n三格玻璃。\n"
+                               "https://minecraft.wiki/w/Beacon\n"),
+                /*finished=*/true);
+            check(linkInBody.source.isEmpty(),
+                  "切分：末尾只有链接、没有标签行 ⇒ 不认来源", linkInBody.source);
+            check(linkInBody.steps.size() == 1 &&
+                      linkInBody.steps.at(0).body.contains(
+                          QStringLiteral("https://minecraft.wiki/w/Beacon")),
+                  "★ 切分：没有标签行时末尾那些链接行留在正文里（一行都不丢）",
+                  linkInBody.steps.at(0).body);
+
+            // 流式写到一半：链接列表还没写完，这一帧不认来源、半截那行照旧在正文里。
+            const AgentAnswer halfSource = AgentAnswerSteps::split(
+                QStringLiteral("信标要放在水里。\n\n### 怎么做\n三格玻璃。\n\n"
+                               "来源：\n"
+                               "- [MC百科](https://mcmod.cn/x)\n"
+                               "- [Minecr"),
+                /*finished=*/false);
+            check(halfSource.source.isEmpty() && halfSource.steps.size() == 1 &&
+                      !halfSource.steps.at(0).complete &&
+                      halfSource.steps.at(0).body.contains(QStringLiteral("- [Minecr")),
+                  "切分：流式写到一半时链接列表还没写完，这一帧不认来源",
+                  halfSource.steps.at(0).body);
+            const AgentAnswer finishedSource = AgentAnswerSteps::split(
+                QStringLiteral("信标要放在水里。\n\n### 怎么做\n三格玻璃。\n\n"
+                               "来源：\n"
+                               "- [MC百科](https://mcmod.cn/x)\n"
+                               "- [Minecraft Wiki](https://minecraft.wiki/w/Beacon)\n"),
+                /*finished=*/false);
+            check(finishedSource.source == QStringLiteral("MC百科、Minecraft Wiki") &&
+                      finishedSource.steps.size() == 1 && !finishedSource.steps.at(0).complete,
+                  "切分：流式期间链接列表写全了，来源照样认得出来",
+                  finishedSource.source);
+        }
+
         // 没有内容的输入与只有空白的输入都不炸。
         const AgentAnswer empty = AgentAnswerSteps::split(QString(), /*finished=*/true);
         const AgentAnswer blank = AgentAnswerSteps::split(QStringLiteral("  \n\n"), /*finished=*/true);

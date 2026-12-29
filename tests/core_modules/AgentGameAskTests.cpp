@@ -73,7 +73,7 @@ void runAgentGameAskTests() {
               "in-game 手册：进注册表（索引里有一行）", registered.join(QLatin1Char(',')));
         QString problem;
         const AgentSkillDoc doc = AgentSkillLibrary::load(QStringLiteral("in-game"), &problem);
-        check(doc.ok() && doc.version == 3 && !doc.when.isEmpty(),
+        check(doc.ok() && doc.version == 4 && !doc.when.isEmpty(),
               "in-game 手册：能加载、文件头合法", problem);
         if (doc.ok()) {
             check(doc.text.contains(QStringLiteral("do not install, remove, or change anything")) &&
@@ -106,9 +106,13 @@ void runAgentGameAskTests() {
                       doc.text.contains(QStringLiteral("look up with `web.search`")) &&
                       doc.text.contains(QStringLiteral("来源：原版常识，未与游戏核对")),
                   "in-game 手册：游戏里查不到先联网，再查不到才按常识答，来源行写明未核对");
+            check(doc.text.contains(QStringLiteral("Send independent lookups in the same round")) &&
+                      doc.text.contains(QStringLiteral("never describe slots or arrangement")) &&
+                      doc.text.contains(QStringLiteral("never write \"as shown below\"")),
+                  "in-game 手册：原版物品的 ID 确定就直接查配方，正文自己写全材料与数量");
         }
 
-        // 附到用户消息上：`modelContext` 里出现 `Attached skill: in-game (v3)`，正文跟着来。
+        // 附到用户消息上：`modelContext` 里出现 `Attached skill: in-game (v4)`，正文跟着来。
         Agent::Message message;
         message.role = Agent::Role::User;
         message.content = QStringLiteral("信标怎么做");
@@ -118,7 +122,7 @@ void runAgentGameAskTests() {
             AgentSkillLibrary::attachSkillsToUserMessage(&message, {QStringLiteral("in-game")}, &state);
         check(attached == QStringList{QStringLiteral("in-game")},
               "in-game 手册：附上了", attached.join(QLatin1Char(',')));
-        check(message.modelContext.contains(QStringLiteral("Attached skill: in-game (v3)")) &&
+        check(message.modelContext.contains(QStringLiteral("Attached skill: in-game (v4)")) &&
                   message.modelContext.contains(QStringLiteral("[[recipe:")),
               "in-game 手册：正文进了这条用户消息的 modelContext",
               message.modelContext.left(120));

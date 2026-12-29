@@ -5,6 +5,8 @@
 
 #include "AgentAnswerSteps.hpp"
 
+#include <QRegularExpression>
+
 namespace {
 
 enum PieceKind { kText = 0, kHeading = 1, kRecipe = 2 };
@@ -43,17 +45,120 @@ bool parseRecipeMarker(const QString &trimmed, QString *id) {
 
 /// 来源行的标签：中文的 `来源：` / `来源:`，英文的 `Source:` / `Sources:`（不区分大小写）。
 /// 这两个中文串是**模型写出来的格式标记**，不是界面文案（不进译文）。  // i18n-ignore
-bool stripSourceLabel(const QString &line, QString *rest) {
+/// @p englishOut 记下标签是中文还是英文：标签后面是空的、要拿各条链接的文字拼来源时，
+/// 分隔符跟着标签的语言走（中文「、」，英文 `, `）。
+bool stripSourceLabel(const QString &line, QString *rest, bool *englishOut) {
     const QString trimmed = line.trimmed();
-    const QStringList labels{QStringLiteral("来源："),  // i18n-ignore
-                             QStringLiteral("来源:"),  // i18n-ignore
-                             QStringLiteral("source:"), QStringLiteral("sources:")};
-    for (const QString &label : labels) {
+    const QStringList chineseLabels{QStringLiteral("来源："),  // i18n-ignore
+                                    QStringLiteral("来源:")};  // i18n-ignore
+    for (const QString &label : chineseLabels) {
+        if (!trimmed.startsWith(label)) continue;
+        *rest = trimmed.mid(label.size()).trimmed();
+        *englishOut = false;
+        return true;
+    }
+    const QStringList englishLabels{QStringLiteral("source:"), QStringLiteral("sources:")};
+    for (const QString &label : englishLabels) {
         if (!trimmed.startsWith(label, Qt::CaseInsensitive)) continue;
         *rest = trimmed.mid(label.size()).trimmed();
+        *englishOut = true;
         return true;
     }
     return false;
+}
+
+/// 行首的列表符号（`-` / `*` / `+` / `•` / `·` / `1.`）去掉。
+QString stripListMarker(const QString &trimmed) {
+    static const QRegularExpression marker(
+        QStringLiteral(R"(^(?:[-*+•·]|\d+[.)、])\s*)"));  // i18n-ignore: 标点不是文案
+    const QRegularExpressionMatch match = marker.match(trimmed);
+    return match.hasMatch() ? trimmed.mid(match.capturedLength()).trimmed() : trimmed;
+}
+
+/// 一条裸网址（`https://…` 这种）。
+bool isBareUrl(const QString &text) {
+    static const QRegularExpression url(QStringLiteral(R"(^(?:https?|ftp)://\S+$)"));
+    return url.match(text).hasMatch();
+}
+
+/// 整行只有一条链接：裸网址、`<网址>`，或 `[文字](网址)`（前面可能还有列表符号）。
+/// 模型把用到的页面单独列成几行时，一行就是这三种形状之一。
+bool isLinkOnlyLine(const QString &trimmed) {
+    const QString rest = stripListMarker(trimmed);
+    if (rest.isEmpty()) return false;
+    if (isBareUrl(rest)) return true;
+    if (rest.size() > 2 && rest.startsWith(QLatin1Char('<')) && rest.endsWith(QLatin1Char('>')) &&
+        isBareUrl(rest.mid(1, rest.size() - 2).trimmed())) {
+        return true;
+    }
+    static const QRegularExpression oneLink(QStringLiteral(R"(^\[[^\]]*\]\([^()\s]+\)$)"));
+    return oneLink.match(rest).hasMatch();
+}
+
+/// 一条 Markdown 链接 `[文字](网址)`。
+const QRegularExpression &markdownLinkPattern() {
+    static const QRegularExpression link(QStringLiteral(R"(\[([^\]]*)\]\([^()\s]+\))"));
+    return link;
+}
+
+/// 一行里每条 `[文字](网址)` 的文字（空的不要）。顺序与出现顺序一致。
+QStringList linkTextsOf(const QString &line) {
+    QStringList texts;
+    auto it = markdownLinkPattern().globalMatch(line);
+    while (it.hasNext()) {
+        const QString text = it.next().captured(1).trimmed();
+        if (!text.isEmpty()) texts.append(text);
+    }
+    return texts;
+}
+
+/// 来源行里只留名字：`[文字](网址)` 换成文字，裸网址整个删掉，再收拾多出来的分隔符、
+/// 括号和空格（模型常写成 `来源：MC百科（https://…）、Minecraft Wiki（https://…）`）。
+QString cleanSourceText(const QString &text) {
+    QString out = text.trimmed();
+    out.replace(markdownLinkPattern(), QStringLiteral("\\1"));
+    static const QRegularExpression bareUrl(QStringLiteral(
+        R"((?:https?|ftp)://[^\s<>()（）\[\]【】，,、；;]+)"));  // i18n-ignore: 标点不是文案
+    out.replace(bareUrl, QString());
+    // 网址删掉之后空出来的那对括号也删掉：`MC百科（）` → `MC百科`。
+    static const QRegularExpression emptyBrackets(QStringLiteral(
+        R"(（\s*）|\(\s*\)|<\s*>|【\s*】)"));  // i18n-ignore: 标点不是文案
+    out.replace(emptyBrackets, QString());
+
+    // 连着写了一遍又一遍的分隔符压成一个，首尾多出来的去掉（`A、、B` → `A、B`、
+    // `A , B` → `A, B`、`A、` → `A`）。分隔符后面的那一个空格原样留着。
+    const auto isSeparator = [](QChar ch) {
+        return ch == QLatin1Char('、') || ch == QLatin1Char(',') ||  // i18n-ignore: 标点不是文案
+               ch == QChar(0xFF0C) || ch == QLatin1Char(';') || ch == QChar(0xFF1B);
+    };
+    QString tidied;
+    tidied.reserve(out.size());
+    bool pendingSeparator = false;
+    bool pendingSpace = false;
+    QChar pendingChar;
+    for (const QChar ch : out) {
+        if (isSeparator(ch)) {
+            if (!pendingSeparator && !tidied.trimmed().isEmpty()) {
+                while (!tidied.isEmpty() && tidied.back().isSpace()) tidied.chop(1);
+                pendingSeparator = true;
+                pendingChar = ch;
+                pendingSpace = false;
+            }
+            continue;
+        }
+        if (pendingSeparator) {
+            if (ch.isSpace()) {
+                pendingSpace = true;
+                continue;
+            }
+            tidied += pendingChar;
+            if (pendingSpace) tidied += QLatin1Char(' ');
+            pendingSeparator = false;
+            pendingSpace = false;
+        }
+        tidied += ch;
+    }
+    return tidied.trimmed();
 }
 
 QString firstNonEmptyLine(const QString &text) {
@@ -90,19 +195,47 @@ AgentAnswer AgentAnswerSteps::split(const QString &markdown, bool finished) {
         pieces.append(Piece{kText, line, {}});
     }
 
-    // 最后一行是 `来源：…` 才算来源：最后一个非空行不是它就没有来源行。
+    // 最后一段是来源：从末尾往前跳过空行和**只有链接的行**，碰到 `来源：` / `Source:` 那一行
+    // 才算来源行 —— 模型把用到的页面单独列在它下面，那几行一并当来源的一部分（不进正文）。
+    // 一路没碰到标签行时一行都不丢，末尾那些链接行照旧当正文。
     int sourceIndex = -1;
+    QList<int> linkLineIndexes;
     for (int i = int(pieces.size()) - 1; i >= 0; --i) {
         const Piece &piece = pieces.at(i);
         if (piece.kind != kText) break;
-        if (piece.text.trimmed().isEmpty()) continue;
-        QString rest;
-        if (stripSourceLabel(piece.text, &rest)) {
-            sourceIndex = i;
-            answer.source = rest;
+        const QString trimmed = piece.text.trimmed();
+        if (trimmed.isEmpty()) continue;
+        if (isLinkOnlyLine(trimmed)) {
+            linkLineIndexes.append(i);
+            continue;
         }
+        QString rest;
+        bool englishLabel = false;
+        if (!stripSourceLabel(piece.text, &rest, &englishLabel)) {
+            break;  // 不是标签行：上面那些链接行是正文，不作来源
+        }
+        sourceIndex = i;
+        QString source = cleanSourceText(rest);
+        if (source.isEmpty()) {
+            // 标签后面是空的（或者只剩网址）：拿各条 `[文字](网址)` 的文字拼，分隔符跟着
+            // 标签的语言走。一条文字都没有就没有来源行。
+            QStringList names;
+            for (auto it = linkLineIndexes.crbegin(); it != linkLineIndexes.crend(); ++it) {
+                for (const QString &name : linkTextsOf(pieces.at(*it).text)) {
+                    if (!names.contains(name)) names.append(name);
+                }
+            }
+            source = names.join(englishLabel ? QStringLiteral(", ")
+                                             : QStringLiteral("、"));  // i18n-ignore: 中文标签用的分隔符
+        }
+        answer.source = source;
         break;
     }
+    // 只有认出来源行时那些链接行才算来源的一部分。
+    const QList<int> sourceLinkLines = sourceIndex >= 0 ? linkLineIndexes : QList<int>();
+    const auto isSourcePiece = [sourceIndex, &sourceLinkLines](int index) {
+        return index == sourceIndex || sourceLinkLines.contains(index);
+    };
 
     int firstHeading = -1;
     for (int i = 0; i < pieces.size(); ++i) {
@@ -115,7 +248,7 @@ AgentAnswer AgentAnswerSteps::split(const QString &markdown, bool finished) {
     // 结论：第一个 `###` 之前的正文（来源行不算）。
     QStringList introLines;
     for (int i = 0; i < (firstHeading < 0 ? pieces.size() : firstHeading); ++i) {
-        if (i == sourceIndex) continue;
+        if (isSourcePiece(i)) continue;
         if (pieces.at(i).kind != kText) continue;
         introLines.append(pieces.at(i).text);
     }
@@ -127,7 +260,7 @@ AgentAnswer AgentAnswerSteps::split(const QString &markdown, bool finished) {
         AgentAnswerStep step;
         QStringList bodyLines;
         for (int i = 0; i < pieces.size(); ++i) {
-            if (i == sourceIndex) continue;
+            if (isSourcePiece(i)) continue;
             if (pieces.at(i).kind == kRecipe) {
                 step.recipeIds.append(pieces.at(i).recipe);
             } else {
@@ -162,7 +295,7 @@ AgentAnswer AgentAnswerSteps::split(const QString &markdown, bool finished) {
         ++index;
         QStringList bodyLines;
         while (index < pieces.size() && pieces.at(index).kind != kHeading) {
-            if (index != sourceIndex) {
+            if (!isSourcePiece(index)) {
                 if (pieces.at(index).kind == kRecipe) {
                     step.recipeIds.append(pieces.at(index).recipe);
                 } else {

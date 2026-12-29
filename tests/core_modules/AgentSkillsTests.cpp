@@ -164,6 +164,9 @@ void runAgentSkillsTests() {
                   core.text.contains(QStringLiteral("Do not put unverified causality")) &&
                   core.text.contains(QStringLiteral("out-of-scope changes")),
               "提示词：core 写清冲突口径、未验证因果与越界改动");
+        check(core.text.contains(QStringLiteral("In-game context")) &&
+                  core.text.contains(QStringLiteral("write no URLs")),
+              "提示词：core 写明带 In-game context 的消息不写网址（照 in-game 手册）");
     }
     {
         QString problem;

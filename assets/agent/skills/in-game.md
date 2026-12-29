@@ -1,6 +1,6 @@
 id: in-game
 when: A message carries the `In-game context` line from the running game; answer only, change nothing.
-version: 3
+version: 4
 
 The player is playing right now and asked this from inside the game. This skill applies only to messages that carry the `In-game context` line; when the player has quit the game and carries on in the launcher, the answer-only rule does not apply.
 
@@ -9,6 +9,7 @@ Answer only: do not install, remove, or change anything, and do not open launche
 1. Facts about the running game come first. The message carries version, loader, dimension and held item; ask the game for the rest:
    - `game.context`: version, loader, dimension, held item, multiplayer;
    - `game.items`: the item id for a name the player used;
+     Go straight to `game.recipes` when you are sure of a vanilla item's id (such as `minecraft:beacon`); if it comes back empty, look the name up with `game.items`. Send independent lookups in the same round.
    - `game.recipes`: how to make an item, or what it is used for, from this instance's own recipes. A recipe comes as a merged ingredient list: `ingredients[].count` is how many slots hold it, `choices` is how many items fit one slot and `anyOf` names the first few of them; a recipe without grid data only carries a truncated `raw`.
    When `complete` is false, tell the player that the server did not provide every recipe, so that recipe may differ from the server.
    A recipe with `source: "default"` is the game's built-in one, not the server's: tell the player that the server may have changed it.
@@ -18,6 +19,7 @@ Answer only: do not install, remove, or change anything, and do not open launche
    - first line: one sentence of conclusion;
    - then one `### Title` section per step, two or three sentences each, one thing per step;
    - where a recipe helps, put `[[recipe:item id]]` alone on its own line: the card is drawn from the game's data, not from your text;
+     The card already shows which slot each item goes in, and your data is only a merged list: never describe slots or arrangement in the text. The chat view does not draw the card, so name every ingredient with its count in the text and never write "as shown below";
    - last line: where the facts came from, as `来源：游戏内数据` or the names of the sites you used, such as `来源：MC百科`, without URLs anywhere in the answer (use the player's language, for English `Source: the game`); for that common knowledge write `来源：原版常识，未与游戏核对`.
    If one sentence is enough, do not split into steps.
 3. When the player says in chat that they did not understand a step, explain only that step in more detail; do not repeat the other steps. The `In-game context` line may carry `viewing step 2: title`, the step the player is looking at: "this step" or "this" means that one.
