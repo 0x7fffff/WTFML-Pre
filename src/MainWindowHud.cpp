@@ -40,6 +40,7 @@
 #include "controllers/GameSessionController.hpp"
 #include "controllers/HudInstanceOrder.hpp"
 #include "controllers/PlayAfterInstall.hpp"
+#include "agent/AgentSettings.hpp"
 #include "agent/GameBridge.hpp"
 #include "launcher/LauncherManager.hpp"
 #include "manage/ItemIcons.hpp"
@@ -272,6 +273,29 @@ void MainWindow::setupGameAsk() {
         const LauncherManager::GameSession game = m_launcherManager->session(sessionId);
         m_gameAsk->gameStarted(sessionId, game.processId, game.versionId);
     });
+    // 重开启动器后接回来的会话（#510）：切游戏目录时再接的那几份也走这一条。
+    connect(m_launcherManager, &LauncherManager::adoptedSessionRestored, this,
+            [this](int sessionId) { restoreGameAsk(sessionId); });
+    // 启动那一趟的接回发生在构造函数前半段（`applyCurrentFolderToPaths()` 里），比建桥早：
+    // 那几份的信号已经发过了，这里按会话表补一遍。
+    for (const LauncherManager::GameSession &game : m_launcherManager->runningGames()) {
+        if (game.adopted) restoreGameAsk(game.sessionId);
+    }
+}
+
+void MainWindow::restoreGameAsk(int sessionId) {
+    // 接回来的一局要按**当初**的端口与令牌把桥接状态摆回去：模组只认启动时拿到的环境变量，
+    // 它每 5 秒重连一次，端口不对就永远连不上（见 GameBridge::restoreSession）。
+    if (m_gameBridge == nullptr || m_gameAsk == nullptr) return;
+    // 开关关着就不恢复：判据和启动那一刻 `LaunchController` 用的是同一个。没带模组的那些
+    // （旧账、开关关着时启动的）账上本来就没有环境表，这里拿到空表就走开。
+    if (!AgentSettings::gameAskEnabled()) return;
+    const QMap<QString, QString> environment = m_launcherManager->adoptedEnvironment(sessionId);
+    if (environment.isEmpty()) return;
+    if (!m_gameBridge->restoreSession(GameBridge::sessionKey(sessionId), environment)) return;
+    // 恢复成功：这一局和刚启动的那一局走同一条路（小方、步骤卡片、翻页、`/wtf` 照常）。
+    const LauncherManager::GameSession game = m_launcherManager->session(sessionId);
+    m_gameAsk->gameStarted(sessionId, game.processId, game.versionId);
 }
 
 void MainWindow::showHud() {

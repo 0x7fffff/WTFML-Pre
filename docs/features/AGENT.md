@@ -815,6 +815,8 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 
 **通信只在本机回环**：启动器只监听 `127.0.0.1` 随机端口，每次启动发一条 32 字节十六进制令牌（环境变量 `WTFML_BRIDGE_PORT` / `WTFML_BRIDGE_TOKEN`，不进命令行），会话结束令牌作废并断开；模组主动来连，令牌不对就断开。
 
+**重开启动器之后**：启动器关掉时游戏还在跑的，重开之后由 `LauncherManager::adoptRecordedSessions()` 接回来（见 `docs/FEATURES.md`「重开启动器后接回游戏」）。那一局当初的环境变量表跟着会话账走：`startGame()` 收到的 `extraEnvironment` 用 `TokenStore::protect()`（DPAPI，当前 Windows 用户 + 这台机器）加密后存进 `SessionRecord.environment` 一栏（明文令牌不进账文件、日志与报错；加密失败就不存这一栏，游戏照常启动）。接回时 `LauncherManager` 把它解到会话上（`adoptedEnvironment()`），发 `adoptedSessionRestored`，`MainWindow::restoreGameAsk()` 调 `GameBridge::restoreSession()`：端口与现在听的一样就直接加一个已绑定的槽位，不一样且一个槽位都没有就关掉当前监听改听记录的那个端口（听不上就退回随机端口），已经别的槽位在用就不动现有的 —— 所以一次只监听一个端口，接回之后新启动的游戏也用这一个。恢复成功的会话走和启动时同一条路（`GameAskController::gameStarted()`），小方、步骤卡片、翻页与 `/wtf` 照常；开关关着（`AgentSettings::gameAskEnabled()`）时不恢复，恢复不了也不弹提示，只写一行不带令牌的日志。接回的那一局退出时走 `adoptedSessionFinished`，`MainWindow::onAdoptedSessionFinished()` 一样结束桥上的会话。
+
 **多人游戏**：Forge 1.20.1 及更早会把模组名单报给服务器（Fabric、Quilt 与 NeoForge 不报），可在设置里关闭「游戏内提问」；关闭后启动器一条参数、一个环境变量都不加，也不下发 `game.*`。
 
 ## 10. MCP（stdio，单独验收）

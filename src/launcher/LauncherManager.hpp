@@ -331,6 +331,16 @@ public:
      */
     int adoptRecordedSessions();
 
+    /**
+     * @brief 接回来的一份会话当初启动时带的环境变量（现在是游戏内提问的桥接端口与令牌）。
+     * @return 空表 = 那一份不是接回来的、或者当初启动没带环境变量（旧账、开关关着、没带模组）。
+     *
+     * 自己起的会话这里是空的：它那一趟的令牌在 `GameBridge` 自己手上，不用绕一圈。
+     *
+     * NOTE: 表里有令牌，只该交给 `GameBridge::restoreSession()` —— 不许写日志、不许再落盘。
+     */
+    QMap<QString, QString> adoptedEnvironment(int sessionId) const;
+
 
     /**
      * @brief 从最终命令行判断游戏进程的输出是不是 UTF-8。
@@ -368,6 +378,12 @@ signals:
     /// 接回来的那份会话结束了（进程自己退了，或者被用户从运行面板停掉）。
     /// 发之前那一份已经从表里摘掉，名字随信号带出来（接回的会话没有界面那一侧的账本）。
     void adoptedSessionFinished(int sessionId, const QString &displayName, int exitCode);
+
+    /// 一份会话接回来时带着当初启动的环境变量（见 `adoptedEnvironment()`）—— 界面层据此把
+    /// 这一局的游戏内提问接回去（`GameBridge::restoreSession()`）。
+    /// 发之前那一份已经在会话表里：`session(id)` 与 `adoptedEnvironment(id)` 都查得到。
+    /// 只在真的带着环境变量时发（旧账、没带模组的那几份不发）。
+    void adoptedSessionRestored(int sessionId);
 
 private:
     /// `generateJvmArguments()` 与 `classpathEntries()` 共用的那一份拼装结果（**唯一出处**）。
@@ -409,6 +425,9 @@ private:
         /// 这一份在会话账上那条记录的身份证（进程号 + 进程创建时间）；没记过账 = 两个 0。
         qint64 recordProcessId = 0;
         qint64 recordCreatedAtMs = 0;
+        /// 接回来的会话：当初启动那一趟带的环境变量，从账上那条记录解出来的（见
+        /// `adoptedEnvironment()`）。自己起的会话这里是空的。**有令牌，不许进日志。**
+        QMap<QString, QString> adoptedEnvironment;
     };
 
     /// 按某份会话**实际使用的**输出编码解码它的 stdout/stderr。
@@ -437,8 +456,10 @@ private:
     /// startGame() 与 adoptRecordedSessions() 共用，判据只有这一份。
     void assignInstanceNumber(int sessionId, const QString &versionId);
 
-    /// 启动成功后往会话账上记一条（进程号、创建时间、实例、身份、游戏目录、程序）。
-    void rememberSessionRecord(int sessionId, const QString &program);
+    /// 启动成功后往会话账上记一条（进程号、创建时间、实例、身份、游戏目录、程序；带了环境变量
+    /// 的那一趟另记一份加密后的表，见 `protectEnvironment()`）。
+    void rememberSessionRecord(int sessionId, const QString &program,
+                               const QMap<QString, QString> &extraEnvironment);
 
     /// 会话结束或被收回时把它那条记录从账上删掉。
     void forgetSessionRecord(const Entry &entry);

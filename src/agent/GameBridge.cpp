@@ -121,6 +121,48 @@ void GameBridge::cancelLaunch() {
     m_pendingSlot = -1;
 }
 
+bool GameBridge::restoreSession(const QString &sessionId, const QMap<QString, QString> &environment) {
+    if (sessionId.isEmpty()) return false;
+    // 同一个会话恢复两遍：不加第二个槽位（重复调用是无害的空操作）。
+    if (slotForSession(sessionId) >= 0) return false;
+    const QString portText = environment.value(QString::fromLatin1(kPortVariable)).trimmed();
+    const QString tokenText = environment.value(QString::fromLatin1(kTokenVariable)).trimmed();
+    bool portOk = false;
+    const uint port = portText.toUInt(&portOk);
+    const QByteArray token = tokenText.toLatin1();
+    // 表里缺项、端口不在 1..65535、令牌空或长到不像一条令牌：当这一局没有可恢复的桥。
+    // NOTE: 日志里**不许出现** portText / tokenText 以外的环境内容，值一律不打。
+    if (!portOk || port == 0 || port > 65535 || token.isEmpty() || token.size() > 256) {
+        qWarning() << "game bridge: cannot restore session" << sessionId << "(no usable port/token)";
+        return false;
+    }
+    const quint16 wanted = quint16(port);
+    if (port() != wanted) {
+        // 端口对不上：只有「一个槽位都没有」时才换端口。接回来之后新启动的游戏也用这一个端口，
+        // 所以一次只监听一个端口，不为接回来的那几份再开监听。
+        if (!m_slots.isEmpty()) {
+            qWarning() << "game bridge: cannot restore session" << sessionId
+                       << "(another session is using this bridge)";
+            return false;
+        }
+        m_server->close();
+        // 与 ensureListening() 同一条边界：只听本机回环。
+        if (!m_server->listen(QHostAddress::LocalHost, wanted)) {
+            qWarning() << "game bridge: cannot listen on the restored port" << wanted
+                       << m_server->errorString();
+            // 退回去听随机端口：这一局提问不通（与恢复之前一样），新启动的游戏照常。
+            ensureListening();
+            return false;
+        }
+    }
+    // 已绑定的槽位：模组拿着这一趟的令牌重连上来就能握手，`connected` 在 `handleHello()` 里发。
+    Slot slot;
+    slot.sessionId = sessionId;
+    slot.token = token;
+    m_slots.append(slot);
+    return true;
+}
+
 void GameBridge::endSession(const QString &sessionId) {
     const int index = slotForSession(sessionId);
     if (index < 0) return;
