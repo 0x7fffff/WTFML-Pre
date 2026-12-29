@@ -16774,6 +16774,18 @@ Use a different instance name to keep the existing progress. To resume that impo
             <translation>Checking…</translation>
         </message>
         <message>
+            <source>自动分配</source>
+            <translation>Automatic</translation>
+        </message>
+        <message>
+            <source>手动分配</source>
+            <translation>Manual</translation>
+        </message>
+        <message>
+            <source>主页正选中此实例：启动时内存按设置页的分配，这里的设置在它不被主页选中时生效。</source>
+            <translation>This instance is selected on Home, so its memory follows Settings when it launches. These settings apply when it is not selected on Home.</translation>
+        </message>
+        <message>
             <source>实例名</source>
             <translation>Instance name</translation>
         </message>
@@ -17076,6 +17088,14 @@ Use a different instance name to keep the existing progress. To resume that impo
         <message>
             <source>Java 可执行文件 (java.exe);;所有文件 (*)</source>
             <translation>Java executable (java.exe);;All files (*)</translation>
+        </message>
+        <message>
+            <source>分配方式</source>
+            <translation>Allocation</translation>
+        </message>
+        <message>
+            <source>「跟随全局」用设置页那一份；「自动分配」按系统内存现算；「手动分配」用「最大内存」那一行。</source>
+            <translation>Global uses the value in Settings; Automatic calculates from system memory; Manual uses the Max memory row.</translation>
         </message>
         <message>
             <source>最大内存</source>
@@ -18985,6 +19005,10 @@ Select a working java.exe from a Java installation's bin folder.</translation>
             <translation>Total RAM: %1 (%2 available); launcher set minimum memory to %3 MB.</translation>
         </message>
         <message>
+            <source>主页选中「%1」时按这里走；其他实例按各自「启动设置」里的分配方式与最大内存。</source>
+            <translation>Applies to "%1" while it is selected on Home. Other instances use the allocation and max memory in their own "Launch settings".</translation>
+        </message>
+        <message>
             <source>实例指定的 Java 版本不符时：会提醒。</source>
             <translation>Java mismatch for instance: warn before launch.</translation>
         </message>
@@ -19303,14 +19327,6 @@ Re-import the modpack with the same instance name to resume downloading.</transl
             <translation>This launch is set to use up to %1 MB of memory; the modpack requires at least %2 MB.</translation>
         </message>
         <message>
-            <source>选择「使用 %1 MB 启动」后，此实例以后都按 %1 MB 启动；可在实例设置的「启动设置」页修改。</source>
-            <translation>If you choose "Launch with %1 MB", this instance will launch with %1 MB from then on. You can change it on the "Launch settings" tab in instance settings.</translation>
-        </message>
-        <message>
-            <source>可关闭其他程序释放内存，或在实例设置的「启动设置」页调整内存分配。</source>
-            <translation>Close other programs to free memory, or adjust the allocation on the "Launch settings" tab in instance settings.</translation>
-        </message>
-        <message>
             <source>可用内存不足</source>
             <translation>Low available memory</translation>
         </message>
@@ -19369,10 +19385,6 @@ Set the path manually in Instance settings before launching.</translation>
         <message>
             <source>使用 %1 MB 启动</source>
             <translation>Launch with %1 MB</translation>
-        </message>
-        <message>
-            <source>打开启动设置</source>
-            <translation>Open Launch Settings</translation>
         </message>
         <message>
             <source>本次启动最多分配 %1 MB 堆内存，系统当前可用约 %2 MB。</source>
@@ -19445,6 +19457,18 @@ Select the version and click "Download" to fetch its version info.</translation>
         <message>
             <source>已把全局 Java 换成 %1</source>
             <translation>Global Java switched to %1</translation>
+        </message>
+        <message>
+            <source>选择「使用 %1 MB 启动」后，本次按 %1 MB 启动。主页选中此实例时，内存按设置页的分配。</source>
+            <translation>If you choose "Launch with %1 MB", this launch uses %1 MB. While this instance is selected on Home, its memory follows the allocation in Settings.</translation>
+        </message>
+        <message>
+            <source>可关闭其他程序释放内存，或在设置页调整内存分配。</source>
+            <translation>Close other programs to free memory, or adjust the allocation in Settings.</translation>
+        </message>
+        <message>
+            <source>打开设置</source>
+            <translation>Open Settings</translation>
         </message>
         <message>
             <source>继续启动可能导致卡顿。可关闭其他程序或调低内存分配。确认启动？</source>
@@ -22215,14 +22239,6 @@ This game directory and other instances won't be affected.</translation>
         <message>
             <source>「%1」将不再提醒 Java 版本不符。</source>
             <translation>Java mismatch warnings turned off for "%1".</translation>
-        </message>
-        <message>
-            <source>无法保存「%1」的内存设置：%2</source>
-            <translation>Couldn't save the memory settings for "%1": %2</translation>
-        </message>
-        <message>
-            <source>「%1」的内存分配已设为 %2 MB。</source>
-            <translation>Memory allocation for "%1" is now %2 MB.</translation>
         </message>
         <message>
             <source>正在校验登录并准备 Java。退出启动器将取消本次启动。
@@ -29092,8 +29108,8 @@ How to complete: Open the project page above, find the file matching the game ve
             <translation>This modpack requires %1 GB of memory, but this machine doesn't have enough available right now, so the game may stutter on launch.</translation>
         </message>
         <message>
-            <source>已按整合包要求为此实例分配 %1 GB 内存，可在实例设置的「启动设置」页调整。</source>
-            <translation>This instance is now allocated %1 GB of memory as the modpack requires. You can change this on the "Launch settings" tab in instance settings.</translation>
+            <source>整合包需要 %1 GB 内存，设置页当前最多分配 %2 GB，启动时可能卡顿。</source>
+            <translation>This modpack requires %1 GB of memory, but Settings currently allocates at most %2 GB, so the game may stutter on launch.</translation>
         </message>
         <message>
             <source>%1 已启动。</source>

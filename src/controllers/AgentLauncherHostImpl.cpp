@@ -895,8 +895,7 @@ AgentDiagnosticProjection::InstanceFacts AgentLauncherHostImpl::factsFor(
                                   .toObject()
                                   .value(QStringLiteral("majorVersion"))
                                   .toInt(-1);
-    const JavaSettingsOverride override =
-        javaOverrideFromJson(m_owner->m_versionManager->versionMeta(instanceId));
+    const JavaSettingsOverride override = m_owner->javaOverrideForLaunch(instanceId);
     const EffectiveJavaSettings java =
         resolveJavaSettings(m_owner->m_javaSettings->effective(), override);
     facts.usedJavaMajor = javaMajorForPath(java.javaPath);

@@ -669,8 +669,7 @@ bool AgentTestLaunchRunner::start(const QString &instanceId, const QString &work
         finishAll(QStringLiteral("读不到实例的 version.json。"));  // i18n-ignore
         return true;
     }
-    const JavaSettingsOverride override =
-        javaOverrideFromJson(m_owner->m_versionManager->versionMeta(instanceId));
+    const JavaSettingsOverride override = m_owner->javaOverrideForLaunch(instanceId);
     // 事务里暂存的设置（`settings.set` 提交前只记 {old,new}，不改全局）要在这次验证里生效：
     // 不盖的话验证仍拿旧的内存 / JVM 参数 / Java 路径启动，把本来有效的修复判成没修好。
     // 盖在全局那一层再走与真启动相同的合成与内存重算，验证结果才等于提交后真启动的那一套。

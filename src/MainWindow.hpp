@@ -1262,6 +1262,17 @@ public:
                                                   bool thirdParty = false);
     /// 关联/命令行带进来的文件：原理图类打开摘要，其余按拖入处理。
     void openExternalFile(const QString &path);
+    /// 这个实例启动时内存是不是跟设置页走：主页选中的那一个。
+    ///
+    /// 设置页的「分配方式 / 最大内存」管的就是主页选中的实例；没被选中的实例用自己在
+    /// 「实例设置 → 启动 → 分配方式 / 最大内存」里定的那一份。
+    bool memoryFollowsSettings(const QString &versionId) const;
+    /// 这个实例这次要用的覆盖层：盘上那一份，主页选中的实例去掉内存那三项
+    /// （分配方式、最大 / 最小内存），其余几项原样。
+    ///
+    /// 启动、导出启动脚本、启动诊断与智能体那几条读实例内存的路都走这一句 —— 判据只有
+    /// 这一处，换一个调用点自己拼一次就会和别处各说各的。
+    JavaSettingsOverride javaOverrideForLaunch(const QString &versionId) const;
 private slots:
 
     /// 把一个本地文件装进 @p versionId 这个实例的 @p kind 那一类目录里（没有目录就建）。
@@ -1883,13 +1894,10 @@ private:
     /// @return 整合包推荐堆内存，0 表示沿用常规启动检查。
     int resolveMemoryForLaunch(const QString &versionId, EffectiveJavaSettings &io,
                                const JavaSettingsOverride &override, qint64 availableMb = -1);
-    /// 把这个实例的内存覆盖写成 @p mb（手动档 + 一对 xms/xmx），全局设置一个字节都不动。
-    ///
-    /// 两个调用点，语义一样：装完那一刻按整合包的要求值写（`PlayAfterInstall` 判断放不放得下），
-    /// 以及启动弹窗里用户点「使用 X MB 启动」（同一句话，所以记成实例设置，下次不再问）。
-    /// 写失败只记日志、不拦调用方：这一句是后面「已按整合包要求分配」的前提，但存不下一个
-    /// 偏好不该把玩家刚批准的那一步掐掉，而它的后果（下次还问一句）看得见。
-    void setInstanceHeapMb(const QString &versionId, int mb);
+    /// 主页「已安装版本」下拉框里现在选中的实例 id（没选 = 空串）。
+    QString homeSelectedInstanceId() const;
+    /// 切到设置页的「内存」那一行（启动弹窗里「打开设置」那一颗）。
+    void openMemorySettings();
     /// 这个实例的 `mods/` 目录里有多少个模组（按 `*.jar` 数）。
     ///
     /// 只数 `*.jar`：禁用的模组在盘上是 `X.jar.disabled`（见 InstanceFilesPage 的
