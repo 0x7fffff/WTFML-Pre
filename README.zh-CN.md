@@ -55,16 +55,19 @@
     <td width="50%"><img src="assets/readme/shot-download.webp" alt="下载页"><br><sub>下载：游戏版本与加载器</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="assets/readme/shot-multiplayer.webp" alt="联机页"><br><sub>联机：房间、邀请码与成员</sub></td>
     <td width="50%"><img src="assets/readme/shot-settings.webp" alt="设置页"><br><sub>设置：更改即时保存</sub></td>
-    <td width="50%"><img src="assets/readme/shot-toolbox.webp" alt="工具箱"><br><sub>工具箱：常用工具与游戏设置</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="assets/readme/shot-toolbox.webp" alt="工具箱"><br><sub>工具箱：常用工具与游戏设置</sub></td>
     <td width="50%"><img src="assets/readme/shot-agent.webp" alt="智能体页"><br><sub>智能体：围绕当前实例对话</sub></td>
-    <td width="50%"><img src="assets/readme/themes.webp" alt="同一个主页在三套主题下的样子"><br><sub>主题：暮色雪山、冰川碧湖、落日海崖</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="assets/readme/shot-hud.webp" alt="HUD：智能体安装前的确认卡"><br><sub>HUD：一句话安装并启动</sub></td>
     <td width="50%"><img src="assets/readme/shot-account.webp" alt="账号与皮肤页"><br><sub>账号：微软、第三方认证与离线账号</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="assets/readme/themes.webp" alt="同一个主页在三套主题下的样子"><br><sub>主题：暮色雪山、冰川碧湖、落日海崖</sub></td>
   </tr>
 </table>
 
