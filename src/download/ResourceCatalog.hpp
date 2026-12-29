@@ -531,6 +531,27 @@ struct Dependency {
     bool required() const { return type == QStringLiteral("required"); }
 };
 
+/// 这一版（CurseForge 的**客户端**文件）挂着的**服务端包**（"Minecraft xxx Server Packs"）。
+///
+/// CurseForge 上服务端包是**另一个文件**：客户端文件对象里带 `serverPackFileId`，服务端包
+/// 那条自己带 `isServerPack: true` 和 `parentProjectFileId`。实测（DeceasedCraft）：
+/// 客户端文件几乎条条都带 `serverPackFileId`，而服务端包本身**不在** `/mods/{id}/files`
+/// 那张清单里（要单文件接口 `GET /mods/{id}/files/{fileId}` 才问得到）——
+/// 所以 `file` 经常是空的，那时只有 `fileId` 这一格。
+///
+/// Modrinth 没有服务端包这个概念，整格恒空。
+struct ServerPack {
+    /// 服务端包自己的文件号。**空串 = 这一版没有服务端包**（`has()` 就是它）。
+    QString fileId;
+    /// 同一个答复里已经带回来的那份文件（地址 / 名字 / 大小 / sha1）。
+    ///
+    /// 空文件（`filename` 也空）= 这张清单里没有它，得按 `fileId` 去单文件接口问。
+    /// `url` 空而 `unavailableNote` 非空 = 平台明确标记不可用，那句话直接给用户看。
+    FileEntry file;
+
+    bool has() const { return !fileId.isEmpty(); }
+};
+
 struct VersionEntry {
     QString id;
     QString versionNumber;
@@ -555,6 +576,9 @@ struct VersionEntry {
     /// 界面上默认要下的那个文件（`primary` 那条；一个都没有时回第一条；空清单回 nullptr）。
     const FileEntry *primaryFile() const;
     bool dependencyMetadataKnown = false; // Missing data is not an empty dependency list.
+
+    /// 这一版挂着的服务端包（只有 CurseForge 的整合包有；其余恒空，见 ServerPack）。
+    ServerPack serverPack;
 };
 
 // ---------- 资源详情页要用的那几件（都是纯函数，离线钉得住）----------
@@ -764,6 +788,10 @@ QString versionsRequestKey(const QString &projectId, const QString &gameVersion,
                            const QString &loader = QString(),
                            Source source = Source::Modrinth);
 
+/// 一次"问某个文件（服务端包）"的钥匙。带上项目号和文件号：两样都决定问出来的是谁
+/// （`curseForgeFileUrl()` 那条地址里两个都有）。
+QString serverPackRequestKey(const QString &projectId, const QString &fileId);
+
 /// 一次"批量问这几个项目叫什么"的钥匙（ 加，前置模组和更新检测都要名字）。
 ///
 /// id **先排序再拼**：同一批号不管调用方是按什么顺序攒的，都是同一把钥匙。不排的话，
@@ -798,7 +826,25 @@ QList<VersionEntry> parseCurseForgeVersions(const QByteArray &json);
 
 /// 解析 CurseForge 单文件接口的答复（`{"data":{...}}`，不是数组）。
 /// 读不懂、没有 `data` 对象或 `data` 不是对象时回空表。
+///
+/// NOTE: 服务端包**也在这里被滤掉**（`parseCurseForgeEntries` 那条规矩）—— 要读服务端包
+/// 用下面那个 `parseCurseForgeFileInfo()`。
 QList<VersionEntry> parseCurseForgeFile(const QByteArray &json);
+
+/// CurseForge 单文件接口的答复 → **那一个文件**（服务端包也照收）。
+///
+/// 和 `parseCurseForgeFile()` 是两件事：那边回的是"客户端版本列表里的一条"（服务端包被滤掉、
+/// 读不懂回空表），这边要的是**文件本身**（服务端包正是这条路的主要用途）。
+struct CurseForgeFileInfo {
+    bool ok = false;
+    QString problem;      ///< 给用户看的原因（空 = 没问题）
+    QString projectId;    ///< `modId`
+    QString fileId;       ///< `id`
+    bool serverPack = false; ///< `isServerPack`
+    FileEntry file;
+};
+
+CurseForgeFileInfo parseCurseForgeFileInfo(const QByteArray &json);
 
 /// 按发布日期（`VersionEntry::datePublished`）稳定降序排一份版本列表。
 ///

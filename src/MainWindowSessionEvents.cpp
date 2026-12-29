@@ -59,6 +59,11 @@ void MainWindow::onGameFinished(int sessionId, int exitCode, QProcess::ExitStatu
     m_gameSessionController->onGameFinished(sessionId, exitCode, exitStatus);
 }
 
+void MainWindow::onAdoptedSessionFinished(int sessionId, const QString &displayName, int exitCode) {
+    appendLog(tr("「%1」已结束，退出码：%2").arg(displayName).arg(exitCode));
+    m_gameSessionController->onAdoptedSessionFinished(sessionId);
+}
+
 QString MainWindow::launchingInstanceName() const {
     return m_gameSessionController->launchingInstanceName();
 }

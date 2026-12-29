@@ -40,6 +40,7 @@
 #include "..\ui\IntegrityReportPage.hpp"
 #include "manage/VersionIntegrity.hpp"
 namespace BackupFiles { enum class Kind; }
+namespace LauncherCacheJanitor { struct Options; }
 #include "diag/GameExitDiagnosis.hpp"
 #include "diagnose/StartupDiagnosis.hpp"
 #include "manage/LaunchHistory.hpp"
@@ -75,6 +76,7 @@ class DownloadTaskLedgerController;
 class ServerMenuController;
 class ResourceInstallController;
 class AgentController;
+class MultiplayerController;
 class AgentLauncherHostImpl;
 class AgentPlayHostImpl;
 class AgentGameHostImpl;
@@ -215,6 +217,10 @@ public:
     void releaseHiddenCaches();
     /// 托盘左键：恢复收起前那个界面。
     void restoreFromTray();
+    /// 另一份启动器进程请我们把界面摆出来（它被目录锁挡住，见 util/LauncherInstance.hpp）：
+    /// 主窗关掉、只剩游戏日志窗时用户再双击启动器，走的就是这一条。@p file 是对方转过来的
+    /// 关联文件（没有就空串）。
+    void showFromAnotherInstance(const QString &file = QString());
     /// 账号就绪了（登录成功 / 选中离线账号）：收掉 HUD 那一行「登录后自动启动」，
     /// 装好等着启动的实例接着启动（HUD 修复 #2，只这一次）。
     void onAccountReady();
@@ -1170,6 +1176,9 @@ private slots:
     /// 那一扇日志窗和按号记的底账收掉（见 GameSessionController::onSessionDiscarded()）。
     void onSessionDiscarded(int sessionId);
     void onGameFinished(int sessionId, int exitCode, QProcess::ExitStatus exitStatus);
+    /// 重开启动器后接回来的那份会话结束了（进程自己退了，或者被用户从运行面板停掉）。
+    /// @param displayName 那一份的实例显示名（发信号时它已经从会话表里摘掉了）。
+    void onAdoptedSessionFinished(int sessionId, const QString &displayName, int exitCode);
     /// 停掉**一份**会话（**现在只有底栏左面板里那行电源走它**）：先问、再停 ——
     /// @param sessionId 那一行是谁（面板弹出来时抄下来的会话号，见 PanelRow::key）。
     ///
@@ -1262,6 +1271,17 @@ public:
                                                   bool thirdParty = false);
     /// 关联/命令行带进来的文件：原理图类打开摘要，其余按拖入处理。
     void openExternalFile(const QString &path);
+    /// 这个实例启动时内存是不是跟设置页走：主页选中的那一个。
+    ///
+    /// 设置页的「分配方式 / 最大内存」管的就是主页选中的实例；没被选中的实例用自己在
+    /// 「实例设置 → 启动 → 分配方式 / 最大内存」里定的那一份。
+    bool memoryFollowsSettings(const QString &versionId) const;
+    /// 这个实例这次要用的覆盖层：盘上那一份，主页选中的实例去掉内存那三项
+    /// （分配方式、最大 / 最小内存），其余几项原样。
+    ///
+    /// 启动、导出启动脚本、启动诊断与智能体那几条读实例内存的路都走这一句 —— 判据只有
+    /// 这一处，换一个调用点自己拼一次就会和别处各说各的。
+    JavaSettingsOverride javaOverrideForLaunch(const QString &versionId) const;
 private slots:
 
     /// 把一个本地文件装进 @p versionId 这个实例的 @p kind 那一类目录里（没有目录就建）。
@@ -1407,6 +1427,7 @@ private:
     friend class DownloadTaskLedgerController;
     friend class DownloadQueueController;
     friend class ServerMenuController;
+    friend class MultiplayerController;
     void setupConnections();
     /// 只在窗口正常且落在某块屏内时更新最后一次正常尺寸缓存；最小化/离屏污染不覆盖。
     void rememberWindowSizeIfUsable();
@@ -1497,6 +1518,24 @@ private:
     void installResourceVersion(ResourceCatalog::Kind kind, const QString &displayTitle,
                                 ResourceCatalog::VersionEntry version,
                                 ResourceCatalog::Source source, const QString &projectIconId = {});
+
+    /// 下载页「整合包」详情页上某一版的**服务端包**（CurseForge 的 "Server Packs"）：
+    /// 问名字 → 入队下载 → 下完解压成 `<数据目录>/servers` 底下的一台服务端。
+    ///
+    /// 薄壳：问名字、入队、登记那一单全在 `ResourceInstallController`（见那边头文件）；
+    /// 下完之后的解压与核对在 `installServerPackArchive()`。
+    /// @param version 这一版（拼 label 用它的版本号；服务端包自己的文件号在 `serverPack` 里）。
+    /// @param file 服务端包那个文件（地址 / 文件名 / sha1 / 大小）。
+    void installModpackServerPack(const QString &displayTitle,
+                                  const ResourceCatalog::VersionEntry &version,
+                                  const ResourceCatalog::FileEntry &file);
+    /// 服务端包已经下到缓存里：建目录、**后台**解压、核对启动入口，收尾任务中心那一项。
+    ///
+    /// @param gameRoot 开始下载那一刻的游戏目录；换了就不解压（和整合包那一单同一条规矩）。
+    /// @param task 任务中心里那一项（无效号 = 没有那一项，照样做完，只是不记账）。
+    void installServerPackArchive(const QString &archivePath, const QString &serverName,
+                                  const QString &packTitle, const QString &gameRoot,
+                                  Tasks::TaskId task);
 
     // ---------- 资源详情页----------
     //
@@ -1864,13 +1903,10 @@ private:
     /// @return 整合包推荐堆内存，0 表示沿用常规启动检查。
     int resolveMemoryForLaunch(const QString &versionId, EffectiveJavaSettings &io,
                                const JavaSettingsOverride &override, qint64 availableMb = -1);
-    /// 把这个实例的内存覆盖写成 @p mb（手动档 + 一对 xms/xmx），全局设置一个字节都不动。
-    ///
-    /// 两个调用点，语义一样：装完那一刻按整合包的要求值写（`PlayAfterInstall` 判断放不放得下），
-    /// 以及启动弹窗里用户点「使用 X MB 启动」（同一句话，所以记成实例设置，下次不再问）。
-    /// 写失败只记日志、不拦调用方：这一句是后面「已按整合包要求分配」的前提，但存不下一个
-    /// 偏好不该把玩家刚批准的那一步掐掉，而它的后果（下次还问一句）看得见。
-    void setInstanceHeapMb(const QString &versionId, int mb);
+    /// 主页「已安装版本」下拉框里现在选中的实例 id（没选 = 空串）。
+    QString homeSelectedInstanceId() const;
+    /// 切到设置页的「内存」那一行（启动弹窗里「打开设置」那一颗）。
+    void openMemorySettings();
     /// 这个实例的 `mods/` 目录里有多少个模组（按 `*.jar` 数）。
     ///
     /// 只数 `*.jar`：禁用的模组在盘上是 `X.jar.disabled`（见 InstanceFilesPage 的
@@ -1948,9 +1984,15 @@ private:
     /// 「语言」那一格（界面语言）：落盘 + 提示重启 + 可选「立即重启」。
     void onLanguageChanged();
     void onClearLauncherCache();
-    /// 「游戏目录缓存 → 清理缓存…」（#471）：盘点 `versions/.wtfml/cache` 里可回收的那几类，
-    /// 问一次再删；升级回滚材料另问一次。见 `operations/LauncherCacheJanitor.hpp`。
+    /// 「游戏目录缓存 → 清理缓存…」（#471、#519）：盘点 `versions/.wtfml/cache` 里可回收的那几类，
+    /// 按类别分堆、一堆问一次再删（工作区副本 / 暂存 / 旧报告一份，实例快照一份，智能体文件
+    /// 备份一份，升级回滚材料一份）。见 `operations/LauncherCacheJanitor.hpp`。
     void onClearGameDirCache();
+    /// 「启动器数据 → 自动清理旧备份」那个勾选框（#519）：落盘，下次启动那趟回收照它办。
+    void onAutoCleanProgramBackupsChanged();
+    /// 缓存清理此刻的判据输入：谁在跑、谁在被改、哪个智能体会话还开着、设置里那个开关。
+    /// **只在主线程上取**（扫与删在后台线程里跑，拿的是这里拷出去的那一份）。
+    LauncherCacheJanitor::Options cacheJanitorOptions() const;
     void onOpenFirstRunTest();
     void onDownloadSourceChanged();
     /// 「下载源」那一组里那颗「并发数」下拉框。
@@ -2992,6 +3034,19 @@ private:
         QString packTitle;
     };
     QHash<QString, PendingModpackImport> m_pendingModpackImports;
+    /// 下载页「整合包」详情页上某一版的**服务端包**下回来落在哪 —— 下完之后要接着解压成
+    /// 一台服务端（`installServerPackArchive()`）。
+    ///
+    /// 和上面那张表同一条规矩：键是**那一单的 label**，只活一次（成功那一支才 `take()`），
+    /// 失败时留着（点「重试」重下回来还认得），用户主动取消时清掉。
+    struct PendingServerPackInstall {
+        QString path;       ///< 缓存里那个 .zip 的绝对路径
+        QString serverName; ///< 用户确认的服务端名字（解压那一刻洗成目录名并去重）
+        Tasks::TaskId taskId = Tasks::invalidTaskId();
+        QString gameRoot;
+        QString packTitle;
+    };
+    QHash<QString, PendingServerPackInstall> m_pendingServerPackInstalls;
     QSet<QString> m_oneClickModpackIds;
     /// 树上每一个资源**完整**的那一条（按 `Hit::iconCacheId()` 存，也就是条目上
     /// `resourceIconIdRole()` 里那串）。
@@ -3148,6 +3203,8 @@ private:
     /// `setTask()` 重摆的那一条规矩也归它管。
     TaskDetailController *m_taskDetail = nullptr;
     AgentController *m_agentController = nullptr;
+    /// 联机：整个启动器只有这一个会话，和主窗口同寿命。
+    MultiplayerController *m_multiplayer = nullptr;
 
     // 现在正处于哪一段等待提示上（空串 = 没在等）。内容就是底栏那格要写的那句话，
     // 由 enterSyncWait() 写进来、leaveSyncWait() 清掉 —— 做成字符串而不是布尔量，

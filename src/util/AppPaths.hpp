@@ -202,6 +202,14 @@ inline QString launcherLogPath() {
     return launcherLogDir() + QStringLiteral("/wtfml.log");
 }
 
+/// 运行中游戏会话的账：`<启动器目录>/wtfml.game-sessions`（旧夹具 `<当前游戏目录>/wtfml.game-sessions`）。
+///
+/// 启动器关掉之后游戏还在跑，这本账是重开时把那些进程接回来的唯一依据（进程号、进程创建
+/// 时间、当初是哪个实例与身份）。跨游戏目录共用，所以每条记录自带它是在哪个游戏目录起的。
+inline QString gameSessionRecordsPath() {
+    return launcherRuntimeDir() + QStringLiteral("/wtfml.game-sessions");
+}
+
 /// 智能体测试启动的隔离工作区根：`<当前游戏目录>/versions/.wtfml/cache/agent-workspaces`
 /// （旧夹具 `<当前游戏目录>/cache/agent-workspaces`）。
 ///
@@ -451,6 +459,16 @@ inline QString iconCacheDir() {
 /// 里那几百个文件）。留在这儿是为了"导入到一半用户反悔了"时不用重下那几十 MB。
 inline QString modpackCacheDir() {
     return launcherCacheDir() + QStringLiteral("/modpacks");
+}
+
+/// 从下载页下回来的整合包**服务端包**（CurseForge 的 "Server Packs"，一个 .zip）的落脚处：
+/// `<当前游戏目录>/versions/.wtfml/cache/server-packs`。
+///
+/// 和上面那份整合包缓存同一个道理：它只是个中转 —— 下回来紧接着就解压成
+/// `<数据目录>/servers` 底下的一台服务端。留在这儿是为了“解压失败 / 想再装一台”时不用重下
+/// 那几百 MB。
+inline QString serverPackCacheDir() {
+    return launcherCacheDir() + QStringLiteral("/server-packs");
 }
 
 /// 无界面资源安装的记录：

@@ -1,5 +1,6 @@
 #include "controllers/ServerVersionPicker.hpp"
 #include "controllers/AgentController.hpp"
+#include "controllers/MultiplayerController.hpp"
 #include "controllers/AgentLauncherHostImpl.hpp"
 #include "controllers/AgentGameHostImpl.hpp"
 #include "controllers/GameAskController.hpp"
@@ -422,31 +423,12 @@ MainWindow::MainWindow(QWidget *parent)
                     }
                 });
     }
-    // #471：启动时保守回收当前游戏目录里「确定没人要」的缓存 —— 已结束事务留下的智能体
-    // 工作区副本（默认留 7 天）和过期的 UUID 暂存。后台跑，只写一行日志，不弹窗。
-    // 升级回滚材料不在这一档：那是原地升级的回滚依据，只由用户在设置里点名删。
-    {
-        auto *janitor = new QFutureWatcher<LauncherCacheJanitor::CleanResult>(this);
-        connect(janitor, &QFutureWatcher<LauncherCacheJanitor::CleanResult>::finished, this,
-                [this, janitor] {
-                    const LauncherCacheJanitor::CleanResult result = janitor->result();
-                    janitor->deleteLater();
-                    if (result.removed.isEmpty() && result.failed.isEmpty()) return;
-                    if (!result.removed.isEmpty()) {
-                        appendLog(tr("已自动清理 %1 项缓存。").arg(result.removed.size()));
-                    }
-                    for (const QString &path : result.failed) {
-                        appendLog(tr("缓存未能清理：%1").arg(QDir::toNativeSeparators(path)));
-                    }
-                });
-        janitor->setFuture(QtConcurrent::run([] {
-            return LauncherCacheJanitor::autoClean(AppPaths::minecraftDir());
-        }));
-    }
     m_installPage = new InstallPageController(this);
     // 服务端**起 / 停 / 退出之后怎么办**那一套（见 `controllers/ServerRunController.hpp`）。
     // 它不拥有进程 —— 进程的账在 `m_serverWorkspace` 里，这一层只按 id 去问。
     m_serverRun = new ServerRunController(this);
+    // 联机：建在下面那句 `exited → onExited` 接线之前，见 MultiplayerController 里排队的那一条。
+    m_multiplayer = new MultiplayerController(this);
     // 「服务端」那一页的右键菜单：摆哪几项 + 点下去做什么（见
     // `controllers/ServerMenuController.hpp` 那段"为什么这一层值得单独站着"）。
     m_serverMenu = new ServerMenuController(this);
@@ -499,18 +481,16 @@ MainWindow::MainWindow(QWidget *parent)
         facts.recommendedMb = ModpackImport::readRecommendedMemoryMb(gameDir);
         facts.minimumMb = MemoryBudget::modpackMinimumMb(gameDir);
         if (facts.recommendedMb <= 0 && facts.minimumMb <= 0) return facts;  // 包里没声明：不动
-        const JavaSettingsOverride override =
-            javaOverrideFromJson(m_versionManager->versionMeta(instanceId));
+        // 装完那一发启动走的是 `launchInstance()`：它先把实例选进主页下拉框再启动，所以这次
+        // 启动的内存跟设置页走 —— 生效值按全局那一份算，不看实例自己那份。
+        const JavaSettingsOverride override = withoutMemoryOverride(
+            javaOverrideFromJson(m_versionManager->versionMeta(instanceId)));
         const EffectiveJavaSettings java =
             resolveJavaSettings(m_javaSettings->effective(), override);
         facts.autoMemory = java.autoMemory;
         facts.effectiveMb = java.xmx;
         facts.availableMb = MemoryBudget::availablePhysicalMb();
         return facts;
-    });
-    // 放得下就把要求值写成这个实例的内存覆盖（全局不动，可在实例设置里改回去）。
-    m_playAfterInstall->setMemoryApply([this](const QString &instanceId, int mb) {
-        setInstanceHeapMb(instanceId, mb);
     });
     m_playAfterInstall->setLaunchCallback([this](const QString &instanceName) {
         // 装完那一刻正走的是下载队列的收尾，启动那条路是同步的：排到下一轮再进。
@@ -532,8 +512,23 @@ MainWindow::MainWindow(QWidget *parent)
     m_javaSettingsController = new JavaSettingsController(
         m_ui, m_javaSettings, m_javaRuntimeController, this,
         JavaSettingsController::Host{[this](const QString &text) { appendLog(text); }, {},
-                                     [this] { openJavaManage(); }},
+                                     [this] { openJavaManage(); },
+                                     [this] {
+                                         const QString id = homeSelectedInstanceId();
+                                         return id.isEmpty() ? QString() : instanceDisplayName(id);
+                                     }},
         this);
+    // 设置页那句「主页选中「X」时按这里走」写的是**此刻**选中的那个实例。主页换了选中项时
+    // 设置页不一定重画（从 HUD 换实例再展开回来时外层选项卡没变，`onMainTabChanged()` 不响），
+    // 所以这一条线单独接：停在设置页时跟着重画一次。
+    if (QComboBox *combo = m_ui->getInstalledVersionCombo()) {
+        connect(combo, &QComboBox::currentIndexChanged, this, [this] {
+            if (m_ui->getTabWidget() != nullptr &&
+                m_ui->getTabWidget()->currentIndex() == MainWindowUI::settingsTabIndex()) {
+                refreshMemoryUi();
+            }
+        });
+    }
     // 「实例预设」那一页：页面、增删改、提取、计划、备份、落盘
     // 全在 PresetController 里；这儿只把"实例叫什么 / 在不在跑 / 日志往哪儿写"三样递过去，
     // 以及实例页第三档那个宿主（页面由 controller 自己塞进去）。
@@ -664,6 +659,38 @@ MainWindow::MainWindow(QWidget *parent)
             [this](const QString &key, const QJsonValue &value, QString *problem) {
                 return m_agentLauncherHost != nullptr &&
                        m_agentLauncherHost->applySetting(key, value, nullptr, problem);
+            },
+            // 「删除一份快照…」（#519）：判据全在 `LauncherCacheJanitor`（被升级事务引用的、
+            // 认不出的、实例正在跑的、备份任务在跑的都删不掉）。判据输入在主线程上取，
+            // 扫与删（读 zip 清单要起一次 PowerShell）在后台线程里跑。
+            [this](const QString &zipPath, std::function<void(bool, const QString &)> done) {
+                const QString gameDir = AppPaths::minecraftDir();
+                const LauncherCacheJanitor::Options options = cacheJanitorOptions();
+                auto *watcher = new QFutureWatcher<QString>(this);
+                connect(watcher, &QFutureWatcher<QString>::finished, this, [watcher, done] {
+                    const QString problem = watcher->result();
+                    watcher->deleteLater();
+                    done(problem.isEmpty(), problem);
+                });
+                watcher->setFuture(QtConcurrent::run([gameDir, options, zipPath]() -> QString {
+                    const QList<LauncherCacheJanitor::Item> items =
+                        LauncherCacheJanitor::scan(gameDir, options);
+                    for (const LauncherCacheJanitor::Item &item : items) {
+                        if (item.category != LauncherCacheJanitor::Category::InstanceSnapshot) continue;
+                        if (QString::compare(QDir::cleanPath(item.path), QDir::cleanPath(zipPath),
+                                             Qt::CaseInsensitive) != 0) {
+                            continue;
+                        }
+                        if (!item.reclaimable) return item.reason;
+                        const LauncherCacheJanitor::CleanResult result =
+                            LauncherCacheJanitor::clean(gameDir, {item}, options);
+                        if (result.removed.isEmpty()) {
+                            return QCoreApplication::translate("MainWindow", "这份快照现在不能删除。");
+                        }
+                        return QString();
+                    }
+                    return QCoreApplication::translate("MainWindow", "没有找到这份快照。");
+                }));
             }},
         this);
     m_serverPingController = new ServerPingController(
@@ -1248,6 +1275,33 @@ MainWindow::MainWindow(QWidget *parent)
     // 找 Java 用的都是它。**必须在 refreshInstalledVersions() 之前**，那个函数扫的
     // 就是这个根目录。左边那张列表此刻还没有条目可选，所以要挡着信号灌。
     applyCurrentFolderToPaths();
+    // #471 / #519：启动时保守回收当前游戏目录里「确定没人要」的缓存 —— 已结束事务留下的
+    // 智能体工作区副本（默认留 7 天）、过期的 UUID 暂存，以及（设置开着时）程序自己做的
+    // 旧备份。后台跑，只写日志，不弹窗。升级回滚材料不在这一档：那是原地升级的回滚依据，
+    // 只由用户在设置里点名删。
+    //
+    // 放在这一句之后：`applyCurrentFolderToPaths()` 刚把上次没关的游戏进程接回来
+    // （`adoptRecordedSessions()`），`cacheJanitorOptions()` 要拿得到「谁在跑」那一份。
+    {
+        const LauncherCacheJanitor::Options options = cacheJanitorOptions();
+        const QString gameDir = AppPaths::minecraftDir();
+        auto *janitor = new QFutureWatcher<LauncherCacheJanitor::CleanResult>(this);
+        connect(janitor, &QFutureWatcher<LauncherCacheJanitor::CleanResult>::finished, this,
+                [this, janitor] {
+                    const LauncherCacheJanitor::CleanResult result = janitor->result();
+                    janitor->deleteLater();
+                    if (result.removed.isEmpty() && result.failed.isEmpty()) return;
+                    if (!result.removed.isEmpty()) {
+                        appendLog(tr("已自动清理 %1 项缓存。").arg(result.removed.size()));
+                    }
+                    for (const QString &path : result.failed) {
+                        appendLog(tr("缓存未能清理：%1").arg(QDir::toNativeSeparators(path)));
+                    }
+                });
+        janitor->setFuture(QtConcurrent::run([gameDir, options] {
+            return LauncherCacheJanitor::autoClean(gameDir, options);
+        }));
+    }
     refreshFolderList();
     // 上次那本任务账读回来（只存摘要与错误；**没跑完的标成"已中断"，不假装继续**）。
     //
@@ -1621,6 +1675,14 @@ void MainWindow::installResourceVersion(ResourceCatalog::Kind kind, const QStrin
     // 薄壳：缺前置那一趟、以及"下到哪儿"全在 `ResourceInstallController`（见那边头文件
     // 第一段 —— 这一趟的形状和每一条判断的理由都写在那儿）。
     m_resourceInstall->install(kind, displayTitle, version, source, projectIconId);
+}
+
+void MainWindow::installModpackServerPack(const QString &displayTitle,
+                                          const ResourceCatalog::VersionEntry &version,
+                                          const ResourceCatalog::FileEntry &file) {
+    // 薄壳：问名字、入队、登记那一单全在 `ResourceInstallController`（见那边头文件）；
+    // 下完之后的解压与核对在 `installServerPackArchive()`（`MainWindowServer.cpp`）。
+    m_resourceInstall->installServerPack(displayTitle, version, file);
 }
 
 // ---------- 装前置时"装进哪个实例、按哪个版本筛" ----------

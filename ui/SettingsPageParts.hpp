@@ -88,10 +88,14 @@ public:
     SettingsRow *addRow(const RowSpec &spec, QWidget *control);
     /// 标题行右侧的文字按钮（「恢复默认」「Java 管理…」）。
     void setHeaderAction(QWidget *action);
+    /// 紧跟在标题后面的小字（如数量）。
+    void setHeaderNote(QWidget *note);
     QString title() const { return m_title; }
     QWidget *rowsHost() const { return m_rows; }
     /// 在 `host` 里，@p row 是第几个可见行 / 一共几个可见行；给行定圆角用。
     static void position(const QWidget *row, int *index, int *count);
+    /// 挂在组内折叠体上：值为 true 表示折叠体是组里最后一块，false 表示后面还有行。
+    static constexpr const char *nestedRowsProperty() { return "settingsNestedRows"; }
 
 private:
     QString m_title;

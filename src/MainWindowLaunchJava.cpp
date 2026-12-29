@@ -24,7 +24,9 @@
 #include "MainWindow.hpp"
 
 #include "..\ui\JavaMismatchDialog.hpp"
+#include "..\ui\MainWindowUI.hpp"
 #include "..\ui\OverlayHost.hpp"
+#include "controllers/MainWindowViewData.hpp"
 #include "manage/ModpackImport.hpp"
 #include "manage/VersionManager.hpp"
 #include "settings/GlobalJavaSettings.hpp"
@@ -32,7 +34,9 @@
 #include "util/MemoryBudget.hpp"
 #include "util/SystemMemory.hpp"
 
+#include <QCoreApplication>
 #include <QDir>
+#include <QTabWidget>
 
 MainWindow::JavaMismatchAnswer MainWindow::askAboutJavaMismatch(
     const QString &versionId, const JavaSettingsOverride &override, int expectedMajor) {
@@ -126,21 +130,31 @@ int MainWindow::instanceModCount(const QString &versionId) const {
     return QDir(modsDir).entryList({QStringLiteral("*.jar")}, QDir::Files).size();
 }
 
-void MainWindow::setInstanceHeapMb(const QString &versionId, int mb) {
-    if (versionId.isEmpty() || mb <= 0) return;
-    JavaSettingsOverride override =
+QString MainWindow::homeSelectedInstanceId() const {
+    return m_ui == nullptr ? QString()
+                          : MainWindowViewData::selectedVersionId(m_ui->getInstalledVersionCombo());
+}
+
+bool MainWindow::memoryFollowsSettings(const QString &versionId) const {
+    return !versionId.isEmpty() && versionId == homeSelectedInstanceId();
+}
+
+JavaSettingsOverride MainWindow::javaOverrideForLaunch(const QString &versionId) const {
+    const JavaSettingsOverride stored =
         javaOverrideFromJson(m_versionManager->versionMeta(versionId));
-    // 手动档 + 一对 xms/xmx：自动档下写了 xmx 也不算数（`resolveJavaSettings()` 里
-    // 自动档只在没有覆盖时才成立），所以 autoMemory 一起落成 false。
-    override.autoMemory = false;
-    override.xmx = mb;
-    override.xms = GlobalJavaSettings::suggestXmsMb(mb);
-    QString error;
-    if (!m_versionManager->updateVersionMeta(versionId, javaOverrideToJson(override), &error)) {
-        appendLog(tr("无法保存「%1」的内存设置：%2").arg(instanceDisplayName(versionId), error));
-        return;
+    return memoryFollowsSettings(versionId) ? withoutMemoryOverride(stored) : stored;
+}
+
+void MainWindow::openMemorySettings() {
+    if (QTabWidget *tabs = m_ui->getTabWidget()) {
+        tabs->setCurrentIndex(MainWindowUI::settingsTabIndex());
     }
-    appendLog(tr("「%1」的内存分配已设为 %2 MB。").arg(instanceDisplayName(versionId)).arg(mb));
+    // 设置页自己还分四栏（「游戏 / 个性化 / 下载 / 关于」），外层选项卡切过去之后停在哪一栏
+    // 是用户上次看的那一栏 —— 停在「关于」时这一发就落不到内存那一行。页内那一层也切到
+    // 「游戏」，并把「最大内存」那一行滚进视野。
+    m_ui->showSettingsCategory(QStringLiteral("launch"),
+                               QCoreApplication::translate("MainWindowSettingsPage", "最大内存"));
+    refreshMemoryUi();
 }
 
 int MainWindow::resolveMemoryForLaunch(const QString &versionId, EffectiveJavaSettings &io,

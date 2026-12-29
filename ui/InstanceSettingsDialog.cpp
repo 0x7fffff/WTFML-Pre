@@ -183,9 +183,7 @@ InstanceSettingsDialog::InstanceSettingsDialog(const QString &instanceName,
 
     // 盘上那一份「现状」留着：**启动页第一次切过去才建**，建之前 override() /
     // appendJvmArgs() / warnJavaMismatch() 读的就是它（见 .hpp 里那几个成员）。
-    // autoMemory 这一页从不产出（见 .hpp 里 override() 那段），清掉免得顺手写回去。
     m_currentOverride = current;
-    m_currentOverride.autoMemory.reset();
     for (const QString &line : appendJvmArgs) {
         const QString trimmed = line.trimmed();
         if (!trimmed.isEmpty()) {
@@ -2064,11 +2062,21 @@ QHBoxLayout *InstanceSettingsDialog::choiceRowOf(const QString &field) const {
 }
 
 bool InstanceSettingsDialog::effectiveAutoMemory() const {
-    // 这一页自己没有「内存分配」（自动 / 手动）的入口 —— 那个开关在设置页最右边那颗
-    // 下拉框上。所以有效值只看**全局**那份；全局是自动档时，
-    // 这一页的条和数字框跟着禁用，并显示「自动档下按系统内存现算」那句提示。
-    // 盘上老实例存着的 autoMemory 覆盖仍然不生效（`resolveJavaSettings` 读侧忽略它）。
-    return m_global.autoMemory;
+    // 自己选了哪一档就听自己的；「跟随全局」那一档看全局，而自己钉了最大内存的按手动算
+    // （和 `resolveJavaSettings()` 同一句：钉了值就不让自动重算）。
+    const int mode = memoryModeIndex();
+    if (mode == memoryModeAutoIndex()) {
+        return true;
+    }
+    if (mode == memoryModeManualIndex()) {
+        return false;
+    }
+    return m_global.autoMemory && !isCustomChoice(xmxField());
+}
+
+int InstanceSettingsDialog::memoryModeIndex() const {
+    return m_memoryModeCombo == nullptr ? memoryModeFollowIndex()
+                                        : m_memoryModeCombo->currentIndex();
 }
 
 bool InstanceSettingsDialog::advancedExpanded() const {
@@ -2224,6 +2232,14 @@ InstanceSettingsDialog::Override InstanceSettingsDialog::override() const {
                                                                 : m_global.xmx;
             result.xms = qMin(m_memoryMinSpin->value(), effectiveXmx);
         }
+    }
+
+    // 分配方式：跟随全局那一档不写（键不存在），另外两档各写一个布尔。
+    const int mode = memoryModeIndex();
+    if (mode == memoryModeAutoIndex()) {
+        result.autoMemory = true;
+    } else if (mode == memoryModeManualIndex()) {
+        result.autoMemory = false;
     }
 
     if (isCustomChoice(extraJvmArgsField())) {

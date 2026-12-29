@@ -21,4 +21,8 @@ set(WTFML_UI_PAGE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/GameAskOverlay.cpp
     ${CMAKE_CURRENT_LIST_DIR}/HudConversation.cpp
     ${CMAKE_CURRENT_LIST_DIR}/HudMascot.cpp
+    # 联机页、联机设置、网络详情：同样是纯视图。
+    ${CMAKE_CURRENT_LIST_DIR}/MultiplayerPage.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/MultiplayerSettingsPage.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/MultiplayerNetworkDetail.cpp
 )

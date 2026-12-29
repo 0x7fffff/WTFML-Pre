@@ -529,6 +529,7 @@ void LaunchController::onStartButtonClicked() {
 
     QString token;
     bool offlineFallbackLaunch = false;
+    bool reusedExistingToken = false;
     if (!offlineMode) {
         for (;;) {
             if (shouldStop()) {
@@ -545,6 +546,18 @@ void LaunchController::onStartButtonClicked() {
                 return;
             }
             if (!token.isEmpty()) {
+                // 刷新失败但盘上那份还够用（AuthManager 沿用了它）：照常启动，只写一行。
+                if (m_owner->m_authManager->usedExistingToken()) {
+                    reusedExistingToken = true;
+                    const QString reason = tokenError.isEmpty() ? tr("网络连接失败") : tokenError;
+                    const int left = m_owner->m_authManager->tokenSecondsLeft();
+                    m_owner->appendLog(left > 0
+                                           ? LaunchController::tr("无法刷新登录凭据（%1），已沿用现有登录（剩余约 %2 分钟）。")
+                                                 .arg(reason)
+                                                 .arg(qMax(1, left / 60))
+                                           : LaunchController::tr("无法刷新登录凭据（%1），已沿用现有登录。")
+                                                 .arg(reason));
+                }
                 break;
             }
 
@@ -634,7 +647,8 @@ void LaunchController::onStartButtonClicked() {
 
     m_owner->m_activityCenter->tasks()->setStepState(launchTask, 0, Tasks::TaskStepState::Done,
         offlineMode ? tr("离线账号，无需联网登录")
-                    : (offlineFallbackLaunch ? tr("离线游玩（使用本地档案）") : QString()));
+                    : (offlineFallbackLaunch ? tr("离线游玩（使用本地档案）")
+                                             : (reusedExistingToken ? tr("沿用现有登录（未刷新）") : QString())));
     m_owner->m_activityCenter->tasks()->setStepState(launchTask, 1, Tasks::TaskStepState::Running);
     // version.json 要提前取：natives 的准备和启动前检查都依赖它
     const QJsonObject versionJson = m_owner->m_versionManager->runtimeVersionJson(versionId);
@@ -833,8 +847,10 @@ void LaunchController::onStartButtonClicked() {
     // 这个实例的覆盖来自它自己的 wtfml.meta（「实例设置…」写的那些键）。一个实例
     // 一个键都不用覆盖时 override.isEmpty()，下面这条路走出来的值和加覆盖层之前
     // 逐字节一致 —— 那是绝大多数实例的处境，也是这条改动必须保住的性质。
-    const JavaSettingsOverride override =
-        javaOverrideFromJson(m_owner->m_versionManager->versionMeta(versionId));
+    //
+    // NOTE: 内存那三项在主页选中的实例上**不生效**（`javaOverrideForLaunch()` 已经把它们
+    // 去了）：这一趟启动的就是主页选中的那一个，它的内存跟设置页走。
+    const JavaSettingsOverride override = m_owner->javaOverrideForLaunch(versionId);
     // 全局包装器存在 LauncherSettings 里（它和进程优先级同一层，不在 GlobalJavaSettings
     // 那份运行时设置里）。`resolveLaunchSettings()` 先把它放进全局那一份，实例覆盖与
     // 「空串 = 这个实例不要」才都在同一套规矩里生效。
@@ -1056,30 +1072,27 @@ void LaunchController::onStartButtonClicked() {
         QString details = tr("本次启动最多分配 %1 MB 内存，整合包最低需要 %2 MB。")
                               .arg(javaSettings.xmx).arg(packMinimumMb);
         details += QStringLiteral("\n\n") + (canRaiseHeap
-            ? tr("选择「使用 %1 MB 启动」后，此实例以后都按 %1 MB 启动；可在实例设置的「启动设置」页修改。")
+            ? tr("选择「使用 %1 MB 启动」后，本次按 %1 MB 启动。主页选中此实例时，内存按设置页的分配。")
                   .arg(packMinimumMb)
-            : tr("可关闭其他程序释放内存，或在实例设置的「启动设置」页调整内存分配。"));
+            : tr("可关闭其他程序释放内存，或在设置页调整内存分配。"));
         const int choice = InlineMessage::ask(
             m_owner->m_ui->overlay(), MessageKind::Warning, tr("整合包内存分配偏低"), details,
             {tr("取消"), tr("仍要启动"), canRaiseHeap
-                ? tr("使用 %1 MB 启动").arg(packMinimumMb) : tr("打开启动设置")},
+                ? tr("使用 %1 MB 启动").arg(packMinimumMb) : tr("打开设置")},
             canRaiseHeap ? 2 : 0);
         if (shouldStop()) {
             logCancelledStart();
             return;
         }
         if (choice == 2 && !canRaiseHeap) {
-            QTimer::singleShot(0, m_owner, [owner = m_owner, versionId] {
-                owner->openInstanceSettings(versionId, InstanceSettingsDialog::launchCategoryKey());
-            });
+            QTimer::singleShot(0, m_owner, [owner = m_owner] { owner->openMemorySettings(); });
             return;
         }
         if (choice == 2) {
-            // 「使用 X MB 启动」是用户对这个实例内存的表态：这次按它启动，也记成实例设置
-            // （全局不动），下次不再问同一个问题。弹窗正文里已经明写了这一条。
+            // 「使用 X MB 启动」只管这一次：这一趟启动的就是主页选中的实例，它的内存跟设置页
+            // 走 —— 往实例里记一份覆盖对这次启动不生效，还会改掉它自己那份内存设置。
             javaSettings.xmx = packMinimumMb;
             javaSettings.xms = GlobalJavaSettings::suggestXmsMb(packMinimumMb);
-            m_owner->setInstanceHeapMb(versionId, packMinimumMb);
         } else if (choice != 1) {
             return;
         }

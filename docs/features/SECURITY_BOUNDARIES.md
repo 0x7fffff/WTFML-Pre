@@ -185,6 +185,7 @@ PNG、BMP、WebP 等格式的头部信息可能声明超大分辨率，引发解
 - 只接受 HTTPS 的 API 根。地址缺协议按 `https://` 补，拒绝 userinfo、query、fragment，不降级到 HTTP。
 - 服务器发现按 `X-Authlib-Injector-API-Location` 逐跳跟，最多 3 跳，每跳重新校验。最终 API 根与用户填写的不一致时，先在登录表单里摆出最终地址，用户再点一次「确认登录」才把密码发出去。登录前会再解析一遍核对元数据，那一遍再跳到别的地址就停手，不发密码。
 - 元数据必须有 PEM 签名公钥。标准字段从 `meta` 读取，也兼容早期根级字段。没有声明 `feature.enable_mojang_anti_features: true` 的服务器可以登录 MUA、SJMC 这类兼容 Yggdrasil 的服务，但确认页会明确提示：authlib-injector 可能在本地代答 Minecraft 的多人游戏 / Realms 权限并关掉 Mojang 服务器黑名单。每次启动都重新读取元数据，不能把登录那一刻的结论当永久许可。
+- 每次启动重验元数据这一条在网络类失败时有例外：元数据、validate、refresh 或 agent 下载连不上时，启动器按盘上那份令牌和已核对过哈希的 authlib-injector 继续启动，启动日志写一行原因。凭据被服务器判为失效时仍然要求重新登录。
 - 密码只存在于登录表单和那一发 `/authserver/authenticate` 请求里，不落盘、不写日志、不进智能体上下文；表单收起时随控件一起释放。
 - 盘上只存 `access_token` / `client_token` / 角色 UUID 与名字 / `api_root` / `server_name`，和微软凭据一样过 DPAPI。活动槽里 `kind: authlib` 是它和微软账号的分界。
 - 令牌只对该认证服务器有效：披风、皮肤上传、换披风这几条官方接口按账号类型分流，第三方账号不向 `api.minecraftservices.com` 发送任何请求。

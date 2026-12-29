@@ -280,7 +280,12 @@ void logEnvironment() {
                   envText("no_proxy")));
     // 这里只写系统里配了什么；启动器实际怎么走要等设置读上来，见 `logEffectiveProxy()`。
     for (const char *urlText : {"https://launchermeta.mojang.com",
-                                "https://bmclapi2.bangbang93.com"}) {
+                                "https://bmclapi2.bangbang93.com",
+                                // 登录链那四台：刷新失败时最常卡住的就是它们（XSTS 那一步）。
+                                "https://login.microsoftonline.com",
+                                "https://user.auth.xboxlive.com",
+                                "https://xsts.auth.xboxlive.com",
+                                "https://api.minecraftservices.com"}) {
         const QUrl url(QString::fromLatin1(urlText));
         const QList<QNetworkProxy> proxies =
             QNetworkProxyFactory::systemProxyForQuery(QNetworkProxyQuery(url));

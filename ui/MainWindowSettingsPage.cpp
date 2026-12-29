@@ -501,15 +501,28 @@ void MainWindowUI::setupSettingsLaunchPanel(QStackedWidget *stack) {
     SettingsGroup *data = addGroup(panel, QCoreApplication::translate("MainWindowSettingsPage", "启动器数据"));
     clearLauncherCacheButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "清除缓存…"), form);
     clearLauncherCacheButton->setObjectName(QStringLiteral("clearLauncherCacheButton"));
+    Theme::markButton(clearLauncherCacheButton, Theme::ButtonKind::Accent);
     addRow(data, QCoreApplication::translate("MainWindowSettingsPage", "本地缓存"), clearLauncherCacheButton,
            Placement::Natural, QCoreApplication::translate("MainWindowSettingsPage", "清除外观、图标和服务器状态的缓存。"));
     clearGameDirCacheButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "清理缓存…"), form);
     clearGameDirCacheButton->setObjectName(QStringLiteral("clearGameDirCacheButton"));
+    Theme::markButton(clearGameDirCacheButton, Theme::ButtonKind::Accent);
     addRow(data, QCoreApplication::translate("MainWindowSettingsPage", "游戏目录缓存"), clearGameDirCacheButton,
            Placement::Natural,
-           QCoreApplication::translate("MainWindowSettingsPage", "清理智能体工作区副本、过期暂存和旧报告。"));
+           QCoreApplication::translate("MainWindowSettingsPage", "清理智能体工作区副本、过期暂存和旧报告；实例快照与智能体备份会单独询问。"));
+    {
+        // 「自动清理旧备份」（#519）：默认开。checked 状态由 MainWindow 灌（值在 LauncherSettings）。
+        auto *autoClean = new QCheckBox(
+            QCoreApplication::translate("MainWindowSettingsPage", "自动清理旧备份"), form);
+        autoClean->setObjectName(QStringLiteral("autoCleanProgramBackupsCheck"));
+        addSwitch(data, autoClean, QCoreApplication::translate("MainWindowSettingsPage", "自动清理旧备份"),
+                  QCoreApplication::translate("MainWindowSettingsPage",
+                                              "启动时删除程序自己创建且超过 7 天的备份（还原前、升级前和智能体操作前的那几份）。"));
+        autoCleanProgramBackupsCheck = autoClean;
+    }
     firstRunTestButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "打开测试窗口"), form);
     firstRunTestButton->setObjectName(QStringLiteral("firstRunTestButton"));
+    Theme::markButton(firstRunTestButton, Theme::ButtonKind::Accent);
     addRow(data, QCoreApplication::translate("MainWindowSettingsPage", "首次使用测试"), firstRunTestButton,
            Placement::Natural, QCoreApplication::translate("MainWindowSettingsPage", "在独立窗口中使用空白设置、账号和游戏目录。"));
     panel.layout->addStretch(1);
@@ -648,6 +661,7 @@ void MainWindowUI::setupSettingsLookPanel(QStackedWidget *stack) {
         widgets.partKey = key;
         widgets.choose = new QPushButton(themeImageChooseText(), form);
         widgets.choose->setObjectName(themeImageChooseName(key));
+        Theme::markButton(widgets.choose, Theme::ButtonKind::Accent);
         widgets.choose->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
         widgets.clear = new QPushButton(themeImageClearText(), form);
         widgets.clear->setObjectName(themeImageClearName(key));

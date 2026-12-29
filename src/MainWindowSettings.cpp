@@ -24,8 +24,12 @@
 #include "..\ui\Theme.hpp"
 #include "..\ui\UiLanguage.hpp"
 #include "auth/SkinApi.hpp"
+#include "controllers/AgentController.hpp"
+#include "controllers/BackupController.hpp"
 #include "controllers/JavaSettingsController.hpp"
+#include "controllers/LaunchController.hpp"
 #include "controllers/LauncherPreferencesController.hpp"
+#include "controllers/MultiplayerController.hpp"
 #include "controllers/MainWindowViewData.hpp"
 #include "controllers/PresetController.hpp"
 #include "controllers/ThemeSettingsController.hpp"
@@ -40,6 +44,7 @@
 #include "util/DirectorySessionLock.hpp"
 #include "util/IsolatedProfile.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDir>
@@ -345,6 +350,16 @@ void MainWindow::applySettingsToUi() {
     // 「下载缺前置时提醒」。同一个做法：不在这儿写默认。
     m_ui->getWarnMissingDependenciesCheck()->setChecked(m_settings->warnMissingDependencies());
 
+    // ---------- 「自动清理旧备份」（启动器数据，#519）----------
+    // 挡信号：灌的是盘上那份，不挡的话 setChecked 会当成用户改了一次、又落一次盘。
+    {
+        QCheckBox *autoClean = m_ui->getAutoCleanProgramBackupsCheck();
+        if (autoClean != nullptr) {
+            const QSignalBlocker blockAutoClean(autoClean);
+            autoClean->setChecked(m_settings->autoCleanProgramBackups());
+        }
+    }
+
     // NOTE: 「版本名格式」那四个勾（UI 问题 #14）撤掉了，这里没有要灌的那一格。
 
     // 下载源得立刻交给发请求的那一层：构造函数里紧接着的
@@ -492,6 +507,8 @@ void MainWindow::onLanguageChanged() {
                                           tr("已保存为当前选择，重启启动器后生效。"),
                                           {tr("立即重启"), tr("稍后")}, 0);
     if (choice != 0) return;
+    if (m_multiplayer->roomOpen() && m_multiplayer->askQuit() != 0) return;
+    m_multiplayer->shutdown();
     if (!relaunchWithSameArguments()) {
         InlineMessage::critical(m_ui->overlay(), tr("重启失败"),
                                 tr("无法启动新的启动器进程，请手动关闭后重新打开。"));
@@ -593,15 +610,46 @@ QString cacheCategorySummary(const QList<LauncherCacheJanitor::Item> &items) {
 
 }  // namespace
 
+LauncherCacheJanitor::Options MainWindow::cacheJanitorOptions() const {
+    LauncherCacheJanitor::Options options;
+    // 备份 / 还原任务在跑：两类备份一条都不动。
+    options.backupBusy = m_backupController != nullptr && m_backupController->busy();
+    // 谁在跑、谁在被改：和启动 / 删除读的是同一份名单（`installingVersionIds()` 是唯一出处）。
+    options.busyInstanceIds = installingVersionIds();
+    options.busyInstanceIds.unite(runningVersionIds());
+    if (m_gameSessionController != nullptr) {
+        options.busyInstanceIds.unite(m_gameSessionController->startingVersionIds());
+    }
+    if (m_launchController != nullptr && !m_launchController->startingVersionId().isEmpty()) {
+        options.busyInstanceIds.insert(m_launchController->startingVersionId());
+    }
+    if (m_agentController != nullptr) options.protectedSessionId = m_agentController->currentSessionId();
+    options.autoCleanProgramBackups = m_settings->autoCleanProgramBackups();
+    return options;
+}
+
+void MainWindow::onAutoCleanProgramBackupsChanged() {
+    QCheckBox *check = m_ui->getAutoCleanProgramBackupsCheck();
+    if (check == nullptr) return;
+    m_settings->setAutoCleanProgramBackups(check->isChecked());
+}
+
 void MainWindow::onClearGameDirCache() {
+    using Items = QList<LauncherCacheJanitor::Item>;
     const QString gameDir = AppPaths::minecraftDir();
     auto *button = m_ui->getClearGameDirCacheButton();
     if (button != nullptr) button->setEnabled(false);
 
-    // 后台删一份清单，删完把结果说清楚，再接着问下一句（回滚材料那一句）。
-    const auto cleanThen = [this, button, gameDir](const QList<LauncherCacheJanitor::Item> &chosen,
+    // 后台删一堆，删完把结果说清楚，再接着问下一堆。
+    const auto cleanThen = [this, button, gameDir](const Items &chosen,
                                                    const std::function<void()> &next) {
+        if (chosen.isEmpty()) {
+            if (next) next();
+            return;
+        }
         if (button != nullptr) button->setEnabled(false);
+        // 判据输入现取现用：扫完到用户点下「删除」之间，谁在跑、谁被事务引用都可能变了。
+        const LauncherCacheJanitor::Options options = cacheJanitorOptions();
         auto *watcher = new QFutureWatcher<LauncherCacheJanitor::CleanResult>(this);
         connect(watcher, &QFutureWatcher<LauncherCacheJanitor::CleanResult>::finished, this,
                 [this, button, watcher, next] {
@@ -622,60 +670,93 @@ void MainWindow::onClearGameDirCache() {
                     }
                     if (next) next();
                 });
-        watcher->setFuture(QtConcurrent::run(
-            [gameDir, chosen] { return LauncherCacheJanitor::clean(gameDir, chosen); }));
+        watcher->setFuture(QtConcurrent::run([gameDir, chosen, options] {
+            return LauncherCacheJanitor::clean(gameDir, chosen, options);
+        }));
     };
 
-    // 升级回滚材料单独问：删掉之后那几趟原地升级就回滚不了了。
-    const auto askRollback = [this, cleanThen](const QList<LauncherCacheJanitor::Item> &rollback) {
-        const int choice = InlineMessage::ask(
-            m_ui->overlay(), MessageKind::Question, tr("删除回滚材料"),
-            tr("另有 %1 项升级回滚材料，占 %2。删除后无法回滚这些原地升级。")
-                .arg(rollback.size())
-                .arg(BackupFiles::sizeText(sumCacheBytes(rollback))),
-            {tr("删除回滚材料"), tr("保留")}, -1, 0);
-        if (choice != 0) return;
-        cleanThen(rollback, {});
+    // 一堆问一次（#519）：「保留」就跳过这一堆问下一堆。
+    const auto askThen = [this, cleanThen](const Items &items, const QString &title,
+                                           const QString &text, const QString &accept,
+                                           const std::function<void()> &next) {
+        if (items.isEmpty()) {
+            if (next) next();
+            return;
+        }
+        const int choice = InlineMessage::ask(m_ui->overlay(), MessageKind::Question, title, text,
+                                              {accept, tr("保留")}, -1, 0);
+        if (choice != 0) {
+            if (next) next();
+            return;
+        }
+        cleanThen(items, next);
     };
 
-    auto *scanWatcher = new QFutureWatcher<QList<LauncherCacheJanitor::Item>>(this);
-    connect(scanWatcher, &QFutureWatcher<QList<LauncherCacheJanitor::Item>>::finished, this,
-            [this, button, scanWatcher, cleanThen, askRollback] {
-                const QList<LauncherCacheJanitor::Item> items = scanWatcher->result();
+    // 认不出、被占用、被事务引用的备份：一条都没动，列出来说清为什么。
+    const auto showSkipped = [this](const Items &skipped) {
+        if (skipped.isEmpty()) return;
+        QStringList lines;
+        for (const LauncherCacheJanitor::Item &item : skipped) {
+            lines.append(tr("%1：%2").arg(item.id, item.reason));
+        }
+        InlineMessage::information(m_ui->overlay(), tr("以下备份未清理"),
+                                   tr("这些备份这次没有动：\n\n%1")
+                                       .arg(lines.join(QLatin1Char('\n'))));
+    };
+
+    const auto askAll = [askThen, showSkipped](const LauncherCacheJanitor::PromptPlan &plan) {
+        askThen(plan.safe, tr("清理缓存"),
+                tr("将清理 %1 项缓存，释放 %2。\n\n%3")
+                    .arg(plan.safe.size())
+                    .arg(BackupFiles::sizeText(sumCacheBytes(plan.safe)),
+                         cacheCategorySummary(plan.safe)),
+                tr("清理缓存"), [askThen, showSkipped, plan] {
+                    askThen(plan.snapshots, tr("删除实例快照"),
+                            tr("另有 %1 份实例快照，占 %2。删除后无法用它们还原实例。")
+                                .arg(plan.snapshots.size())
+                                .arg(BackupFiles::sizeText(sumCacheBytes(plan.snapshots))),
+                            tr("删除快照"), [askThen, showSkipped, plan] {
+                                askThen(plan.filesBackups, tr("删除智能体备份"),
+                                        tr("另有 %1 份智能体文件备份，占 %2。删除后对应的智能体写入、修复和安装无法撤销。")
+                                            .arg(plan.filesBackups.size())
+                                            .arg(BackupFiles::sizeText(sumCacheBytes(plan.filesBackups))),
+                                        tr("删除备份"), [askThen, showSkipped, plan] {
+                                            askThen(plan.rollback, tr("删除回滚材料"),
+                                                    tr("另有 %1 项升级回滚材料，占 %2。删除后无法回滚这些原地升级。")
+                                                        .arg(plan.rollback.size())
+                                                        .arg(BackupFiles::sizeText(sumCacheBytes(plan.rollback))),
+                                                    tr("删除回滚材料"), [showSkipped, plan] {
+                                                        showSkipped(plan.skipped);
+                                                    });
+                                        });
+                            });
+                });
+    };
+
+    const LauncherCacheJanitor::Options options = cacheJanitorOptions();
+    auto *scanWatcher = new QFutureWatcher<Items>(this);
+    connect(scanWatcher, &QFutureWatcher<Items>::finished, this,
+            [this, button, scanWatcher, askAll, showSkipped] {
+                const Items items = scanWatcher->result();
                 scanWatcher->deleteLater();
                 if (button != nullptr) button->setEnabled(true);
 
-                QList<LauncherCacheJanitor::Item> safe;
-                QList<LauncherCacheJanitor::Item> rollback;
-                for (const LauncherCacheJanitor::Item &item : items) {
-                    if (!item.reclaimable) continue;
-                    if (item.category == LauncherCacheJanitor::Category::UpgradeRollback) {
-                        rollback.append(item);
+                const LauncherCacheJanitor::PromptPlan plan =
+                    LauncherCacheJanitor::planForPrompt(items);
+                if (plan.safe.isEmpty() && plan.snapshots.isEmpty() && plan.filesBackups.isEmpty() &&
+                    plan.rollback.isEmpty()) {
+                    if (plan.skipped.isEmpty()) {
+                        InlineMessage::information(m_ui->overlay(), tr("没有可清理的缓存"),
+                                                   tr("游戏目录里没有可回收的缓存。"));
                     } else {
-                        safe.append(item);
+                        showSkipped(plan.skipped);
                     }
-                }
-                if (safe.isEmpty() && rollback.isEmpty()) {
-                    InlineMessage::information(m_ui->overlay(), tr("没有可清理的缓存"),
-                                               tr("游戏目录里没有可回收的缓存。"));
                     return;
                 }
-                if (safe.isEmpty()) {
-                    askRollback(rollback);
-                    return;
-                }
-                const int choice = InlineMessage::ask(
-                    m_ui->overlay(), MessageKind::Question, tr("清理缓存"),
-                    tr("将清理 %1 项缓存，释放 %2。\n\n%3")
-                        .arg(safe.size())
-                        .arg(BackupFiles::sizeText(sumCacheBytes(safe)),
-                             cacheCategorySummary(safe)),
-                    {tr("清理缓存"), tr("取消")}, -1, 0);
-                if (choice != 0) return;
-                cleanThen(safe, [askRollback, rollback] { askRollback(rollback); });
+                askAll(plan);
             });
     scanWatcher->setFuture(
-        QtConcurrent::run([gameDir] { return LauncherCacheJanitor::scan(gameDir); }));
+        QtConcurrent::run([gameDir, options] { return LauncherCacheJanitor::scan(gameDir, options); }));
 }
 
 void MainWindow::onOpenFirstRunTest() {

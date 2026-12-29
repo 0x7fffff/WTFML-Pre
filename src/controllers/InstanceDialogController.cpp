@@ -155,6 +155,8 @@ void showSchematicDetails(OverlayHost *overlay, QWidget *parent, const QString &
     auto *buttons = new QDialogButtonBox(&detail);
     auto *copy = buttons->addButton(QObject::tr("复制清单"), QDialogButtonBox::ActionRole);
     auto *close = buttons->addButton(QObject::tr("关闭"), QDialogButtonBox::RejectRole);
+    Theme::markButton(copy, Theme::ButtonKind::Accent);
+    Theme::markButton(close, Theme::ButtonKind::Accent);
     copy->setEnabled(false);
     QObject::connect(close, &QPushButton::clicked, &detail, &QDialog::reject);
     QObject::connect(copy, &QPushButton::clicked, &detail, [table] {
@@ -1067,6 +1069,9 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
     // 不在这儿另读一次系统内存，是为了两页**逐字同一个数**：用户刚在设置页看见"最多 16256"，
     // 切到实例页又是另一个上限的话，两页各说各的。
     global.memoryCapMb = m_owner->m_ui->getMemoryMaxSpin()->maximum();
+    // 主页正选中这个实例时，它的内存跟设置页走 —— 那一页上要说清这一点（见
+    // `GlobalValues::memoryFollowsGlobal`）。
+    global.memoryFollowsGlobal = m_owner->memoryFollowsSettings(versionId);
     // 这一页**不阻塞开**（`showPage()` 摆上就返回），而整页几十条接线都按引用捕获下面
     // 这几个局部量 —— 它们得活到收页之后，所以放在堆上的会话里（见
     // `InstanceSettingsSession` 那段）。会话的父对象是对话框：这一页被 `deleteLater()`
@@ -2306,6 +2311,9 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
             [this, &targetId]() { m_owner->snapshotInstance(targetId); });
     connect(&dialog, &InstanceSettingsDialog::inspectRecoveryRequested, m_owner,
             [this] { m_owner->m_backupController->inspectRecovery(); });
+    // 「打开快照文件夹」（#519）：`openBackupFolder()` 的 `Kind::Instance` 那一档原来没有调用点。
+    connect(&dialog, &InstanceSettingsDialog::openSnapshotFolderRequested, m_owner,
+            [this] { m_owner->openBackupFolder(BackupFiles::Kind::Instance); });
     // 多捕一个 &dialog：还原会把整个实例目录换掉，那一页控件的值全是旧的 ——
     // BackupController 收尾时要能把它禁用 / 收掉（理由见 restoreInstance() 那段 ★）。
     connect(&dialog, &InstanceSettingsDialog::restoreSnapshotRequested, m_owner,

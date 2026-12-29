@@ -298,6 +298,10 @@ set(HEADER_FILES
     ui/AgentMessageView.hpp
     ui/AgentComposer.hpp
     ui/AgentPage.hpp
+    ui/MultiplayerPage.hpp
+    ui/MultiplayerParts.hpp
+    ui/MultiplayerSettingsPage.hpp
+    ui/MultiplayerNetworkDetail.hpp
     ui/AgentPageParts.hpp
     ui/AgentSecretEdit.hpp
     ui/InputSizing.hpp
@@ -310,6 +314,23 @@ set(HEADER_FILES
     src/net/HttpClient.hpp
     src/net/LauncherProxyFactory.hpp
     src/net/LocalHost.hpp
+    src/network/NetworkTypes.hpp
+    src/network/NetworkBackend.hpp
+    src/network/NetworkSecurityPolicy.hpp
+    src/network/NetworkStatusMonitor.hpp
+    src/network/EasyTierBackend.hpp
+    src/network/NetworkRuntimeManager.hpp
+    src/network/NetworkRoomStore.hpp
+    src/network/NetworkServerBridge.hpp
+    src/network/NetworkManager.hpp
+    src/network/ScaffoldingCode.hpp
+    src/network/GameRelay.hpp
+    src/network/ScaffoldingProtocol.hpp
+    src/network/MultiplayerSession.hpp
+    src/network/MultiplayerSessionController.hpp
+    src/network/MultiplayerConfig.hpp
+    src/network/LanDiscovery.hpp
+    src/network/NetworkServerLink.hpp
     src/manage/DroppedResource.hpp
     src/manage/FolderManager.hpp
     src/manage/InstanceFiles.hpp
@@ -457,6 +478,8 @@ set(HEADER_FILES
     src/util/StorageAvailability.hpp
     src/util/MemoryBudget.hpp
     src/util/FileAssociations.hpp
+    # 启动器实例之间的本地通道（第二份进程被目录锁挡住时把那一扇界面叫回来）。
+    src/util/LauncherInstance.hpp
     src/util/SevenZip.hpp
     src/util/ZipUtil.hpp
     src/util/PowerShell.hpp
@@ -714,6 +737,7 @@ set(SOURCE_FILES
     src/agent/AgentWebTools.cpp
     src/agent/AgentCommandTools.cpp
     src/controllers/AgentController.cpp
+    src/controllers/MultiplayerController.cpp
     # AgentController 的七份实现：接线与审批、会话、实例与崩溃、发送、技能、MCP、模型设置。
     src/controllers/AgentControllerSessions.cpp
     src/controllers/AgentWebCard.cpp
@@ -739,6 +763,21 @@ set(SOURCE_FILES
     src/controllers/AgentRepairRunner.cpp
     src/net/HttpClient.cpp
     src/net/LauncherProxyFactory.cpp
+    src/network/NetworkSecurityPolicy.cpp
+    src/network/NetworkStatusMonitor.cpp
+    src/network/EasyTierBackend.cpp
+    src/network/NetworkRuntimeManager.cpp
+    src/network/NetworkRoomStore.cpp
+    src/network/NetworkServerBridge.cpp
+    src/network/NetworkManager.cpp
+    src/network/ScaffoldingCode.cpp
+    src/network/GameRelay.cpp
+    src/network/ScaffoldingProtocol.cpp
+    src/network/MultiplayerSession.cpp
+    src/network/MultiplayerSessionController.cpp
+    src/network/MultiplayerConfig.cpp
+    src/network/LanDiscovery.cpp
+    src/network/NetworkServerLink.cpp
     src/manage/DroppedResource.cpp
     src/manage/FolderManager.cpp
     src/manage/InstanceFiles.cpp
@@ -882,6 +921,8 @@ set(SOURCE_FILES
     # 写权限判据与「向 Windows 要一次管理员授权」（见 src/util/Elevation.hpp）。
     src/util/Elevation.cpp
     src/util/FileAssociations.cpp
+    # 启动器实例之间的本地通道（见 src/util/LauncherInstance.hpp）。
+    src/util/LauncherInstance.cpp
     src/util/SevenZip.cpp
     src/util/ZipUtil.cpp
     src/util/NbtUtil.cpp

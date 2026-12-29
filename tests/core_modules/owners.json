@@ -185,6 +185,7 @@
   "AgentGameToolsTests.cpp": "agent",
   "AgentGameAskTests.cpp": "agent",
   "GameAskDeckTests.cpp": "agent",
+  "NetworkTests.cpp": "network",
   "DailyQuoteTests.cpp": "resources",
   "HomeGreetingTests.cpp": "resources"
 }

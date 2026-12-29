@@ -18,6 +18,8 @@
 #include <functional>
 #include <memory>
 
+class QTimer;
+
 #include "../settings/EffectiveJavaSettings.hpp"
 #include "../settings/GameWindowSettings.hpp"
 #include "AsciiPathAlias.hpp"
@@ -104,6 +106,11 @@ public:
         int instanceNumber = 0;
         /// 同实例是否已进入需要展示 `#N` 序号的多开状态（先退出的不会抹掉余下进程的序号）。
         bool instanceNumbered = false;
+        /// 这一份是**重开启动器后接回来**的（没有 QProcess，只有进程句柄）。
+        ///
+        /// 输出管道随上一趟启动器一起没了，所以它没有实时日志可看：日志只能读实例自己写的
+        /// 那一份。结束、停止与运行面板那一行照旧。
+        bool adopted = false;
     };
 
     /**
@@ -311,6 +318,19 @@ public:
     /// 同时开着三份时，关掉启动器之后三份都得继续跑。
     void detachRunningGame();
 
+    /**
+     * @brief 把账上那些**还在跑**的游戏进程接回来（重开启动器、切回某个游戏目录时调）。
+     * @return 这一次新接回来的会话数。
+     *
+     * 判据是三道：进程还活着、进程创建时间与账上记的一致（挡住 PID 被别的进程复用）、
+     * 映像路径就是当初启动的那个程序。对不上的记录**当场从账上删掉**——启动器关着的时候
+     * 游戏自己退了、或者进程被别的东西顶替了，都不该在重开之后还占着一行。
+     *
+     * 只接**当前游戏目录**里起的那些（记录自带游戏目录）；别的目录的记录照样核对、照样清，
+     * 留着等用户切过去。接回来的会话按启动时间从早到晚排号，多开序号因此仍是"先起的 #1"。
+     */
+    int adoptRecordedSessions();
+
 
     /**
      * @brief 从最终命令行判断游戏进程的输出是不是 UTF-8。
@@ -345,6 +365,10 @@ signals:
     /// 收信号的槽去查 session(id) 会查不到，要用的东西请从参数/自己那边拿。
     void gameFinished(int sessionId, int exitCode, QProcess::ExitStatus exitStatus);
 
+    /// 接回来的那份会话结束了（进程自己退了，或者被用户从运行面板停掉）。
+    /// 发之前那一份已经从表里摘掉，名字随信号带出来（接回的会话没有界面那一侧的账本）。
+    void adoptedSessionFinished(int sessionId, const QString &displayName, int exitCode);
+
 private:
     /// `generateJvmArguments()` 与 `classpathEntries()` 共用的那一份拼装结果（**唯一出处**）。
     struct ClasspathPlan {
@@ -378,6 +402,13 @@ private:
         std::shared_ptr<QStringDecoder> stderrDecoder;
         SecretRedactor::Stream stdoutSecrets;
         SecretRedactor::Stream stderrSecrets;
+        /// 接回来的会话：进程句柄（没有 QProcess）。探活、读退出码、强杀都走它。
+        void *adoptedHandle = nullptr;
+        /// 那份句柄能不能强杀（打开时没要到 PROCESS_TERMINATE 就只够看、不能停）。
+        bool adoptedCanTerminate = false;
+        /// 这一份在会话账上那条记录的身份证（进程号 + 进程创建时间）；没记过账 = 两个 0。
+        qint64 recordProcessId = 0;
+        qint64 recordCreatedAtMs = 0;
     };
 
     /// 按某份会话**实际使用的**输出编码解码它的 stdout/stderr。
@@ -399,9 +430,27 @@ private:
     void handleReadyReadStandardError(int sessionId);
     void handleProcessFinished(int sessionId, int exitCode, QProcess::ExitStatus exitStatus);
 
+    /// 这一份现在算不算"在跑"：自己起的看 QProcess，接回来的看句柄。
+    bool entryRunning(const Entry &entry) const;
+
+    /// 给一份刚进表的会话派同实例序号，并把已有同实例会话的序号同步标亮。
+    /// startGame() 与 adoptRecordedSessions() 共用，判据只有这一份。
+    void assignInstanceNumber(int sessionId, const QString &versionId);
+
+    /// 启动成功后往会话账上记一条（进程号、创建时间、实例、身份、游戏目录、程序）。
+    void rememberSessionRecord(int sessionId, const QString &program);
+
+    /// 会话结束或被收回时把它那条记录从账上删掉。
+    void forgetSessionRecord(const Entry &entry);
+
+    /// 轮询接回来的那几份：退出了就摘表、删记录、发 adoptedSessionFinished。
+    void pollAdoptedSessions();
+
     /// 会话号 -> 会话。**包含正在启动和即将收掉的**，见 runningGames() 的说明。
     QHash<int, Entry> m_sessions;
     /// 下一个会话号。从 1 开始，0 留给"没有会话"。
     int m_nextSessionId = 1;
+    /// 接回来的会话的探活定时器（有接回的会话才跑；一份都不剩就停）。
+    QTimer *m_adoptedPoll = nullptr;
 };
 

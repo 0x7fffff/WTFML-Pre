@@ -43,6 +43,7 @@
 #include "controllers/IntegrityController.hpp"
 #include "manage/VersionManager.hpp"
 #include "controllers/LaunchController.hpp"
+#include "controllers/MultiplayerController.hpp"
 #include "controllers/PresetController.hpp"
 #include "controllers/ServerRunController.hpp"
 #include "controllers/ServerWorkspaceController.hpp"
@@ -130,13 +131,11 @@ void MainWindow::closeEvent(QCloseEvent *event) {
     // 窗口大小先落盘（节流那一发可能还没到点）；关窗被取消也无妨，值本来就该是这个。
     // 最小化关窗时用最后一次正常尺寸，避免把 Qt 当前几何写进设置。
     saveWindowSizeNow();
-    // 日志窗要在这一趟关窗里活下来：给它们打上 WA_QuitOnClose，并把"保留实时日志"的
-    // 旗子立起来（关闭后事件循环继续、最后一扇日志关掉时才退出）。以前这个函数没有
-    // 任何调用方，旗子永远是 false —— 关窗后日志窗虽然还在，却没有 WA_QuitOnClose，
-    // 也收不到"启动器关了"这个信号。
-    m_gameSessionController->keepLiveLogsOnClose();
     // 合雾播完回来的这一趟：前面的确认、交出进程都已经做过，直接关。
     if (m_closeFog == WindowMotion::CloseFog::Done) { QMainWindow::closeEvent(event); return; }
+    // 有没有「还在跑的会话 + 看得见的实时日志窗」：只读地问一句，旗子等真要关那一刻才立
+    // （见下面那段）。它决定这一趟要不要把游戏进程交出去 —— 留着日志窗的那几份要接着收输出。
+    const bool keepLiveLogs = m_gameSessionController->liveLogWindowsOpen();
     const QList<LauncherManager::GameSession> games = m_launcherManager->runningGames();
     // 还在跑的那些服务端（键 = serverId，**按名字排序** —— 提示里报出来的名字每次都得是
     // 同一个顺序，不然同一件事两句话看着像两件事）。
@@ -150,6 +149,16 @@ void MainWindow::closeEvent(QCloseEvent *event) {
         for (const auto &id : nativeServerIds) m_serverWorkspace->detach(id);
         m_serverConsole->closeAll();
     };
+
+    // 排在下面「取消本次启动」之前：在这里选了取消，正在进行的启动不受影响。
+    if (m_multiplayer->roomOpen()) {
+        const int choice = m_multiplayer->askQuit();
+        if (choice < 0) appendLog(tr("已暂缓关闭：仍有提示未处理，请处理后重新关闭。"));
+        if (choice != 0) {
+            event->ignore();
+            return;
+        }
+    }
 
     if (m_launchController->isStarting()) {
         const int choice = InlineMessage::ask(
@@ -242,7 +251,9 @@ void MainWindow::closeEvent(QCloseEvent *event) {
             return;
         }
         // 先脱离所有子进程，再销毁主窗口，避免 QProcess 析构将它们结束。
-        if (!games.isEmpty()) {
+        // **留着实时日志窗的那几份不交出去**：主窗关了、进程还在，会话表留着，日志窗接着收
+        // 输出；进程真正退出时由 `~MainWindow()` 交出去（它认的是「保留实时日志」那面旗子）。
+        if (!games.isEmpty() && !keepLiveLogs) {
             m_launchHistory->finishAllPlayTimes();
             m_launcherManager->detachRunningGame();
         }
@@ -251,7 +262,18 @@ void MainWindow::closeEvent(QCloseEvent *event) {
         appendLog(tr("已关闭启动器，运行中的游戏和服务端继续运行。"));
     }
     if (m_downloadQueue != nullptr) m_downloadQueue->cancelQueuedOnClose();
-    if (m_gameSessionController->isKeepingLiveLogs()) {
+    m_multiplayer->shutdown();
+    // 走到这里就是真要关了（前面每一条「取消」都 return 了）：先收掉不再实时的日志窗（会话已
+    // 结束的那几扇、文件查看器），再按**此刻**还剩什么决定留不留实时日志。
+    m_gameSessionController->closeIdleLogWindows();
+    const bool keepingLogs = keepLiveLogs && m_gameSessionController->keepLiveLogsOnClose();
+    if (keepLiveLogs && !keepingLogs && !games.isEmpty()) {
+        // 确认期间那几扇实时日志窗自己关掉了（游戏退出、日志窗自动关闭）：这一趟不再保留日志，
+        // 照旧把进程交出去 —— 不交的话窗口析构链会把还在跑的游戏结束掉。
+        m_launchHistory->finishAllPlayTimes();
+        m_launcherManager->detachRunningGame();
+    }
+    if (keepingLogs) {
         m_expandedForPrompt = false;
         if (m_tray != nullptr) m_tray->hide();
         if (m_versionManager->isModpackImporting()) m_versionManager->cancelActiveDownload();

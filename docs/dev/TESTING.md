@@ -178,7 +178,8 @@ CTest 的两种"排除 visual"选到的数量不同：`ctest -E visual` 按名�
 - 更新控制器：构建应用，跑更新专项和基础 UI 专项，不跑无关的核心/主窗口大用例。
 - 模组、网络、预设、Java、工具箱等按关联选专项；"只改一个文件"不是漏掉关联测试的理由。
 - 共用主窗口、设置/网络/工具基础层、构建配置、未知路径：退回全部非 visual 测试。
-- 模块到分片：`app` → `ci-app`；`core` / `core-*` / `runner` → `ci-core`；`ui`、`ui-history`、`theme`、`popups`、`resources`、`toolbox`、`ui-agent`、`ui-hud` → `ci-ui`；`window`、`agent-window`、`hud-window`、`workspace`、`java`、`mods`、`upgrade`、`network`、`presets`、`toolbox`、`install` → `ci-integration`。
+- 模块到分片：`app` → `ci-app`；`core` / `core-*` / `runner` → `ci-core`；`ui`、`ui-history`、`theme`、`popups`、`resources`、`toolbox`、`ui-agent`、`ui-hud`、`ui-multiplayer` → `ci-ui`；`window`、`agent-window`、`hud-window`、`multiplayer-window`、`workspace`、`java`、`mods`、`upgrade`、`network`、`presets`、`toolbox`、`install` → `ci-integration`。
+- 联机两套：`ui-multiplayer` 测「联机」页自己（各状态显示什么、按钮发什么命令、成员就地刷新），`multiplayer-window` 测真主窗口上的接线（假网络引擎：建房、确认框、剪贴板、服务端停止、关窗确认）。
 - HUD 两套：`ui-hud` 测 `HudWindow` 自己（胶囊、列表弹层、浮层、未配置输入框），`hud-window` 测真主窗口上的接线（`StartupView=hud`、展开收起、自动展开、托盘、「启动后」落在哪个界面）。
 - 浮层实现或用例改动选中 `wtfml.popups` 和 `wtfml.popups-scale`；两档均检查靠屏幕右缘、有滚动条的下拉弹层是否留足最长选项的宽度。
 
@@ -342,7 +343,7 @@ $env:QT_QPA_PLATFORM = 'offscreen'
 需要真机环境，故意不登记到 CTest；常规回归以临时目录夹具为主。
 
 ```powershell
-# 真实产品双进程：第二个窗口必须被拒绝（需要交互式 Windows 桌面）
+# 真实产品双进程：第二份进程把界面转交给第一份后以 0 退出（需要交互式 Windows 桌面）
 python tools/acceptance_directory_boundary.py `
   --exe build/verify/WTFMinecraftLauncher.exe `
   --qt-bin D:/Qt/6.10.1/mingw_64/bin
@@ -407,6 +408,18 @@ pwsh -NoProfile -File tools/acceptance_download_recovery.ps1 ...
 - 失焦磨砂真机判定：`pwsh tools/defocus-glass.ps1 -Backdrop acrylic -Theme dark`（`-Rollback` 做系统默认退色的对照）。起自己的实例摆在自己的红蓝棋盘上，前台只在本脚本自己的窗口之间交接，比「聚焦 vs 失焦」「失焦时换背后颜色」两组整窗差；`-Theme` 临时写 HKCU 的 `Theme/Preset`，结束还原。退出码 0 = 失焦前后一样，1 = 退色 / 变了，2 = 没采到。需要交互式桌面，会短暂占前台。
 - UI 压力入口：`./tools/stress-ui-offscreen.ps1 -Runs 50 -StopOnFailure` 逐趟保存日志，首失败保留在 `build/ui-stress/<时间>/` 并返回非零。
 - 单独定位更新中心：构建 `mw_check` 后运行 `mw_check.exe update-center-check`（约 2 秒，须设独立进程截止）。
+
+### 联机双端实测（真引擎）
+
+两个进程各开一个离屏主窗口，从联机页上点按钮，各自下载组件、起真的 EasyTier，走完建房、批准、停服务、换来源、杀引擎重连、踢出、拉黑、重置邀请码、关房和找不到房主，约 2 分钟。要联网，不进 CTest。先单独编 `wtfml_desktop_acceptance`，让 Qt 与 MinGW 的 `bin` 在 `PATH` 里，再运行：
+
+```powershell
+$env:QT_QPA_PLATFORM = 'offscreen'; $run = "$PWD/build/multiplayer-live"; mkdir "$run/sync" | Out-Null
+'host','guest' | % { Start-Process build/verification-mingw13/tests/mw_check/wtfml_desktop_acceptance.exe -NoNewWindow -PassThru -ArgumentList "--root $run/$_ --multiplayer-live $_ --peer-dir $run/sync" } | Wait-Process
+Select-String -Path "$run/*/live.log" -Pattern 'FAIL|failures='
+```
+
+截图和 `live.log`（逐步结果、状态与成员变化）在 `host/`、`guest/` 下。`--multiplayer-shots` 是假数据的全状态样张，不起引擎。
 
 ## 已知问题与经验
 

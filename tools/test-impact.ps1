@@ -7,7 +7,7 @@ param([Alias('ChangedPath')][string[]]$ImpactChangedPath,
 function Get-TestImpact([string[]]$Paths, [bool]$ForceFull = $false) {
     $catalog = [ordered]@{
         core = @('core', 'core-bootstrap', 'core-downloads', 'core-install', 'core-instances', 'core-java', 'core-accounts', 'token-protection-fault',
-                 'core-resources', 'core-launch', 'core-servers', 'core-activity', 'core-presets', 'core-toolbox', 'core-agent')
+                 'core-resources', 'core-launch', 'core-servers', 'core-activity', 'core-presets', 'core-toolbox', 'core-agent', 'core-network')
         'core-downloads' = @('core-downloads')
         'core-bootstrap' = @('core-bootstrap')
         'core-install' = @('core-install')
@@ -22,14 +22,17 @@ function Get-TestImpact([string[]]$Paths, [bool]$ForceFull = $false) {
         'core-presets' = @('core-presets')
         'core-toolbox' = @('core-toolbox')
         'core-agent' = @('core-agent')
+        'core-network' = @('core-network')
         'ui-agent' = @('ui-agent')
         'ui-hud' = @('ui-hud', 'surface-sweep')
         'agent-window' = @('main-window-agent')
         'hud-window' = @('hud-window')
+        'ui-multiplayer' = @('ui-multiplayer')
+        'multiplayer-window' = @('multiplayer-window')
         runner = @('test-runner', 'test-modules', 'ci-partitions', 'surface-registry', 'agent-release')
         ui = @('ui-refresh', 'install-layout', 'lifecycle', 'input-widths', 'window-size', 'files-rows',
                'ui-daily-quote', 'ui-long-instance-name', 'surface-sweep', 'fold-motion', 'loading-state',
-               'design-defaults', 'group-editor', 'window-motion', 'launch-card', 'upgrade-report'); theme = @('theme')
+               'design-defaults', 'group-editor', 'window-motion', 'launch-card', 'upgrade-report', 'ui-cache-clean'); theme = @('theme')
         popups = @('popups', 'popups-scale')
         'ui-history' = @('ui-bootstrap', 'ui-language')
         window = @('main-window', 'window-chrome'); workspace = @('workspace', 'activity-selection')
@@ -49,6 +52,8 @@ function Get-TestImpact([string[]]$Paths, [bool]$ForceFull = $false) {
         'tests/ui_check/modules/UiAgentCheck.cpp' = 'ui-agent'
         'tests/ui_check/modules/UiHudChecks.cpp' = 'ui-hud'
         'tests/mw_check/modules/MwAgentCheck.cpp' = 'agent-window'
+        'tests/ui_check/modules/UiMultiplayerCheck.cpp' = 'ui-multiplayer'
+        'tests/mw_check/modules/MwMultiplayerCheck.cpp' = 'multiplayer-window'
         'tests/mw_check/modules/MwHudChecks.cpp' = 'hud-window'
         'tests/ui_check/modules/UiLifecycleCheck.cpp' = 'ui'
         'tests/ui_check/modules/UiUpgradeReportChecks.cpp' = 'ui'
@@ -83,6 +88,8 @@ function Get-TestImpact([string[]]$Paths, [bool]$ForceFull = $false) {
         'tests/ui_check/ArmorTrimChecks.cpp' = 'toolbox'
         # 主页「每日一言」那一行：挨着主题/字号走，归 ui 那一组。
         'tests/ui_check/modules/UiDailyQuoteCheck.cpp' = 'ui'
+        # 设置「启动器数据」那一组（#519）：清理缓存按类别分堆、一堆问一次。
+        'tests/ui_check/modules/UiCacheCleanCheck.cpp' = 'ui'
         'tests/ui_check/modules/UiLongInstanceNameChecks.cpp' = 'ui'
         'tests/ui_check/modules/UiFilesRowsCheck.cpp' = 'ui'
     }
@@ -135,6 +142,8 @@ function Get-TestImpact([string[]]$Paths, [bool]$ForceFull = $false) {
             '(?i)(ArmorTrim|Toolbox|ToolFeature|Banner|Beacon|Enchantment)' { @('core','toolbox','ui'); break }
             '(?i)(TaskCenter|TaskDetail|Activity|Workspace|HomeQuick)' { @('workspace','ui','window'); break }
             '^src/agent/|^src/util/SecretProtector\.' { @('core-agent'); break }
+            # 联机后端：core-network 钉状态机、配置生成与解析，multiplayer-window 钉它和界面的接线。
+            '^src/network/' { @('core-network', 'multiplayer-window'); break }
             '(?i)(ModAction|ModDepend|ResourceStore|ResourceCatalog|InstanceFile|ResourcePack)' { @('core','mods','resources','upgrade','presets','ui'); break }
             # 首启资源的已知集合清单与它的生成脚本：改的是 core-resources 那一套断言
             # （清单校验/嵌入字节一致）。不加这一条会落进 default ⇒ 整个 full。
@@ -152,6 +161,8 @@ function Get-TestImpact([string[]]$Paths, [bool]$ForceFull = $false) {
             # 确认卡也摆在 HUD 浮层里（#447 A3）。
             '^ui/AgentApprovalCard' { @('ui-agent', 'ui-hud', 'hud-window'); break }
             '^ui/Agent' { @('ui-agent'); break }
+            # 联机页与它的控制器：页面一套，真主窗口接线一套。
+            '^(ui|src/controllers)/Multiplayer' { @('ui-multiplayer', 'multiplayer-window'); break }
             '^ui/Hud' { @('ui-hud', 'hud-window'); break }
             # 游戏内提问的小方、卡片与接线：都在 HUD 那一套真主窗口上钉。
             '^ui/GameAsk|^src/controllers/(GameAskController|GameWindowTracker)|^tests/mw_check/GameAskChecks' { @('hud-window'); break }
@@ -181,8 +192,8 @@ function Get-TestImpact([string[]]$Paths, [bool]$ForceFull = $false) {
     $suites = [Collections.Generic.List[string]]::new()
     if ($modules.Contains('app')) { $suites.Add('ci-app') }
     if (@($modules | Where-Object { $_ -eq 'core' -or $_ -like 'core-*' -or $_ -eq 'runner' }).Count) { $suites.Add('ci-core') }
-    if (@($modules | Where-Object { $_ -in @('ui','ui-history','theme','resources','toolbox','ui-agent','ui-hud','popups') }).Count) { $suites.Add('ci-ui') }
-    if (@($modules | Where-Object { $_ -in @('window','agent-window','hud-window','workspace','java','mods','upgrade','network','presets','toolbox','install') }).Count) { $suites.Add('ci-integration') }
+    if (@($modules | Where-Object { $_ -in @('ui','ui-history','theme','resources','toolbox','ui-agent','ui-hud','ui-multiplayer','popups') }).Count) { $suites.Add('ci-ui') }
+    if (@($modules | Where-Object { $_ -in @('window','agent-window','hud-window','multiplayer-window','workspace','java','mods','upgrade','network','presets','toolbox','install') }).Count) { $suites.Add('ci-integration') }
     [pscustomobject]@{ full = $all; modules = @($modules | Sort-Object); tests = $tests; suites = @($suites.ToArray());
         reasons = @($reasons.ToArray()); paths = @($Paths); testMap = $catalog }
 }
