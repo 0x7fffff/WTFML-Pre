@@ -521,15 +521,37 @@ void testSideFallbacks() {
               found.isEmpty() ? QString() : found.constFirst().words);
     }
     {
-        // 依据二：图后一句写着「上图」「above」的，任务书里也算归前面。
+        // 图后一句写着「上图」「above」不算证据，仍给两边。
         const QString html = QStringLiteral(
             "<div>前面的文字足够长一<div><img src=\"https://img.example/a.png\" width=\"320\" height=\"180\"></div>上图是刚摆好的样子。</div>"
             "<div>前面的文字足够长二<div><img src=\"https://img.example/b.png\" width=\"320\" height=\"180\"></div>above is what we just built.</div>");
         const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, local);
-        check(found.size() == 2 && found.constFirst().words.contains(QStringLiteral("前面的文字足够长一")) &&
-                  found.at(1).words.contains(QStringLiteral("前面的文字足够长二")) &&
+        check(found.size() == 2 && found.constFirst().words.contains(QStringLiteral("▣")) &&
+                  found.at(1).words.contains(QStringLiteral("▣")),
+              "挑图：图后一句写着「上图」的页仍给两边",
+              found.isEmpty() ? QString() : found.constFirst().words);
+    }
+    {
+        // 英文的 below 在说方块位置（place a hopper below the chest），不算指向下方的话，仍给两边。
+        const QString html = QStringLiteral(
+            "<div>第 1 步，Place a hopper below the chest.<div><img src=\"https://img.example/a.png\" width=\"320\" height=\"180\"></div>后面的文字足够长一</div>"
+            "<div>第 2 步，Place a hopper below the chest.<div><img src=\"https://img.example/b.png\" width=\"320\" height=\"180\"></div>后面的文字足够长二</div>");
+        const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, local);
+        check(found.size() == 2 && found.constFirst().words.contains(QStringLiteral("▣")) &&
+                  found.at(1).words.contains(QStringLiteral("▣")),
+              "挑图：英文 below 说的是方块位置时不算指向词，仍给两边",
+              found.isEmpty() ? QString() : found.constFirst().words);
+    }
+    {
+        // 英文说图的写法（as shown below）算指向下方：至少 2 张、没有相反证据 → 归前面。
+        const QString html = QStringLiteral(
+            "<div>第 1 步，先摆石头，as shown below.<div><img src=\"https://img.example/a.png\" width=\"320\" height=\"180\"></div>后面的文字足够长一</div>"
+            "<div>第 2 步，再放水，as shown below.<div><img src=\"https://img.example/b.png\" width=\"320\" height=\"180\"></div>后面的文字足够长二</div>");
+        const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, local);
+        check(found.size() == 2 && found.constFirst().words.contains(QStringLiteral("as shown below")) &&
+                  found.at(1).words.contains(QStringLiteral("as shown below")) &&
                   !found.constFirst().words.contains(QStringLiteral("▣")),
-              "挑图：图后一句写着「上图」的页归前面",
+              "挑图：图前一句写着「as shown below」的页归前面",
               found.isEmpty() ? QString() : found.constFirst().words);
     }
     {

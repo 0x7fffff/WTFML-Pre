@@ -600,32 +600,19 @@ QString lastSentenceBefore(const QString &text, qsizetype at) {
     return sentence;
 }
 
-/// 图后面紧挨着的那一句（到最近一个句末标点为止，最多取开头 240 字）。
-QString firstSentenceAfter(const QString &text, qsizetype at) {
-    QString sentence = text.mid(at).trimmed();
-    int i = 0;
-    while (i < sentence.size() && !isSentenceEnd(sentence.at(i))) ++i;
-    if (i < sentence.size()) ++i;
-    sentence = sentence.left(i).trimmed();
-    if (sentence.size() > 240) sentence = sentence.left(240);
-    return sentence;
-}
-
-/// 指向图下方的说法：文字在前、图在后面。
+/// 指向图下方的说法（中文、日文）：文字在前、图在后面。
 const QStringList &belowPointers() {
     static const QStringList words{
         QStringLiteral("下图"), QStringLiteral("如下"),  // i18n-ignore: 网页里的指向词，不是界面文案
         QStringLiteral("下写真"), QStringLiteral("下の画像"),  // i18n-ignore: 网页里的指向词
-        QStringLiteral("下図"), QStringLiteral("下の写真"),    // i18n-ignore: 网页里的指向词
-        QStringLiteral("below")};
+        QStringLiteral("下図"), QStringLiteral("下の写真")};  // i18n-ignore: 网页里的指向词
     return words;
 }
 
-/// 指向图上方的说法：图在前、文字在后面。
+/// 指向图上方的说法（中文、日文）。
 const QStringList &abovePointers() {
     static const QStringList words{
-        QStringLiteral("上图"), QStringLiteral("上の画像"),  // i18n-ignore: 网页里的指向词
-        QStringLiteral("above")};
+        QStringLiteral("上图"), QStringLiteral("上の画像")};  // i18n-ignore: 网页里的指向词
     return words;
 }
 
@@ -634,6 +621,55 @@ bool mentionsAny(const QString &text, const QStringList &words) {
         if (text.contains(word, Qt::CaseInsensitive)) return true;
     }
     return false;
+}
+
+/// 这句里的英文 below/above 是不是在说图：前面隔空白紧跟 image、picture、as 这类词，
+/// 或者它自己就是这句的最后一个词（后面只剩标点）。不分大小写、按整词。
+bool mentionsEnglishPointer(const QString &sentence, const QString &word) {
+    static const QStringList leaders{
+        QStringLiteral("image"),   QStringLiteral("picture"), QStringLiteral("photo"),
+        QStringLiteral("screenshot"), QStringLiteral("shown"), QStringLiteral("pictured"),
+        QStringLiteral("seen"),    QStringLiteral("illustrated"), QStringLiteral("as")};
+    const int n = int(sentence.size());
+    const int length = int(word.size());
+    int i = 0;
+    while (i + length <= n) {
+        if (sentence.mid(i, length).compare(word, Qt::CaseInsensitive) != 0) {
+            ++i;
+            continue;
+        }
+        const int end = i + length;
+        const bool wholeWord = (i == 0 || !sentence.at(i - 1).isLetterOrNumber()) &&
+                               (end == n || !sentence.at(end).isLetterOrNumber());
+        if (!wholeWord) {
+            i = end;
+            continue;
+        }
+        bool lastWord = true;
+        for (int j = end; j < n; ++j) {
+            if (sentence.at(j).isLetterOrNumber()) {
+                lastWord = false;
+                break;
+            }
+        }
+        if (lastWord) return true;
+        int j = i;
+        while (j > 0 && sentence.at(j - 1).isSpace()) --j;
+        if (j < i) {
+            const int wordEnd = j;
+            while (j > 0 && sentence.at(j - 1).isLetterOrNumber()) --j;
+            const QString previous = sentence.mid(j, wordEnd - j);
+            if (leaders.contains(previous, Qt::CaseInsensitive)) return true;
+        }
+        i = end;
+    }
+    return false;
+}
+
+/// 这一句里有没有「说图」的指向词：中文、日文照旧，英文只认说图的写法。
+bool mentionsPointer(const QString &sentence, bool below) {
+    return mentionsAny(sentence, below ? belowPointers() : abovePointers()) ||
+           mentionsEnglishPointer(sentence, below ? QStringLiteral("below") : QStringLiteral("above"));
 }
 
 /// 图紧挨着的上一个/下一个有内容的 token 是不是小标题里的文字（@p direction 为 -1 往前、+1 往后）。
@@ -834,7 +870,7 @@ QList<AgentWebPictures::Found> AgentWebPictures::find(const QString &html, const
     else if (afterCount * 3 >= total * 2) side = 1;
 
     // 原来判得出的网页（side != 0）结果不变。判不出时按顺序再看三样，先有结论的算：
-    // <figcaption>、「下图 / 上图」这类指向词、图与小标题挨着；都没有结论才两边都给。
+    // <figcaption>、图前那句里的「下图 / 上图」这类指向词、图与小标题挨着；都没有结论才两边都给。
     QHash<int, QString> captions;  // candidates 下标 → figcaption 文字（这些图不参与整页判断）
     if (side == 0) {
         QVector<bool> textInHeading(tokens.size(), false);
@@ -863,12 +899,9 @@ QList<AgentWebPictures::Found> AgentWebPictures::find(const QString &html, const
             if (captions.contains(i)) continue;  // 带 figcaption 的图不参与整页判断
             const qsizetype at = candidates.at(i).at;
             const QString previous = lastSentenceBefore(text, at);
-            const QString next = firstSentenceAfter(text, at);
-            if (mentionsAny(previous, belowPointers()) || mentionsAny(next, abovePointers())) {
-                ++pointerBefore;
-            }
+            if (mentionsPointer(previous, true)) ++pointerBefore;
             // 相反的证据：图前那句指着上面那张图（写着「上图」「above」），说明它说的不是这张图。
-            if (mentionsAny(previous, abovePointers())) ++pointerAfter;
+            if (mentionsPointer(previous, false)) ++pointerAfter;
             const int tokenIndex = candidates.at(i).tokenIndex;
             if (adjacentToHeading(tokens, textInHeading, view, tokenIndex, -1)) ++headingAfter;
             if (adjacentToHeading(tokens, textInHeading, view, tokenIndex, 1)) ++headingBefore;
