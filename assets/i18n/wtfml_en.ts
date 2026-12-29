@@ -41610,10 +41610,6 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Result of step %1 (%2)</translation>
         </message>
         <message>
-            <source>第 %1 步：左槽 %2 + 右槽 %3 → %4（代价 %5 级</source>
-            <translation>Step %1: Left %2 + Right %3 → %4 (%5 levels</translation>
-        </message>
-        <message>
             <source>，其中先前工作惩罚 %1</source>
             <translation>, prior work penalty %1</translation>
         </message>
@@ -41622,8 +41618,20 @@ Close the app using the port, or change the port in General.</translation>
             <translation>, incompatible +%1</translation>
         </message>
         <message>
+            <source>）</source>
+            <translation>)</translation>
+        </message>
+        <message>
             <source>材料组合较多，当前结果为近似最优。减少材料数量可计算精确最优解。</source>
             <translation>Too many combinations to search exhaustively; this plan is approximate. Reduce the number of items for an exact optimum.</translation>
+        </message>
+        <message>
+            <source>合并前先单独重命名主物品，费用 %1 级。</source>
+            <translation>Rename the base separately before combining for %1 levels.</translation>
+        </message>
+        <message>
+            <source>仅使用铁砧</source>
+            <translation>Anvil only</translation>
         </message>
         <message>
             <source>附魔顺序助手：%1 件，合计 %2 级%3</source>
@@ -41644,6 +41652,14 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>%1：%2</source>
             <translation>%1: %2</translation>
+        </message>
+        <message>
+            <source>%1坐标：%2</source>
+            <translation>Coordinates in %1: %2</translation>
+        </message>
+        <message>
+            <source>%1：不进行比例换算（末地与其他维度之间没有 8:1 的对应关系）。</source>
+            <translation>%1: no scaling (the End has no 8:1 ratio with other dimensions).</translation>
         </message>
         <message>
             <source>区块：(x %1, z %2)（x %3、z %4）</source>
@@ -41712,14 +41728,6 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Unresolved components: %1. They require an in-game server or language files and weren't guessed.</translation>
         </message>
         <message>
-            <source>%1 中的坐标：%2</source>
-            <translation>Coordinates in %1: %2</translation>
-        </message>
-        <message>
-            <source>%1：末地不进行比例换算（两侧坐标之间无 8:1 的对应关系）。</source>
-            <translation>%1: The End has no coordinate scaling (no 8:1 ratio).</translation>
-        </message>
-        <message>
             <source>（命令中未指定维度）</source>
             <translation> (no dimension specified)</translation>
         </message>
@@ -41746,6 +41754,10 @@ Close the app using the port, or change the port in General.</translation>
             <translation> · Too expensive</translation>
         </message>
         <message>
+            <source>第 %1 步：左槽 %2 + 右槽 %3 → %4（费用 %5 级</source>
+            <translation>Step %1: Left: %2 + Right: %3 → %4 (%5 levels</translation>
+        </message>
+        <message>
             <source>第 %1 步因互斥跳过了 %2。</source>
             <translation>Step %1 skips the incompatible enchantment %2.</translation>
         </message>
@@ -41768,10 +41780,6 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>第 %1 步同时重命名，费用额外加 1 级。</source>
             <translation>Rename during step %1 for 1 extra level.</translation>
-        </message>
-        <message>
-            <source>合并前先单独重命名成品的底子，费用 %1 级。</source>
-            <translation>Rename the base separately before combining for %1 levels.</translation>
         </message>
         <message>
             <source>请先添加物品或附魔书。</source>
@@ -41804,10 +41812,6 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>先用砂轮处理物品 %1，移除 %2，保留诅咒。</source>
             <translation>Use a grindstone on item %1 to remove %2. Curses remain.</translation>
-        </message>
-        <message>
-            <source>直接用铁砧</source>
-            <translation>Anvil only</translation>
         </message>
         <message>
             <source>%1 · %2</source>
@@ -42005,8 +42009,20 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Switch tool</translation>
         </message>
         <message>
+            <source>第一件物品作为主物品。合并两件物品时须同种同材质，按满耐久计算。</source>
+            <translation>The first item is the base. Combine identical item types and materials. Costs assume full durability.</translation>
+        </message>
+        <message>
+            <source>选择成品至少要达到的附魔和等级。铁砧会跳过不适用于主物品的附魔。</source>
+            <translation>Choose the minimum enchantment levels for the result. The anvil skips enchantments that cannot be applied.</translation>
+        </message>
+        <message>
             <source>计算</source>
             <translation>Calculate</translation>
+        </message>
+        <message>
+            <source>物品 %1（主物品）</source>
+            <translation>Item %1 (base)</translation>
         </message>
         <message>
             <source>需 1.16 起。</source>
@@ -42464,10 +42480,6 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Item %1</translation>
         </message>
         <message>
-            <source>物品 %1（底子）</source>
-            <translation>Item %1 (base)</translation>
-        </message>
-        <message>
             <source>计算中…</source>
             <translation>Calculating…</translation>
         </message>
@@ -42478,14 +42490,6 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>选择物品类型</source>
             <translation>Select item type</translation>
-        </message>
-        <message>
-            <source>第一件物品作为底子。合并两件物品时须同种同材质，按满耐久计算。</source>
-            <translation>The first item is the base. Combine identical item types and materials. Costs assume full durability.</translation>
-        </message>
-        <message>
-            <source>选择成品至少要达到的附魔和等级。铁砧会跳过不适用于底子的附魔。</source>
-            <translation>Choose the minimum enchantment levels for the result. The anvil skips enchantments that cannot be applied.</translation>
         </message>
         <message>
             <source>纹样</source>

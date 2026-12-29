@@ -40976,10 +40976,6 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>第 %1 步：左槽 %2 + 右槽 %3 → %4（代价 %5 级</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>，其中先前工作惩罚 %1</source>
             <translation type="unfinished"></translation>
         </message>
@@ -40988,7 +40984,19 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>材料组合较多，当前结果为近似最优。减少材料数量可计算精确最优解。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>合并前先单独重命名主物品，费用 %1 级。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>仅使用铁砧</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -41009,6 +41017,14 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>%1：%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1坐标：%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1：不进行比例换算（末地与其他维度之间没有 8:1 的对应关系）。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -41073,14 +41089,6 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>%1 中的坐标：%2</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>%1：末地不进行比例换算（两侧坐标之间无 8:1 的对应关系）。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>（命令中未指定维度）</source>
             <translation type="unfinished"></translation>
         </message>
@@ -41106,6 +41114,10 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>第 %1 步：左槽 %2 + 右槽 %3 → %4（费用 %5 级</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>第 %1 步因互斥跳过了 %2。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -41127,10 +41139,6 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>第 %1 步同时重命名，费用额外加 1 级。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>合并前先单独重命名成品的底子，费用 %1 级。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -41163,10 +41171,6 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>先用砂轮处理物品 %1，移除 %2，保留诅咒。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>直接用铁砧</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -41365,7 +41369,19 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>第一件物品作为主物品。合并两件物品时须同种同材质，按满耐久计算。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>选择成品至少要达到的附魔和等级。铁砧会跳过不适用于主物品的附魔。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>计算</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>物品 %1（主物品）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -41818,10 +41834,6 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>物品 %1（底子）</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>计算中…</source>
             <translation type="unfinished"></translation>
         </message>
@@ -41831,14 +41843,6 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>选择物品类型</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>第一件物品作为底子。合并两件物品时须同种同材质，按满耐久计算。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>选择成品至少要达到的附魔和等级。铁砧会跳过不适用于底子的附魔。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

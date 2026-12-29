@@ -1601,7 +1601,7 @@ QWidget *ToolboxPage::buildAnvilPanel() {
     form->setSpacing(8);
     form->addWidget(new QLabel(tr("材料"), m_anvilForm));
     auto *hint = makeMutedLabel(m_anvilForm);
-    hint->setText(tr("第一件物品作为底子。合并两件物品时须同种同材质，按满耐久计算。"));
+    hint->setText(tr("第一件物品作为主物品。合并两件物品时须同种同材质，按满耐久计算。"));
     form->addWidget(hint);
 
     m_anvilMaterialsHost = new QWidget(m_anvilForm);
@@ -1622,7 +1622,7 @@ QWidget *ToolboxPage::buildAnvilPanel() {
     form->addSpacing(8);
     form->addWidget(new QLabel(tr("目标附魔"), m_anvilForm));
     auto *goalHint = makeMutedLabel(m_anvilForm);
-    goalHint->setText(tr("选择成品至少要达到的附魔和等级。铁砧会跳过不适用于底子的附魔。"));
+    goalHint->setText(tr("选择成品至少要达到的附魔和等级。铁砧会跳过不适用于主物品的附魔。"));
     form->addWidget(goalHint);
     m_anvilGoalHost = new QWidget(m_anvilForm);
     m_anvilGoalHost->setObjectName(QStringLiteral("anvilGoal"));
@@ -1722,7 +1722,7 @@ void ToolboxPage::refreshAnvilMaterials() {
         auto *card = static_cast<AnvilMaterialWidget *>(widget);
         ++index;
         card->title->setText(card->isBook ? tr("附魔书 %1").arg(index)
-                            : hasBase ? tr("物品 %1").arg(index) : tr("物品 %1（底子）").arg(index));
+                            : hasBase ? tr("物品 %1").arg(index) : tr("物品 %1（主物品）").arg(index));
         hasBase |= !card->isBook;
     }
     const bool room = m_anvilMaterialWidgets.size() < 10;
