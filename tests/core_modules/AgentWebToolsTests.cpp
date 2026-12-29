@@ -27,6 +27,8 @@
 #include <QTcpSocket>
 #include <QTimer>
 
+#include <memory>
+
 namespace {
 
 using namespace Qt::StringLiterals;
@@ -91,14 +93,20 @@ public:
     QStringList unresolvable;
     bool proxied = false;
     bool hold = false;
+    bool holdResolve = false;
     int delayMs = 0;
     int aborts = 0;
     QList<AgentHttpRequest> requests;
     QList<std::pair<AgentHttpRequest, ResponseCallback>> held;
+    QList<std::pair<QString, ResolveCallback>> heldResolves;
     QStringList resolved;
 
     void resolve(const QString &host, ResolveCallback done) override {
         resolved.append(host);
+        if (holdResolve) {
+            heldResolves.append({host, done});
+            return;
+        }
         if (unresolvable.contains(host)) {
             done(false, {}, QStringLiteral("no such host"));
             return;
@@ -175,6 +183,31 @@ struct Bench {
         return tools.invoke(call);
     }
     AgentToolResult last() const { return delivered.isEmpty() ? AgentToolResult{} : delivered.constLast(); }
+};
+
+/// 可中途删掉 `AgentWebTools` 的一套工具。
+struct SoloBench {
+    AgentToolContext context;
+    QList<AgentToolResult> delivered;
+    std::unique_ptr<AgentWebTools> tools;
+
+    SoloBench(AgentWebTransport *transport, AgentWebPictures *pictures, Mode mode = Mode::Full) {
+        context.sessionId = QStringLiteral("session-1");
+        context.permissionMode = mode;
+        tools = std::make_unique<AgentWebTools>(transport, [this](QString *) { return context; });
+        tools->setPictures(pictures);
+        tools->setCompletionSink([this](const Agent::ToolCall &, const AgentToolResult &result) {
+            delivered.append(result);
+        });
+    }
+    AgentToolResult fetch(const QStringList &urls, bool images = false) {
+        Agent::ToolCall call;
+        call.id = QStringLiteral("call");
+        call.name = QStringLiteral("web_fetch");
+        call.arguments = {{QStringLiteral("urls"), QJsonArray::fromStringList(urls)}};
+        if (images) call.arguments.insert(QStringLiteral("images"), true);
+        return tools->invoke(call);
+    }
 };
 
 QByteArray picturePng(int width = 320, int height = 180) {
@@ -1286,6 +1319,124 @@ void testFetchPictures() {
     QSettings().remove(AgentSettings::webSearchProviderKey());
 }
 
+/// 图片的 5 秒总限时（含域名解析）与中途删掉 AgentWebTools 的安全性。
+void testPictureTimeoutAndDeletion() {
+    const QString page = QStringLiteral("https://site.example/guide");
+    const QString imageUrl = QStringLiteral("https://img.example/pic.png");
+    const QByteArray png = picturePng();
+    const QString html = QStringLiteral(
+        "<div>step words here</div><img src=\"%1\" width=\"320\" height=\"180\">").arg(imageUrl);
+    const auto textReply = [](const AgentHttpRequest &request) {
+        return request.url.host() == kExa || request.url.host() == kParallel
+                   ? sse(exaPage(QStringLiteral("https://site.example/guide"), QStringLiteral("正文")))
+                   : reply(200, QByteArrayLiteral("正文"));
+    };
+    const auto pictureReply = [&html, &png](const AgentHttpRequest &request) {
+        if (request.url.path() == QStringLiteral("/pic.png")) return reply(200, png);
+        return reply(200, html.toUtf8(), QStringLiteral("text/html; charset=utf-8"));
+    };
+    {
+        // 域名解析一直不回：正文已到也只在约 5 秒后交一次，之后放行解析不再发请求。
+        FakeTransport transport;
+        transport.respond = textReply;
+        FakeTransport picsTransport;
+        picsTransport.holdResolve = true;
+        picsTransport.respond = pictureReply;
+        AgentWebPictures pictures(&picsTransport);
+        SoloBench bench(&transport, &pictures);
+        bench.fetch({page}, true);
+        check(bench.delivered.isEmpty() && picsTransport.resolved.size() == 1 &&
+                  picsTransport.requests.isEmpty(),
+              "web.fetch：图片的域名解析卡住时，正文先到也等图片");
+        QElapsedTimer clock;
+        clock.start();
+        while (bench.delivered.isEmpty() && clock.elapsed() < 8000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            QThread::msleep(5);
+        }
+        check(bench.delivered.size() == 1 &&
+                  bench.delivered.constFirst().status == AgentToolResult::Status::Ok &&
+                  pages(bench.delivered.constFirst()).size() == 1 &&
+                  !pageRow(bench.delivered.constFirst()).contains(QStringLiteral("images")),
+              "web.fetch：解析卡住处约 5 秒后照样交正文，只交一次、不列图");
+        const QList<std::pair<QString, AgentWebTransport::ResolveCallback>> held = picsTransport.heldResolves;
+        for (const auto &entry : held) {
+            entry.second(true, {QHostAddress(QStringLiteral("93.184.216.34"))}, QString());
+        }
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        check(bench.delivered.size() == 1 && picsTransport.requests.isEmpty(),
+              "web.fetch：超时后才回来的解析不再发请求，也不重复交付");
+    }
+    {
+        // HTML 请求在途时删掉 AgentWebTools：放行响应不崩溃，也不再发试取。
+        FakeTransport transport;
+        transport.respond = textReply;
+        FakeTransport picsTransport;
+        picsTransport.hold = true;
+        picsTransport.respond = pictureReply;
+        AgentWebPictures pictures(&picsTransport);
+        SoloBench bench(&transport, &pictures);
+        bench.fetch({page}, true);
+        check(bench.delivered.isEmpty() && picsTransport.requests.size() == 1 &&
+                  picsTransport.held.size() == 1,
+              "web.fetch：删对象前 HTML 请求在途");
+        bench.tools.reset();
+        {
+            const auto entry = picsTransport.held.takeFirst();
+            entry.second(picsTransport.respond(entry.first));
+        }
+        check(picsTransport.requests.size() == 1 && picsTransport.held.isEmpty(),
+              "web.fetch：HTML 在途时删掉 AgentWebTools，放行响应不崩溃也不发下一请求");
+    }
+    {
+        // 试取在途时删掉 AgentWebTools：放行响应不崩溃，也不再发下一跳。
+        FakeTransport transport;
+        transport.respond = textReply;
+        FakeTransport picsTransport;
+        picsTransport.hold = true;
+        picsTransport.respond = pictureReply;
+        AgentWebPictures pictures(&picsTransport);
+        SoloBench bench(&transport, &pictures);
+        bench.fetch({page}, true);
+        {
+            const auto entry = picsTransport.held.takeFirst();
+            entry.second(picsTransport.respond(entry.first));
+        }
+        check(bench.delivered.isEmpty() && picsTransport.requests.size() == 2 &&
+                  picsTransport.held.size() == 1,
+              "web.fetch：删对象前试取请求在途");
+        bench.tools.reset();
+        {
+            const auto entry = picsTransport.held.takeFirst();
+            entry.second(picsTransport.respond(entry.first));
+        }
+        check(picsTransport.requests.size() == 2 && picsTransport.held.isEmpty(),
+              "web.fetch：试取在途时删掉 AgentWebTools，放行响应不崩溃也不发下一跳");
+    }
+    {
+        // 本机直抓在途时删掉 AgentWebTools：放行响应不崩溃。
+        AgentSettings::setWebSearchProvider(QStringLiteral("searxng"));
+        AgentSettings::setWebSearchEndpoint(QStringLiteral("https://searx.example.com"));
+        FakeTransport transport;
+        transport.hold = true;
+        transport.respond = textReply;
+        SoloBench bench(&transport, nullptr);
+        bench.fetch({page});
+        check(bench.delivered.isEmpty() && transport.requests.size() == 1 &&
+                  transport.held.size() == 1,
+              "web.fetch：删对象前直抓请求在途");
+        bench.tools.reset();
+        {
+            const auto entry = transport.held.takeFirst();
+            entry.second(transport.respond(entry.first));
+        }
+        check(transport.requests.size() == 1,
+              "web.fetch：直抓在途时删掉 AgentWebTools，放行响应不崩溃也不发下一跳");
+        AgentSettings::setWebSearchEndpoint(QString());
+        QSettings().remove(AgentSettings::webSearchProviderKey());
+    }
+}
+
 }  // namespace
 
 void runAgentWebToolsTests() {
@@ -1306,6 +1457,7 @@ void runAgentWebToolsTests() {
     testCancel();
     testTransport();
     testFetchPictures();
+    testPictureTimeoutAndDeletion();
 
     app->setProperty("wtfml.testAgentDisableCredentialManager", credentials);
 }

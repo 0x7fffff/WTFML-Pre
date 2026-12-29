@@ -16,7 +16,9 @@
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QPointer>
 #include <QRegularExpression>
+#include <QTimer>
 #include <QUuid>
 
 #include <algorithm>
@@ -458,6 +460,14 @@ AgentToolResult AgentWebTools::start(const Flight &flight) {
     if (running.images) {
         const QList<int> indices = running.todo;
         running.picturesPending = int(indices.size());
+        QTimer::singleShot(kPictureBudgetMs, this, [this, requestId] {
+            if (!m_running.contains(requestId)) return;
+            Flight &flight = m_running[requestId];
+            if (flight.picturesPending <= 0) return;
+            // 域名解析或传输卡住也按到时处理：正文照样交，这一页不再等图。
+            flight.picturesPending = 0;
+            maybeFinish(requestId);
+        });
         for (const int index : indices) fetchPicture(requestId, index);
     }
     nextService(requestId);
@@ -596,17 +606,21 @@ void AgentWebTools::onServiceReply(const QString &requestId, const QString &serv
 }
 
 void AgentWebTools::fetchDirect(const QString &requestId, int index, const QUrl &url) {
-    const auto wanted = [this, requestId] { return m_running.contains(requestId); };
+    const QPointer<AgentWebTools> self(this);
+    const auto wanted = [self, requestId] {
+        return !self.isNull() && self->m_running.contains(requestId);
+    };
     agentWebGet(m_transport, url, QByteArray(kDirectAccept), AgentWebPolicy::kTimeoutMs, wanted,
-                [this, requestId, index](const AgentToolResult &problem, const QUrl &finalUrl,
+                [self, requestId, index](const AgentToolResult &problem, const QUrl &finalUrl,
                                          const AgentHttpResponse &response) {
-                    if (!m_running.contains(requestId)) return;
-                    const auto fail = [this, requestId, index](Agent::ErrorKind kind,
+                    if (self.isNull() || !self->m_running.contains(requestId)) return;
+                    const auto fail = [self, requestId, index](Agent::ErrorKind kind,
                                                                const QString &message) {
-                        directDone(requestId, index, {}, errorResult(kind, message));
+                        if (self.isNull()) return;
+                        self->directDone(requestId, index, {}, errorResult(kind, message));
                     };
                     if (!problem.error.isEmpty()) {
-                        directDone(requestId, index, {}, problem);
+                        self->directDone(requestId, index, {}, problem);
                         return;
                     }
                     if (!AgentWebPolicy::contentTypeAllowed(response.contentType)) {
@@ -627,41 +641,46 @@ void AgentWebTools::fetchDirect(const QString &requestId, int index, const QUrl 
                             AgentWebPolicy::htmlToText(title.match(page.text).captured(1)).simplified();
                         page.text = AgentWebPolicy::htmlToText(page.text);
                     }
-                    directDone(requestId, index, page);
+                    self->directDone(requestId, index, page);
                 });
 }
 
 void AgentWebTools::fetchPicture(const QString &requestId, int index) {
     if (!m_running.contains(requestId) || m_pictures == nullptr) return;
     const QUrl url(m_running.value(requestId).inputs.at(index));
-    const auto wanted = [this, requestId] { return m_running.contains(requestId); };
+    const QPointer<AgentWebTools> self(this);
+    const auto wanted = [self, requestId] {
+        return !self.isNull() && self->m_running.contains(requestId);
+    };
     QElapsedTimer clock;
     clock.start();
     m_pictures->fetchHtml(
         url, kPictureBudgetMs, wanted,
-        [this, requestId, index, clock, wanted](const QString &html, const QUrl &finalUrl) {
-            if (!m_running.contains(requestId)) return;
+        [self, requestId, index, clock, wanted](const QString &html, const QUrl &finalUrl) {
+            if (self.isNull() || !self->m_running.contains(requestId)) return;
             if (html.isEmpty()) {
-                pictureReady(requestId, index, {});
+                self->pictureReady(requestId, index, {});
                 return;
             }
-            const QUrl page = finalUrl.isValid() ? finalUrl : QUrl(m_running.value(requestId).inputs.at(index));
-            const QStringList ids = m_pictures->list(html, page, kMaxPicturesPerPage);
+            const QUrl page = finalUrl.isValid()
+                                  ? finalUrl
+                                  : QUrl(self->m_running.value(requestId).inputs.at(index));
+            const QStringList ids = self->m_pictures->list(html, page, kMaxPicturesPerPage);
             if (ids.isEmpty()) {
-                pictureReady(requestId, index, {});
+                self->pictureReady(requestId, index, {});
                 return;
             }
             const int remaining = int(kPictureBudgetMs - clock.elapsed());
             if (remaining <= 0) {
-                pictureReady(requestId, index, {});
+                self->pictureReady(requestId, index, {});
                 return;
             }
             const QString firstId = ids.constFirst().left(6);
-            m_pictures->probe(
+            self->m_pictures->probe(
                 firstId, remaining, wanted,
-                [this, requestId, index, ids](bool ok) {
-                    if (!m_running.contains(requestId)) return;
-                    pictureReady(requestId, index, ok ? ids : QStringList{});
+                [self, requestId, index, ids](bool ok) {
+                    if (self.isNull() || !self->m_running.contains(requestId)) return;
+                    self->pictureReady(requestId, index, ok ? ids : QStringList{});
                 });
         });
 }

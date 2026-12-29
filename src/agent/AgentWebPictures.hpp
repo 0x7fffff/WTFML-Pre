@@ -1,9 +1,13 @@
 /**
  * @file AgentWebPictures.hpp
- * @brief 游戏内图片：从网页挑图、编号、下载与解码（.tongxi/任务书/游戏内图片.md 第一、四节）。
+ * @brief 游戏内图片：从网页挑图、编号、下载与解码。
  *
- * 挑图规则照 `_webimages/工具/extract.py`、`side.py` 移植，不引入 HTML 解析库。
- * 编号是图片网址 SHA-1 的前 6 位十六进制，模型只认编号、拿不到网址。
+ * 挑图先整段去掉注释和 script/style/noscript/template/nav/header/footer/aside，
+ * 再按 data-src、data-original、data-lazy-src、src 的先后取 <img> 地址；丢弃非 http/https、
+ * .svg、宽度小于 200 或高度小于 120、路径含图标/广告词以及重复的图，每页最多 16 张。
+ * 说明取图旁最近一段至少 4 个字的文字：整页三分之二以上偏向同一边时给那一边 80 字，
+ * 判不出时给前 50 字、▣、后 40 字；alt 放最前最多 80 字，与网页标题相同或只是第 N 张的不放。
+ * 不引入 HTML 解析库。编号是图片网址 SHA-1 的前 6 位十六进制，模型只认编号、拿不到网址。
  * 图片只放内存，不落盘；编号对照表留到启动器退出。
  */
 
