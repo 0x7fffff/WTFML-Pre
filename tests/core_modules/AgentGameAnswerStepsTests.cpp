@@ -127,6 +127,113 @@ void runAgentGameAnswerStepsTests() {
                   fencedRecipe.steps.at(0).body.contains(QStringLiteral("[[recipe:")),
               "切分：代码块里的合成表标记不算标记");
 
+        // ---- 图片标记：单独一行，正文里去掉；一步只认第一张，和合成表标记同一步时两个都在 ----
+        {
+            const QString withImage = QStringLiteral(
+                "做法是这样。\n\n"
+                "### 摆三格玻璃\n"
+                "玻璃横着摆。\n"
+                "[[image:a3f9c2]]\n"
+                "中间放星。\n"
+                "[[recipe:minecraft:beacon]]\n"
+                "### 最后\n"
+                "看这里。\n"
+                "[[image:77d01e]]\n"
+                "[[image:ffff00]]\n");
+            const AgentAnswer imageAnswer = AgentAnswerSteps::split(withImage, /*finished=*/true);
+            check(imageAnswer.steps.size() == 2, "切分：带图片的两步", titlesOf(imageAnswer));
+            if (imageAnswer.steps.size() == 2) {
+                const AgentAnswerStep &first = imageAnswer.steps.at(0);
+                check(first.imageId == QStringLiteral("a3f9c2"),
+                      "切分：单独一行的 [[image:编号]] 进 imageId", first.imageId);
+                check(!first.body.contains(QStringLiteral("[[image:")) &&
+                          first.body.contains(QStringLiteral("中间放星。")),
+                      "切分：图片标记那一行不进正文", first.body);
+                check(first.recipeIds == QStringList{QStringLiteral("minecraft:beacon")} &&
+                          first.imageId == QStringLiteral("a3f9c2"),
+                      "切分：同一步里的合成表标记与图片标记两个都在",
+                      first.recipeIds.join(QLatin1Char(',')) + QLatin1Char('|') + first.imageId);
+                const AgentAnswerStep &second = imageAnswer.steps.at(1);
+                check(second.imageId == QStringLiteral("77d01e"),
+                      "切分：一步写了两张只留第一张", second.imageId);
+                check(!second.body.contains(QStringLiteral("[[image:")) &&
+                          second.body == QStringLiteral("看这里。"),
+                      "切分：多写的那张图片标记行也不进正文", second.body);
+            }
+
+            // 写在行内不算，那一行留作正文。
+            const AgentAnswer inlineImage = AgentAnswerSteps::split(
+                QStringLiteral("做法。\n\n### 一步\n图在这里 [[image:a3f9c2]] 不算。\n"),
+                /*finished=*/true);
+            check(inlineImage.steps.size() == 1 && inlineImage.steps.at(0).imageId.isEmpty() &&
+                      inlineImage.steps.at(0).body.contains(QStringLiteral("[[image:a3f9c2]]")),
+                  "切分：写在行内的图片标记不算，原样留在正文里",
+                  inlineImage.steps.isEmpty() ? QString() : inlineImage.steps.at(0).body);
+
+            // 代码块里的不算。
+            const AgentAnswer fencedImage = AgentAnswerSteps::split(
+                QStringLiteral("看这里：\n```\n[[image:a3f9c2]]\n```\n"), /*finished=*/true);
+            check(fencedImage.steps.size() == 1 && fencedImage.steps.at(0).imageId.isEmpty() &&
+                      fencedImage.steps.at(0).body.contains(QStringLiteral("[[image:")),
+                  "切分：代码块里的图片标记不算");
+
+            // 流式写到半截（还没写出闭合的 ]]）：这一帧不算，图片不闪出来。
+            const AgentAnswer halfImage = AgentAnswerSteps::split(
+                QStringLiteral("做法。\n\n### 一步\n做。\n[[image:a3f9"), /*finished=*/false);
+            check(halfImage.steps.size() == 1 && halfImage.steps.at(0).imageId.isEmpty() &&
+                      halfImage.steps.at(0).body.contains(QStringLiteral("[[image:a3f9")),
+                  "切分：流式半截的图片标记不算，不会闪出图片",
+                  halfImage.steps.isEmpty() ? QString() : halfImage.steps.at(0).imageId);
+
+            // 编号必须正好 6 位十六进制，别的都不认。
+            const AgentAnswer badId = AgentAnswerSteps::split(
+                QStringLiteral("做法。\n\n### 一步\n做。\n[[image:abc12]]\n[[image:zzzzzz]]\n"),
+                /*finished=*/true);
+            check(badId.steps.size() == 1 && badId.steps.at(0).imageId.isEmpty() &&
+                      badId.steps.at(0).body.contains(QStringLiteral("[[image:abc12]]")) &&
+                      badId.steps.at(0).body.contains(QStringLiteral("[[image:zzzzzz]]")),
+                  "切分：不是 6 位十六进制的编号不认，那一行留在正文里",
+                  badId.steps.isEmpty() ? QString() : badId.steps.at(0).imageId);
+
+            // 大写按小写存。
+            const AgentAnswer upperImage = AgentAnswerSteps::split(
+                QStringLiteral("做法。\n\n### 一步\n做。\n[[image:A3F9C2]]\n"), /*finished=*/true);
+            check(upperImage.steps.size() == 1 &&
+                      upperImage.steps.at(0).imageId == QStringLiteral("a3f9c2"),
+                  "切分：编号大写也认，存成小写",
+                  upperImage.steps.isEmpty() ? QString() : upperImage.steps.at(0).imageId);
+
+            // 第一个 `###` 之前出现的并进第 1 步（文档里更靠前，算第一张）。
+            const AgentAnswer introImage = AgentAnswerSteps::split(
+                QStringLiteral("看图片：\n[[image:aaaaaa]]\n\n"
+                               "### 第一步\n摆玻璃。\n[[image:bbbbbb]]\n"),
+                /*finished=*/true);
+            check(introImage.steps.size() == 1 &&
+                      introImage.steps.at(0).imageId == QStringLiteral("aaaaaa") &&
+                      introImage.steps.at(0).body == QStringLiteral("摆玻璃。"),
+                  "切分：第一个 `###` 之前的图片标记并进第一步（只认第一张）",
+                  introImage.steps.isEmpty() ? QString() : introImage.steps.at(0).imageId);
+
+            // 没有 `###` 的一句话答案也能带图，标记行从正文去掉。
+            const AgentAnswer singleImage = AgentAnswerSteps::split(
+                QStringLiteral("一句话。\n[[image:a3f9c2]]\n"), /*finished=*/true);
+            check(singleImage.steps.size() == 1 &&
+                      singleImage.steps.at(0).imageId == QStringLiteral("a3f9c2") &&
+                      singleImage.steps.at(0).body == QStringLiteral("一句话。") &&
+                      singleImage.summary == QStringLiteral("一句话。"),
+                  "切分：没有标题的一步也认图片标记，正文里去掉那一行",
+                  singleImage.steps.isEmpty() ? QString() : singleImage.steps.at(0).body);
+
+            // 只有图片标记的一步照样算一步，不能整步丢掉。
+            const AgentAnswer imageOnly = AgentAnswerSteps::split(
+                QStringLiteral("做法。\n\n### 只看图\n[[image:a3f9c2]]\n"), /*finished=*/true);
+            check(imageOnly.steps.size() == 1 &&
+                      imageOnly.steps.at(0).imageId == QStringLiteral("a3f9c2") &&
+                      imageOnly.steps.at(0).body.isEmpty(),
+                  "切分：只有图片标记的一步也有",
+                  imageOnly.steps.isEmpty() ? QString() : imageOnly.steps.at(0).imageId);
+        }
+
         // ---- 来源行：最后一行，正文里去掉 ----
         const QString withSource = QStringLiteral(
             "信标要放在水里。\n\n"
@@ -258,6 +365,134 @@ void runAgentGameAnswerStepsTests() {
                       finishedSource.steps.size() == 1 && !finishedSource.steps.at(0).complete,
                   "切分：流式期间链接列表写全了，来源照样认得出来",
                   finishedSource.source);
+        }
+
+        // ---- 结论与标题按纯文字画：行内记号、括号里的物品编号去掉，正文照旧（B1）----
+        {
+            const QString marked =
+                QStringLiteral("**沉重核心**（`minecraft:heavy_core`）不会自然生成，"
+                               "见[MC百科](https://mcmod.cn/x)。\n\n"
+                               "### **先找**（`minecraft:heavy_core`）\n"
+                               "正文里的 `minecraft:heavy_core` 与 **加粗** 照旧。\n");
+            const AgentAnswer answer = AgentAnswerSteps::split(marked, /*finished=*/true);
+            check(answer.summary == QStringLiteral("沉重核心不会自然生成，见MC百科。"),
+                  "★ 结论：反引号、加粗与链接都去掉，括号里只有物品编号时连括号一起去掉",
+                  answer.summary);
+            check(answer.steps.size() == 1 && answer.steps.at(0).title == QStringLiteral("先找"),
+                  "★ 标题：同一套去掉记号的规则", titlesOf(answer));
+            check(answer.steps.size() == 1 &&
+                      answer.steps.at(0).body ==
+                          QStringLiteral("正文里的 `minecraft:heavy_core` 与 **加粗** 照旧。"),
+                  "★ 正文不动（反引号与加粗留在正文里，界面那边按 Markdown 画）",
+                  answer.steps.size() == 1 ? answer.steps.at(0).body : QString());
+
+            // 半角括号与不带括号的编号；全角括号里的编号同样去掉。
+            check(AgentAnswerSteps::split(QStringLiteral("末地城的(minecraft:heavy_core)箱子里有。\n"),
+                                          /*finished=*/true)
+                          .summary == QStringLiteral("末地城的箱子里有。"),
+                  "结论：半角括号里只有物品编号时连括号一起去掉");
+            check(AgentAnswerSteps::split(QStringLiteral("`minecraft:heavy_core` 只在末地城。\n"),
+                                          /*finished=*/true)
+                          .summary == QStringLiteral("minecraft:heavy_core 只在末地城。"),
+                  "结论：不在括号里的编号只去反引号、编号本身留着");
+            check(AgentAnswerSteps::split(QStringLiteral("玻璃（minecraft:glass）和信标"
+                                                         "（minecraft:beacon）都要。\n"),
+                                          /*finished=*/true)
+                          .summary == QStringLiteral("玻璃和信标都要。"),
+                  "结论：一行里两个编号括号一起去掉");
+
+            // 正常的中文 / 英文括号不许误删（括号里没有物品编号）。
+            const AgentAnswer beacon = AgentAnswerSteps::split(
+                QStringLiteral("信标（Beacon）要放在水下。\n### 三格玻璃(Glass)\n摆成一排。\n"),
+                /*finished=*/true);
+            check(beacon.summary == QStringLiteral("信标（Beacon）要放在水下。"),
+                  "★ 结论：括号里不是物品编号时原样留着", beacon.summary);
+            check(beacon.steps.size() == 1 && beacon.steps.at(0).title == QStringLiteral("三格玻璃(Glass)"),
+                  "★ 标题：半角括号里没有编号时原样留着", titlesOf(beacon));
+            check(AgentAnswerSteps::split(QStringLiteral("来源见游戏内数据（game.recipes）。\n"),
+                                          /*finished=*/true)
+                          .summary == QStringLiteral("来源见游戏内数据（game.recipes）。"),
+                  "结论：没有冒号的括号不当物品编号（`game.recipes` 那类括号留着）");
+
+            // 斜体与链接只留文字。
+            const AgentAnswer italic = AgentAnswerSteps::split(
+                QStringLiteral("*别* 用[下界之星](https://minecraft.wiki/w/Nether_Star)合成信标。\n"),
+                /*finished=*/true);
+            check(italic.summary == QStringLiteral("别 用下界之星合成信标。"),
+                  "结论：斜体与链接都只留文字", italic.summary);
+
+            // 长得像编号但不是：比例与时刻必须原样留着（下界坐标就是这么写的）。
+            const auto summaryOf = [](const QString &line) {
+                return AgentAnswerSteps::split(line + QStringLiteral("\n"), /*finished=*/true).summary;
+            };
+            check(summaryOf(QStringLiteral("按坐标比例（1:8）换算主世界和下界。")) ==
+                      QStringLiteral("按坐标比例（1:8）换算主世界和下界。"),
+                  "★ 结论：（1:8）是坐标比例，不是物品编号 —— 原样留着",
+                  summaryOf(QStringLiteral("按坐标比例（1:8）换算主世界和下界。")));
+            check(summaryOf(QStringLiteral("每天(12:30)服务器重启一次。")) ==
+                      QStringLiteral("每天(12:30)服务器重启一次。"),
+                  "★ 结论：(12:30) 是时刻，不是物品编号 —— 原样留着",
+                  summaryOf(QStringLiteral("每天(12:30)服务器重启一次。")));
+            check(summaryOf(QStringLiteral("惩罚（xp:3）那种写法也不删。")) ==
+                      QStringLiteral("惩罚（xp:3）那种写法也不删。"),
+                  "★ 结论：（xp:3）的路径没有字母，不当物品编号（后边不是字母）",
+                  summaryOf(QStringLiteral("惩罚（xp:3）那种写法也不删。")));
+
+            // 括号里是网址：路径以 `/` 开头，不当物品编号删掉。
+            const QString urlInParens = QStringLiteral("照着教程（https://example.com/a）做。");
+            check(summaryOf(urlInParens) == urlInParens,
+                  "★ 结论：括号里是网址时原样留着（路径不以 `/` 开头才算物品编号）",
+                  summaryOf(urlInParens));
+            const QString urlInHalfParens = QStringLiteral("See the guide (https://mcmod.cn/x) first.");
+            check(summaryOf(urlInHalfParens) == urlInHalfParens,
+                  "★ 结论：半角括号里的网址也不当物品编号", summaryOf(urlInHalfParens));
+
+            // 命名空间小写字母开头就行、路径数字开头但里面有字母也要认（`ae2:16k_crafting_storage`）。
+            check(summaryOf(QStringLiteral("AE2 的 16K 元件（ae2:16k_crafting_storage）存东西。")) ==
+                      QStringLiteral("AE2 的 16K 元件存东西。"),
+                  "★ 结论：ae2:16k_crafting_storage 这种数字开头的路径照旧算编号",
+                  summaryOf(QStringLiteral("AE2 的 16K 元件（ae2:16k_crafting_storage）存东西。")));
+
+            // 英文句子：括号前面的那个空格一起去掉，句中不留两个空格、句尾不留一个。
+            check(summaryOf(QStringLiteral("A Heavy Core (minecraft:heavy_core) recipe needs iron.")) ==
+                      QStringLiteral("A Heavy Core recipe needs iron."),
+                  "★ 结论：英文句中的编号括号连前面那一段空白一起去掉（不留两个空格）",
+                  summaryOf(QStringLiteral("A Heavy Core (minecraft:heavy_core) recipe needs iron.")));
+            check(summaryOf(QStringLiteral("You need a Heavy Core (minecraft:heavy_core)")) ==
+                      QStringLiteral("You need a Heavy Core"),
+                  "★ 结论：英文句尾的编号括号去掉之后不留多余空格",
+                  summaryOf(QStringLiteral("You need a Heavy Core (minecraft:heavy_core)")));
+
+            // 数字两边的 `*` 是乘法，不当记号（`3*3 的平台` 不许写成 `33 的平台`）。
+            check(summaryOf(QStringLiteral("先摆 3*3 的平台和 5*5 的坑，再放信标。")) ==
+                      QStringLiteral("先摆 3*3 的平台和 5*5 的坑，再放信标。"),
+                  "★★ 结论：3*3 与 5*5 原样留着（数字两边的 * 不是斜体记号）",
+                  summaryOf(QStringLiteral("先摆 3*3 的平台和 5*5 的坑，再放信标。")));
+            check(summaryOf(QStringLiteral("**3*3** 的坑要挖三格深。")) ==
+                      QStringLiteral("3*3 的坑要挖三格深。"),
+                  "★ 结论：加粗里的 3*3 照同一条规则（粗体去掉、内层的 * 留着）",
+                  summaryOf(QStringLiteral("**3*3** 的坑要挖三格深。")));
+            check(summaryOf(QStringLiteral("*别* 用 3*3 的坑。")) ==
+                      QStringLiteral("别 用 3*3 的坑。"),
+                  "★ 结论：真斜体照旧，旁边的乘法不受影响",
+                  summaryOf(QStringLiteral("*别* 用 3*3 的坑。")));
+
+            // 流式写到一半：这一帧的结论照样是纯文字（不等到写完整份才去记号）。
+            const AgentAnswer halfway = AgentAnswerSteps::split(marked, /*finished=*/false);
+            check(halfway.summary == QStringLiteral("沉重核心不会自然生成，见MC百科。"),
+                  "★ 流式写到一半时结论也去掉记号", halfway.summary);
+            const AgentAnswer halfHeadingOnly =
+                AgentAnswerSteps::split(QStringLiteral("沉重核心（`minecraft:heavy_core`）不会自然生成。\n"),
+                                        /*finished=*/false);
+            check(halfHeadingOnly.summary == QStringLiteral("沉重核心不会自然生成。") &&
+                      halfway.steps.size() == 1 && !halfway.steps.at(0).complete,
+                  "流式半截：一句话答完那一帧的结论同样去掉编号括号",
+                  halfHeadingOnly.summary);
+            // 正文里的记号在流式期间同样不动。
+            check(AgentAnswerSteps::split(marked, /*finished=*/false).steps.size() == 1 &&
+                      AgentAnswerSteps::split(marked, /*finished=*/false).steps.at(0).body.contains(
+                          QStringLiteral("`minecraft:heavy_core`")),
+                  "流式半截：正文里的反引号照旧留着");
         }
 
         // 没有内容的输入与只有空白的输入都不炸。

@@ -753,7 +753,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 
 - **`game.recipes` 交给模型的是合并后的材料表**：每份配方只留 `id`、`type`、`station`、`result`、`results`、`source` 与 `ingredients`。`ingredients[]` 每项是 `{id, name, count, choices}`（`zh` 有就保留）：可选物品完全相同的格子合并计数，`choices` 是可选种数，大于 1 时另给 `anyOf`（前 3 个名字）。没有 `slots` 只有 `raw` 的模组配方不带 `ingredients`，`raw` 序列化后截到 2000 字符。界面画合成表时自己用 `GameBridge::query()` 取完整格子，不吃这一份。
 - **没有游戏连着时回一句明确的错误**：告诉模型此刻游戏未连接、改用已有资料（模组页面、实例里的文件、日志与崩溃信息）。取消时对没回来的调用各送一条 `Cancelled`，取消之后迟到的回包不再交给循环。
-- **每次启动游戏一条对话**：`AgentController::sendFromGame(gameSessionKey, instanceId, text, context)` 在这次游戏第一次提问时新建对话（`ensureBlankSession(false)`）并锁到运行中的那个实例（`lockInstanceForHandoff(findInstance(instanceId, false))`），同一局后面的提问接着用；玩家在启动器里切去别的对话时切回游戏那条再发，它已不可用（归档、损坏、加密未解锁）就另起一条；游戏结束后 `forgetGameSession(gameSessionKey)` 忘掉对应关系，对话本身留着。现场（版本、加载器、维度、手持物品）写进 `modelContext`，用户气泡里只有玩家问的那句话；模组报的 `ask` 只有维度与手持物品，版本与加载器由 `GameBridge` 从 `hello` 并进去。
+- **每次启动游戏一条对话**：`AgentController::sendFromGame(gameSessionKey, instanceId, text, context)` 在这次游戏第一次提问时新建对话（`ensureBlankSession(false)`）并锁到运行中的那个实例（`lockInstanceForHandoff(findInstance(instanceId, false))`），同一局后面的提问接着用；玩家在启动器里切去别的对话时切回游戏那条再发，它已不可用（归档、损坏、加密未解锁）就另起一条；游戏结束后 `forgetGameSession(gameSessionKey)` 忘掉对应关系，对话本身留着。这一局用的是哪条对话记在会话账的 `agentConversation` 一栏（**明文**：对话 id 不是密钥），映射一变就更新（`AgentController::gameSessionMapped` → `LauncherManager::rememberAgentConversation()`）——所以一次游戏里换过对话，账上跟着记最新那一条；重开启动器接回这一局时按它接着用同一条（见下面「重开启动器之后」）。游戏里另起一条对话不出「已新建会话。」那句提示（HUD 输入框那条路照旧出）。现场（版本、加载器、维度、手持物品）写进 `modelContext`，用户气泡里只有玩家问的那句话；模组报的 `ask` 只有维度与手持物品，版本与加载器由 `GameBridge` 从 `hello` 并进去。
 - **发不出去要回原因**：`sendFromGame()` 开头先查智能体是否正忙、是否在做图片输入实测、模型接口是否可用（`configurationProblem()`）、提示词是否可用；不能发就返回原因（正忙是「智能体正忙，请稍候再试。」），不建会话、不发消息、不开设置页，`MainWindow::setupGameAsk()` 用 `GameBridge::message()` 把原因发回游戏聊天栏，小方旁也写一行；能发返回空串。
 - **追问接得上**：玩家正在看卡片时，那一步写进现场行：`viewing step 2: 标题`（`GameAskController::viewingStep()` → `AgentGameAsk::contextLine()`），模型据此知道「这步没懂」指哪一步；没有摊开的卡片就不写。
 
@@ -763,7 +763,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 | 工具 | 下发与审批 | 关键上限 |
 | --- | --- | --- |
 | `web.search` | 默认下发；`逐项确认` 询问（可本会话放行），`自动审批`/`完全访问` 自动；严格外发逐次确认 | `queries` 1–3 个、各 ≤400 字符，`goal` 一句话；结果 ≤10 条、每条 1200 字；超时 10 s |
-| `web.fetch` | 同上；有网址没出现过时，`逐项确认` 单独确认（不给会话放行），`自动审批` 不问也不读、只有这一个网址记成读取失败，同批其余照读 | `urls` 1–5 个，`goal` 可选；每页 8000 字、合计 24000 字；直抓时响应 ≤2 MB、只收文本类 Content-Type、重定向 ≤5 跳；超时 20 s |
+| `web.fetch` | 同上；有网址没出现过时，`逐项确认` 单独确认（不给会话放行），`自动审批` 不问也不读、只有这一个网址记成读取失败，同批其余照读 | `urls` 1–5 个，`goal` 可选，`images` 可选（游戏内回答列图片）；每页 8000 字、合计 24000 字；直抓时响应 ≤2 MB、只收文本类 Content-Type、重定向 ≤5 跳；超时 20 s |
 | `command.diagnose` | 默认关闭且关闭时不下发；开启后属底线清单，三档都逐次确认 | spec 固定：`java -version`(20 s)、`where java`(15 s)、`ping -n 4 <host>`、`nslookup <host>`、`netstat -ano`、`ipconfig /all`（30 s）；host 只接受 `[A-Za-z0-9.:_-]{1,253}`；输出 ≤256 KB；Job Object 清理进程树 |
 
 #### 联网搜索的做法
@@ -775,6 +775,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 - **网址是否出现过**：每次调用从会话记录现查。算：原样出现在玩家消息、成功的 `web.*` 结果的网址或正文里；自己不带查询串、与见过的去掉查询串后相同。不算：失败的结果、同一次里读取失败的网址、模型自己的话、工具参数、别的工具的结果。它防的是网页里的文字骗模型把信息拼进网址带出去，所以结果里也不回显搜索词。没出现过的网址在「逐项确认」档单独确认、不给会话放行，在「自动审批」档不问也不读、只有这个网址记成读取失败（同批其余照读），全都没出现过时一个请求也不发。
 - **结果**：`items[]`（`title`、`url`、`site`、`date`、`kind`、`alsoAt`、`text`）、`independentSites`；`pages[]`（`url`、`title`、`date`、`text`）、`failed[]`。截断处标 `truncated`，都带 `untrusted: true`。联网结果的落盘上限放宽到历史预算的三分之一，小上下文模型仍会落成 artifact；读网页的指针带全部网址与没读到的原因（最多 5 个），联网卡与「网址是否出现过」照它算。
 - **取消**：在途请求全部掐断，晚到的回包作废。
+- **游戏内图片（`web.fetch` 的 `images` 参数）**：为真时除照旧要正文，另由本机直接取每页 HTML 挑图（`AgentWebPictures`），两边并行，HTML 这一路限时 5 秒，到时没回来当这页没有图。挑图先去掉注释与 `script`/`style`/`noscript`/`template`/`nav`/`header`/`footer`/`aside`，`<img>` 依次取 `data-src`、`data-original`、`data-lazy-src`、`src`，丢掉非 http/https、`.svg`、宽小于 200 或高小于 120、路径含图标或广告词以及重复的图，每页最多 16 张、一次调用合计最多 40 张；说明取图旁最近一段至少 4 个字的文字。编号是图片网址 SHA-1 的前 6 位十六进制，模型只认编号、拿不到网址。登记图片后先试取每页第一张（与取 HTML 共用这 5 秒），下不到或解不开的页面整页不列图。下载走与 `web.fetch` 直抓同一套地址校验（只认 http/https，本机与内网地址拒绝，重定向每跳重查、最多 5 跳，单张 ≤2 MB，超时 20 秒），按内容解码：以 `<` 起头的直接拒绝，尺寸上限 4096 边长与 1600 万像素，解出来不足 200×120 算失败，长边缩到 1600。图片只放内存（`QCache` 按像素字节计，合计 64 MB，满了自动丢最久没用的），不写硬盘；编号对照表（图片网址 → 编号、站点）留到启动器退出，最后一个游戏退出时清空图片与取图状态，还在途的回来直接丢掉。同一个编号取过一次不重复取：失败的不重试，被挤出缓存的只有它正好是正在显示的那一步时才重新下载。
 
 限制：访问搜索服务与走代理的直抓不做 IP 固定，域名由代理解析。
 
@@ -805,6 +806,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 - `src/controllers/GameWindowTracker`：每 100 毫秒看一次前台窗口，按进程号（沿父进程链）认回会话，给出游戏画面的逻辑坐标；不记窗口句柄，1.12.2 按 F11 重建窗口也跟得上。被全屏置顶的游戏盖住时用 `SetWindowPos(HWND_TOPMOST, … SWP_NOACTIVATE)` 重新抬上来。
 - `src/controllers/GameAskController`：把 `AgentController` 的 `hud*` 信号按回合归到某一次游戏。`gameTurnStarting` 只在 `sendFromGame()` 真要发出时发，之后的回答归这次游戏，直到这一轮收尾或启动器里另发一句；没有这个信号的回合不出卡片。只服务带上了模组的那一趟启动（`GameBridge::hasSession()`，不等模组连上）。
 - `src/agent/GameAskDeck`：这次游戏的几份答案怎么翻页、收起，纯状态，只在内存里，游戏结束就清。
+- `src/agent/AgentAnswerSteps`：把模型写的 Markdown 切成「结论 + 分步 + 来源」。结论与标题按纯文字画（界面直接画字、不走 Markdown 渲染），所以那里去掉行内记号：反引号、`**`、`*` 去掉只留字（数字两边的 `*` 不算记号，`3*3` 原样留着），Markdown 链接只留链接文字，括号里只有物品编号（`命名空间:路径`：命名空间小写字母开头、路径含小写字母；全角和半角括号都算）时连括号与它前面那段空白一起去掉，不在括号里的编号只去反引号；正文原样留着。`assets/agent/skills/in-game.md` 因此要求写物品名、不写编号，编号只写在 `[[recipe:…]]` 里。
 - `ui/GameAskOverlay`：小方与卡片，只画 `GameAskView`。
 - `ui/HudScale`：HUD 画多大。屏幕系数、玩家定的百分比、屏幕范围都在这里；设置页滑条与 Ctrl + 滚轮改同一个值，主窗口负责读盘存盘。我们的窗口不拿焦点，Ctrl 按没按着用 `GetAsyncKeyState` 问系统。
 - 物品图标由 `GameAskController::setIconLoader()` 注入，主窗口接的是 `ItemIcons`（`src/manage/ItemIcons.hpp`），按前台那个实例的 jar 后台画；没给到的物品写名称。
@@ -816,7 +818,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 
 **通信只在本机回环**：启动器只监听 `127.0.0.1` 随机端口，每次启动发一条 32 字节十六进制令牌（环境变量 `WTFML_BRIDGE_PORT` / `WTFML_BRIDGE_TOKEN`，不进命令行），会话结束令牌作废并断开；模组主动来连，令牌不对就断开。
 
-**重开启动器之后**：启动器关掉时游戏还在跑的，重开之后由 `LauncherManager::adoptRecordedSessions()` 接回来（见 `docs/FEATURES.md`「重开启动器后接回游戏」）。那一局当初的环境变量表跟着会话账走：`startGame()` 收到的 `extraEnvironment` 用 `TokenStore::protect()`（DPAPI，当前 Windows 用户 + 这台机器）加密后存进 `SessionRecord.environment` 一栏（明文令牌不进账文件、日志与报错；加密失败就不存这一栏，游戏照常启动）。接回时 `LauncherManager` 把它解到会话上（`adoptedEnvironment()`），发 `adoptedSessionRestored`，`MainWindow::restoreGameAsk()` 调 `GameBridge::restoreSession()`：端口与现在听的一样就直接加一个已绑定的槽位，不一样且一个槽位都没有就关掉当前监听改听记录的那个端口（听不上就退回随机端口），已经别的槽位在用就不动现有的 —— 所以一次只监听一个端口，接回之后新启动的游戏也用这一个。恢复成功的会话走和启动时同一条路（`GameAskController::gameStarted()`），小方、步骤卡片、翻页与 `/wtf` 照常；开关关着（`AgentSettings::gameAskEnabled()`）时不恢复，恢复不了也不弹提示，只写一行不带令牌的日志。接回的那一局退出时走 `adoptedSessionFinished`，`MainWindow::onAdoptedSessionFinished()` 一样结束桥上的会话。
+**重开启动器之后**：启动器关掉时游戏还在跑的，重开之后由 `LauncherManager::adoptRecordedSessions()` 接回来（见 `docs/FEATURES.md`「重开启动器后接回游戏」）。那一局当初的环境变量表跟着会话账走：`startGame()` 收到的 `extraEnvironment` 用 `TokenStore::protect()`（DPAPI，当前 Windows 用户 + 这台机器）加密后存进 `SessionRecord.environment` 一栏（明文令牌不进账文件、日志与报错；加密失败就不存这一栏，游戏照常启动）。接回时 `LauncherManager` 把它解到会话上（`adoptedEnvironment()`），发 `adoptedSessionRestored`，`MainWindow::restoreGameAsk()` 调 `GameBridge::restoreSession()`：端口与现在听的一样就直接加一个已绑定的槽位，不一样且一个槽位都没有就关掉当前监听改听记录的那个端口（听不上就退回随机端口），已经别的槽位在用就不动现有的 —— 所以一次只监听一个端口，接回之后新启动的游戏也用这一个。恢复成功的会话走和启动时同一条路（`GameAskController::gameStarted()`），小方、步骤卡片、翻页与 `/wtf` 照常；开关关着（`AgentSettings::gameAskEnabled()`）时不恢复，恢复不了也不弹提示，只写一行不带令牌的日志。那一局上次用的对话也在账上（`agentConversation` 一栏，明文，缺了这一栏的旧账照读）：`MainWindow::restoreGameAsk()` 恢复成功之后把它交回 `AgentController::rememberGameSession()`，所以接着问落在同一条对话里；那条对话已经删了、归档了、打不开时照旧另起一条并把新 id 记回账上。接回的那一局退出时走 `adoptedSessionFinished`，`MainWindow::onAdoptedSessionFinished()` 一样结束桥上的会话，`GameSessionController::onAdoptedSessionFinished()` 另外按**当初的启动时刻**（随信号带过来，那时会话已经从会话表里摘掉）往「上一次启动」那本账上写这一趟的结局与时长：用户从运行面板停掉的按正常退出记，非 0 的退出码都算异常（`GameExitDiagnosis::isAbnormal()`，负数 -1 / -2 与 0xC0000005 这类 NTSTATUS 也算 —— 那正是 Minecraft 崩溃时会出现的退出码）。累计游玩时长仍不给接回来的会话计（那一段启动器不在场），运行面板那一行照旧写「已运行」。
 
 **多人游戏**：Forge 1.20.1 及更早会把模组名单报给服务器（Fabric、Quilt 与 NeoForge 不报），可在设置里关闭「游戏内提问」；关闭后启动器一条参数、一个环境变量都不加，也不下发 `game.*`。
 

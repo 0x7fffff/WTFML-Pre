@@ -57,6 +57,8 @@ struct GameAskView {
     bool writing = false; ///< 这一步还没写完
     QString summary, title, body, source;
     QList<GameAskRecipe> recipes;
+    QImage picture;        ///< 这一步的教程图片；还没下到或失败时是空图
+    QString pictureSite;   ///< 图片来源网站的主机名（去掉 `www.`）；和图片一起给
     QString note;         ///< 卡片底部一行状态（新的一问正在写、没能发出去的原因）
     bool noteWarns = false;
     QString prevKey, nextKey;  ///< 游戏报来的键名；模组还没连上时是空的，只画按钮

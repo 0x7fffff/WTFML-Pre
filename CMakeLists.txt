@@ -283,6 +283,8 @@ set(HEADER_FILES
     src/agent/AgentWebSearch.hpp
     src/agent/AgentWebTransport.hpp
     src/agent/QtAgentWebTransport.hpp
+    src/agent/AgentWebGet.hpp
+    src/agent/AgentWebPictures.hpp
     src/agent/AgentWebTools.hpp
     src/agent/AgentCommandTools.hpp
     src/controllers/AgentController.hpp
@@ -734,6 +736,8 @@ set(SOURCE_FILES
     src/agent/AgentWebPolicy.cpp
     src/agent/AgentWebSearch.cpp
     src/agent/QtAgentWebTransport.cpp
+    src/agent/AgentWebGet.cpp
+    src/agent/AgentWebPictures.cpp
     src/agent/AgentWebTools.cpp
     src/agent/AgentCommandTools.cpp
     src/controllers/AgentController.cpp

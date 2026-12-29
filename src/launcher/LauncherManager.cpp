@@ -265,8 +265,9 @@ void applyProcessPriority(QProcess *process, ProcessPriority priority) {
 // ---------------------------------------------------------------------------
 
 /// 账的格式标记。认不出来就当空账：宁可少接回几份，也别把别的版本写的账读成自己的。
-/// NOTE: 加了 `environment` 一栏之后**没有升版本**：那一栏是可选的，缺了就是"这一趟没带
-/// 环境变量"（旧账、没带模组的那几份都长这样），旧记录因此照样读得出来。
+/// NOTE: 加了 `environment` 与 `agentConversation` 两栏之后**都没有升版本**：两栏都是可选的，
+/// 缺了就是"这一趟没带环境变量 / 这一局还没在游戏里问过"（旧账、没带模组的、没问过的那几份
+/// 都长这样），旧记录因此照样读得出来。
 QString sessionRecordsFormat() {
     return QStringLiteral("wtfml-game-sessions/1");
 }
@@ -289,6 +290,10 @@ struct SessionRecord {
     /// 启动那一趟交给游戏的环境变量，密文的 base64（见 `protectEnvironment()`）。空 = 那一趟
     /// 没带（旧账也长这样）。**不是明文，也解不出明文以外的任何东西。**
     QString environment;
+    /// 这一局的游戏内提问用的那条对话（`AgentController::sendFromGame()` 建的那一条）。空 = 这一局
+    /// 还没在游戏里问过（旧账也长这样）。**明文**：对话 id 不是密钥；重开启动器后接回这一局时
+    /// 接着用同一条对话。
+    QString agentConversation;
 };
 
 /// 环境变量表 → 账上那一栏。**加密失败就回空串**（调用方不存这一栏，游戏照常启动），
@@ -346,6 +351,10 @@ QJsonObject sessionRecordToJson(const SessionRecord &record) {
     if (!record.environment.isEmpty()) {
         object.insert(QStringLiteral("environment"), record.environment);
     }
+    // 游戏里没问过的那一局也不写这一栏（同 `environment`：可选栏，旧账缺了照读）。
+    if (!record.agentConversation.isEmpty()) {
+        object.insert(QStringLiteral("agentConversation"), record.agentConversation);
+    }
     return object;
 }
 
@@ -362,6 +371,7 @@ SessionRecord sessionRecordFromJson(const QJsonObject &object) {
     record.program = object.value(QStringLiteral("program")).toString();
     record.xmxMb = object.value(QStringLiteral("xmxMb")).toInt();
     record.environment = object.value(QStringLiteral("environment")).toString();
+    record.agentConversation = object.value(QStringLiteral("agentConversation")).toString();
     return record;
 }
 
@@ -1969,8 +1979,11 @@ void LauncherManager::pollAdoptedSessions() {
         DWORD code = 0;
         GetExitCodeProcess(static_cast<HANDLE>(it->adoptedHandle), &code);
         const QString displayName = it->info.displayName;
+        const qint64 startedAtMs = it->info.startedAtMs;
         discardSession(sessionId);  // 账上那条记录跟着删
-        emit adoptedSessionFinished(sessionId, displayName, int(code));
+        // 启动时刻随信号带出去：那一份已经从表里摘掉了，界面拿它去「上一次启动」那本账上
+        // 把这一笔的结局与时长写下来。
+        emit adoptedSessionFinished(sessionId, displayName, int(code), startedAtMs);
     }
     bool anyAdopted = false;
     for (auto it = m_sessions.constBegin(); it != m_sessions.constEnd(); ++it) {
@@ -2078,6 +2091,7 @@ int LauncherManager::adoptRecordedSessions() {
         if (!entry.sessionEnvironment.isEmpty()) {
             restored.append(sessionId);
         }
+        entry.agentConversation = record.agentConversation;
         m_sessions.insert(sessionId, entry);
         assignInstanceNumber(sessionId, record.versionId);
         ++adopted;
@@ -2104,6 +2118,46 @@ int LauncherManager::adoptRecordedSessions() {
 QMap<QString, QString> LauncherManager::adoptedEnvironment(int sessionId) const {
     const auto it = m_sessions.constFind(sessionId);
     return it == m_sessions.constEnd() ? QMap<QString, QString>() : it->sessionEnvironment;
+}
+
+QString LauncherManager::adoptedAgentConversation(int sessionId) const {
+    const auto it = m_sessions.constFind(sessionId);
+    return it == m_sessions.constEnd() ? QString() : it->agentConversation;
+}
+
+QList<qint64> LauncherManager::recordedStartTimes() const {
+    QList<qint64> times;
+    for (const SessionRecord &record : loadSessionRecords()) {
+        if (record.startedAtMs > 0) times.append(record.startedAtMs);
+    }
+    return times;
+}
+
+bool LauncherManager::rememberAgentConversation(int sessionId, const QString &conversationId) {
+    const auto known = m_sessions.find(sessionId);
+    const bool tracked = known != m_sessions.end() && known->recordProcessId > 0 &&
+                         known->recordCreatedAtMs > 0;
+    if (!tracked) {
+        return false;
+    }
+    QList<SessionRecord> records = loadSessionRecords();
+    bool found = false;
+    for (SessionRecord &record : records) {
+        if (record.processId == known->recordProcessId &&
+            record.createdAtMs == known->recordCreatedAtMs) {
+            record.agentConversation = conversationId;
+            found = true;
+        }
+    }
+    if (!found) {
+        return false;  // 账上那条记录已经没了（这一份刚结束）：没什么可写的
+    }
+    if (!saveSessionRecords(records)) {
+        qWarning() << "会话账上那一局的对话 id 写不进去：" << AppPaths::gameSessionRecordsPath(); // i18n-ignore
+        return false;
+    }
+    known->agentConversation = conversationId;
+    return true;
 }
 
 bool LauncherManager::commandDeclaresUtf8Output(const QStringList &arguments) {

@@ -710,4 +710,188 @@ void runGameAskChecks(MainWindow &window) {
     }
     QSettings().remove(QStringLiteral("Launcher/GameAskScale"));
     check(LauncherSettings().gameAskScale() == 100, "游戏内提问：没调过是 100%");
+
+    // ---- 教程图片：答案一写出编号就都去取；图到了视图里才有；失败不重试；总量 64 MB ----
+    {
+        check(agent->pictureTransportForTest() != nullptr &&
+                  agent->pictureTransportForTest() != agent->webTransportForTest(),
+              "游戏内图片：取图走独立的一条网络传输，取消一轮提问不会掐掉正在下的图");
+        int unknownCalls = 0;
+        QImage unknownImage;
+        QString unknownSite = QStringLiteral("unset");
+        agent->loadWebPicture(QStringLiteral("ffffff"), [&](const QImage &image, const QString &site) {
+            ++unknownCalls;
+            unknownImage = image;
+            unknownSite = site;
+        });
+        check(unknownCalls == 1 && unknownImage.isNull() && unknownSite.isEmpty(),
+              "游戏内图片：不认识的编号也回调一次空图，不发请求", unknownSite);
+
+        QStringList pictureAsked;
+        QHash<QString, std::function<void(const QImage &, const QString &)>> pictureDone;
+        ask->setPictureLoader([&](const QString &id, std::function<void(const QImage &, const QString &)> done) {
+            pictureAsked.append(id);
+            pictureDone.insert(id, std::move(done));
+        });
+        const auto askedCount = [&](const QString &id) { return pictureAsked.count(id); };
+        const auto answerPicture = [&](const QString &id, const QImage &image, const QString &site) {
+            const auto it = pictureDone.find(id);
+            if (it == pictureDone.end()) return;
+            auto done = std::move(it.value());
+            pictureDone.erase(it);
+            done(image, site);
+        };
+        const QImage smallPicture(320, 200, QImage::Format_ARGB32);
+
+        const int pictureSession = 905;
+        const GameBridge::LaunchEnvironment pictureEnv = bridge->beginLaunch();
+        const QString pictureKey = GameBridge::sessionKey(pictureSession);
+        ask->gameStarted(pictureSession, 900005, QStringLiteral("1.20.1-HudA"));
+        bridge->bindSession(pictureKey);
+        bringUp(pictureSession, game);
+        check(waitUntil([&] { return overlay->isShown(); }), "游戏内图片：这一局的小方出来了");
+        Mod pictureMod;
+        check(pictureMod.join(pictureEnv, keyNames("`", ";", "'")) &&
+                  waitUntil([&] { return bridge->isConnected(pictureKey); }),
+              "游戏内图片：模组连上了");
+        const int pictureStarts = model->starts;
+        pictureMod.ask(QStringLiteral("刷铁机怎么搭"));
+        check(waitUntil([&] { return model->starts == pictureStarts + 1; }), "游戏内图片：问题发出去了");
+        model->say(QStringLiteral("先把平台搭起来。\n\n### 搭平台\n先铺 9×9 的石头。\n[[image:aaaaaa]]\n\n"
+                                  "### 放床\n床摆在中间。\n[[image:bbbbbb]]\n\n"
+                                  "### 封顶\n上面盖住。\n[[image:cccccc]]\n"));
+        model->finish();
+        check(waitUntil([&] {
+                  return view().card && view().title == QStringLiteral("搭平台") && view().mood == Mood::Idle &&
+                         askedCount(QStringLiteral("cccccc")) == 1;
+              }),
+              "游戏内图片：答案里写出编号就都去取，不等翻到那一步", pictureAsked.join(QLatin1Char(',')));
+        check(view().picture.isNull() && view().pictureSite.isEmpty(),
+              "游戏内图片：还没下到时不显示，两个字段都是空的");
+        answerPicture(QStringLiteral("aaaaaa"), smallPicture, QStringLiteral("example.com"));
+        check(waitUntil([&] { return !view().picture.isNull(); }) &&
+                  view().pictureSite == QStringLiteral("example.com"),
+              "游戏内图片：图到了当前这一步的视图里才有，带着来源网站", view().pictureSite);
+
+        pictureMod.press("next");
+        check(waitUntil([&] { return view().page == 1; }) && view().picture.isNull(),
+              "游戏内图片：没下到的下一步没有图");
+        const int askedBeforeFail = pictureAsked.size();
+        answerPicture(QStringLiteral("bbbbbb"), QImage(), QStringLiteral("example.com"));
+        pause(60);
+        check(view().picture.isNull(), "游戏内图片：失败的图当没有这张图");
+        pictureMod.press("prev");
+        waitUntil([&] { return view().page == 0; });
+        pictureMod.press("next");
+        check(waitUntil([&] { return view().page == 1; }) && view().picture.isNull() &&
+                  askedCount(QStringLiteral("bbbbbb")) == 1 && pictureAsked.size() == askedBeforeFail,
+              "游戏内图片：失败的编号不重试", pictureAsked.join(QLatin1Char(',')));
+
+        // 一份答案的图加起来超过 64 MB（单张 2048×2048 约 16 MB）：取图次数有限、不会来回重下。
+        const QStringList bigIds{QStringLiteral("100000"), QStringLiteral("100001"), QStringLiteral("100002"),
+                                 QStringLiteral("100003"), QStringLiteral("100004"), QStringLiteral("100005")};
+        QString bigAnswer = QStringLiteral("第二台。\n");
+        for (int i = 0; i < bigIds.size(); ++i) {
+            bigAnswer += QStringLiteral("\n### 第 %1 步\n做第 %1 步。\n[[image:%2]]\n")
+                             .arg(i + 1).arg(bigIds.at(i));
+        }
+        const QImage bigPicture(2048, 2048, QImage::Format_ARGB32);
+        const int bigStarts = model->starts;
+        pictureMod.ask(QStringLiteral("再搭一台"));
+        check(waitUntil([&] { return model->starts == bigStarts + 1; }), "游戏内图片：第二个问题发出去了");
+        model->say(bigAnswer);
+        model->finish();
+        check(waitUntil([&] {
+                  return view().card && view().pages == 6 && view().mood == Mood::Idle &&
+                         askedCount(QStringLiteral("100005")) == 1;
+              }),
+              "游戏内图片：第二份答案的 6 张图都去取了", pictureAsked.join(QLatin1Char(',')));
+        for (const QString &id : bigIds) answerPicture(id, bigPicture, QStringLiteral("big.example"));
+        pause(200);
+        check(askedCount(QStringLiteral("100000")) == 1 && askedCount(QStringLiteral("100001")) == 1 &&
+                  !view().picture.isNull(),
+              "游戏内图片：一份答案的图超过 64 MB 时不会来回重下（正在看的那一步没被挤掉）",
+              pictureAsked.join(QLatin1Char(',')));
+        const int requestsAfterBig = pictureAsked.size();
+        pause(200);
+        check(pictureAsked.size() == requestsAfterBig, "游戏内图片：不再自动重下，取图次数有限",
+              QString::number(pictureAsked.size()));
+
+        pictureMod.press("next");
+        check(waitUntil([&] { return view().page == 1; }) && askedCount(QStringLiteral("100001")) == 2 &&
+                  view().picture.isNull(),
+              "游戏内图片：翻到被挤出缓存的步骤时重取一次，取回来之前先不显示",
+              pictureAsked.join(QLatin1Char(',')));
+        answerPicture(QStringLiteral("100001"), bigPicture, QStringLiteral("big.example"));
+        check(waitUntil([&] { return !view().picture.isNull(); }) &&
+                  view().pictureSite == QStringLiteral("big.example"),
+              "游戏内图片：重取的图到了就显示出来");
+        pictureMod.press("prev");
+        waitUntil([&] { return view().page == 0; });
+        pictureMod.press("next");
+        check(waitUntil([&] { return view().page == 1; }) && askedCount(QStringLiteral("100001")) == 2 &&
+                  !view().picture.isNull(),
+              "游戏内图片：缓存里还在的图翻回来不重取", pictureAsked.join(QLatin1Char(',')));
+
+        // 游戏退出：清空图片和状态；退出时还在途的图回来直接丢掉。
+        const int lateStarts = model->starts;
+        pictureMod.ask(QStringLiteral("还会再问一次"));
+        check(waitUntil([&] { return model->starts == lateStarts + 1; }), "游戏内图片：第三个问题发出去了");
+        model->say(QStringLiteral("很快就好。\n\n### 一步\n先做这个。\n[[image:200000]]\n\n"
+                                  "### 两步\n再做这个。\n[[image:200001]]\n"));
+        model->finish();
+        check(waitUntil([&] {
+                  return view().card && view().pages == 2 && view().mood == Mood::Idle &&
+                         askedCount(QStringLiteral("200001")) == 1;
+              }),
+              "游戏内图片：第三份答案的两张图都在取", pictureAsked.join(QLatin1Char(',')));
+        answerPicture(QStringLiteral("200000"), smallPicture, QStringLiteral("late.example"));
+        check(waitUntil([&] { return !view().picture.isNull(); }), "游戏内图片：先到的那张显示出来了");
+
+        front = {};
+        pictureMod.socket.disconnectFromHost();
+        ask->gameEnded(pictureSession);
+        bridge->endSession(pictureKey);
+        check(waitUntil([&] { return hud->isVisible(); }), "游戏内图片：最后一个游戏退出，HUD 回来");
+        const auto late = pictureDone.find(QStringLiteral("200001"));
+        check(late != pictureDone.end(), "游戏内图片：退出时这一张还在途");
+        if (late != pictureDone.end()) {
+            auto done = std::move(late.value());
+            pictureDone.erase(late);
+            done(smallPicture, QStringLiteral("late.example"));
+        }
+        pause(100);
+
+        // 再开一局：状态清空了，同一个编号重新去取；迟到的图没进缓存。
+        const GameBridge::LaunchEnvironment againEnv = bridge->beginLaunch();
+        const QString againKey = GameBridge::sessionKey(906);
+        ask->gameStarted(906, 900006, QStringLiteral("1.20.1-HudA"));
+        bridge->bindSession(againKey);
+        bringUp(906, game);
+        check(waitUntil([&] { return overlay->isShown(); }), "游戏内图片：再开一局小方出来了");
+        Mod againMod;
+        check(againMod.join(againEnv, keyNames("`", ";", "'")) &&
+                  waitUntil([&] { return bridge->isConnected(againKey); }),
+              "游戏内图片：再开一局的模组连上了");
+        const int againStarts = model->starts;
+        againMod.ask(QStringLiteral("再问一次"));
+        check(waitUntil([&] { return model->starts == againStarts + 1; }), "游戏内图片：新一局的问题发出去了");
+        model->say(QStringLiteral("答案。\n\n### 一步\n做这个。\n[[image:200001]]\n"));
+        model->finish();
+        check(waitUntil([&] {
+                  return view().card && view().title == QStringLiteral("一步") && view().mood == Mood::Idle;
+              }) &&
+                  waitUntil([&] { return askedCount(QStringLiteral("200001")) == 2; }),
+              "游戏内图片：游戏退出时清空状态，同一个编号在新的一局重新去取",
+              pictureAsked.join(QLatin1Char(',')));
+        check(view().picture.isNull(),
+              "游戏内图片：退出时迟到的图被丢掉，没进缓存（新的一局取回来之前是空的）");
+
+        front = {};
+        againMod.socket.disconnectFromHost();
+        ask->gameEnded(906);
+        bridge->endSession(againKey);
+        ask->setPictureLoader({});
+        waitUntil([&] { return hud->isVisible(); });
+    }
 }

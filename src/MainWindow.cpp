@@ -1367,6 +1367,14 @@ MainWindow::MainWindow(QWidget *parent)
     // 还是「启动实例」要看"那一份实例还在不在已安装列表里"，列表空着的时候问它只会得到
     // "不在"，卡片就会显示成降级的那一档（明明能玩）。
     m_launchHistory->load();
+    // 启动器关着的时候结束的那几局：账上还写着「游玩中」，可游戏早没了 —— 收成 `Unknown`
+    // （结束了，只是当时启动器没开着，没看到结局也不编）。位置有两处讲究：
+    // · 排在 `load()` **之后**（改的是刚读回来的那一份）；
+    // · 名单取**会话账**而不是 `runningGames()` —— `applyCurrentFolderToPaths()` 已经跑过
+    //   `adoptRecordedSessions()`，账上只剩还活着的那些，别的游戏目录起的也在里面；只看会话表
+    //   会把别人那些还活着的误判成"已经结束"。
+    // 只在启动时做这一次：切游戏文件夹时账上的记录还留着，下一趟启动照旧收得到。
+    m_launchHistory->closeStaleRunning(m_launcherManager->recordedStartTimes());
     // 主页问候：先拿旧的「上次打开日期」和这一刻有没有实例定好，再把今天写回去
     // （下面 updateBottomBar() 里第一次算出来的就是这次该说的那句）。
     m_greetingLastOpened = m_settings->lastOpenedDate();

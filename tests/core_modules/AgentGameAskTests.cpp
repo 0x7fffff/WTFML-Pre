@@ -73,7 +73,7 @@ void runAgentGameAskTests() {
               "in-game 手册：进注册表（索引里有一行）", registered.join(QLatin1Char(',')));
         QString problem;
         const AgentSkillDoc doc = AgentSkillLibrary::load(QStringLiteral("in-game"), &problem);
-        check(doc.ok() && doc.version == 4 && !doc.when.isEmpty(),
+        check(doc.ok() && doc.version == 6 && !doc.when.isEmpty(),
               "in-game 手册：能加载、文件头合法", problem);
         if (doc.ok()) {
             check(doc.text.contains(QStringLiteral("do not install, remove, or change anything")) &&
@@ -110,9 +110,14 @@ void runAgentGameAskTests() {
                       doc.text.contains(QStringLiteral("never describe slots or arrangement")) &&
                       doc.text.contains(QStringLiteral("never write \"as shown below\"")),
                   "in-game 手册：原版物品的 ID 确定就直接查配方，正文自己写全材料与数量");
+            // 结论与标题按纯文字画（`AgentAnswerSteps` 会去掉行内记号与括号里的编号），
+            // 手册要求写物品名、编号只留在合成表标记里。
+            check(doc.text.contains(QStringLiteral("never write its id in the text")) &&
+                      doc.text.contains(QStringLiteral("only inside `[[recipe:…]]`")),
+                  "in-game 手册：写物品名不写编号，编号只留在 `[[recipe:…]]` 里");
         }
 
-        // 附到用户消息上：`modelContext` 里出现 `Attached skill: in-game (v4)`，正文跟着来。
+        // 附到用户消息上：`modelContext` 里出现 `Attached skill: in-game (v6)`，正文跟着来。
         Agent::Message message;
         message.role = Agent::Role::User;
         message.content = QStringLiteral("信标怎么做");
@@ -122,7 +127,7 @@ void runAgentGameAskTests() {
             AgentSkillLibrary::attachSkillsToUserMessage(&message, {QStringLiteral("in-game")}, &state);
         check(attached == QStringList{QStringLiteral("in-game")},
               "in-game 手册：附上了", attached.join(QLatin1Char(',')));
-        check(message.modelContext.contains(QStringLiteral("Attached skill: in-game (v4)")) &&
+        check(message.modelContext.contains(QStringLiteral("Attached skill: in-game (v6)")) &&
                   message.modelContext.contains(QStringLiteral("[[recipe:")),
               "in-game 手册：正文进了这条用户消息的 modelContext",
               message.modelContext.left(120));

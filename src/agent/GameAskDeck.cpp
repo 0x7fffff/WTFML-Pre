@@ -37,6 +37,14 @@ QString GameAskDeck::summary() const {
     return now.index > 0 || untitled ? QString() : now.content.summary;
 }
 
+QStringList GameAskDeck::imageIds() const {
+    QStringList ids;
+    for (const AgentAnswerStep &step : at().content.steps) {
+        if (!step.imageId.isEmpty() && !ids.contains(step.imageId)) ids.append(step.imageId);
+    }
+    return ids;
+}
+
 void GameAskDeck::next() {
     if (!ready()) return;
     if (m_collapsed) m_collapsed = false;

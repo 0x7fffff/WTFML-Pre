@@ -210,6 +210,9 @@ void GameAskController::gameEnded(int sessionId) {
     if (m_turn == m_sessions.value(sessionId).key) m_turn.clear();
     if (m_front == sessionId || (m_hud->inGame() && m_sessions.value(sessionId).dialog)) leaveDialog();
     m_sessions.remove(sessionId);
+    // 最后一个游戏退出：图片只属于这一次游戏，连编号状态一起清掉；那时还在途的图回来时
+    // 按 m_pictureSerial 直接丢掉，不进缓存也不刷新。
+    if (m_sessions.isEmpty()) dropPictures();
     GameWindowTracker::Sessions processes;
     for (const Session &s : std::as_const(m_sessions)) processes.insert(s.processId, s.id);
     m_tracker.setSessions(processes);
@@ -425,6 +428,12 @@ GameAskView GameAskController::viewOf(const Session &session) const {
         const GameAskRecipe recipe = pickRecipe(session.recipes.value(id), step.title + QLatin1Char('\n') + step.body);
         if (!recipe.cells.isEmpty()) view.recipes.append(recipe);
     }
+    if (!step.imageId.isEmpty()) {
+        if (const Picture *picture = m_pictures.object(step.imageId)) {
+            view.picture = picture->image;
+            view.pictureSite = picture->site;
+        }
+    }
     if (!session.problem.isEmpty()) {
         view.note = session.problem;
         view.noteWarns = true;
@@ -448,6 +457,7 @@ void GameAskController::refresh() {
     Session *session = front();
     if (session == nullptr || session->dialog) return;
     fetchRecipes(*session);
+    fetchPictures(*session);
     GameAskView view = viewOf(*session);
     if (m_icons) {
         fetchIcons(view.itemIds());
@@ -464,6 +474,52 @@ void GameAskController::refresh() {
 void GameAskController::setIconLoader(IconLoader loader) {
     m_icons = std::move(loader);
     dropIcons();
+}
+
+void GameAskController::setPictureLoader(PictureLoader loader) {
+    m_pictureLoader = std::move(loader);
+    dropPictures();
+    refresh();
+}
+
+void GameAskController::dropPictures() {
+    m_pictures.clear();
+    m_pictureStates.clear();
+    ++m_pictureSerial;
+}
+
+void GameAskController::fetchPictures(Session &session) {
+    if (!m_pictureLoader) return;
+    const GameAskDeck &deck = session.deck;
+    // 正在显示的那一步：被挤出缓存的图只有它才立刻重取，别的不来回重下。
+    QString shown;
+    if (deck.ready() && !deck.collapsed()) shown = deck.current().imageId;
+    for (const QString &id : deck.imageIds()) {
+        const auto state = m_pictureStates.constFind(id);
+        if (state != m_pictureStates.constEnd()) {
+            if (state.value() != PictureState::Loaded) continue;  // 在途或失败的不重取
+            if (m_pictures.contains(id)) continue;
+            if (id != shown) continue;  // 取到过、已被挤出：等翻到那一步再说
+        }
+        m_pictureStates.insert(id, PictureState::Loading);
+        m_pictureLoader(id, [self = QPointer<GameAskController>(this), serial = m_pictureSerial,
+                             id](const QImage &image, const QString &site) {
+            if (self.isNull() || self->m_pictureSerial != serial) return;
+            if (image.isNull()) {
+                self->m_pictureStates.insert(id, PictureState::Failed);
+                return;
+            }
+            self->m_pictureStates.insert(id, PictureState::Loaded);
+            auto *picture = new Picture{image, site};
+            const int cost = std::max(1, int(picture->image.sizeInBytes() / 1024));
+            if (!self->m_pictures.insert(id, picture, cost)) {
+                // 单张就超过总量：QCache 不收，也不再重取。
+                self->m_pictureStates.insert(id, PictureState::Failed);
+                return;
+            }
+            self->refresh();
+        });
+    }
 }
 
 void GameAskController::dropIcons() {
