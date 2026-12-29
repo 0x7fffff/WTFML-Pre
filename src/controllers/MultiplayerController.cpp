@@ -505,10 +505,16 @@ void MultiplayerController::launch() {
 }
 
 void MultiplayerController::selectInstance(const QString &id) {
-    if (id.isEmpty() || id == m_instanceId) return;
-    m_instanceId = id;
-    syncInstance();
+    if (id.isEmpty()) return;
+    if (id != m_instanceId) {
+        m_instanceId = id;
+        syncInstance();
+    }
     // 房主在房间里换了实例：把新的游戏信息带给房客。共享本地服务端时房客看的是服务端，不改。
+    //
+    // 选中的没变也要推一次：房间里的游戏信息可能不是按联机页选的实例算出来的 —— 建房时共享的是
+    // 本地服务端、之后换了来源，或选中的实例被删掉后回到了主页那个 —— 这时再选同一个实例是把
+    // 房间信息改回来的唯一办法，提前 return 就把它堵死了。
     const bool hosting = m_room.role == SessionRole::Host &&
                          (m_state == SessionState::HostPreparing || m_state == SessionState::HostScanning ||
                           m_state == SessionState::HostActive || m_state == SessionState::Reconnecting);

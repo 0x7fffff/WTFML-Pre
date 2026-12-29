@@ -261,6 +261,17 @@ int MwMultiplayerCheck(QApplication &) {
             check(session()->state() == SessionState::HostActive &&
                       session()->roomInfo().game.instanceName == home->itemText(rowA),
                   "实例：房主在房间里换实例，房间的游戏信息跟着变", session()->roomInfo().game.instanceName);
+            // 再选同一个：房间信息可能不是按联机页选的实例算出来的（建房时共享的是本地服务端、之后换了
+            // 来源；选中的实例被删掉后回到了主页那个），这一下是把它改回来的唯一办法。
+            int pushed = 0;
+            const QMetaObject::Connection link =
+                QObject::connect(session(), &Network::MultiplayerSessionController::roomInfoUpdated, &window,
+                                 [&pushed](const Network::RoomInfo &) { ++pushed; });
+            emit page->instanceChosen(idA);
+            settle();
+            QObject::disconnect(link);
+            check(pushed > 0 && session()->roomInfo().game.instanceName == home->itemText(rowA),
+                  "实例：再选同一个实例也把房间信息推给房客", QString::number(pushed));
             click("multiplayerLeave");
             click("multiplayerEndedBack");
             check(session()->state() == SessionState::Idle && page->currentPane() == MultiplayerPage::IdlePane,
