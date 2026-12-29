@@ -730,8 +730,8 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
                 Agent::ErrorKind::ToolError,
                 QCoreApplication::translate(
                     "AgentModToolEngine",
-                    "resolveProject 只按 SHA-1 在 Modrinth 认领；CurseForge 项目先用 "
-                    "resources.search 找到 projectId，再交给 mods.installFix(source=curseforge)。"),
+                    "resolveProject 仅支持按 SHA-1 在 Modrinth 匹配项目；CurseForge 项目请先用 "
+                    "resources.search 找到 projectId，再传给 mods.installFix(source=curseforge)。"),
                 QStringLiteral("not_found"));
             hint.data.insert(QStringLiteral("source"), resolveSource);
             hint.data.insert(QStringLiteral("platformHint"), QStringLiteral("use_resources_search"));
@@ -915,7 +915,7 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
                 QCoreApplication::translate(
                     "AgentModToolEngine",
                     "实例的 Minecraft 版本不可用（缺失或来源冲突），不能求解兼容版本集；"
-                    "要按别的版本求解请传 gameVersion。"),
+                    "如需按其他版本求解，请传入 gameVersion。"),
                 QStringLiteral("missing_required_context"));
         }
         if (!fillInstanceMods(context.instanceId, &pending, &problem)) {

@@ -675,7 +675,7 @@ AgentToolResult AgentLauncherTools::handleLoaderRollback(const Agent::ToolCall &
     if (record.id.isEmpty() || record.instanceId != context.instanceId) {
         return errorResult(Agent::ErrorKind::ToolError,
                            QCoreApplication::translate("AgentLauncherTools",
-                                                       "这个实例没有可回滚的加载器改动。"),
+                                                       "该实例没有可回滚的加载器改动。"),
                            QStringLiteral("not_found"));
     }
     Pending pending;

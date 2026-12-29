@@ -383,7 +383,7 @@ AgentToolResult AgentCompositeToolEngine::invoke(const Agent::ToolCall &call) {
         result.status = AgentToolResult::Status::Error;
         result.summary = QCoreApplication::translate(
                              "AgentCompositeToolEngine",
-                             "服务端会话没有客户端实例，这个工具不可用：%1。服务端证据用 logs.* / crash.* / diagnostics.crashSnapshot。")
+                             "服务端会话没有客户端实例，该工具不可用：%1。服务端证据请使用 logs.* / crash.* / diagnostics.crashSnapshot。")
                              .arg(routed.name);
         result.error.kind = Agent::ErrorKind::ToolError;
         result.error.message = result.summary;

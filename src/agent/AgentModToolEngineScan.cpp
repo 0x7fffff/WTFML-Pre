@@ -1150,7 +1150,7 @@ void AgentModToolEngine::finishVerify(Run run, const LocalScan &scan,
             ++corrupt;
         } else if (file.declaration.declarations.isEmpty()) {
             status = QStringLiteral("unknown");
-            detail = QCoreApplication::translate("AgentModToolEngine", "JAR 里没有可识别的模组声明");
+            detail = QCoreApplication::translate("AgentModToolEngine", "JAR 中没有可识别的模组声明");
             ++unknown;
         }
         files.append(QJsonObject{{QStringLiteral("fileName"), file.fileName},

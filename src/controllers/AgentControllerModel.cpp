@@ -76,8 +76,8 @@ QString AgentController::imageSupportNote(const QString &imageInput, const QStri
     const auto cached = m_imageCapabilities.constFind(imageCapabilityKey(baseUrl, model, authMode));
     if (cached != m_imageCapabilities.constEnd() && cached->supports.has_value()) {
         return cached->supports.value()
-                   ? QCoreApplication::translate("AgentController", "已向接口实测：该模型接受图片输入")
-                   : QCoreApplication::translate("AgentController", "已向接口实测：该模型不接受图片输入");
+                   ? QCoreApplication::translate("AgentController", "已向接口检测：该模型接受图片输入")
+                   : QCoreApplication::translate("AgentController", "已向接口检测：该模型不接受图片输入");
     }
     const auto listed = m_listedImageSupport.constFind(baseUrl.trimmed());
     if (listed != m_listedImageSupport.constEnd()) {
@@ -92,9 +92,9 @@ QString AgentController::imageSupportNote(const QString &imageInput, const QStri
     if (entry.id.isEmpty()) entry = AgentProviderCatalog::findModelAnywhere(model);
     if (!entry.id.isEmpty() && entry.supportsImages) {
         return QCoreApplication::translate("AgentController",
-                                           "内置清单标注支持图片输入；发送图片前仍会向接口实测一次");
+                                           "内置清单标注支持图片输入；发送图片前仍会向接口检测一次");
     }
-    return QCoreApplication::translate("AgentController", "尚未确认；发送图片前会先向接口实测一次");
+    return QCoreApplication::translate("AgentController", "尚未确认；发送图片前会先向接口检测一次");
 }
 
 void AgentController::requestImageProbe(

@@ -617,7 +617,7 @@ AgentToolResult AgentLauncherTools::resolveApproval(const QString &approvalId, b
             return errorResult(Agent::ErrorKind::ToolError,
                                problem.isEmpty()
                                    ? QCoreApplication::translate("AgentLauncherTools",
-                                                                 "无法选择这个 Java 主版本。")
+                                                                 "无法选择该 Java 主版本。")
                                    : problem,
                                QStringLiteral("invalid_arguments"));
         }
@@ -757,7 +757,7 @@ AgentToolResult AgentLauncherTools::resolveApproval(const QString &approvalId, b
         out.status = AgentToolResult::Status::Ok;
         out.summary = already
                           ? QCoreApplication::translate("AgentLauncherTools",
-                                                        "已经恢复过了（状态一致，无需再改）。")
+                                                        "此前已恢复（状态一致，无需再次修改）。")
                           : QCoreApplication::translate("AgentLauncherTools",
                                                         "已恢复原加载器配置；共享文件未删除。");
         // 回滚只恢复记录里那几份文件（json / meta / 客户端 jar）；加载器目录与 libraries
@@ -1010,7 +1010,7 @@ AgentToolResult AgentLauncherTools::startLoaderInstall(const Pending &pending) {
             {QStringLiteral("nextStep"),
              QCoreApplication::translate(
                  "AgentLauncherTools",
-                 "loader.attach（同版本 attach 是空操作；要重建档案得装不同版本再 attach）")},
+                 "loader.attach（对同一版本执行 attach 不会产生改动；如需重建档案，请安装其他版本后再 attach）")},
             {QStringLiteral("currentLoaderId"), status.value(QStringLiteral("loaderId"))}};
         return done;
     };

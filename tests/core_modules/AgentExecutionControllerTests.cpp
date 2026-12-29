@@ -792,7 +792,7 @@ void runAgentExecutionControllerTests() {
                         {QStringLiteral("workspaceId"), QStringLiteral("ws-literal")}});
         const AgentToolResult siblingResult = controller.invoke(sibling);
         check(!siblingResult.data.contains(QStringLiteral("previousErrorCode")) &&
-                  !siblingResult.summary.contains(QStringLiteral("上次已经失败")),
+                  !siblingResult.summary.contains(QStringLiteral("上次已失败")),
               "封口签名：同批的兄弟调用不被连坐封口", siblingResult.summary);
         if (inner.invokes == invokesAfterFailure + 1) {
             check(inner.lastCall.arguments.value(QStringLiteral("workspaceId")).toString() ==

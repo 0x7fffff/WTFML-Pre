@@ -247,7 +247,7 @@ bool restore(const QString &recordId, bool *alreadyMatchesOut, QString *problem)
     if (record.id.isEmpty()) {
         if (problem != nullptr) {
             *problem = QCoreApplication::translate("AgentLoaderTransaction",
-                                                   "找不到这条加载器记录。");
+                                                   "找不到该加载器记录。");
         }
         return false;
     }
@@ -313,7 +313,7 @@ bool setState(const QString &recordId, const QString &state, const QString &note
     if (record.id.isEmpty()) {
         if (problem != nullptr) {
             *problem = QCoreApplication::translate("AgentLoaderTransaction",
-                                                   "找不到这条加载器记录。");
+                                                   "找不到该加载器记录。");
         }
         return false;
     }

@@ -414,7 +414,7 @@ void Bisect::report(const LaunchOutcome &outcome, qint64 elapsedMs) {
                               : m_keep.size() == 2 ? QStringLiteral("pair")
                                                    : QStringLiteral("set");
         if (m_keep.size() > 2) {
-            note(tr("只在 %1 个模组同时启用时复现，没有缩到单个或两个").arg(m_keep.size()));
+            note(tr("仅在 %1 个模组同时启用时复现，未能缩小到一个或两个模组").arg(m_keep.size()));
         }
         finish(result, configuration(m_keep));
         return;

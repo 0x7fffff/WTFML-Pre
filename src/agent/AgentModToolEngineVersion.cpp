@@ -524,7 +524,7 @@ AgentToolResult AgentModToolEngine::startResolveProject(const Pending &pending) 
         AgentToolResult result;
         result.status = AgentToolResult::Status::Ok;
         result.summary =
-            QCoreApplication::translate("AgentModToolEngine", "已按哈希认领：%1 → 项目 %2")
+            QCoreApplication::translate("AgentModToolEngine", "已按哈希匹配：%1 → 项目 %2")
                 .arg(entry.versionNumber, entry.projectId);
         result.data = QJsonObject{{QStringLiteral("modId"), doneRun.pending.wantModId},
                                   {QStringLiteral("fileName"), doneRun.pending.wantFileName},
@@ -611,7 +611,7 @@ AgentToolResult AgentModToolEngine::startResolveProject(const Pending &pending) 
         AgentToolResult pendingResult;
         pendingResult.status = AgentToolResult::Status::Pending;
         pendingResult.summary =
-            QCoreApplication::translate("AgentModToolEngine", "正在按 CurseForge 指纹认领项目号…");
+            QCoreApplication::translate("AgentModToolEngine", "正在按 CurseForge 指纹匹配项目号…");
         return pendingResult;
     }
 
@@ -688,7 +688,7 @@ AgentToolResult AgentModToolEngine::startResolveProject(const Pending &pending) 
     AgentToolResult pendingResult;
     pendingResult.status = AgentToolResult::Status::Pending;
     pendingResult.summary =
-        QCoreApplication::translate("AgentModToolEngine", "正在按哈希认领项目号…");
+        QCoreApplication::translate("AgentModToolEngine", "正在按哈希匹配项目号…");
     return pendingResult;
 }
 

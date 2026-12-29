@@ -351,7 +351,7 @@ AgentToolResult AgentOperationReportTools::deliver(const Agent::ToolCall &call,
     const AgentToolSpec toolSpec = AgentToolRegistry::find(call.name);
     QJsonObject approval = AgentApprovalPolicy::request(
         call.name, toolSpec.displayName, QString(), summary, preview, QString(),
-        QCoreApplication::translate("AgentOperationReportTools", "确认后只发送脱敏片段。"),
+        QCoreApplication::translate("AgentOperationReportTools", "确认后仅发送脱敏片段。"),
         egressObject);
     approval.insert(QStringLiteral("approvalId"), approvalId);
     Pending pending;

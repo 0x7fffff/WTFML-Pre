@@ -216,8 +216,8 @@ QString AgentController::handoffContext(const QString &context) {
         !m_artifacts.putModelReadable(m_session.meta.id, context, &artifactId, &artifactProblem)) {
         return context;
     }
-    return tr("完整清单共 %1 个字符，已整份存成模型可读 artifact（id：%2），"
-              "用 artifact.read 按 offset / length 分页读完再动手。\n\n开头一段：\n%3")
+    return tr("完整清单共 %1 个字符，已完整保存为模型可读 artifact（id：%2），"
+              "请用 artifact.read 按 offset / length 分页读完后再操作。\n\n开头一段：\n%3")
         .arg(context.size())
         .arg(artifactId, context.left(2000));
 }

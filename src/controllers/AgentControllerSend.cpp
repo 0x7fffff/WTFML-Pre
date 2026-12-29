@@ -398,7 +398,7 @@ void AgentController::onStop() {
     if (m_imageProbePending) {
         cancelImageProbe();
         const QString notice = QCoreApplication::translate(
-            "AgentController", "已取消图片输入实测，附件仍保留在输入框。");
+            "AgentController", "已取消图片输入检测，附件仍保留在输入框。");
         if (m_page != nullptr) m_page->showNotice(notice);
         emit hudNotice(notice);
         return;

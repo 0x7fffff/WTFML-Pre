@@ -506,7 +506,7 @@ AgentToolResult AgentRepairToolEngine::handleBegin(const Agent::ToolCall &call,
         pending.budgetBytes = decision.grantBytes;
         pending.grantedBy = decision.grantedBy;
         pending.requiresBudgetConfirm = decision.needsUserConfirm;
-        pending.summary += QCoreApplication::translate("AgentRepairToolEngine", "范围实测 %1 MB，本次预算 %2 MB。")
+        pending.summary += QCoreApplication::translate("AgentRepairToolEngine", "实际范围 %1 MB，本次预算 %2 MB。")
                                .arg(scopeBytes / (1024 * 1024))
                                .arg(decision.grantBytes / (1024 * 1024));
         if (decision.needsUserConfirm) {

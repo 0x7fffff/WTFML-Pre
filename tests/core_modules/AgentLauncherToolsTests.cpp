@@ -1216,7 +1216,7 @@ void runAgentLauncherToolsTests() {
                   flatResult.data.value(QStringLiteral("nextStep")).toString().contains(
                       QStringLiteral("loader.attach")) &&
                   flatResult.data.value(QStringLiteral("nextStep")).toString().contains(
-                      QStringLiteral("同版本 attach 是空操作")),
+                      QStringLiteral("对同一版本执行 attach 不会产生改动")),
               "★★★★ loader.install：完整的扁平自包含目录算装好，并报 layout=flat 与两个 id 字段",
               flatResult.summary);
         QDir(AppPaths::versionDir(target)).removeRecursively();

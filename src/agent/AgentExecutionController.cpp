@@ -783,8 +783,8 @@ AgentToolResult AgentExecutionController::invokeRouted(const Agent::ToolCall &ca
         if (!coveredByPlan) {
             return fail(QCoreApplication::translate(
                             "AgentExecutionController",
-                            "参数 %1 是 $from 占位符（%2）。占位符只在计划步骤里由启动器解析，"
-                            "直接调用请填上一步结果里的具体值，或把这次调用写成计划步骤。")
+                            "参数 %1 是 $from 占位符（%2）。占位符仅在计划步骤中由启动器解析；"
+                            "直接调用时请填写上一步结果中的具体值，或将该调用写成计划步骤。")
                             .arg(placeholderField, placeholderReference),
                         QCoreApplication::translate(
                             "AgentExecutionController",
@@ -838,7 +838,7 @@ AgentToolResult AgentExecutionController::invokeRouted(const Agent::ToolCall &ca
         if (!activeTx.isEmpty() && !resolvedTx.isEmpty() && resolvedTx != activeTx) {
             return fail(QCoreApplication::translate(
                             "AgentExecutionController",
-                            "第 %1 步引用的 %2 属于已经结束的事务（当前活动事务是 %3），这一步未执行。")
+                            "第 %1 步引用的 %2 属于已结束的事务（当前活动事务是 %3），该步骤未执行。")
                             .arg(planIndex + 1)
                             .arg(resolvedTx, activeTx),
                         QCoreApplication::translate(
@@ -874,7 +874,7 @@ AgentToolResult AgentExecutionController::invokeRouted(const Agent::ToolCall &ca
             return fail(QCoreApplication::translate("AgentExecutionController", "参数无效：%1")
                             .arg(problem),
                         QCoreApplication::translate("AgentExecutionController",
-                                                    "按这条错误改正参数后重新提交；"
+                                                    "请根据该错误改正参数后重新提交，"
                                                     "不要原样重试。"),
                         false, QStringLiteral("invalid_arguments"));
         }

@@ -286,7 +286,7 @@ void capture(Probe *probe, const AgentModSolve::Request &request, const QStringL
             }
         } else {
             change.kind = AgentModSolve::ChangeKind::Install;
-            change.reason = QCoreApplication::translate("AgentModSolve", "缺少这个模组，需要安装");
+            change.reason = QCoreApplication::translate("AgentModSolve", "缺少该模组，需要安装");
         }
         solution.changes.append(change);
         if (!candidate.versionNumber.isEmpty()) {

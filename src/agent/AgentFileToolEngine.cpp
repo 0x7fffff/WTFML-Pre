@@ -473,7 +473,7 @@ AgentToolResult AgentFileToolEngine::handleRead(const Agent::ToolCall &call,
     if (verdict.action == AgentApprovalPolicy::Action::AskUser) {
         AgentToolResult asked = approvalRequired(
             pending, pending.summary, AgentRedaction::preview(egress.redactedContent, 4000), QString(),
-            QCoreApplication::translate("AgentFileToolEngine", "确认后只发送脱敏片段，不提供本会话的目录放行。"),
+            QCoreApplication::translate("AgentFileToolEngine", "确认后仅发送脱敏片段，不提供本会话的目录放行。"),
             pending.egress);
         annotateApprovalReason(verdict, &asked);
         return asked;
@@ -847,7 +847,7 @@ AgentToolResult AgentFileToolEngine::deliverArchive(const Agent::ToolCall &call,
     if (verdict.action == AgentApprovalPolicy::Action::AskUser) {
         AgentToolResult asked = approvalRequired(
             pending, summary, preview, QString(),
-            QCoreApplication::translate("AgentFileToolEngine", "确认后只发送脱敏片段，不提供本会话的目录放行。"),
+            QCoreApplication::translate("AgentFileToolEngine", "确认后仅发送脱敏片段，不提供本会话的目录放行。"),
             pending.egress);
         annotateApprovalReason(verdict, &asked);
         return asked;
@@ -907,7 +907,7 @@ AgentToolResult AgentFileToolEngine::handleArtifactRead(const Agent::ToolCall &c
     if (verdict.action == AgentApprovalPolicy::Action::AskUser) {
         AgentToolResult asked = approvalRequired(
             pending, pending.summary, AgentRedaction::preview(egress.redactedContent, 4000), QString(),
-            QCoreApplication::translate("AgentFileToolEngine", "确认后只发送脱敏片段，不提供本会话的目录放行。"),
+            QCoreApplication::translate("AgentFileToolEngine", "确认后仅发送脱敏片段，不提供本会话的目录放行。"),
             pending.egress);
         annotateApprovalReason(verdict, &asked);
         return asked;
@@ -1002,7 +1002,7 @@ AgentToolResult AgentFileToolEngine::handleArtifactSearch(const Agent::ToolCall 
     if (verdict.action == AgentApprovalPolicy::Action::AskUser) {
         AgentToolResult asked = approvalRequired(
             pending, pending.summary, AgentRedaction::preview(egress.redactedContent, 4000), QString(),
-            QCoreApplication::translate("AgentFileToolEngine", "确认后只发送脱敏片段，不提供本会话的目录放行。"),
+            QCoreApplication::translate("AgentFileToolEngine", "确认后仅发送脱敏片段，不提供本会话的目录放行。"),
             pending.egress);
         annotateApprovalReason(verdict, &asked);
         return asked;

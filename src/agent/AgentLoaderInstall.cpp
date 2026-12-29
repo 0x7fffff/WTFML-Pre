@@ -201,7 +201,7 @@ bool setStaging(const QString &recordId, const QString &stagingDir, QString *pro
     Record record = load(recordId);
     if (record.id.isEmpty()) {
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("AgentLoaderInstall", "找不到这条安装记录。");
+            *problem = QCoreApplication::translate("AgentLoaderInstall", "找不到该安装记录。");
         }
         return false;
     }
@@ -215,7 +215,7 @@ bool setState(const QString &recordId, const QString &state, const QString &note
     Record record = load(recordId);
     if (record.id.isEmpty()) {
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("AgentLoaderInstall", "找不到这条安装记录。");
+            *problem = QCoreApplication::translate("AgentLoaderInstall", "找不到该安装记录。");
         }
         return false;
     }

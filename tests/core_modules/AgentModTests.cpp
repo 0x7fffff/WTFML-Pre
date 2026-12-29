@@ -502,7 +502,7 @@ public:
             info.projectId = id;
             if (info.source.isEmpty()) info.source = source;
             if (info.problem.isEmpty() && info.title.isEmpty() && info.slug.isEmpty()) {
-                info.problem = QStringLiteral("平台没有这个项目号");
+                info.problem = QStringLiteral("平台中没有该项目号");
             }
             infos.append(info);
         }

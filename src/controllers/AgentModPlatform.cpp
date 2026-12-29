@@ -225,7 +225,7 @@ LookupResult lookupModrinth(const LookupQuery &query) {
                     entry.requiredProjectIds.append(dependency.projectId);
                 }
             }
-            if (entry.projectId.isEmpty()) entry.problem = tr("Modrinth 没有这个哈希的项目号");
+            if (entry.projectId.isEmpty()) entry.problem = tr("Modrinth 中没有该哈希对应的项目号");
             result.entries.append(entry);
         }
     }
@@ -326,7 +326,7 @@ ProjectListResult lookupProjects(const ProjectQuery &query) {
         AgentModCompat::ProjectInfo missing;
         missing.projectId = id;
         missing.source = sourceKey;
-        missing.problem = tr("平台没有这个项目号");
+        missing.problem = tr("平台中没有该项目号");
         result.projects.append(missing);
     }
     return result;

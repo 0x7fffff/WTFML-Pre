@@ -516,7 +516,8 @@ void AgentModToolEngine::copyStagedIntoWorkspace(Run run) {
         }
         if (!sameModId) {
             finishWithError(run, Agent::ErrorKind::ToolError,
-                            QCoreApplication::translate("AgentModToolEngine", "工作区里已经有 %1，拒绝覆盖（已撤销本次复制的文件）。")
+                            QCoreApplication::translate("AgentModToolEngine",
+                                                       "工作区中已存在 %1，拒绝覆盖（已撤销本次复制的文件）。")
                                 .arg(target.fileName),
                             QStringLiteral("invalid_arguments"));
             return;
@@ -656,11 +657,11 @@ void AgentModToolEngine::copyStagedIntoWorkspace(Run run) {
                       .arg(skippedExisting.size());
     } else if (replaced.isEmpty()) {
         summary = skippedExisting.isEmpty()
-                      ? QCoreApplication::translate("AgentModToolEngine", "模组修复：%1 个文件已写进工作区")
+                      ? QCoreApplication::translate("AgentModToolEngine", "模组修复：%1 个文件已写入工作区")
                             .arg(copied.size())
                       : QCoreApplication::translate(
                             "AgentModToolEngine",
-                            "模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件")
+                            "模组修复：%1 个文件已写入工作区，跳过 %2 个已存在文件")
                             .arg(copied.size())
                             .arg(skippedExisting.size());
     } else {

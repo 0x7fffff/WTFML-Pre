@@ -399,7 +399,7 @@ AgentToolResult AgentLauncherTools::handleUpgradeInspect(const Agent::ToolCall &
         return errorResult(Agent::ErrorKind::ToolError,
                            QCoreApplication::translate(
                                "AgentLauncherTools",
-                               "升级目标「%1」不在候选里；去掉 targetId 看全部候选。")
+                               "升级目标「%1」不在候选中；省略 targetId 可查看全部候选。")
                                .arg(targetId),
                            QStringLiteral("not_found"));
     }

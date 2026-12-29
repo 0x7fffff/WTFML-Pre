@@ -277,7 +277,7 @@ bool AgentLauncherHostImpl::installResource(const QString &sessionId, const QStr
     if (lock.id != preview.plan.request.instanceId) {
         if (problem != nullptr) {
             *problem = QCoreApplication::translate("AgentLauncherHostImpl",
-                                                   "会话锁定的实例已经变了，请重新发起安装。");
+                                                   "会话锁定的实例已变更，请重新发起安装。");
         }
         if (errorCode != nullptr) *errorCode = QStringLiteral("no_instance");
         return false;
