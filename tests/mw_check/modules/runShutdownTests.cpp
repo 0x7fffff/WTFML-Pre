@@ -901,10 +901,16 @@ void runShutdownTests() {
                            "★ T43.8 B3：用户从运行面板停掉的（退出码 1）按正常退出记，不记成崩溃");
             }
 
+            // 这一局已经停了：关窗**不该**再问「仍有程序正在运行」。
+            // NOTE: 这里不能调 `answerNextPrompt(0)` —— 那是挂一个等提示的探针，20 秒等不到就红，
+            // 而且会活过这一小节，把后面 T45 / T46 自己的提示点掉（一次只跑一节的症状是"失败落在哪
+            // 一节取决于当时跑多快"）。
             g_modalTitle.clear();
-            answerNextPrompt(0);
             w.close();
             QApplication::processEvents();
+            check(!w.isVisible() && g_modalTitle.isEmpty(),
+                  "T43.8 那一局已经停了 ⇒ 关窗直接关掉，不弹「仍有程序正在运行」",
+                  g_modalTitle.isEmpty() ? QStringLiteral("没有弹") : g_modalTitle);
         }
         killProcess(pid);
         pumpUntil([pid] { return !processAlive(pid); }, 5000);
