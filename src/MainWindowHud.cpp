@@ -269,6 +269,10 @@ void MainWindow::setupGameAsk() {
         ItemIcons::load(ItemIcons::jarsFor(m_gameAsk->frontInstanceId()), itemIds, GameAskOverlay::kIconSize, this,
                         std::move(done));
     });
+    // 分步卡片的教程图片：模型只写编号，由智能体的挑图器下载（只放内存，不落盘）。
+    m_gameAsk->setPictureLoader([this](const QString &id, std::function<void(const QImage &, const QString &)> done) {
+        m_agentController->loadWebPicture(id, std::move(done));
+    });
     connect(m_launcherManager, &LauncherManager::gameStarted, this, [this](int sessionId) {
         const LauncherManager::GameSession game = m_launcherManager->session(sessionId);
         m_gameAsk->gameStarted(sessionId, game.processId, game.versionId);

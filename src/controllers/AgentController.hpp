@@ -40,6 +40,7 @@
 #include "AgentViewTypes.hpp"
 
 #include <QHash>
+#include <QImage>
 #include <QJsonObject>
 #include <QObject>
 #include <QPair>
@@ -51,6 +52,7 @@
 #include <optional>
 
 class AgentMcpPage;
+class AgentWebPictures;
 class AgentLaunchHost;
 class AgentTestLaunchToolEngine;
 class AgentRepairToolEngine;
@@ -228,6 +230,13 @@ public:
     QString gameConversationForTest(const QString &gameSessionKey) const {
         return m_gameSessions.value(gameSessionKey);
     }
+    /// 游戏卡片上的一张教程图片（#204）：编号是模型写出的 6 位十六进制，挑图时已登记。回调保证调一次，
+    /// 失败时给空图。走一条独立的网络传输：取消一轮提问会对联网工具那条调 `abortAll()`，不会把它掐掉。
+    void loadWebPicture(const QString &id,
+                        std::function<void(const QImage &image, const QString &site)> done);
+    /// 测试专用：卡片图片走的那条网络传输与联网工具那条（确认不是同一条，取消一轮提问不会掐掉取图）。
+    QtAgentWebTransport *pictureTransportForTest() const { return m_pictureTransport; }
+    QtAgentWebTransport *webTransportForTest() const { return m_webTransport; }
 
     // ---------- 装完之后（HUD 修复单 B） ----------
     /// 装完就启动那一段的结果写进对话（#1）：本地助手消息，落盘，下一轮随历史发给模型。
@@ -533,6 +542,9 @@ private:
     AgentMcpToolEngine *m_mcpTools = nullptr;
     QtAgentWebTransport *m_webTransport = nullptr;
     AgentWebTools *m_webTools = nullptr;
+    /// 游戏内卡片的教程图片（#204）：挑图、下载、解码；单独一条传输，和联网工具那条互不牵连。
+    AgentWebPictures *m_pictures = nullptr;
+    QtAgentWebTransport *m_pictureTransport = nullptr;
     AgentCommandTools *m_commandTools = nullptr;
     /// 「启动游戏」的 7 个工具（宿主由主窗口事后接上）。
     AgentPlayToolEngine *m_playTools = nullptr;

@@ -37,6 +37,7 @@
 #include "agent/AgentSkillToolEngine.hpp"
 #include "agent/AgentOperationReportTools.hpp"
 #include "agent/AgentToolDetailText.hpp"
+#include "agent/AgentWebPictures.hpp"
 #include "agent/McpTypes.hpp"
 
 #include "AgentMcpPage.hpp"
@@ -182,6 +183,11 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
     m_webTools = new AgentWebTools(
         m_webTransport, [this](QString *problem) { return toolContext(problem); }, this);
     m_webTools->setHistoryProvider([this] { return m_session.messages; });
+    // 游戏内卡片的教程图片（#204）：挑图、下载、解码。另起一条传输 —— 取消一轮提问会对
+    // 联网工具那条调 `abortAll()`，共用会把正在下的图一起掐掉。
+    m_pictureTransport = new QtAgentWebTransport(this);
+    m_pictures = new AgentWebPictures(m_pictureTransport, this);
+    m_webTools->setPictures(m_pictures);
     m_commandTools = new AgentCommandTools(
         [this](QString *problem) { return toolContext(problem); }, this);
     // 「启动游戏」（HUD 的 play 技能）：7 个工具只认宿主那张表，宿主由主窗口事后接上
@@ -508,6 +514,16 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
 
 AgentController::~AgentController() { shutdown(); }
 
+void AgentController::loadWebPicture(const QString &id,
+                                     std::function<void(const QImage &image, const QString &site)> done) {
+    // 已经 shutdown（挑图器删掉了）：照样回一次空图，调用方不用另外判。
+    if (m_pictures == nullptr) {
+        if (done) done(QImage(), QString());
+        return;
+    }
+    m_pictures->load(id, std::move(done));
+}
+
 
 void AgentController::wirePage() {
     if (m_page == nullptr) return;
@@ -725,6 +741,11 @@ void AgentController::shutdown() {
         m_mcpTools = nullptr;
         delete m_webTools;
         m_webTools = nullptr;
+        // 顺序要紧：`m_webTools` 在途的取图回调还会用 `m_pictures`，所以先删它，再删挑图器与它那条传输。
+        delete m_pictures;
+        m_pictures = nullptr;
+        delete m_pictureTransport;
+        m_pictureTransport = nullptr;
         delete m_commandTools;
         m_commandTools = nullptr;
         delete m_playTools;
