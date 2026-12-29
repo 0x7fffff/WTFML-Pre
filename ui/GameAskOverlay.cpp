@@ -42,7 +42,8 @@ constexpr qreal kCardWidth = 500.0;
 constexpr qreal kMinCardWidth = 260.0;  // 收窄到这里还放不下，就换一侧或摆到小方上下
 constexpr qreal kMaxWidthShare = 0.45;
 constexpr qreal kMaxBottomShare = 0.62;
-constexpr qreal kIdleOpacity = 0.75;
+constexpr qreal kIdleOpacity = 0.90;
+constexpr QColor kSummaryInk(228, 223, 255);  // 比主题的强调字浅一档：没有底，亮云前要和正文一样看得清
 constexpr QColor kPlate(28, 30, 40);    // 格子和键帽的底：没有边线，纯黑在夜里看不出格子在哪
 // 卡片和那一行的底。平时看不见，但不能写 0：分层窗口上全透明的像素鼠标会穿过去，悬停在字缝里抖、按钮要点中笔画。
 constexpr qreal kCardBack = 2.0 / 255;
@@ -732,7 +733,7 @@ private:
         if (!view.summary.isEmpty()) {
             // 结论和来源不限行：放不下时整段能滚。QTextLayout 只认 U+2028 换行。
             const QString summary = QString(view.summary).replace(QLatin1Char('\n'), QChar(QChar::LineSeparator));
-            lines(summary, font(kSummaryPx), m_t.accentInk, 0, 1.2);
+            lines(summary, font(kSummaryPx), kSummaryInk, 0, 1.2);
             y += 8 * u;
         }
         if (!view.title.isEmpty()) {
