@@ -123,12 +123,12 @@ void testFind() {
         // data-src 优先于占位 src；data-original、data-lazy-src 也认；相对地址与 // 开头都补全。
         const QString html = QStringLiteral(
             "<div>前置文字足够长</div>"
-            "<img src=\"placeholder.gif\" data-src=\"https://img.example/real.png\" width=\"640\" height=\"360\">"
-            "<img src=\"pics/a.png\" width=\"320\" height=\"180\">"
-            "<img src=\"//cdn.example/b.png\" width=\"320\" height=\"180\">"
-            "<img data-original=\"/c.png\" width=\"320\" height=\"180\">"
-            "<img data-lazy-src=\"d.png#frag\" width=\"320\" height=\"180\">"
-            "<img src=\"e.png?x=1#frag\" width=\"320\" height=\"180\">"
+            "<img src=\"placeholder.gif\" data-src=\"https://img.example/real.png\" width=\"640\" height=\"360\" alt=\"一\">"
+            "<img src=\"pics/a.png\" width=\"320\" height=\"180\" alt=\"二\">"
+            "<img src=\"//cdn.example/b.png\" width=\"320\" height=\"180\" alt=\"三\">"
+            "<img data-original=\"/c.png\" width=\"320\" height=\"180\" alt=\"四\">"
+            "<img data-lazy-src=\"d.png#frag\" width=\"320\" height=\"180\" alt=\"五\">"
+            "<img src=\"e.png?x=1#frag\" width=\"320\" height=\"180\" alt=\"六\">"
             "<div>后置文字</div>");
         const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, page);
         QStringList urls;
@@ -170,7 +170,7 @@ void testFind() {
             "<img src=\"https://img.example/short.png\" width=\"640\" height=\"119\">"
             "<img src=\"https://img.example/limit.png\" width=\"200\" height=\"120\">"
             "<img src=\"https://img.example/limit.png\" width=\"400\" height=\"300\">"
-            "<img src=\"https://img.example/good.png\" width=\"320\" height=\"180\">"
+            "<img src=\"https://img.example/good.png\" width=\"320\" height=\"180\" alt=\"好图\">"
             "<nav><img src=\"https://img.example/in-nav.png\" width=\"320\" height=\"180\"></nav>"
             "<script>var x='<img src=\"https://img.example/in-script.png\">';</script>"
             "<!-- <img src=\"https://img.example/in-comment.png\"> -->");
@@ -202,22 +202,21 @@ void testFind() {
         }
         {
             const QList<AgentWebPictures::Found> found = AgentWebPictures::find(
-                QStringLiteral("text one<div><img src=\"https://img.example/a.png\">"
+                QStringLiteral("text one<div><img src=\"https://img.example/a.png\" alt=\"甲\">"
                                "<img src=\"https://img.example/b.png\"></div>text two"),
                 local);
             check(found.size() == 2 &&
-                      found.constFirst().words == QStringLiteral("text one ▣ text two") &&
+                      found.constFirst().words == QStringLiteral("甲 | text one ▣ text two") &&
                       found.at(1).words == QStringLiteral("text one ▣ text two"),
                   "挑图：判不出哪一边时给两边加 ▣", found.value(0).words);
         }
         {
             const QString html = QStringLiteral(
                 "<html><head><title>铁傀儡农场</title></head><body>"
-                "<div>说明文字足够长足够长</div>"
-                "<img src=\"https://img.example/1.png\" alt=\"铁傀儡农场\">"
-                "<img src=\"https://img.example/2.png\" alt=\"第 3 张\">"
-                "<img src=\"https://img.example/3.png\" alt=\"真正的说明\">"
-                "<img src=\"https://img.example/4.png\" alt=\"\">"
+                "<div>说明文字足够长甲</div><img src=\"https://img.example/1.png\" alt=\"铁傀儡农场\">"
+                "<div>说明文字足够长乙</div><img src=\"https://img.example/2.png\" alt=\"第 3 张\">"
+                "<div>说明文字足够长丙</div><img src=\"https://img.example/3.png\" alt=\"真正的说明\">"
+                "<div>说明文字足够长丁</div><img src=\"https://img.example/4.png\" alt=\"\">"
                 "</body></html>");
             const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, local);
             check(found.size() == 4 &&
@@ -235,7 +234,7 @@ void testLimitsAndNumbering() {
     {
         QString html = QStringLiteral("<div>文字文字文字文字</div>");
         for (int i = 0; i < 20; ++i) {
-            html += QStringLiteral("<img src=\"https://img.example/p%1.png\" width=\"320\" height=\"180\">").arg(i);
+            html += QStringLiteral("<img src=\"https://img.example/p%1.png\" width=\"320\" height=\"180\" alt=\"图%1\">").arg(i);
         }
         const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, page);
         check(found.size() == 16, "挑图：每页最多 16 张", QString::number(found.size()));
@@ -258,7 +257,7 @@ void testLimitsAndNumbering() {
               "编号：同一网址在不同页编号不变");
         QStringList many;
         for (int i = 0; i < 8; ++i) {
-            many.append(QStringLiteral("<img src=\"https://img.example/q%1.png\" width=\"320\" height=\"180\">").arg(i));
+            many.append(QStringLiteral("<img src=\"https://img.example/q%1.png\" width=\"320\" height=\"180\" alt=\"图%1\">").arg(i));
         }
         check(pictures.list(many.join(QString()), page, 3).size() == 3, "编号：list 的 limit 生效");
     }
@@ -409,8 +408,8 @@ void testProbe() {
     const QUrl page(QStringLiteral("https://www.site.example/guide"));
     const QString html = QStringLiteral(
         "<div>文字文字文字文字</div>"
-        "<img src=\"https://img.example/small.png\" width=\"320\" height=\"180\">"
-        "<img src=\"https://img.example/good.png\" width=\"320\" height=\"180\">");
+        "<img src=\"https://img.example/small.png\" width=\"320\" height=\"180\" alt=\"小图\">"
+        "<img src=\"https://img.example/good.png\" width=\"320\" height=\"180\" alt=\"好图\">");
     const auto respond = [&](const AgentHttpRequest &request) {
         if (request.url.path() == QStringLiteral("/small.png")) return reply(200, small);
         if (request.url.path() == QStringLiteral("/good.png")) return reply(200, good);
@@ -476,6 +475,164 @@ void testProbe() {
     }
 }
 
+void testSideFallbacks() {
+    const QUrl local(QStringLiteral("https://site.example/p"));
+    {
+        // 依据一：图在 <figure> 里、带 <figcaption>，说明就用它（旧规则对这张页判不出）。
+        const QString html = QStringLiteral(
+            "text one<div>"
+            "<figure><img src=\"https://img.example/a.png\" width=\"320\" height=\"180\" alt=\"\">"
+            "<figcaption>图注甲</figcaption></figure>"
+            "<figure><img src=\"https://img.example/b.png\" width=\"320\" height=\"180\" alt=\"\">"
+            "<figcaption>图注乙</figcaption></figure>"
+            "</div>text two");
+        const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, local);
+        check(found.size() == 2 && found.constFirst().words == QStringLiteral("图注甲") &&
+                  found.at(1).words == QStringLiteral("图注乙"),
+              "挑图：判不出时，<figure> 里带 <figcaption> 的用图注",
+              found.isEmpty() ? QString() : found.constFirst().words);
+    }
+    {
+        // 依据一不参与整页判断：带图注的这张不算进指向词，另一张仍按指向词归前面。
+        const QString html = QStringLiteral(
+            "text one<div>"
+            "<figure><img src=\"https://img.example/a.png\" width=\"320\" height=\"180\">"
+            "<figcaption>图注甲</figcaption></figure>"
+            "<div>第一步，先摆石头，如下图。<div><img src=\"https://img.example/b.png\" width=\"320\" height=\"180\"></div>后面的文字足够长</div>"
+            "<div>第二步，再放水，如下图。<div><img src=\"https://img.example/c.png\" width=\"320\" height=\"180\"></div>后面的文字，再长一点</div>"
+            "</div>text two");
+        const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, local);
+        check(found.size() == 3 && found.constFirst().words == QStringLiteral("图注甲") &&
+                  found.at(1).words.contains(QStringLiteral("如下图")) &&
+                  found.at(2).words.contains(QStringLiteral("如下图")),
+              "挑图：带图注的图不参与整页判断，其余按指向词归前面",
+              found.value(0).words + QStringLiteral(" / ") + found.value(1).words);
+    }
+    {
+        // 依据二：图前一句有「下图 / 如下」，整页至少 2 张、没有相反证据 → 归前面。
+        const QString html = QStringLiteral(
+            "<div>第 1 步，先摆石头，如下图。<div><img src=\"https://img.example/a.png\" width=\"320\" height=\"180\"></div>后面的文字足够长一</div>"
+            "<div>第 2 步，再放水，如下图。<div><img src=\"https://img.example/b.png\" width=\"320\" height=\"180\"></div>后面的文字足够长二</div>");
+        const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, local);
+        check(found.size() == 2 && found.constFirst().words.contains(QStringLiteral("如下图")) &&
+                  found.at(1).words.contains(QStringLiteral("如下图")) &&
+                  !found.constFirst().words.contains(QStringLiteral("▣")),
+              "挑图：图前一句写着「如下图」的页归前面",
+              found.isEmpty() ? QString() : found.constFirst().words);
+    }
+    {
+        // 依据二：图后一句写着「上图」「above」的，任务书里也算归前面。
+        const QString html = QStringLiteral(
+            "<div>前面的文字足够长一<div><img src=\"https://img.example/a.png\" width=\"320\" height=\"180\"></div>上图是刚摆好的样子。</div>"
+            "<div>前面的文字足够长二<div><img src=\"https://img.example/b.png\" width=\"320\" height=\"180\"></div>above is what we just built.</div>");
+        const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, local);
+        check(found.size() == 2 && found.constFirst().words.contains(QStringLiteral("前面的文字足够长一")) &&
+                  found.at(1).words.contains(QStringLiteral("前面的文字足够长二")) &&
+                  !found.constFirst().words.contains(QStringLiteral("▣")),
+              "挑图：图后一句写着「上图」的页归前面",
+              found.isEmpty() ? QString() : found.constFirst().words);
+    }
+    {
+        // 只写「如图」的不算；写成「如图朝向」也仍然不算，仍给两边。
+        const QString html = QStringLiteral(
+            "<div>第 1 步，按如图摆放。<div><img src=\"https://img.example/a.png\" width=\"320\" height=\"180\"></div>后面的文字足够长一</div>"
+            "<div>第 2 步，中间坑的末端放两个如图朝向的漏斗。<div><img src=\"https://img.example/b.png\" width=\"320\" height=\"180\"></div>后面的文字足够长二</div>");
+        const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, local);
+        check(found.size() == 2 && found.constFirst().words.contains(QStringLiteral("▣")) &&
+                  found.at(1).words.contains(QStringLiteral("▣")),
+              "挑图：只写「如图」不算指向词，仍给两边",
+              found.isEmpty() ? QString() : found.constFirst().words);
+    }
+    {
+        // 指向词有相反证据（几张说前面、几张说后面）时不给结论，仍给两边。
+        const QString html = QStringLiteral(
+            "<div>第 1 步，如下图。<div><img src=\"https://img.example/a.png\" width=\"320\" height=\"180\"></div>后面的文字足够长一</div>"
+            "<div>第 2 步，如下图。<div><img src=\"https://img.example/b.png\" width=\"320\" height=\"180\"></div>后面的文字足够长二</div>"
+            "<div>第 3 步，上图在下面。<div><img src=\"https://img.example/c.png\" width=\"320\" height=\"180\"></div>后面的文字足够长三</div>"
+            "<div>第 4 步，上图在上面。<div><img src=\"https://img.example/d.png\" width=\"320\" height=\"180\"></div>后面的文字足够长四</div>");
+        const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, local);
+        check(found.size() == 4 && found.constFirst().words.contains(QStringLiteral("▣")),
+              "挑图：指向词证据互相矛盾时仍给两边", found.isEmpty() ? QString() : found.constFirst().words);
+    }
+    {
+        // 依据三：图紧跟在小标题后面 → 归后面；至少 2 张、至少是另一边的两倍。
+        const QString html = QStringLiteral(
+            "<h2>小标题一</h2><div><img src=\"https://img.example/a.png\" width=\"320\" height=\"180\"></div><div>后面的文字足够长一</div>"
+            "<h2>小标题二</h2><div><img src=\"https://img.example/b.png\" width=\"320\" height=\"180\"></div><div>后面的文字足够长二</div>");
+        const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, local);
+        check(found.size() == 2 &&
+                  found.constFirst().words.startsWith(QStringLiteral("后面的文字足够长一")) &&
+                  found.at(1).words.startsWith(QStringLiteral("后面的文字足够长二")) &&
+                  !found.constFirst().words.contains(QStringLiteral("▣")),
+              "挑图：图紧跟在小标题后面的页归后面",
+              found.isEmpty() ? QString() : found.constFirst().words);
+    }
+    {
+        // 依据三：图后面紧接着下一个小标题 → 归前面。
+        const QString html = QStringLiteral(
+            "<div>前面的文字足够长一</div><div><img src=\"https://img.example/a.png\" width=\"320\" height=\"180\"></div><h2>小标题甲</h2><div>后面的文字足够长甲</div>"
+            "<div>前面的文字足够长二</div><div><img src=\"https://img.example/b.png\" width=\"320\" height=\"180\"></div><h2>小标题乙</h2><div>后面的文字足够长乙</div>");
+        const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, local);
+        check(found.size() == 2 &&
+                  found.constFirst().words.endsWith(QStringLiteral("前面的文字足够长一")) &&
+                  found.at(1).words.endsWith(QStringLiteral("前面的文字足够长二")) &&
+                  !found.constFirst().words.contains(QStringLiteral("▣")),
+              "挑图：图后面紧接着下一个小标题的页归前面",
+              found.isEmpty() ? QString() : found.constFirst().words);
+    }
+    {
+        // 小标题证据一边各半（不是两倍）时不给结论，仍给两边。
+        const QString html = QStringLiteral(
+            "<h2>小标题一</h2><div><img src=\"https://img.example/a.png\" width=\"320\" height=\"180\"></div><div>后面的文字足够长一</div>"
+            "<h2>小标题二</h2><div><img src=\"https://img.example/b.png\" width=\"320\" height=\"180\"></div><div>后面的文字足够长二</div>"
+            "<div>前面的文字足够长三</div><div><img src=\"https://img.example/c.png\" width=\"320\" height=\"180\"></div><h2>小标题丙</h2><div>后面的文字足够长丙</div>"
+            "<div>前面的文字足够长四</div><div><img src=\"https://img.example/d.png\" width=\"320\" height=\"180\"></div><h2>小标题丁</h2><div>后面的文字足够长丁</div>");
+        const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, local);
+        check(found.size() == 4 && found.constFirst().words.contains(QStringLiteral("▣")),
+              "挑图：小标题证据两边扯平时仍给两边", found.isEmpty() ? QString() : found.constFirst().words);
+    }
+    {
+        // 原来判得出的网页，结果一个字不许变（哪怕图前那句写着「如下图」）。
+        const QString html = QStringLiteral(
+            "<div>第一步，如下图。</div><div><img src=\"https://img.example/a.png\" width=\"320\" height=\"180\"></div>后面的文字足够长甲"
+            "<div>第二步，如下图。</div><div><img src=\"https://img.example/b.png\" width=\"320\" height=\"180\"></div>后面的文字足够长乙");
+        const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, local);
+        check(found.size() == 2 &&
+                  found.constFirst().words.startsWith(QStringLiteral("后面的文字足够长甲")) &&
+                  found.at(1).words.startsWith(QStringLiteral("后面的文字足够长乙")) &&
+                  !found.constFirst().words.startsWith(QStringLiteral("第一步")),
+              "挑图：原来判得出的网页结果不变", found.isEmpty() ? QString() : found.constFirst().words);
+    }
+    {
+        // 同一页里说明一模一样的几张图只留最后一张，留下的按它自己的先后。
+        const QString html = QStringLiteral(
+            "<div>文字足够长的说明</div>"
+            "<img src=\"https://img.example/a.png\" width=\"320\" height=\"180\">"
+            "<img src=\"https://img.example/b.png\" width=\"320\" height=\"180\">"
+            "<img src=\"https://img.example/c.png\" width=\"320\" height=\"180\">"
+            "<div>后面的文字足够长</div>");
+        const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, local);
+        check(found.size() == 1 &&
+                  found.constFirst().url.toString() == QStringLiteral("https://img.example/c.png"),
+              "挑图：说明一模一样的几张图只留最后一张",
+              found.isEmpty() ? QString() : found.constFirst().url.toString());
+    }
+    {
+        const QString html = QStringLiteral(
+            "<div>前面文字足够长</div>"
+            "<img src=\"https://img.example/a.png\" width=\"320\" height=\"180\" alt=\"甲\">"
+            "<img src=\"https://img.example/b.png\" width=\"320\" height=\"180\" alt=\"乙\">"
+            "<img src=\"https://img.example/c.png\" width=\"320\" height=\"180\" alt=\"甲\">"
+            "<div>后面文字足够长</div>");
+        const QList<AgentWebPictures::Found> found = AgentWebPictures::find(html, local);
+        check(found.size() == 2 &&
+                  found.constFirst().url.toString() == QStringLiteral("https://img.example/b.png") &&
+                  found.at(1).url.toString() == QStringLiteral("https://img.example/c.png"),
+              "挑图：重复的图删掉后按留下来的位置先后排",
+              found.isEmpty() ? QString() : found.constFirst().url.toString());
+    }
+}
+
 }  // namespace
 
 void runAgentWebPicturesTests() {
@@ -484,4 +641,5 @@ void runAgentWebPicturesTests() {
     testFindPerformance();
     testDownload();
     testProbe();
+    testSideFallbacks();
 }

@@ -1,6 +1,6 @@
 id: in-game
 when: A message carries the `In-game context` line from the running game; answer only, change nothing.
-version: 6
+version: 7
 
 The player is playing right now and asked this from inside the game. This skill applies only to messages that carry the `In-game context` line; when the player has quit the game and carries on in the launcher, the answer-only rule does not apply.
 
@@ -14,7 +14,7 @@ Answer only: do not install, remove, or change anything, and do not open launche
    When `complete` is false, tell the player that the server did not provide every recipe, so that recipe may differ from the server.
    A recipe with `source: "default"` is the game's built-in one, not the server's: tell the player that the server may have changed it.
    Potions, tipped arrows and enchanted books each share one item id: `game.items` cannot find "Potion of Strength", and an empty `game.recipes` for them does not mean they cannot be made. Look brewing up through an ingredient with mode `use`, such as `minecraft:nether_wart` (needs JEI).
-   For something to build or place (a farm, a machine, a structure), read three tutorial pages with `web.fetch` and `images: true`, in one call; pick written guides with pictures, not video or 3D-viewer pages, which list none, and not minecraft.wiki, which cannot be read. Each page then lists its pictures as `id | the words it goes with`; where that is unclear, the words on both sides, with `▣` for the picture.
+   For something to build or place (a farm, a machine, a structure), read three tutorial pages with `web.fetch` and `images: true`, in one call; pick written guides with pictures, not video or 3D-viewer pages, which list none, and not minecraft.wiki, which cannot be read. Each page then lists its pictures as `id | the words it goes with`; where that is unclear, the words on both sides, with `▣` for the picture. On such a page every picture sits on the same side of its words: settle which side from the first few pictures, then keep to it for the whole page.
    Check the game before anything else. What the game cannot answer, look up with `web.search`, with the version and loader in the query. When the web does not answer either, say so in one sentence; never guess ids, recipe shapes or counts. One exception: vanilla brewing and enchanting may then be answered from common knowledge, saying so in the last line.
 2. Write the answer in the player's language:
    - first line: one sentence of conclusion;

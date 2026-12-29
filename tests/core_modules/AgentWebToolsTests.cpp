@@ -1152,9 +1152,10 @@ void testFetchPictures() {
             urls.append(url);
             QString pageHtml = QStringLiteral("<div>step words here</div>");
             for (int i = 0; i < 16; ++i) {
-                pageHtml += QStringLiteral("<img src=\"https://img.example/p%1-%2.png\" width=\"320\" height=\"180\">")
+                pageHtml += QStringLiteral("<img src=\"https://img.example/p%1-%2.png\" width=\"320\" height=\"180\" alt=\"图%3\">")
                                 .arg(p)
-                                .arg(i);
+                                .arg(i)
+                                .arg(p * 100 + i);
             }
             pagesByPath.insert(QStringLiteral("/p%1").arg(p), pageHtml);
         }

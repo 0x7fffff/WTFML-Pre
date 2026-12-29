@@ -485,6 +485,172 @@ bool isOrdinalAlt(const QString &alt) {
     return false;
 }
 
+/// 这个标签是不是叫 @p literal（按 ASCII 不分大小写），可同时给出是开还是闭标签。
+bool tagIsNamed(QStringView tag, const char *literal, bool *closing = nullptr) {
+    if (tag.size() < 3 || tag.at(0) != u'<') return false;
+    int i = 1;
+    bool isClose = false;
+    if (i < tag.size() && tag.at(i) == u'/') {
+        isClose = true;
+        ++i;
+    }
+    while (i < tag.size() && tag.at(i).isSpace()) ++i;
+    const int nameStart = i;
+    while (i < tag.size() && (tag.at(i).isLetterOrNumber() || tag.at(i) == u'_')) ++i;
+    if (!tagNameIs(tag.mid(nameStart, i - nameStart), literal)) return false;
+    if (closing != nullptr) *closing = isClose;
+    return true;
+}
+
+/// 标题标签 `<h1>`…`<h6>` 的级别（1..6）；不是标题是 0。
+int headingTagLevel(QStringView tag, bool *closing) {
+    if (closing != nullptr) *closing = false;
+    if (tag.size() < 3 || tag.at(0) != u'<') return 0;
+    int i = 1;
+    if (i < tag.size() && tag.at(i) == u'/') {
+        if (closing != nullptr) *closing = true;
+        ++i;
+    }
+    if (i + 1 >= tag.size()) return 0;
+    if (tag.at(i) != u'h' && tag.at(i) != u'H') return 0;
+    const QChar digit = tag.at(i + 1);
+    if (digit < u'1' || digit > u'6') return 0;
+    const QChar after = i + 2 < tag.size() ? tag.at(i + 2) : u'>';
+    if (after != u'>' && !after.isSpace() && after != u'/') return 0;
+    return digit.unicode() - '0';
+}
+
+/// 包住第 @p tokenIndex 个 token 的 `<figure>` 里第一段 `<figcaption>` 的文字；没有是空串。
+QString figureCaptionAt(const QList<Token> &tokens, QStringView clean, int tokenIndex) {
+    int open = -1;
+    int depth = 0;
+    for (int i = tokenIndex - 1; i >= 0; --i) {
+        if (!tokens.at(i).tag) continue;
+        const QStringView tag = clean.mid(tokens.at(i).start, tokens.at(i).end - tokens.at(i).start);
+        bool closing = false;
+        if (!tagIsNamed(tag, "figure", &closing)) continue;
+        if (closing) {
+            ++depth;
+        } else {
+            if (depth == 0) {
+                open = i;
+                break;
+            }
+            --depth;
+        }
+    }
+    if (open < 0) return {};
+    int close = -1;
+    depth = 0;
+    for (int i = open + 1; i < tokens.size(); ++i) {
+        if (!tokens.at(i).tag) continue;
+        const QStringView tag = clean.mid(tokens.at(i).start, tokens.at(i).end - tokens.at(i).start);
+        bool closing = false;
+        if (!tagIsNamed(tag, "figure", &closing)) continue;
+        if (closing) {
+            if (depth == 0) {
+                close = i;
+                break;
+            }
+            --depth;
+        } else {
+            ++depth;
+        }
+    }
+    if (close < 0) return {};
+    for (int i = open + 1; i < close; ++i) {
+        if (!tokens.at(i).tag) continue;
+        const QStringView tag = clean.mid(tokens.at(i).start, tokens.at(i).end - tokens.at(i).start);
+        bool closing = false;
+        if (tagIsNamed(tag, "figcaption", &closing)) {
+            if (closing) continue;
+            const int contentStart = tokens.at(i).end;
+            int j = i + 1;
+            for (; j < close; ++j) {
+                if (!tokens.at(j).tag) continue;
+                const QStringView inner =
+                    clean.mid(tokens.at(j).start, tokens.at(j).end - tokens.at(j).start);
+                bool innerClose = false;
+                if (tagIsNamed(inner, "figcaption", &innerClose) && innerClose) break;
+            }
+            if (j >= close) return {};
+            const QString text = plainText(clean.mid(contentStart, tokens.at(j).start - contentStart));
+            if (!text.isEmpty()) return text.left(80);
+            return {};
+        }
+    }
+    return {};
+}
+
+/// 一句的结尾标点（中英文句号、叹号、问号）。
+bool isSentenceEnd(QChar ch) {
+    const ushort c = ch.unicode();
+    return c == 0x3002 || c == 0xFF01 || c == 0xFF1F || c == 0xFF0E || ch == QLatin1Char('.') ||
+           ch == QLatin1Char('!') || ch == QLatin1Char('?');
+}
+
+/// 图前面紧挨着的那一句（从最近一个句末标点之后开始，最多取末尾 240 字）。
+QString lastSentenceBefore(const QString &text, qsizetype at) {
+    const QString tail = text.left(at).trimmed();
+    int i = int(tail.size()) - 1;
+    while (i >= 0 && isSentenceEnd(tail.at(i))) --i;
+    while (i >= 0 && !isSentenceEnd(tail.at(i))) --i;
+    QString sentence = tail.mid(i + 1).trimmed();
+    if (sentence.size() > 240) sentence = sentence.right(240);
+    return sentence;
+}
+
+/// 图后面紧挨着的那一句（到最近一个句末标点为止，最多取开头 240 字）。
+QString firstSentenceAfter(const QString &text, qsizetype at) {
+    QString sentence = text.mid(at).trimmed();
+    int i = 0;
+    while (i < sentence.size() && !isSentenceEnd(sentence.at(i))) ++i;
+    if (i < sentence.size()) ++i;
+    sentence = sentence.left(i).trimmed();
+    if (sentence.size() > 240) sentence = sentence.left(240);
+    return sentence;
+}
+
+/// 指向图下方的说法：文字在前、图在后面。
+const QStringList &belowPointers() {
+    static const QStringList words{
+        QStringLiteral("下图"), QStringLiteral("如下"),  // i18n-ignore: 网页里的指向词，不是界面文案
+        QStringLiteral("下写真"), QStringLiteral("下の画像"),  // i18n-ignore: 网页里的指向词
+        QStringLiteral("下図"), QStringLiteral("下の写真"),    // i18n-ignore: 网页里的指向词
+        QStringLiteral("below")};
+    return words;
+}
+
+/// 指向图上方的说法：图在前、文字在后面。
+const QStringList &abovePointers() {
+    static const QStringList words{
+        QStringLiteral("上图"), QStringLiteral("上の画像"),  // i18n-ignore: 网页里的指向词
+        QStringLiteral("above")};
+    return words;
+}
+
+bool mentionsAny(const QString &text, const QStringList &words) {
+    for (const QString &word : words) {
+        if (text.contains(word, Qt::CaseInsensitive)) return true;
+    }
+    return false;
+}
+
+/// 图紧挨着的上一个/下一个有内容的 token 是不是小标题里的文字（@p direction 为 -1 往前、+1 往后）。
+bool adjacentToHeading(const QList<Token> &tokens, const QVector<bool> &textInHeading,
+                       QStringView clean, int tokenIndex, int direction) {
+    for (int j = tokenIndex + direction; j >= 0 && j < tokens.size(); j += direction) {
+        const Token &token = tokens.at(j);
+        if (!token.tag) {
+            if (plainText(clean.mid(token.start, token.end - token.start)).isEmpty()) continue;
+            return textInHeading.at(j);
+        }
+        const QStringView tag = clean.mid(token.start, token.end - token.start);
+        if (isImgTag(tag)) return false;
+    }
+    return false;
+}
+
 bool startsWithMarkup(const QByteArray &body) {
     for (const char c : body) {
         if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v') continue;
@@ -667,17 +833,69 @@ QList<AgentWebPictures::Found> AgentWebPictures::find(const QString &html, const
     if (beforeCount * 3 >= total * 2) side = -1;
     else if (afterCount * 3 >= total * 2) side = 1;
 
+    // 原来判得出的网页（side != 0）结果不变。判不出时按顺序再看三样，先有结论的算：
+    // <figcaption>、「下图 / 上图」这类指向词、图与小标题挨着；都没有结论才两边都给。
+    QHash<int, QString> captions;  // candidates 下标 → figcaption 文字（这些图不参与整页判断）
+    if (side == 0) {
+        QVector<bool> textInHeading(tokens.size(), false);
+        int headingLevel = 0;
+        for (int i = 0; i < tokens.size(); ++i) {
+            const Token &token = tokens.at(i);
+            if (!token.tag) {
+                textInHeading[i] = headingLevel > 0;
+                continue;
+            }
+            const QStringView tag = view.mid(token.start, token.end - token.start);
+            bool closing = false;
+            const int level = headingTagLevel(tag, &closing);
+            if (level > 0) headingLevel = closing ? 0 : level;
+        }
+        const int candidateCount = int(candidates.size());
+        for (int i = 0; i < candidateCount; ++i) {
+            const QString caption = figureCaptionAt(tokens, view, candidates.at(i).tokenIndex);
+            if (!caption.isEmpty()) captions.insert(i, caption);
+        }
+        int pointerBefore = 0;
+        int pointerAfter = 0;
+        int headingBefore = 0;
+        int headingAfter = 0;
+        for (int i = 0; i < candidateCount; ++i) {
+            if (captions.contains(i)) continue;  // 带 figcaption 的图不参与整页判断
+            const qsizetype at = candidates.at(i).at;
+            const QString previous = lastSentenceBefore(text, at);
+            const QString next = firstSentenceAfter(text, at);
+            if (mentionsAny(previous, belowPointers()) || mentionsAny(next, abovePointers())) {
+                ++pointerBefore;
+            }
+            // 相反的证据：图前那句指着上面那张图（写着「上图」「above」），说明它说的不是这张图。
+            if (mentionsAny(previous, abovePointers())) ++pointerAfter;
+            const int tokenIndex = candidates.at(i).tokenIndex;
+            if (adjacentToHeading(tokens, textInHeading, view, tokenIndex, -1)) ++headingAfter;
+            if (adjacentToHeading(tokens, textInHeading, view, tokenIndex, 1)) ++headingBefore;
+        }
+        if (pointerBefore >= 2 && pointerAfter == 0) {
+            side = -1;  // 归前面：说明取图前面的那句话
+        } else if (headingAfter >= 2 && headingAfter >= 2 * headingBefore) {
+            side = 1;  // 图紧跟在小标题后面：归后面
+        } else if (headingBefore >= 2 && headingBefore >= 2 * headingAfter) {
+            side = -1;  // 图后面紧接着下一个小标题：归前面
+        }
+    }
+
     const QString pageTitle = pageTitleOf(html);
     QList<Found> found;
     found.reserve(candidates.size());
-    for (const Candidate &candidate : candidates) {
+    for (int i = 0; i < int(candidates.size()); ++i) {
+        const Candidate &candidate = candidates.at(i);
         const qsizetype at = candidate.at;
         const qsizetype start = qMax<qsizetype>(0, at - 300);
         const QString beforeWindow =
             text.mid(start, at - start).simplified();
         const QString afterWindow = text.mid(at, 300).simplified();
         QString words;
-        if (side < 0) {
+        if (captions.contains(i)) {
+            words = captions.value(i);
+        } else if (side < 0) {
             words = beforeWindow.right(80);
         } else if (side > 0) {
             words = afterWindow.left(80);
@@ -688,10 +906,20 @@ QList<AgentWebPictures::Found> AgentWebPictures::find(const QString &html, const
         if (!alt.isEmpty() && (isOrdinalAlt(alt) || (!pageTitle.isEmpty() && alt == pageTitle))) {
             alt.clear();
         }
-        if (!alt.isEmpty()) words = alt + QStringLiteral(" | ") + words;
+        if (!alt.isEmpty() && !captions.contains(i)) words = alt + QStringLiteral(" | ") + words;
         found.append(Found{candidate.url, words});
     }
-    return found;
+    // 同一页里说明一模一样的几张图只留最后一张；留下的按它自己的先后。
+    QList<Found> kept;
+    kept.reserve(found.size());
+    QSet<QString> keptWords;
+    for (int i = int(found.size()) - 1; i >= 0; --i) {
+        const Found &item = found.at(i);
+        if (keptWords.contains(item.words)) continue;
+        keptWords.insert(item.words);
+        kept.prepend(item);
+    }
+    return kept;
 }
 
 QStringList AgentWebPictures::list(const QString &html, const QUrl &page, int limit) {
