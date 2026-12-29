@@ -350,6 +350,7 @@ inline void runShots(QApplication &app, MainWindow &window, const QString &backg
     s.take("pack", "02-小方-思考", mood(Mood::Thinking, QStringLiteral("查游戏里的配方…")));
     thinkStrip(s, mood(Mood::Thinking, {}));
     s.take("dark", "03-小方-出错", mood(Mood::Failed, QStringLiteral("网络连接超时，请稍候再试。")));
+    s.take("snow", "03b-小方-出错-雪地", mood(Mood::Failed, QStringLiteral("网络连接超时，请稍候再试。")));
     s.take("snow", "04-小方-等确认", mood(Mood::Confirm, QStringLiteral("需要确认，请按 Esc 后点击小方")));
     s.take("day", "05-卡片-第1步带结论", stepView(0));
     s.take("pack", "06-卡片-合成表-有图标", stepView(1));
