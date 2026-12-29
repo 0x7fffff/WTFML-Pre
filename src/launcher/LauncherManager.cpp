@@ -1977,10 +1977,13 @@ void LauncherManager::pollAdoptedSessions() {
             continue;
         }
         DWORD code = 0;
-        GetExitCodeProcess(static_cast<HANDLE>(it->adoptedHandle), &code);
+        const bool haveCode = GetExitCodeProcess(static_cast<HANDLE>(it->adoptedHandle), &code) != 0;
         const QString displayName = it->info.displayName;
+        const qint64 startedAtMs = it->info.startedAtMs;
         discardSession(sessionId);  // 账上那条记录跟着删
-        emit adoptedSessionFinished(sessionId, displayName, int(code));
+        // 启动时刻随信号带出去：那一份已经从表里摘掉了，界面拿它去「上一次启动」那本账上
+        // 把这一笔的结局与时长写下来。退出码读不到时按「未知」（-1）记，不编一个 0 出来。
+        emit adoptedSessionFinished(sessionId, displayName, haveCode ? int(code) : -1, startedAtMs);
     }
     bool anyAdopted = false;
     for (auto it = m_sessions.constBegin(); it != m_sessions.constEnd(); ++it) {

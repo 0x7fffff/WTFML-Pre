@@ -527,9 +527,24 @@ void GameSessionController::openGameLogForSession(int sessionId) {
     window->activateWindow();
 }
 
-void GameSessionController::onAdoptedSessionFinished(int sessionId) {
+void GameSessionController::onAdoptedSessionFinished(int sessionId, int exitCode, qint64 startedAtMs) {
     // 用户从运行面板停过它的话，那一笔没人来收（onGameFinished 才收）：在这里补上。
-    m_userStoppedSessions.remove(sessionId);
+    const bool userStopped = m_userStoppedSessions.remove(sessionId);
+    // ---------- 这一趟的结局写回「上一次启动」那本账 ----------
+    //
+    // 接回来的那一局不走 onGameFinished()（没有输出管道、没有启动事实），这一笔只能在这里收：
+    // 不收的话主页那张卡会一直写着「还在玩」。认的还是**启动时刻**那一把钥匙（同 onGameFinished），
+    // 而会话这会儿已经从 LauncherManager 的表里摘掉了 —— 所以启动时刻随信号带过来。
+    //
+    // 判据只有退出码这一位（接回来的会话没有 QProcess 的 CrashExit）：退出码读不到是 -1，
+    // 那时按现状记「未知」、不判成崩溃；用户自己从运行面板停掉的不算异常（与 onGameFinished 同口径）。
+    // 游玩时长由 recordFinish() 按「启动时刻 → 此刻」算（`durationMs = -1`）：接回来的那一局
+    // 前半段不在这个办法里计时，但时间差是完整的。
+    const bool abnormalExit = !userStopped && exitCode >= 0 &&
+                              GameExitDiagnosis::isAbnormal(exitCode, /*crashed=*/false);
+    m_launchHistory->recordFinish(
+        startedAtMs, LaunchHistoryController::resultFor(abnormalExit, /*neverStarted=*/false),
+        QDateTime::currentMSecsSinceEpoch(), /*durationMs=*/-1, exitCode);
     m_host.updateInstanceTreeRunState();
     m_host.updateBottomBar();
 }

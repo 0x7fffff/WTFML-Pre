@@ -700,11 +700,14 @@ void runShutdownTests() {
         QFile::remove(AppPaths::gameSessionRecordsPath());
     }
 
-    // ---------- ⑧ 会话账记着这一局的对话（B2）----------
+    // ---------- ⑧ 会话账记着这一局的对话；接回来的那一局退出后「上一次启动」记一笔结局 ----------
     //
-    // 这一局在游戏里提问用的是哪条对话记在会话账的 `agentConversation` 一栏（**明文**，
-    // 对话 id 不是密钥）；一次游戏里换过对话就记最新的那一条。重开启动器接回这一局之后
-    // 按它接着用同一条对话（`MainWindow::restoreGameAsk()` 把 id 还给 `AgentController`）。
+    // B2：这一局在游戏里提问用的是哪条对话记在会话账的 `agentConversation` 一栏（**明文**，
+    //     对话 id 不是密钥）；一次游戏里换过对话就记最新的那一条。重开启动器接回这一局之后
+    //     按它接着用同一条对话（`MainWindow::restoreGameAsk()` 把 id 还给 `AgentController`）。
+    // B3：接回来的那一局不走 `GameSessionController::onGameFinished()`，「上一次启动」那本账上
+    //     那条一直写着"还在玩"（主页那张卡就此一直写「游玩中」）—— 退出时按**当初的启动时刻**
+    //     把结局与时长补上；用户从运行面板停掉的按正常退出记（退出码照实记，不编）。
     {
         quint16 recordedPort = 0;
         {
@@ -755,7 +758,9 @@ void runShutdownTests() {
                 startedAtMs = game.startedAtMs;
                 check(session > 0 && pid > 0 && startedAtMs > 0, "T43.8 前提：那一局起来了",
                       QStringLiteral("会话 %1 / PID %2").arg(session).arg(pid));
-
+                // 启动那一刻记进「上一次启动」那一条（`result` = 还在玩），退出时由 B3 那一笔写结局。
+                history->recordStart(idV, historyName, QStringLiteral("offline:acct"),
+                                     QuickPlay::Target(), startedAtMs);
                 const bool firstWritten = manager->rememberAgentConversation(session, firstConversation);
                 check(firstWritten && ledgerField(pid, QStringLiteral("agentConversation")) ==
                                           firstConversation,
@@ -792,12 +797,13 @@ void runShutdownTests() {
         }
         check(pid > 0 && processAlive(pid), "T43.8 关掉启动器之后那一局还在跑");
 
-        // 重开启动器：对话 id 读得回来，也装回了智能体。
+        // 重开启动器：对话 id 读得回来，也装回了智能体；这一局停掉之后账上那条写下结局与时长。
         {
             MainWindow w;
             w.show();
             QApplication::processEvents();
             LauncherManager *manager = w.findChild<LauncherManager *>();
+            LaunchHistoryController *history = w.findChild<LaunchHistoryController *>();
             const QList<LauncherManager::GameSession> games =
                 manager != nullptr ? manager->runningGames() : QList<LauncherManager::GameSession>();
             const int sessionId = games.isEmpty() ? 0 : games.constFirst().sessionId;
@@ -815,6 +821,42 @@ void runShutdownTests() {
                   agent != nullptr
                       ? agent->gameConversationForTest(GameBridge::sessionKey(sessionId)) : QString());
 
+            const auto findRecord = [history](qint64 at) {
+                const QList<LaunchHistory::Record> records =
+                    history != nullptr ? history->records() : QList<LaunchHistory::Record>();
+                for (const LaunchHistory::Record &record : records) {
+                    if (record.startedAt.toMSecsSinceEpoch() == at) return record;
+                }
+                return LaunchHistory::Record();
+            };
+            check(history != nullptr && findRecord(startedAtMs).isValid() &&
+                      findRecord(startedAtMs).result == LaunchHistory::Result::Running,
+                  "T43.8 B3 前提：接回来的那一刻账上那条还写着「还在玩」");
+
+            // 从运行面板停掉它（等价于产品里那一趟：先记「用户停过」再停）。
+            w.markGameStopRequestedForTest(sessionId);
+            check(manager != nullptr && manager->stopGame(sessionId),
+                  "T43.8 B3 前提：接回来的那一局停得掉");
+            check(pumpUntil([manager] { return manager->runningGames().isEmpty(); }, 8000),
+                  "T43.8 B3 前提：那一局真的退出了");
+            LaunchHistory::Record finished;
+            const bool written = pumpUntil(
+                [&] {
+                    finished = findRecord(startedAtMs);
+                    return finished.result != LaunchHistory::Result::Running;
+                },
+                5000);
+            check(written && finished.result == LaunchHistory::Result::NormalExit,
+                  "★ T43.8 B3：接回来的那一局退出后，账上那条写了结局（用户停掉的按正常退出记）",
+                  QString::number(static_cast<int>(finished.result)));
+            check(written && finished.durationSeconds >= 0 && finished.exitCode >= 0,
+                  "★ T43.8 B3：那一笔还带着时长与退出码（不编 0，拿不到才是 -1）",
+                  QStringLiteral("时长 %1 秒 / 退出码 %2")
+                      .arg(finished.durationSeconds)
+                      .arg(finished.exitCode));
+            check(ledgerField(pid, QStringLiteral("agentConversation")).isEmpty() &&
+                      !recordHasPid(pid),
+                  "T43.8 B3：结束的那一条已经从会话账上删掉（对话 id 那一栏跟着没了）");
             g_modalTitle.clear();
             answerNextPrompt(0);
             w.close();
@@ -824,6 +866,16 @@ void runShutdownTests() {
         pumpUntil([pid] { return !processAlive(pid); }, 5000);
         check(pid > 0 && !processAlive(pid), "T43.8 替身进程收拾干净了");
         QFile::remove(AppPaths::gameSessionRecordsPath());
+        // 「上一次启动」那本是**启动器级**的账（跨游戏文件夹、后面的小节也读它）：只把这一节
+        // 写下的那一条拿掉，别处一个字都不动。
+        {
+            QList<LaunchHistory::Record> kept;
+            for (const LaunchHistory::Record &record :
+                 LaunchHistory::load(LaunchHistory::historyPath())) {
+                if (record.startedAt.toMSecsSinceEpoch() != startedAtMs) kept.append(record);
+            }
+            LaunchHistory::save(LaunchHistory::historyPath(), kept);
+        }
     }
 
     restoreSettings();
