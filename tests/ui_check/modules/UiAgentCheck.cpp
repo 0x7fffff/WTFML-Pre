@@ -2310,15 +2310,18 @@ int UiAgentCheck() {
         if (page->reasoningMenu() != nullptr) page->reasoningMenu()->close();
         QApplication::processEvents();
 
-        // 底栏排布用一个自己当窗口的 AgentPage 量：权限档右边同高；放不下时先收按键提示，胶囊不压缩。
+        // 底栏排布：权限档右边同高；放不下时先收按键提示，胶囊不压缩。
+        // 宿主不带布局：AgentPage 自己当顶层窗口时，最小宽度会被顶到含提示的宽度，缩不下去。
         {
-            AgentPage bar;
+            QWidget host;
+            host.resize(1100, 600);
+            AgentPage bar(&host);
             bar.setConfigured(true);
             bar.setReasoningLevels({{QString(), QStringLiteral("不发送")}, {QStringLiteral("high"), QStringLiteral("高")}},
                                    QStringLiteral("high"));
             bar.setStrictEgressHint(true);
             bar.resize(1100, 600);
-            bar.show();
+            host.show();
             QApplication::processEvents();
             auto *thinking = bar.findChild<QPushButton *>(QStringLiteral("agentReasoningChip"));
             auto *permission = bar.findChild<QPushButton *>(QStringLiteral("agentPermissionButton"));
@@ -2337,6 +2340,14 @@ int UiAgentCheck() {
                   "智能体 UI：放不下时两颗胶囊不压缩、文字完整",
                   found ? QStringLiteral("perm=%1 reasoning=%2").arg(permission->width()).arg(thinking->width())
                         : QString());
+            auto *strict = bar.findChild<QPushButton *>(QStringLiteral("agentStrictEgressChip"));
+            const int thinkingX = found ? thinking->x() : -1;
+            bar.setReasoningLevels({{QString(), QStringLiteral("不发送")}}, QString());
+            QApplication::processEvents();
+            check(found && strict != nullptr && strict->x() == thinkingX,
+                  "智能体 UI：思考胶囊收起时它的间距一起收起",
+                  strict != nullptr ? QStringLiteral("strict=%1 thinking=%2").arg(strict->x()).arg(thinkingX)
+                                    : QString());
         }
         page->setReasoningLevels({{QString(), QStringLiteral("不发送")}}, QString());
         QApplication::processEvents();

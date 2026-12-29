@@ -445,7 +445,7 @@ void AgentPage::buildComposer(QWidget *chat, QVBoxLayout *chatLayout) {
     m_reasoningChip->installEventFilter(this);
     m_reasoningChip->hide();
     composerBar->addWidget(m_reasoningChip);
-    composerBar->addSpacing(4);
+    composerBar->addSpacing(0);  // 胶囊后的间距跟着胶囊一起出现（setReasoningLevels）
 
     // 严格外发开着时的一颗胶囊：它与权限档正交，自动审批 / 完全访问下仍把读取与平台查询
     // 锁成逐次确认。不亮出来的话，用户只会以为档位没生效（连切五次「完全访问」仍弹卡）。

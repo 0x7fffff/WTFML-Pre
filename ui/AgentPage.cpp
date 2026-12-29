@@ -360,6 +360,10 @@ void AgentPage::setReasoningLevels(const QList<QPair<QString, QString>> &levels,
         m_reasoningChip->setMinimumWidth(m_reasoningChip->layout()->sizeHint().width());
     }
     m_reasoningChip->setVisible(available);
+    m_composerBar->itemAt(m_composerBar->indexOf(m_reasoningChip) + 1)
+        ->spacerItem()
+        ->changeSize(available ? 4 : 0, 0, QSizePolicy::Fixed);
+    m_composerBar->invalidate();
 }
 
 QString AgentPage::reasoningLevel() const {
