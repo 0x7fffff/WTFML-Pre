@@ -1916,8 +1916,40 @@ int runInstanceUpgradeChecks() {
                   limitProblem.contains(entryName) &&
                   limitProblem.contains(QStringLiteral("解压后超过")) &&
                   limitProblem.contains(QStringLiteral("1024 字节")),
-              "★★ extraction limit message is composed in C++ with the full entry name",
-              limitProblem);
+              "★★ extraction limit message is composed in C++ with the full entry name");
+    }
+    {
+        // #524：条目名带 `|` 的包里，5.1 读 `$zip.Entries` 属性会抛错，而 PowerShell 把属性里的
+        // 错误吞掉 ⇒ foreach 一次都不跑、脚本照样 0 退出，一个文件没解出来却当成功。
+        // 解压循环改走 get_Entries() 之后，两处解压都得失败，报「解压「…」时出错：…」。
+        const QByteArray zipBytes = QByteArray::fromBase64(
+            "UEsDBBQAAAAAAAAAIVyDFtyMAQAAAAEAAAAHAAAAYXxiLnR4dHhQSwECFAAUAAAAAAAAACFcgxbcjAEAAAABAAAABwAAAAAAAAAAAAAAgAEAAAAAYXxiLnR4dFBLBQYAAAAAAQABADUAAAAmAAAAAAA=");
+        const QString archive = scratch.path() + "/illegal-entry-name.zip";
+        check(write(archive, zipBytes) && zipBytes.size() == 113,
+              "write the 113-byte archive whose entry name contains a vertical bar");
+        QString wholeProblem;
+        ZipUtil::ExtractFailure wholeFailure = ZipUtil::ExtractFailure::None;
+        const bool wholeOk = ZipUtil::extractArchivesWithOptions(
+            {archive}, scratch.path() + "/illegal-entry-name-out", ZipUtil::ExtractOptions{},
+            &wholeProblem, &wholeFailure);
+        if (wholeOk || wholeFailure != ZipUtil::ExtractFailure::Other ||
+            !wholeProblem.contains(QStringLiteral("时出错"))) {
+            std::printf("  illegal entry (extractArchives): ok=%d failure=%d problem=%s\n", int(wholeOk),
+                        int(wholeFailure), wholeProblem.toUtf8().constData());
+        }
+        check(!wholeOk && wholeFailure == ZipUtil::ExtractFailure::Other &&
+                  wholeProblem.contains(QStringLiteral("时出错")),
+              "★★ extraction reports failure instead of a silent no-op success on the illegal entry name");
+        QString subtreeProblem;
+        const bool subtreeOk = ZipUtil::extractSubtrees(
+            {archive}, scratch.path() + "/illegal-entry-name-subtree", {QString()}, nullptr,
+            &subtreeProblem);
+        if (subtreeOk || !subtreeProblem.contains(QStringLiteral("时出错"))) {
+            std::printf("  illegal entry (extractSubtrees): ok=%d problem=%s\n", int(subtreeOk),
+                        subtreeProblem.toUtf8().constData());
+        }
+        check(!subtreeOk && subtreeProblem.contains(QStringLiteral("时出错")),
+              "★★ subtree extraction reports the same failure for the same archive");
     }
     {
         // #468：校验没过时按真实原因说话，盘上不留孤儿快照。

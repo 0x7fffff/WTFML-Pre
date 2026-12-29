@@ -451,7 +451,11 @@ bool ZipUtil::extractArchivesWithOptions(const QStringList &archives, const QStr
                        "  $zip=$null\n"
                        "  try{\n"
                        "    $zip=[System.IO.Compression.ZipFile]::OpenRead($z)\n"
-                       "    foreach($e in $zip.Entries){\n"
+                       // 用方法 `get_Entries()` 而不是 `.Entries` 属性：条目名里有 `|`、`<`、`>`、
+                       // `"` 或换行时，5.1 读属性会抛错，而 PowerShell 把属性里的错误吞掉 ⇒
+                       // foreach 一次都不跑、脚本照样 0 退出，启动器当成解压成功（#524）。
+                       // 方法调用的错误不会被吞，会进下面同一个 catch。
+                       "    foreach($e in $zip.get_Entries()){\n"
                        "      if([string]::IsNullOrEmpty($e.Name)){continue}\n"
                        "      $full=$e.FullName.Replace('\\','/')\n"
                        "      if(%3){continue}\n"
@@ -1642,7 +1646,9 @@ bool ZipUtil::extractSubtrees(const QStringList &archives, const QString &target
                        "    $zip=[System.IO.Compression.ZipFile]::OpenRead($z)\n"
                        "    foreach($r in $roots){\n"
                        "      $low=$r.ToLowerInvariant()\n"
-                       "      foreach($e in $zip.Entries){\n"
+                       // 同 extractArchivesWithOptions：用方法 `get_Entries()` 而不是 `.Entries`
+                       // 属性 —— 属性里的错会被 PowerShell 吞掉，foreach 零次照样 0 退出（#524）。
+                       "      foreach($e in $zip.get_Entries()){\n"
                        "        if([string]::IsNullOrEmpty($e.Name)){continue}\n"
                        "        $full=$e.FullName.Replace('\\','/')\n"
                        "        if(-not $full.ToLowerInvariant().StartsWith($low)){continue}\n"
