@@ -107,6 +107,8 @@ QString AgentController::sendFromGame(const QString &gameSessionKey, const QStri
             emit hudNotice(QCoreApplication::translate("AgentController", "已新建会话。"));
         }
         m_gameSessions.insert(gameSessionKey, m_session.meta.id);
+        // 会话账上那一栏跟着换：重开启动器之后这一局接着用同一条对话。
+        emit gameSessionMapped(gameSessionKey, m_session.meta.id);
     }
     // 锁到这一次游戏的实例（与文件缺失转发同一个写法）。
     lockInstanceForHandoff(findInstance(instanceId, false));
@@ -121,6 +123,13 @@ QString AgentController::sendFromGame(const QString &gameSessionKey, const QStri
 }
 
 void AgentController::forgetGameSession(const QString &gameSessionKey) { m_gameSessions.remove(gameSessionKey); }
+
+void AgentController::rememberGameSession(const QString &gameSessionKey, const QString &conversationId) {
+    if (gameSessionKey.isEmpty() || conversationId.isEmpty()) return;
+    if (m_gameSessions.value(gameSessionKey) == conversationId) return;
+    m_gameSessions.insert(gameSessionKey, conversationId);
+    emit gameSessionMapped(gameSessionKey, conversationId);
+}
 
 void AgentController::onSend(const QString &text,
                              const QList<AgentView::PendingAttachment> &attachments) {

@@ -341,6 +341,25 @@ public:
      */
     QMap<QString, QString> adoptedEnvironment(int sessionId) const;
 
+    /**
+     * @brief 这一局的游戏内提问用的是哪条对话（会话账上 `agentConversation` 那一栏）。
+     * @return 空串 = 这一局还没在游戏里问过、不是接回来的、或者记这条账的那一版还没有这一栏。
+     *
+     * 重开启动器之后 `MainWindow::restoreGameAsk()` 拿它交给 `AgentController`，接着问就落在
+     * 同一条对话里。对话被删、被归档、打不开时不用在这里判：下一次 `sendFromGame()` 自己另起
+     * 一条并把新 id 记回来。
+     */
+    QString adoptedAgentConversation(int sessionId) const;
+
+    /**
+     * @brief 把这一局的游戏内提问用的对话 id 记进会话账（`agentConversation` 一栏，明文）。
+     * @return 账上那条记录真的写进去了返回 true；这一份没有账上那条记录、或者写不进去返回 false。
+     *
+     * 一次游戏里可能换几次对话（原来那条不可用了就另起一条），每次换都要更新这一栏 ——
+     * 认的是**进程号 + 创建时间**这一对身份（同 `rememberSessionRecord()`）。
+     */
+    bool rememberAgentConversation(int sessionId, const QString &conversationId);
+
 
     /**
      * @brief 从最终命令行判断游戏进程的输出是不是 UTF-8。
@@ -429,6 +448,9 @@ private:
         /// `adoptedEnvironment()`）。自己起的会话这里是空的。**有令牌，不许进日志。**
         /// NOTE: 不叫 `adoptedEnvironment` —— 那和上面那个查询接口同名，读起来分不清是哪个。
         QMap<QString, QString> sessionEnvironment;
+        /// 这一局在游戏里提问用的那条对话 id（账上 `agentConversation` 一栏，见
+        /// `adoptedAgentConversation()` 与 `rememberAgentConversation()`）。没问过是空串。
+        QString agentConversation;
     };
 
     /// 按某份会话**实际使用的**输出编码解码它的 stdout/stderr。

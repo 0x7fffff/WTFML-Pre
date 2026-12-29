@@ -1984,6 +1984,82 @@ int MwAgentChecks(QApplication &app) {
         check(controller->currentSessionId() != secondGameSession,
               "游戏内提问：忘掉对应关系之后再问另起一条对话", controller->currentSessionId());
 
+        // ---- B2：换对话时发信号（主窗口据此把那一条记进会话账）----
+        {
+            const QString mapKey = GameBridge::sessionKey(21);
+            QList<QPair<QString, QString>> mapped;
+            const QMetaObject::Connection mapConn = QObject::connect(
+                controller, &AgentController::gameSessionMapped, controller,
+                [&mapped](const QString &key, const QString &conversationId) {
+                    mapped.append({key, conversationId});
+                });
+
+            // 这一局第一次提问：新起一条对话，映射信号带上新 id。
+            const int startsBeforeMap = fake.starts;
+            check(controller->sendFromGame(mapKey, gameInstanceId, QStringLiteral("B2 第一问"), context)
+                      .isEmpty(),
+                  "B2：这一局的第一问发得出去");
+            check(waitFor([&] { return fake.starts == startsBeforeMap + 1; }) &&
+                      waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }),
+                  "B2：第一问答完");
+            const QString firstMapped = controller->currentSessionId();
+            check(mapped.size() == 1 && mapped.constFirst().first == mapKey &&
+                      mapped.constFirst().second == firstMapped && !firstMapped.isEmpty() &&
+                      controller->gameConversationForTest(mapKey) == firstMapped,
+                  "★ B2：映射建立时发一次信号（会话键 + 对话 id）",
+                  mapped.isEmpty() ? QString() : mapped.constFirst().first + QLatin1Char('/') +
+                                                         mapped.constFirst().second);
+
+            // 同一局再问：映射没换，不再发信号。
+            const int startsBeforeSame = fake.starts;
+            check(controller->sendFromGame(mapKey, gameInstanceId, QStringLiteral("B2 第二问"), context)
+                      .isEmpty(),
+                  "B2：同一局的第二问发得出去");
+            check(waitFor([&] { return fake.starts == startsBeforeSame + 1; }) &&
+                      waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }),
+                  "B2：第二问答完");
+            check(mapped.size() == 1 && controller->gameConversationForTest(mapKey) == firstMapped,
+                  "B2：同一局里映射没换就不发信号", QString::number(mapped.size()));
+
+            // 那一局那条对话没了（不可用）：另起一条，映射换一次，信号再发一次 —— 会话账跟着换。
+            check(controller->deleteSessionForTest(firstMapped), "B2 前提：把这一局用的对话删掉");
+            const int startsBeforeRemap = fake.starts;
+            check(controller->sendFromGame(mapKey, gameInstanceId, QStringLiteral("B2 第三问"), context)
+                      .isEmpty(),
+                  "B2：对话没了之后的提问发得出去");
+            check(waitFor([&] { return fake.starts == startsBeforeRemap + 1; }) &&
+                      waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }),
+                  "B2：第三问答完");
+            const QString remapped = controller->currentSessionId();
+            check(remapped != firstMapped && mapped.size() == 2 &&
+                      mapped.constLast().first == mapKey && mapped.constLast().second == remapped &&
+                      controller->gameConversationForTest(mapKey) == remapped,
+                  "★ B2：映射换过一次就再发一次信号（新的对话 id）",
+                  QString::number(mapped.size()) + QLatin1Char('/') + remapped);
+
+            // 接回来的一局把账上的 id 装回来：也是同一发信号，装过之后提问落在同一条对话里。
+            const QString restoredKey = GameBridge::sessionKey(22);
+            controller->rememberGameSession(restoredKey, remapped);
+            check(mapped.size() == 3 && mapped.constLast().first == restoredKey &&
+                      mapped.constLast().second == remapped &&
+                      controller->gameConversationForTest(restoredKey) == remapped,
+                  "B2：rememberGameSession() 装回接回来那一局的对话并发出信号");
+            const int startsBeforeRestored = fake.starts;
+            check(controller->sendFromGame(restoredKey, gameInstanceId, QStringLiteral("B2 接回来问一句"),
+                                           context)
+                      .isEmpty(),
+                  "B2：接回来的那一局发得出去");
+            check(waitFor([&] { return fake.starts == startsBeforeRestored + 1; }) &&
+                      waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }),
+                  "B2：接回来的那一问答完");
+            check(controller->currentSessionId() == remapped && mapped.size() == 3,
+                  "★ B2：接回来的那一局接着用账上那条对话（不再另起、也不再发信号）",
+                  controller->currentSessionId());
+            controller->forgetGameSession(restoredKey);
+            controller->forgetGameSession(mapKey);
+            QObject::disconnect(mapConn);
+        }
+
         // 智能体正忙：返回原因，不发送。
         fake.holdNext = true;
         controller->sendForTest(QStringLiteral("先占住这一轮"));

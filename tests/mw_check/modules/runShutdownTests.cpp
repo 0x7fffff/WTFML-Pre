@@ -4,9 +4,13 @@
 #include "agent/GameBridge.hpp"
 #include "controllers/BackupController.hpp"
 #include "controllers/DownloadFilterController.hpp"
+#include "controllers/AgentController.hpp"
+#include "controllers/LaunchHistoryController.hpp"
 #include "controllers/GameAskController.hpp"
 #include "controllers/GameSessionController.hpp"
 #include "controllers/ResourcePageController.hpp"
+#include "launcher/QuickPlay.hpp"
+#include "manage/LaunchHistory.hpp"
 #include "util/LauncherInstance.hpp"
 #include <QFile>
 #include <QJsonArray>
@@ -677,6 +681,12 @@ void runShutdownTests() {
             check(manager != nullptr && manager->adoptedEnvironment(sessionId).isEmpty() && bridge != nullptr &&
                       !bridge->hasSession(GameBridge::sessionKey(sessionId)),
                   "★ T43.7 旧账那一局没有环境表，桥不恢复（与以前一样）");
+            // B2：旧账上也没有 `agentConversation` 那一栏 —— 照旧接得回来，只是没有可装回去的对话。
+            check(manager != nullptr && manager->adoptedAgentConversation(sessionId).isEmpty() &&
+                      w.agentController() != nullptr &&
+                      w.agentController()->gameConversationForTest(GameBridge::sessionKey(sessionId))
+                          .isEmpty(),
+                  "★ B2 旧账没有 `agentConversation` 那一栏：照样接得回来，对话对应关系是空的");
             g_modalTitle.clear();
             answerNextPrompt(0);
             w.close();
@@ -687,6 +697,132 @@ void runShutdownTests() {
         check(askPid > 0 && !processAlive(askPid), "T43.7 替身进程收拾干净了");
         // 账上那一条留给下一扇窗自己去清（进程已经没了，接回时当场作废）；这里把账删掉，
         // 后面的小节不会看见它。
+        QFile::remove(AppPaths::gameSessionRecordsPath());
+    }
+
+    // ---------- ⑧ 会话账记着这一局的对话（B2）----------
+    //
+    // 这一局在游戏里提问用的是哪条对话记在会话账的 `agentConversation` 一栏（**明文**，
+    // 对话 id 不是密钥）；一次游戏里换过对话就记最新的那一条。重开启动器接回这一局之后
+    // 按它接着用同一条对话（`MainWindow::restoreGameAsk()` 把 id 还给 `AgentController`）。
+    {
+        quint16 recordedPort = 0;
+        {
+            QTcpServer probe;
+            check(probe.listen(QHostAddress::LocalHost, 0), "T43.8 前提：找得到一个空端口");
+            recordedPort = probe.serverPort();
+        }
+        const QString recordedToken = QString(64, QLatin1Char('c'));
+        GameBridge::LaunchEnvironment environment;
+        environment.insert(QString::fromLatin1(GameBridge::kPortVariable), QString::number(recordedPort));
+        environment.insert(QString::fromLatin1(GameBridge::kTokenVariable), recordedToken);
+        EffectiveJavaSettings holderSettings;
+        holderSettings.javaPath = QCoreApplication::applicationFilePath();
+        const QStringList holderArgs{QStringLiteral("session-holder")};
+        // 账上那一栏的读法：按进程号找到那一条，取它的某一栏（找不到回空串）。
+        const auto ledgerField = [](qint64 pid, const QString &key) -> QString {
+            QFile file(AppPaths::gameSessionRecordsPath());
+            if (!file.open(QIODevice::ReadOnly)) return QString();
+            const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+            for (const QJsonValue &value : root.value(QStringLiteral("records")).toArray()) {
+                const QJsonObject record = value.toObject();
+                if (record.value(QStringLiteral("processId")).toInteger() == pid) {
+                    return record.value(key).toString();
+                }
+            }
+            return QString();
+        };
+        const QString firstConversation = QStringLiteral("conv-b2-first");
+        const QString laterConversation = QStringLiteral("conv-b2-second");
+        const QString historyName = QStringLiteral("1.98.1 接回测试");
+        qint64 pid = 0;
+        qint64 startedAtMs = 0;
+        {
+            MainWindow w;
+            w.show();
+            QApplication::processEvents();
+            LauncherManager *manager = w.findChild<LauncherManager *>();
+            LaunchHistoryController *history = w.findChild<LaunchHistoryController *>();
+            check(manager != nullptr && history != nullptr,
+                  "T43.8 前提：会话账（LauncherManager）与「上一次启动」那本账都在主窗口上");
+            if (manager != nullptr && history != nullptr) {
+                const int session = manager->startGame(
+                    holderArgs, holderSettings, idV, historyName, QString(), QString(),
+                    ProcessPriority::Normal, LaunchWrapper::Command(), environment);
+                pumpUntil([manager] { return manager->runningGames().size() == 1; }, 5000);
+                const LauncherManager::GameSession game = manager->session(session);
+                pid = game.processId;
+                startedAtMs = game.startedAtMs;
+                check(session > 0 && pid > 0 && startedAtMs > 0, "T43.8 前提：那一局起来了",
+                      QStringLiteral("会话 %1 / PID %2").arg(session).arg(pid));
+
+                const bool firstWritten = manager->rememberAgentConversation(session, firstConversation);
+                check(firstWritten && ledgerField(pid, QStringLiteral("agentConversation")) ==
+                                          firstConversation,
+                      "★ T43.8 B2：对话 id 写进了会话账上那一栏（明文）",
+                      ledgerField(pid, QStringLiteral("agentConversation")));
+                {
+                    QFile ledger(AppPaths::gameSessionRecordsPath());
+                    const QString text = ledger.open(QIODevice::ReadOnly)
+                        ? QString::fromUtf8(ledger.readAll()) : QString();
+                    ledger.close();
+                    check(text.contains(firstConversation),
+                          "★ T43.8 B2：对话 id 是明文（不是密文 base64，对话 id 不是密钥）",
+                          QStringLiteral("%1 字符").arg(text.size()));
+                }
+                // 一次游戏里换过对话：写第二遍，账上只留最新的那一条。
+                check(manager->rememberAgentConversation(session, laterConversation) &&
+                          ledgerField(pid, QStringLiteral("agentConversation")) == laterConversation,
+                      "★ T43.8 B2：换过对话之后再记一次，账上是新的那一条");
+                {
+                    QFile ledger(AppPaths::gameSessionRecordsPath());
+                    const QString text = ledger.open(QIODevice::ReadOnly)
+                        ? QString::fromUtf8(ledger.readAll()) : QString();
+                    ledger.close();
+                    check(!text.contains(firstConversation) && text.contains(laterConversation),
+                          "T43.8 B2：换过之后账上不再留着旧的那一条");
+                }
+                g_modalTitle.clear();
+                answerNextPrompt(0);
+                w.close();
+                QApplication::processEvents();
+                check(!w.isVisible() && g_modalTitle == QStringLiteral("仍有程序正在运行"),
+                      "T43.8 关窗照旧先问一句「仍有程序正在运行」", g_modalTitle);
+            }
+        }
+        check(pid > 0 && processAlive(pid), "T43.8 关掉启动器之后那一局还在跑");
+
+        // 重开启动器：对话 id 读得回来，也装回了智能体。
+        {
+            MainWindow w;
+            w.show();
+            QApplication::processEvents();
+            LauncherManager *manager = w.findChild<LauncherManager *>();
+            const QList<LauncherManager::GameSession> games =
+                manager != nullptr ? manager->runningGames() : QList<LauncherManager::GameSession>();
+            const int sessionId = games.isEmpty() ? 0 : games.constFirst().sessionId;
+            check(games.size() == 1 && games.constFirst().adopted && games.constFirst().processId == pid,
+                  "★ T43.8 重开启动器后那一局接回来了", QStringLiteral("在跑 %1 份").arg(games.size()));
+            check(manager != nullptr &&
+                      manager->adoptedAgentConversation(sessionId) == laterConversation,
+                  "★ T43.8 B2：账上那一栏读得回来",
+                  manager != nullptr ? manager->adoptedAgentConversation(sessionId) : QString());
+            AgentController *agent = w.agentController();
+            check(agent != nullptr &&
+                      agent->gameConversationForTest(GameBridge::sessionKey(sessionId)) ==
+                          laterConversation,
+                  "★ T43.8 B2：接回成功之后对话 id 装回了智能体（接着问落在同一条对话里）",
+                  agent != nullptr
+                      ? agent->gameConversationForTest(GameBridge::sessionKey(sessionId)) : QString());
+
+            g_modalTitle.clear();
+            answerNextPrompt(0);
+            w.close();
+            QApplication::processEvents();
+        }
+        killProcess(pid);
+        pumpUntil([pid] { return !processAlive(pid); }, 5000);
+        check(pid > 0 && !processAlive(pid), "T43.8 替身进程收拾干净了");
         QFile::remove(AppPaths::gameSessionRecordsPath());
     }
 
