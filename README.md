@@ -55,16 +55,19 @@
     <td width="50%"><img src="assets/readme/shot-download-en.webp" alt="Download page"><br><sub>Download — game versions and loaders</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="assets/readme/shot-multiplayer-en.webp" alt="Multiplayer page"><br><sub>Multiplayer — room, invite code and members</sub></td>
     <td width="50%"><img src="assets/readme/shot-settings-en.webp" alt="Settings page"><br><sub>Settings — changes save as you go</sub></td>
-    <td width="50%"><img src="assets/readme/shot-toolbox-en.webp" alt="Toolbox"><br><sub>Toolbox — tools for play, plus game settings</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="assets/readme/shot-toolbox-en.webp" alt="Toolbox"><br><sub>Toolbox — tools for play, plus game settings</sub></td>
     <td width="50%"><img src="assets/readme/shot-agent-en.webp" alt="Agent page"><br><sub>Agent — chat about the current instance</sub></td>
-    <td width="50%"><img src="assets/readme/themes-en.webp" alt="The home page in all three themes"><br><sub>Themes — the same home page in all three</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="assets/readme/shot-hud-en.webp" alt="HUD: confirming an install by the agent"><br><sub>HUD — install and start a game in one sentence</sub></td>
     <td width="50%"><img src="assets/readme/shot-account-en.webp" alt="Accounts and skins page"><br><sub>Accounts — Microsoft, third-party and offline</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="assets/readme/themes-en.webp" alt="The home page in all three themes"><br><sub>Themes — the same home page in all three</sub></td>
   </tr>
 </table>
 

@@ -38,7 +38,7 @@
 - **下载**：并发、断点续传、限速、代理；已有的文件先校验，能用就不再下；模组可以按中文名搜索。
 - **Java**：找出本机装好的 Java，缺少的版本可以直接下载，来源可选 Temurin、Azul Zulu 和 GraalVM。
 - **服务端**：控制台、`server.properties` 编辑、白名单 / OP / 封禁、导入或新建世界、备份；关掉启动器后服务端能继续运行，重开后接回控制台；CurseForge 整合包的服务端包可以直接装成一台服务端。
-- **联机**：创建房间，把邀请码发给朋友就能一起玩；局域网世界和本地服务端都能共享，玩家之间直接连接，不用端口映射。
+- **联机**：创建房间，把邀请码发给好友就能一起玩；局域网世界和本地服务端都能共享，玩家之间直接连接，不用端口映射。
 - **工具箱**：附魔顺序、坐标换算、信标、酿造、旗帜、彩色文本、服务器延迟等。
 - **智能体**：接入兼容 OpenAI 接口的模型（本地模型也行），帮你看日志、诊断崩溃、搜索安装模组；改动前先备份，每一步要不要你确认，由三档权限决定。输入框支持粘贴或拖入图片和长文本；模型服务由你自备。
 - **HUD**：只有一条输入条的小窗，选实例、启动、与智能体对话都在这里完成；一句话就能让智能体装好游戏并启动。
@@ -55,16 +55,19 @@
     <td width="50%"><img src="assets/readme/shot-download.webp" alt="下载页"><br><sub>下载：游戏版本与加载器</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="assets/readme/shot-multiplayer.webp" alt="联机页"><br><sub>联机：房间、邀请码与成员</sub></td>
     <td width="50%"><img src="assets/readme/shot-settings.webp" alt="设置页"><br><sub>设置：更改即时保存</sub></td>
-    <td width="50%"><img src="assets/readme/shot-toolbox.webp" alt="工具箱"><br><sub>工具箱：常用工具与游戏设置</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="assets/readme/shot-toolbox.webp" alt="工具箱"><br><sub>工具箱：常用工具与游戏设置</sub></td>
     <td width="50%"><img src="assets/readme/shot-agent.webp" alt="智能体页"><br><sub>智能体：围绕当前实例对话</sub></td>
-    <td width="50%"><img src="assets/readme/themes.webp" alt="同一个主页在三套主题下的样子"><br><sub>主题：暮色雪山、冰川碧湖、落日海崖</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="assets/readme/shot-hud.webp" alt="HUD：智能体安装前的确认卡"><br><sub>HUD：一句话安装并启动</sub></td>
     <td width="50%"><img src="assets/readme/shot-account.webp" alt="账号与皮肤页"><br><sub>账号：微软、第三方认证与离线账号</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="assets/readme/themes.webp" alt="同一个主页在三套主题下的样子"><br><sub>主题：暮色雪山、冰川碧湖、落日海崖</sub></td>
   </tr>
 </table>
 
