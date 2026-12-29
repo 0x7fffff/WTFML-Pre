@@ -695,8 +695,7 @@ private:
             const QFont f = font(18, false, 13);
             // 结论和来源不限行：放不下时整段能滚。QTextLayout 只认 U+2028 换行。
             const QString summary = QString(view.summary).replace(QLatin1Char('\n'), QChar(QChar::LineSeparator));
-            y += text(p, summary, f, m_t.accentInk.isValid() ? m_t.accentInk : m_t.primary, QPointF(0, y), width) +
-                 10 * u;
+            y += text(p, summary, f, m_t.accentInk, QPointF(0, y), width) + 10 * u;
         }
         if (!view.title.isEmpty()) {
             QFont f = Theme::handFont(font(25, false, 17), Theme::HandFont::Kai);
@@ -711,7 +710,7 @@ private:
             doc.setIndentWidth(QFontMetricsF(doc.defaultFont()).horizontalAdvance(QStringLiteral("00. ")));
             doc.setDefaultStyleSheet(QStringLiteral("a{color:%1;text-decoration:none} p{margin:0 0 6px 0} "
                                                     "ol,ul{margin:0 0 4px 0;-qt-list-indent:1} li{margin:0 0 4px 0}")
-                                         .arg(m_t.primary.name()));
+                                         .arg(m_t.accentInk.name()));
             doc.setHtml(AgentMarkdown::toHtml(view.body));
             for (QTextBlock block = doc.begin(); block.isValid(); block = block.next()) {
                 QTextCursor cursor(block);
@@ -820,7 +819,7 @@ private:
         p.drawText(QPointF(left, y + fm.ascent()), page);
         if (view.writing) {
             const QString writing = QCoreApplication::translate("GameAskOverlay", "正在写…");
-            p.setPen(m_t.primary);
+            p.setPen(m_t.accentInk);
             p.drawText(QPointF(left + inner - fm.horizontalAdvance(writing), y + fm.ascent()), writing);
         }
         y += m_headHeight;
@@ -840,7 +839,7 @@ private:
         }
         y += m_viewHeight;
         if (m_noteHeight > 0) {
-            text(&p, view.note, small, view.noteWarns ? m_t.warn : m_t.primary, QPointF(left, y + 8 * u), inner, 2);
+            text(&p, view.note, small, view.noteWarns ? m_t.text : m_t.accentInk, QPointF(left, y + 8 * u), inner, 2);
             y += m_noteHeight;
         }
         // ---- 两颗按钮 ----
@@ -886,7 +885,7 @@ private:
                 p.drawText(key, Qt::AlignCenter, capText(s.key));
             }
             p.setFont(small);
-            p.setPen(s.id == Button::Next ? m_t.primary : m_t.text);
+            p.setPen(s.id == Button::Next ? m_t.accentInk : m_t.text);
             p.drawText(QPointF(box.right() - padX - fm.horizontalAdvance(s.label), baseline), s.label);
             p.setOpacity(1.0);
         }
