@@ -3406,6 +3406,7 @@ int runSite(QApplication &app, const ShotOptions &options) {
         console.setCommandAvailable(true);
         console.setMaxLines(2000);
         console.setLog(siteServerLog());
+        console.resize(1120, 760);  // 和其他官网专题图同尺寸（2240×1520 两倍图）
         console.show();
         pump();
         saveShot(app, console, options.out, QStringLiteral("server-console"), &saved);

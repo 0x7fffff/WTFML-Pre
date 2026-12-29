@@ -38288,7 +38288,7 @@ Minecraft %2 / %3
     <context>
         <name>ServerConsolePage</name>
         <message>
-            <source>只筛选当前显示的行；「导出日志…」仍导出完整日志。</source>
+            <source>只筛选当前显示的行；「导出日志…」仍导出完整日志。不区分大小写。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -38301,10 +38301,6 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>保存存档、完成收尾后退出（推荐）。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>在此控制台中搜索…（不区分大小写）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -38329,6 +38325,10 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>%1 · 服务端控制台</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>搜索日志</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
