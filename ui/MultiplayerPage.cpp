@@ -856,6 +856,8 @@ void MultiplayerPage::buildError() {
     QVBoxLayout *v = centered(pane, QStringLiteral("warn"), BadgeTone::Danger, &m_errorTitle, &m_errorText);
     QWidget *box = m_errorTitle->parentWidget();
     m_errorTitle->setObjectName(QStringLiteral("multiplayerErrorTitle"));
+    m_errorText->setObjectName(QStringLiteral("multiplayerErrorText"));
+    m_errorText->setTextFormat(Qt::PlainText);
     m_retry = button(box, "multiplayerRetry", tr("重新连接"), ButtonKind::Primary);
     auto *exportLogs = button(box, "multiplayerErrorExport", tr("导出日志…"), ButtonKind::Ghost);
     auto *back = button(box, "multiplayerErrorBack", tr("返回"), ButtonKind::Ghost);
@@ -1127,7 +1129,7 @@ QPair<QString, QString> MultiplayerPage::errorText(const Network::SessionError &
     case Code::CoreNotFound: return {tr("联机组件未安装"), tr("组件文件缺失，重新安装后重试。")};
     case Code::CoreChecksumMismatch: return {tr("联机组件校验失败"), tr("组件文件不完整或版本不符，重新安装后重试。")};
     case Code::CoreStartFailed:
-        return {tr("联机组件启动失败"), tr("具体原因在下方。检查安全软件是否拦了启动器或联机组件的网络访问，放行后重试。")};
+        return {tr("联机组件启动失败"), tr("请重试，或导出日志排查。")};
     case Code::RoomFull: return {tr("房间人数已满"), tr("有成员离开后重试。")};
     case Code::JoinRejected: return {tr("加入申请被拒绝"), tr("房主拒绝了本次申请，与房主确认后重试。")};
     case Code::JoinBanned: return {tr("已被房主拉黑"), tr("本次房间关闭前无法再次加入。")};
@@ -1149,8 +1151,9 @@ void MultiplayerPage::setError(const Network::SessionError &error) {
     using Code = Network::MultiplayerErrorCode;
     const auto [title, text] = errorText(error);
     m_errorTitle->setText(title);
-    // 组件在位却起不来时「重新安装」解决不了：正文直接带上失败原因，用户不用展开技术详情才知道是哪一步。
-    m_errorText->setText(error.message.isEmpty() ? text : text + QLatin1Char('\n') + error.message);
+    // 组件启动失败时把进程返回的原因作为纯文本展示，其他分类保留各自的操作说明。
+    const QString reason = error.code == Code::CoreStartFailed ? error.message.trimmed() : QString();
+    m_errorText->setText(reason.isEmpty() ? text : reason + QLatin1Char('\n') + text);
     m_errorNeedsInstall = error.code == Code::CoreNotFound || error.code == Code::CoreChecksumMismatch;
     m_retry->setText(m_errorNeedsInstall ? tr("重新安装") : isHost() ? tr("重新创建") : tr("重新连接"));
     QStringList raw{tr("错误码：%1").arg(Network::SessionStateMachine::errorKey(error.code))};

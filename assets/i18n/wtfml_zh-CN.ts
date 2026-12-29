@@ -26917,7 +26917,7 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>具体原因在下方。检查安全软件是否拦了启动器或联机组件的网络访问，放行后重试。</source>
+            <source>请重试，或导出日志排查。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

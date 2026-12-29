@@ -451,34 +451,39 @@ int UiMultiplayerCheck(QApplication &) {
         check(allTexts && leaked.isEmpty(), "报错：每个错误码都有原因和办法，不出现技术词", leaked.join(QLatin1Char('/')));
         Network::SessionError error;
         error.code = MultiplayerErrorCode::CoreStartFailed;
-        error.message = QStringLiteral("本机没有可用的 UDP 端口");
+        error.message = QStringLiteral("无法绑定本机端口：<自动> & IPv4");
         page.setState(SessionState::Error);
         page.setError(error);
         int installs = 0, retries = 0;
         QObject::connect(&page, &Page::installRequested, [&] { ++installs; });
         QObject::connect(&page, &Page::retryRequested, [&] { ++retries; });
         part(page, "multiplayerRetry")->click();
-        QStringList bodyTexts;
-        const QLabel *rawLabel = part<QLabel>(page, "multiplayerErrorRaw");
-        for (const QLabel *l : page.findChildren<QLabel *>())
-            if (l != rawLabel) bodyTexts << l->text();
-        check(bodyTexts.join(QLatin1Char('/')).contains(QStringLiteral("本机没有可用的 UDP 端口")) &&
-                  part(page, "multiplayerRetry")->text() != QStringLiteral("重新安装"),
-              "报错：组件在位却起不来时正文写原因，按钮不是重新安装", bodyTexts.join(QLatin1Char('/')));
-        error.code = MultiplayerErrorCode::CoreChecksumMismatch;
+        const QLabel *errorBody = part<QLabel>(page, "multiplayerErrorText");
+        check(errorBody && errorBody->textFormat() == Qt::PlainText &&
+                  errorBody->text().startsWith(error.message) &&
+                  part(page, "multiplayerRetry")->text() == QStringLiteral("重新创建"),
+              "报错：启动失败原因按原文显示，房主可以重新创建",
+              textOf(page, "multiplayerErrorText"));
         error.message.clear();
+        page.setError(error);
+        check(textOf(page, "multiplayerErrorText") == Page::errorText(error).second,
+              "报错：启动失败原因缺失时仅显示重试和日志入口指引");
+        error.code = MultiplayerErrorCode::CoreChecksumMismatch;
         page.setError(error);
         part(page, "multiplayerRetry")->click();
         error.code = MultiplayerErrorCode::DirectConnectFailed;
+        error.message = QStringLiteral("provider diagnostic");
         error.selfNat = QStringLiteral("Symmetric");
         error.hostNat = QStringLiteral("PortRestricted");
         page.setError(error);
         part(page, "multiplayerRetry")->click();
         check(installs == 1 && retries == 2, "报错：组件缺失或校验失败才重新安装，其余重试");
         const QString raw = textOf(page, "multiplayerErrorRaw");
-        check(raw.contains(QStringLiteral("Symmetric")) && raw.contains(QStringLiteral("PortRestricted")) &&
+        check(textOf(page, "multiplayerErrorText") == Page::errorText(error).second &&
+                  raw.contains(error.message) &&
+                  raw.contains(QStringLiteral("Symmetric")) && raw.contains(QStringLiteral("PortRestricted")) &&
                   !shown(page, "multiplayerErrorRaw"),
-              "报错：双方 NAT 写在技术详情里，默认折叠", raw);
+              "报错：直连失败的诊断和双方 NAT 留在默认折叠的技术详情", raw);
 
         page.setState(SessionState::Ended);
         page.setEnded(EndReason::HostClosedBySelf, true, 3725, 4);

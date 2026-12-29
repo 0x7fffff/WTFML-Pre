@@ -27450,8 +27450,8 @@ How to complete: Open the project page above, find the file matching the game ve
             <translation>Couldn't start the multiplayer component</translation>
         </message>
         <message>
-            <source>具体原因在下方。检查安全软件是否拦了启动器或联机组件的网络访问，放行后重试。</source>
-            <translation>The exact reason is below. Check whether security software is blocking network access for the launcher or the multiplayer component, allow it, then try again.</translation>
+            <source>请重试，或导出日志排查。</source>
+            <translation>Try again or export the logs for troubleshooting.</translation>
         </message>
         <message>
             <source>房间人数已满</source>
