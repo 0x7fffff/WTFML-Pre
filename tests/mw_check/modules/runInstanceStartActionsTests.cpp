@@ -591,6 +591,8 @@ void runInstanceStartActionsTests() {
                 };
 
                 // ① 没被主页选中：导出的是它自己钉的那一对数。
+                check(selectedId(combo) == idA, "T19.14 前提：主页选中的是 idA",
+                      selectedId(combo));
                 const QString ownText = exportC();
                 check(ownText.contains(QStringLiteral("-Xmx%1m").arg(pinnedXmx)) &&
                           ownText.contains(QStringLiteral("-Xms%1m").arg(pinnedXms)),

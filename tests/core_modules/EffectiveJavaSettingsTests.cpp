@@ -140,8 +140,16 @@ void runEffectiveJavaSettingsTests(const QString &sandbox) {
                   !stripped.autoMemory.has_value() && stripped.javaPath == ov.javaPath &&
                   stripped.extraJvmArgs == ov.extraJvmArgs && !stripped.isEmpty(),
               "R2b withoutMemoryOverride()：内存三项没有值，Java 路径与额外参数原样");
-        check(diff(resolveJavaSettings(global, stripped), global).isEmpty(),
-              "R2b 去掉内存三项之后合成出来的有效值 == 全局逐字段");
+        const EffectiveJavaSettings withOwn = resolveJavaSettings(global, ov);
+        const EffectiveJavaSettings withoutOwn = resolveJavaSettings(global, stripped);
+        check(withOwn.xmx == 8192 && withOwn.xms == 2048 && !withOwn.autoMemory &&
+                  withoutOwn.xmx == global.xmx && withoutOwn.xms == global.xms &&
+                  withoutOwn.autoMemory == global.autoMemory &&
+                  withoutOwn.javaPath == withOwn.javaPath &&
+                  withoutOwn.extraJvmArgs == withOwn.extraJvmArgs,
+              "R2b 去掉内存三项之后：内存三项回到全局那一份，Java 路径与额外参数照旧",
+              QStringLiteral("%1 / %2 / %3").arg(withoutOwn.xmx).arg(withoutOwn.xms)
+                  .arg(withoutOwn.autoMemory ? QStringLiteral("自动") : QStringLiteral("手动")));
         check(withoutMemoryOverride(JavaSettingsOverride()).isEmpty(),
               "R2b 一项都没有时还是一项都没有");
     }
