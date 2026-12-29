@@ -1136,10 +1136,20 @@ void LaunchController::onStartButtonClicked() {
     if (m_owner->m_agentController != nullptr) {
         QString instanceLoaderKey;
         m_owner->m_versionManager->instanceLoaderInfo(versionId, &instanceLoaderKey, nullptr);
+        const QString instanceGameVersion =
+            m_owner->m_versionManager->instanceMinecraftVersion(versionId);
+        const bool gameAskEnabled = AgentSettings::gameAskEnabled();
+        const QString configurationProblem =
+            m_owner->m_agentController->configurationProblem();
         const QString jarResource = CompanionMod::chooseJar(
-            instanceLoaderKey, m_owner->m_versionManager->instanceMinecraftVersion(versionId),
-            AgentSettings::gameAskEnabled(), m_owner->m_agentController->configurationProblem());
-        if (!jarResource.isEmpty()) {
+            instanceLoaderKey, instanceGameVersion, gameAskEnabled, configurationProblem);
+        if (jarResource.isEmpty()) {
+            // 没带模组时游戏里就点不出小方框。三条原因里是哪一条把模组挡下的，日志要说
+            // 得清；模型那一项只记有没有问题 —— 那句文案里可能有接口地址。
+            qInfo() << "Companion mod not attached: loader" << instanceLoaderKey << "minecraft"
+                    << instanceGameVersion << "gameAsk" << (gameAskEnabled ? "on" : "off")
+                    << "model config" << (configurationProblem.isEmpty() ? "ok" : "problem");
+        } else {
             QString companionProblem;
             const QString jarPath = CompanionMod::releaseJar(jarResource, &companionProblem);
             if (jarPath.isEmpty()) {
