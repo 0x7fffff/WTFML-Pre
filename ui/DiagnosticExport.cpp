@@ -6,6 +6,8 @@
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFrame>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QPointer>
@@ -25,13 +27,21 @@ Choice preview(QWidget *parent, const QString &share, const QString &full) {
     layout->setSpacing(12);
     auto *details = new QCheckBox(QCoreApplication::translate("DiagnosticExport", "导出完整诊断，仅供本地排障"), dialog);
     details->setObjectName(QStringLiteral("diagnosticFullCheck"));
-    layout->addWidget(details);
+    Theme::markSwitch(details);
+    auto *choice = new QHBoxLayout;
+    auto *label = new QLabel(details->text(), dialog);
+    label->setWordWrap(true);
+    label->setBuddy(details);
+    choice->addWidget(label, 1);
+    choice->addWidget(details);
+    layout->addLayout(choice);
     auto *note = new QLabel(dialog);
     note->setWordWrap(true);
     layout->addWidget(note);
     auto *body = new QPlainTextEdit(dialog);
     body->setObjectName(QStringLiteral("diagnosticPreviewText"));
     body->setReadOnly(true);
+    body->setFrameShape(QFrame::NoFrame);
     layout->addWidget(body, 1);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, dialog);
     auto *save = buttons->button(QDialogButtonBox::Save);
