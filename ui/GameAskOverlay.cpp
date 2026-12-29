@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace {
 
@@ -37,8 +38,9 @@ constexpr qreal kCardWidth = 420.0;
 constexpr qreal kMaxWidthShare = 0.45;
 constexpr qreal kMaxBottomShare = 0.62;
 constexpr qreal kIdleOpacity = 0.75;
-constexpr qreal kCardBack = 0.50;       // 卡片和那一行的底：看答案时的不透明度，别挡画面
-constexpr qreal kCardBackHover = 0.80;  // 鼠标在上面时
+// 卡片和那一行的底。平时看不见，但不能写 0：分层窗口上全透明的像素鼠标会穿过去，悬停在字缝里抖、按钮要点中笔画。
+constexpr qreal kCardBack = 2.0 / 255;
+constexpr qreal kCardBackHover = 0.60;  // 鼠标在上面时
 constexpr int kHoverMs = 180;
 constexpr int kFlipMs = 240;
 constexpr int kMorphMs = 420;
@@ -86,6 +88,33 @@ QImage shadowOf(const QImage &ink, const QSize &size) {
     layer(3, 0, 0.55);
     layer(1, 1, 0.90);
     p.end();  // 画笔还指着 out：先收笔再交出去
+    return out;
+}
+
+/// 内容外面那一圈黑边（75%），压在投影上面：每个像素取 @p radius 个物理像素以内最大的透明度。
+/// 取最大值、不叠画：40% 的不可用按钮带的边也同样淡。写字中反复重算，直接走扫描线。
+QImage outlineOf(const QImage &ink, int radius) {
+    const int w = ink.width(), h = ink.height();
+    std::vector<uchar> across(size_t(w) * h);  // 先横着取最大，再竖着取
+    for (int y = 0; y < h; ++y) {
+        const auto *from = reinterpret_cast<const QRgb *>(ink.constScanLine(y));
+        uchar *to = across.data() + size_t(y) * w;
+        for (int x = 0; x < w; ++x) {
+            const auto a = uchar((qAlpha(from[x]) * 191 + 127) / 255);  // 191 = 75%
+            if (a == 0) continue;
+            for (int i = std::max(0, x - radius); i <= std::min(w - 1, x + radius); ++i) to[i] = std::max(to[i], a);
+        }
+    }
+    QImage out(ink.size(), QImage::Format_ARGB32_Premultiplied);
+    out.setDevicePixelRatio(ink.devicePixelRatio());
+    out.fill(Qt::transparent);
+    for (int y = 0; y < h; ++y) {
+        const uchar *from = across.data() + size_t(y) * w;
+        for (int j = std::max(0, y - radius); j <= std::min(h - 1, y + radius); ++j) {
+            auto *to = reinterpret_cast<QRgb *>(out.scanLine(j));
+            for (int x = 0; x < w; ++x) to[x] = std::max(to[x], QRgb(from[x]) << 24);  // 预乘的黑只有透明度那一位
+        }
+    }
     return out;
 }
 
@@ -647,11 +676,11 @@ private:
         p->translate(at);
         if (!r.station.isEmpty()) {
             p->setFont(small);
-            p->setPen(m_faint);
+            p->setPen(m_t.text);
             p->drawText(QRectF(0, 0, width, caption), Qt::AlignLeft | Qt::AlignVCenter, r.station);
         }
         const auto well = [&](const QRectF &box, bool filled, bool strong) {
-            plate(*p, box.adjusted(0.5, 0.5, -0.5, -0.5), 6 * u, alpha(Qt::black, 0.30),
+            plate(*p, box.adjusted(0.5, 0.5, -0.5, -0.5), 6 * u, alpha(Qt::black, 0.35),
                   QPen(strong ? alpha(m_t.primary, 0.55) : alpha(Qt::white, filled ? 0.16 : 0.07), 1));
         };
         const qreal gridWidth = columns * slot + (columns - 1) * gap;
@@ -735,7 +764,7 @@ private:
         }
         if (!view.source.isEmpty()) {
             y += 6 * u;
-            y += text(p, QCoreApplication::translate("GameAskOverlay", "来源：%1").arg(view.source), font(15), m_faint,
+            y += text(p, QCoreApplication::translate("GameAskOverlay", "来源：%1").arg(view.source), font(15), m_t.text,
                       QPointF(0, y), width);
         }
         return y;
@@ -764,7 +793,7 @@ private:
         return {width, std::ceil(chrome + m_viewHeight)};
     }
 
-    /// 从下到上：底片（格子、高亮）、内容的投影、内容。投影只在内容变了才重算（合成表换材料、写字中）。
+    /// 从下到上：底片（格子、键帽、高亮）、内容的投影、描边、内容。投影和描边只在内容变了才重算（合成表换材料、写字中）。
     void paintInk() {
         const QSizeF size = compose();
         const QScreen *screen = QGuiApplication::screenAt(m_owner->m_bounds.center());
@@ -789,8 +818,10 @@ private:
         if (ink != m_shaded) {
             m_shaded = ink;
             m_shade = shadowOf(ink, size.toSize());
+            m_edge = outlineOf(ink, std::max(1, int(m_dpr)));  // 1 逻辑像素，向下取整：150% 缩放也是 1 个物理像素
         }
         under.drawImage(0, 0, m_shade);
+        under.drawImage(0, 0, m_edge);
         under.drawImage(0, 0, ink);
         under.end();
         m_ink = QPixmap::fromImage(sheet);
@@ -812,7 +843,7 @@ private:
         const QFontMetricsF fm(small);
         // ---- 页码 ----
         p.setFont(small);
-        p.setPen(m_faint);
+        p.setPen(m_t.text);
         const QString page = view.pages > 0
                                  ? QStringLiteral("%1 / %2").arg(view.page + 1).arg(view.pages)
                                  : QCoreApplication::translate("GameAskOverlay", "第 %1 步").arg(view.page + 1);
@@ -877,9 +908,9 @@ private:
             const qreal baseline = box.center().y() + (fm.ascent() - fm.descent()) / 2;
             if (cap > 0) {
                 const QRectF key(box.left() + padX, box.center().y() - capHeight / 2, cap, capHeight);
-                p.setPen(QPen(alpha(Qt::white, 0.30), 1));
-                p.setBrush(alpha(Qt::white, 0.10));
-                p.drawRoundedRect(key.adjusted(0.5, 0.5, -0.5, -0.5), 5 * u, 5 * u);
+                const qreal fade = s.enabled ? 1.0 : 0.4;  // 底片不吃这支笔的不透明度
+                plate(p, key.adjusted(0.5, 0.5, -0.5, -0.5), 5 * u, alpha(Qt::black, 0.35 * fade),
+                      QPen(alpha(Qt::white, 0.40 * fade), 1));
                 p.setPen(m_t.text);
                 p.setFont(small);
                 p.drawText(key, Qt::AlignCenter, capText(s.key));
@@ -893,13 +924,12 @@ private:
 
     GameAskOverlay *m_owner;
     const Theme::Tokens m_t;
-    const QColor m_faint = alpha(m_t.text, 0.75);  ///< 页码、工作站名、来源：半透明底上灰字发虚
     QHash<QString, QImage> m_icons;
     QVariantAnimation m_flip;
     QVariantAnimation m_back;  ///< 底的深浅
     bool m_over = false;       ///< 鼠标在卡片上
     QPainter *m_under = nullptr;  ///< 只在 `paintInk()` 里有效
-    QImage m_shaded, m_shade;     ///< 上一次算投影用的内容、算出的投影
+    QImage m_shaded, m_shade, m_edge;  ///< 上一次算投影用的内容、算出的投影和描边
     QTimer m_choices;
     int m_choice = 0;
     QString m_key;

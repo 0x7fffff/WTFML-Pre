@@ -400,15 +400,21 @@ inline void runShots(QApplication &app, MainWindow &window, const QString &backg
         tall.title = QStringLiteral("小窗里放不下");
         s.take("small", "22-小窗-右键是向下滚动", tall);
     }
-    // 半透明底在四种背景上都要读得清：整合包、雪地是 06、08b，这里补白天、夜里，再拍鼠标移上去。
+    // 无底的字在四种背景上都要读得清：整合包、雪地是 06、08b，这里补白天、夜里，再拍鼠标移上去。
     s.take("day", "23-卡片-合成表-白天", stepView(1));
     s.take("dark", "24-卡片-合成表-夜里", stepView(1));
     {
         QEnterEvent enter({}, {}, {});
         QApplication::sendEvent(s.overlay.cardWindow(), &enter);
         s.take("day", "25-卡片-鼠标移上去", stepView(1));
+        s.take("snow", "27-卡片-雪地-鼠标移上去", stepView(1));
         QEvent leave(QEvent::Leave);
         QApplication::sendEvent(s.overlay.cardWindow(), &leave);
+        GameAskView waiting = stepView(1);  // 下一步还没写完：右键和它的键帽压到 40%
+        waiting.writing = true;
+        waiting.pages = 0;
+        waiting.nextEnabled = false;
+        s.take("snow", "26-卡片-雪地-合成表-不可用按钮", waiting);
     }
     s.theme("emerald");
     s.take("day", "14-浅色主题-小方与卡片", stepView(0));
