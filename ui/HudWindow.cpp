@@ -1,5 +1,6 @@
 #include "HudWindow.hpp"
 
+#include "AgentApprovalCard.hpp"
 #include "Animations.hpp"
 #include "GlassPopover.hpp"
 #include "HudConversation.hpp"
@@ -615,6 +616,7 @@ HudWindow::HudWindow(QWidget *parent) : QWidget(parent, Qt::Window) {
     // 后装的先收到：游戏里 Ctrl + 滚轮是调大小，不滚对话。
     m_conv->scrollArea()->viewport()->installEventFilter(this);
     m_conv->scrollArea()->verticalScrollBar()->installEventFilter(this);
+    m_conv->approvalCard()->installEventFilter(this);
     connect(m_conv, &HudConversation::contentChanged, this, [this]() {
         m_convCollapsed = false;
         queueFitPanel();
@@ -1543,5 +1545,7 @@ bool HudWindow::eventFilter(QObject *watched, QEvent *event) {
         // 调用方 openPrompt() 之后才往卡片里填内容：下一拍再量。
         QTimer::singleShot(0, this, [this]() { fitPanel(); });
     }
+    // 确认卡的预览框晚一拍才定下高度：跟着重量一次，不然多出来的高度会把上面那句话撑高。
+    if (watched == m_conv->approvalCard() && type == QEvent::LayoutRequest) queueFitPanel();
     return QWidget::eventFilter(watched, event);
 }

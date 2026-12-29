@@ -149,6 +149,21 @@ int UiHudChecks(QApplication &app) {
             hud->show();
         }
         const auto plain = look(fresh);
+        {
+            HudWindow hud;
+            hud.setAnchor({400, 300});
+            hud.show();
+            AgentView::Message m;
+            m.id = QStringLiteral("u");
+            m.user = true;
+            m.content = QStringLiteral("一句话");
+            hud.showAgentMessage(m);
+            fill(hud);
+            waitMs(200);
+            const QLabel *line = hud.belowPanel()->findChild<QLabel *>(QStringLiteral("hudUserLine"));
+            check(line->height() == line->heightForWidth(line->width()), "确认卡的预览框定下高度后，上面那句话不被撑高",
+                  QStringLiteral("%1 / %2").arg(line->height()).arg(line->heightForWidth(line->width())));
+        }
         // 右边接一块 4K：拖过去松手才变大，拖回来变回去，和没动过的一样。
         HudScale::setScreensForTest({desk, {QRect(2560, 0, 3840, 2160), QRect(2560, 0, 3840, 2100)}});
         const auto dragTo = [&moved](const QPoint &by, bool drop) {
