@@ -100,7 +100,9 @@ struct Record {
     /// 这一趟玩了多久（秒）。**< 0 = 还在跑或者还没算出来**。
     qint64 durationSeconds = -1;
     Result result = Result::Running;
-    /// 进程退出码。**-1 = 旧记录或未知**（旧文件缺这一格读成 -1）。
+    /// 进程退出码。旧文件缺这一格时读成 -1（还没结束的记录也是 -1）。
+    /// NOTE: -1 同时也是 Minecraft 自己崩溃时会给出的**真实**退出码，所以这一格不能拿来
+    /// 判「读不到」；要不要算异常看 `result`（写它那一侧按 `GameExitDiagnosis::isAbnormal()` 判）。
     int exitCode = -1;
 
     /// 这一条拿得出去吗（主页那张卡要的三样：哪一份、什么时候）。
