@@ -25065,10 +25065,6 @@ Exit details: %4
             <translation>Copied to the launcher data directory.</translation>
         </message>
         <message>
-            <source>窗口布局</source>
-            <translation>Image fit</translation>
-        </message>
-        <message>
             <source>不透明度</source>
             <translation>Opacity</translation>
         </message>
@@ -25147,6 +25143,10 @@ Exit details: %4
         <message>
             <source>启动时删除程序自己创建且超过 7 天的备份（还原前、升级前和智能体操作前的那几份）。</source>
             <translation>At startup, delete backups the launcher created itself more than 7 days ago (the ones made before a restore, an upgrade or an Agent action).</translation>
+        </message>
+        <message>
+            <source>显示方式</source>
+            <translation>Image fit</translation>
         </message>
         <message>
             <source>对新日志窗口生效。</source>
@@ -41985,6 +41985,10 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Enchantment</translation>
         </message>
         <message>
+            <source>叠加图案，生成旗帜指令</source>
+            <translation>Layer patterns and get the command</translation>
+        </message>
+        <message>
             <source>等级</source>
             <translation>Level</translation>
         </message>
@@ -42197,10 +42201,6 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>从水瓶起的配方与效果</source>
             <translation>Recipes and effects from a Water Bottle</translation>
-        </message>
-        <message>
-            <source>叠加图案，计算织布机步骤</source>
-            <translation>Layer patterns and get loom steps</translation>
         </message>
         <message>
             <source>复制结果到剪贴板</source>

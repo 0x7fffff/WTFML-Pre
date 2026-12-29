@@ -691,7 +691,7 @@ void MainWindowUI::setupSettingsLookPanel(QStackedWidget *stack) {
             const auto fit = static_cast<Theme::ImageFit>(i);
             widgets.fit->addItem(Theme::imageFitName(fit), Theme::imageFitKey(fit));
         }
-        addRow(group, QCoreApplication::translate("MainWindowSettingsPage", "窗口布局"), widgets.fit);
+        addRow(group, QCoreApplication::translate("MainWindowSettingsPage", "显示方式"), widgets.fit);
         widgets.opacity = new QSlider(Qt::Horizontal, form);
         widgets.opacity->setObjectName(themeImageOpacityName(key));
         widgets.opacity->setRange(0, 100);

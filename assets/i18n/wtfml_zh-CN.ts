@@ -24564,10 +24564,6 @@ Minecraft 版本：%3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>窗口布局</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>不透明度</source>
             <translation type="unfinished"></translation>
         </message>
@@ -24645,6 +24641,10 @@ Minecraft 版本：%3
         </message>
         <message>
             <source>启动时删除程序自己创建且超过 7 天的备份（还原前、升级前和智能体操作前的那几份）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>显示方式</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -41345,6 +41345,10 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>叠加图案，生成旗帜指令</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>等级</source>
             <translation type="unfinished"></translation>
         </message>
@@ -41550,10 +41554,6 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>从水瓶起的配方与效果</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>叠加图案，计算织布机步骤</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
