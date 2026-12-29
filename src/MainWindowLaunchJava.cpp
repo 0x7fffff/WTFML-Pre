@@ -34,6 +34,7 @@
 #include "util/MemoryBudget.hpp"
 #include "util/SystemMemory.hpp"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QTabWidget>
 
@@ -148,6 +149,11 @@ void MainWindow::openMemorySettings() {
     if (QTabWidget *tabs = m_ui->getTabWidget()) {
         tabs->setCurrentIndex(MainWindowUI::settingsTabIndex());
     }
+    // 设置页自己还分四栏（「游戏 / 个性化 / 下载 / 关于」），外层选项卡切过去之后停在哪一栏
+    // 是用户上次看的那一栏 —— 停在「关于」时这一发就落不到内存那一行。页内那一层也切到
+    // 「游戏」，并把「最大内存」那一行滚进视野。
+    m_ui->showSettingsCategory(QStringLiteral("launch"),
+                               QCoreApplication::translate("MainWindowSettingsPage", "最大内存"));
     refreshMemoryUi();
 }
 
