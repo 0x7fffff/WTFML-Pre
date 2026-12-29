@@ -110,6 +110,7 @@ int main(int argc, char **argv) {
     parser.addOption({"hud-shots", "HUD window (#432): collapsed / dropdown above and below / empty / unconfigured / login card / failed"});
     parser.addOption({"game-ask-shots", "In-game ask (#204): tile, step card and dialog composed over game screenshots", "backgrounds"});
     parser.addOption({"game-ask-review", "In-game ask (#204): the same cards and dialog at four window sizes, frame strips and pixel close-ups", "backgrounds"});
+    parser.addOption({"game-ask-pictures", "In-game ask (#204): tutorial pictures in the card, enlarged, and frame strips; pictures from WTFML_ASK_PICTURES", "backgrounds"});
     parser.addOption({"web-shots", "Agent web search (#204): settings group, web card, links, approvals and status lines", "backgrounds"});
     parser.addOption({"game-ask-check", "In-game ask (#204): real mouse against a fake game window, about 25 seconds"});
     parser.addOption({"multiplayer-shots", "Multiplayer page: every session state, dialogs and settings"});
@@ -193,6 +194,8 @@ int main(int argc, char **argv) {
             QTimer::singleShot(0, &app, [&] {
                 if (parser.isSet("game-ask-review"))
                     GameAskAcceptance::runReview(app, window, parser.value("game-ask-review"), root + "/ingame-ui");
+                else if (parser.isSet("game-ask-pictures"))
+                    GameAskAcceptance::runPictures(app, window, parser.value("game-ask-pictures"), root + "/ingame-ui");
                 else
                     GameAskAcceptance::runShots(app, window, parser.value("game-ask-shots"), root + "/ingame-ui");
             });

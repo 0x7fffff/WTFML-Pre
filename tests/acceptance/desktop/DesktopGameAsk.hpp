@@ -4,6 +4,8 @@
 //   底图按文件名取：day / snow / pack / bag / dark（2560×1440）、small（854×480）。
 // - `--game-ask-review <底图目录>`：同一套内容在几种底图、四种窗口大小下的卡片与对话框，展开与翻步逐帧，小方逐像素放大。
 //   底图：day / night（2560×1440）、day1080、day4k、small（854×480，2K 屏幕上的小窗）。屏幕多大由底图定，不看本机的。
+// - `--game-ask-pictures <底图目录>`：带教程图片的卡片、点开的大图、图到了以后长出来的过程。底图同上；
+//   图取自环境变量 WTFML_ASK_PICTURES 指的目录（别人网页上的图，不进仓库）。
 // - `--game-ask-check`：真桌面、真鼠标。开一个假的游戏窗口（失去焦点时，全屏的它会像 Minecraft 那样
 //   把自己最小化），量小方跟不跟得上、被盖住抬不抬得回来、点按钮滚动拖动抢不抢焦点。约 25 秒，期间别动鼠标。
 #include "AgentSettingsPage.hpp"
@@ -32,6 +34,7 @@
 #include <QScrollArea>
 #include <QTextStream>
 #include <QThread>
+#include <QTimer>
 #include <QVariantAnimation>
 
 #ifdef Q_OS_WIN
@@ -584,7 +587,31 @@ inline void desktopHud(Shots &s, const char *bg, const QString &name) {
     save("带对话", {&hud, hud.belowPanel()});
 }
 
-/// 展开、翻到更高的一步、状态行变长：各取几刻，横着排。
+/// 从现在这一面变到 @p to：在底图 @p bg 上取 @p crop 那一块，几刻横着排。
+inline QImage frameStrip(Shots &s, const QImage &bg, const GameAskView &to, const QRect &crop) {
+    const int moments[] = {0, 40, 80, 120, 160, 200, 240};
+    s.overlay.setView(to);
+    auto *flip = s.overlay.cardWindow()->findChild<QVariantAnimation *>(QStringLiteral("gameAskFlip"));
+    flip->pause();
+    QImage strip((crop.width() + 6) * int(std::size(moments)) - 6, crop.height(), QImage::Format_RGB32);
+    strip.fill(Qt::black);
+    QPainter out(&strip);
+    int x = 0;
+    for (const int ms : moments) {
+        flip->setCurrentTime(std::min(ms, flip->duration() - 1));
+        QImage frame = bg;
+        QPainter p(&frame);
+        for (QWidget *w : s.overlay.windows()) Shots::put(p, w);
+        p.end();
+        out.drawImage(x, 0, frame, crop.x(), crop.y(), crop.width(), crop.height());
+        x += crop.width() + 6;
+    }
+    out.end();
+    flip->resume();
+    return strip;
+}
+
+/// 展开、翻到更高的一步、状态行变长。
 inline void motionStrips(Shots &s) {
     GameAskView line, longer, step = beaconView();
     line.line = QStringLiteral("1 / 2　材料");
@@ -594,31 +621,12 @@ inline void motionStrips(Shots &s) {
     const std::pair<const char *, std::pair<GameAskView, GameAskView>> runs[] = {
         {"展开", {line, step}}, {"换到更高的一步", {shortStep, step}}, {"状态行变长", {line, longer}}};
     const QImage bg = s.background("day");
-    const QRect crop(60, 400, 640, 480);
-    const int moments[] = {0, 40, 80, 120, 160, 200, 240};
     for (const auto &[name, views] : runs) {
         s.take("day", "", views.first);
         s.overlay.setIcons(ItemIcons::render({s.gameJar}, step.itemIds(), GameAskOverlay::kIconSize));
         pause(400);
-        s.overlay.setView(views.second);
-        auto *flip = s.overlay.cardWindow()->findChild<QVariantAnimation *>(QStringLiteral("gameAskFlip"));
-        flip->pause();
-        QImage strip((crop.width() + 6) * int(std::size(moments)) - 6, crop.height(), QImage::Format_RGB32);
-        strip.fill(Qt::black);
-        QPainter out(&strip);
-        int x = 0;
-        for (const int ms : moments) {
-            flip->setCurrentTime(std::min(ms, flip->duration() - 1));
-            QImage frame = bg;
-            QPainter p(&frame);
-            for (QWidget *w : s.overlay.windows()) Shots::put(p, w);
-            p.end();
-            out.drawImage(x, 0, frame, crop.x(), crop.y(), crop.width(), crop.height());
-            x += crop.width() + 6;
-        }
-        out.end();
-        strip.save(QStringLiteral("%1/e-%2.png").arg(s.out, QString::fromUtf8(name)));
-        flip->resume();
+        frameStrip(s, bg, views.second, QRect(60, 400, 640, 480))
+            .save(QStringLiteral("%1/e-%2.png").arg(s.out, QString::fromUtf8(name)));
     }
 }
 
@@ -664,6 +672,109 @@ inline void runReview(QApplication &app, MainWindow &window, const QString &back
     s.overlay.setShown(false);
     morphStrip(s, "d-胶囊变小方");
     settingsShot(out + QStringLiteral("/s-设置页滑条.png"));
+    app.exit(0);
+}
+
+/// 内容照 12-29 真模型、真网页评测里的回答（自动甘蔗农场、刷铁机）。
+inline void runPictures(QApplication &app, MainWindow &window, const QString &backgrounds, const QString &out) {
+    window.hide();
+    Shots s{app, backgrounds, out, qEnvironmentVariable("WTFML_GAME_JAR"), GameAskOverlay{}};
+    QDir().mkpath(out);
+    s.theme("dark");
+    const auto picture = [](const char *name) {
+        return QImage(QStringLiteral("%1/%2.png").arg(qEnvironmentVariable("WTFML_ASK_PICTURES"), QLatin1String(name)));
+    };
+    const auto step = [&](int page, const char *title, const char *body, const QImage &image, const char *site) {
+        GameAskView v;
+        v.card = true;
+        v.page = page;
+        v.pages = 10;
+        v.prevKey = QStringLiteral(";");
+        v.nextKey = QStringLiteral("'");
+        if (page == 0) v.prevTurn = GameAskView::Turn::Fold;
+        v.title = QString::fromUtf8(title);
+        v.body = QString::fromUtf8(body);
+        v.picture = image;
+        v.pictureSite = QString::fromUtf8(site);
+        return v;
+    };
+    GameAskView first = step(0, "挖坑倒水种甘蔗",
+                             "先挖一个一格深的坑，在坑里倒一桶水，然后在水的两侧种上甘蔗。甘蔗只能种在水边或沙子、泥土、草方块上，"
+                             "所以水要留在中间。单台机器只需要活塞 1 个、侦测器 1 个、红石粉 1 份。",
+                             picture("g4-run1/ffba60"), "7723.cn");
+    first.summary = QStringLiteral("可以，用「侦测器 + 活塞」就能搭一台全自动甘蔗机：甘蔗长到第三格时，侦测器会检测到，并让活塞把它推掉，"
+                                   "掉落的甘蔗由漏斗矿车收进箱子。下面按最省材料的单台做法讲起，再扩成一排并加上自动收集。");
+    const GameAskView piston = step(1, "放活塞和侦测器",
+                                    "在甘蔗后面放一个任意方块，在方块上放一个活塞，活塞的推面朝向甘蔗。再在活塞上面放一个侦测器，"
+                                    "侦测器的“脸”（检测面）也要朝向甘蔗。",
+                                    picture("g4-run1/7a9889"), "7723.cn");
+    GameAskView hopper = step(5, "做处理层", "在顶盖旁边开洞：2 格放大型箱子，3 格放漏斗，让漏斗朝箱子方向输出。",
+                              picture("g1-run1/7d313b"), "chinon69.com");
+    {
+        const GameAskItem iron{QStringLiteral("minecraft:iron_ingot"), QStringLiteral("铁锭")};
+        const GameAskItem chest{QStringLiteral("minecraft:chest"), QStringLiteral("箱子")};
+        GameAskRecipe recipe;
+        recipe.cells = {{iron}, {}, {iron}, {iron}, {chest}, {iron}, {}, {iron}, {}};
+        recipe.result = {QStringLiteral("minecraft:hopper"), QStringLiteral("漏斗")};
+        recipe.station = QStringLiteral("工作台");
+        hopper.recipes = {recipe};
+    }
+    const QImage row = picture("g4-run1/8f4f0b");
+    const GameAskView square = step(3, "扩成一排",
+                                    "想提高产量，就把这套结构横向复制成一排，每格甘蔗配一个活塞和一个侦测器。下面几步讲的是这一排的自动收集部分。",
+                                    row.copy((row.width() - row.height()) / 2, 0, row.height(), row.height()), "7723.cn");
+    s.take("day", "a1-2K-文字加图", piston);
+    s.take("day", "a2-2K-图加合成表", hopper);
+    s.take("day", "a3-2K-方图", square);
+    s.take("day", "a4-2K-第1步", first);
+    s.take("day1080", "b1-1080p-文字加图", piston);
+    s.take("day1080", "b2-1080p-第1步", first);
+    const auto compose = [&s](QImage canvas) {
+        QPainter p(&canvas);
+        for (QWidget *w : s.overlay.windows()) Shots::put(p, w);
+        p.end();
+        return canvas;
+    };
+    s.take("small", "c0-小窗", piston);
+    for (int i = 1; i < 6 && s.overlay.scrollBody(1); ++i)
+        compose(s.background("small")).save(QStringLiteral("%1/c%2-小窗-滚动.png").arg(out).arg(i));
+    for (const auto &[bg, view, name] : {std::tuple{"day", piston, "d1-2K-点开"}, std::tuple{"small", piston, "d2-小窗-点开"}}) {
+        s.take(bg, "", view);
+        const QImage canvas = s.background(bg);
+        while (s.overlay.scrollBody(1)) {}
+        QWidget *card = s.overlay.cardWindow();
+        const QPoint at = s.overlay.buttonRect(GameAskOverlay::Button::Picture).center();
+        for (const auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+            QMouseEvent click(type, at - card->pos(), at, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(card, &click);
+        }
+        card->findChild<QTimer *>(QStringLiteral("gameAskPictureWatch"))->stop();  // 真鼠标不在这里，不停它马上就收
+        pause(400);
+        compose(canvas).save(QStringLiteral("%1/%2.png").arg(out, QString::fromUtf8(name)));
+    }
+    // 图到了以后长出来：2K 上字不动；1080p 的第 1 步放不下，整张往上让
+    for (const auto &[bg, view, crop, name] : {std::tuple{"day", piston, QRect(0, 400, 620, 500), "e1-长出来-2K"},
+                                               std::tuple{"day1080", first, QRect(0, 190, 520, 500), "e2-长出来-1080p第1步"}}) {
+        GameAskView bare = view;
+        bare.picture = QImage();
+        bare.pictureSite.clear();
+        s.take(bg, "", bare);
+        const QImage canvas = s.background(bg);
+        pause(300);
+        frameStrip(s, canvas, view, crop).save(QStringLiteral("%1/%2.png").arg(out, QString::fromUtf8(name)));
+    }
+    for (const auto &[bg, at, word] : {std::tuple{"day", QPointF(0.615, 0.45), "亮云"}, std::tuple{"night", QPointF(0.0, 0.30), "夜里"}}) {
+        s.take(bg, "", GameAskView(), at);
+        const QImage canvas = s.background(bg);
+        pause(300);
+        for (const int percent : {75, 90, 100}) {
+            s.overlay.tileWindow()->setWindowOpacity(percent / 100.0);
+            compose(canvas).copy(s.overlay.tileRect().adjusted(-30, -20, 30, 20))
+                .save(QStringLiteral("%1/f-小方-%2-%3.png").arg(out, QString::fromUtf8(word)).arg(percent));
+        }
+    }
+    s.take("day", "g-结论-亮云", beaconView(), QPointF(0.615, 0.45));
+    s.take("day", "g-结论-亮云-长", first, QPointF(0.700, 0.30));
     app.exit(0);
 }
 
