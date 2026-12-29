@@ -97,15 +97,12 @@ QString AgentController::sendFromGame(const QString &gameSessionKey, const QStri
         usable = usable && m_session.meta.id == mapped;
     }
     if (!usable) {
-        const QString previous = m_session.meta.id;
         if (!ensureBlankSession(/*resetHud=*/false)) {
             return QCoreApplication::translate("AgentController", "无法新建会话，请稍后再试。");
         }
         updateHeader();
         refreshSessions();
-        if (!previous.isEmpty() && previous != m_session.meta.id) {
-            emit hudNotice(QCoreApplication::translate("AgentController", "已新建会话。"));
-        }
+        // 这里不再发「已新建会话。」：游戏里那一问的对话框底部会一直挂着它，和答案无关。
         m_gameSessions.insert(gameSessionKey, m_session.meta.id);
         // 会话账上那一栏跟着换：重开启动器之后这一局接着用同一条对话。
         emit gameSessionMapped(gameSessionKey, m_session.meta.id);

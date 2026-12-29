@@ -1984,15 +1984,19 @@ int MwAgentChecks(QApplication &app) {
         check(controller->currentSessionId() != secondGameSession,
               "游戏内提问：忘掉对应关系之后再问另起一条对话", controller->currentSessionId());
 
-        // ---- B2：换对话时发信号（主窗口据此把那一条记进会话账）----
+        // ---- B2 / B4：换对话时发信号（主窗口据此记进会话账）；游戏里另起对话不再出提示 ----
         {
             const QString mapKey = GameBridge::sessionKey(21);
             QList<QPair<QString, QString>> mapped;
+            QStringList notices;
             const QMetaObject::Connection mapConn = QObject::connect(
                 controller, &AgentController::gameSessionMapped, controller,
                 [&mapped](const QString &key, const QString &conversationId) {
                     mapped.append({key, conversationId});
                 });
+            const QMetaObject::Connection noticeConn = QObject::connect(
+                controller, &AgentController::hudNotice, controller,
+                [&notices](const QString &text) { notices.append(text); });
 
             // 这一局第一次提问：新起一条对话，映射信号带上新 id。
             const int startsBeforeMap = fake.starts;
@@ -2009,6 +2013,8 @@ int MwAgentChecks(QApplication &app) {
                   "★ B2：映射建立时发一次信号（会话键 + 对话 id）",
                   mapped.isEmpty() ? QString() : mapped.constFirst().first + QLatin1Char('/') +
                                                          mapped.constFirst().second);
+            check(!notices.contains(QCoreApplication::translate("AgentController", "已新建会话。")),
+                  "★ B4：游戏里起对话不再发「已新建会话。」", notices.join(QLatin1Char('|')));
 
             // 同一局再问：映射没换，不再发信号。
             const int startsBeforeSame = fake.starts;
@@ -2036,6 +2042,9 @@ int MwAgentChecks(QApplication &app) {
                       controller->gameConversationForTest(mapKey) == remapped,
                   "★ B2：映射换过一次就再发一次信号（新的对话 id）",
                   QString::number(mapped.size()) + QLatin1Char('/') + remapped);
+            check(!notices.contains(QCoreApplication::translate("AgentController", "已新建会话。")),
+                  "★ B4：对话不可用另起一条时也不发「已新建会话。」",
+                  notices.join(QLatin1Char('|')));
 
             // 接回来的一局把账上的 id 装回来：也是同一发信号，装过之后提问落在同一条对话里。
             const QString restoredKey = GameBridge::sessionKey(22);
@@ -2058,6 +2067,7 @@ int MwAgentChecks(QApplication &app) {
             controller->forgetGameSession(restoredKey);
             controller->forgetGameSession(mapKey);
             QObject::disconnect(mapConn);
+            QObject::disconnect(noticeConn);
         }
 
         // 智能体正忙：返回原因，不发送。
