@@ -180,6 +180,7 @@ add_library(core_cases_servers OBJECT
  core_modules/ServerRegistryTests.cpp
  core_modules/ServerInstallRunTests.cpp
  core_modules/ServerRunTests.cpp
+ core_modules/ServerStartScriptTests.cpp
  core_modules/ServerSettingsTests.cpp
  # R2：NBT 读入的项数/元素上限（R2）。
  core_modules/NbtLimitsTests.cpp
