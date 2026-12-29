@@ -1535,6 +1535,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>· %1：%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>有 %1 个附件发不出去：</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1589,6 +1593,30 @@
     </context>
     <context>
         <name>AgentDiagnosticProjection</name>
+        <message>
+            <source>缺失运行期核心库</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>核心库缺失：%1（Invalid paths argument）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>类路径条目缺失：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>模组解析失败：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>原生崩溃：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>内存不足：OutOfMemoryError</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>加载器 profile 这一趟没有核对（推不出可核对的坐标）；profile.ok=true 只表示没发现问题，不表示档案已核对。</source>
             <translation type="unfinished"></translation>
@@ -2973,7 +3001,27 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>实例的 Minecraft 版本来源互相矛盾，停止比对加载器版本。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>认不出这个实例的 Minecraft 版本，无法比对加载器版本。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>正在比对加载器版本…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>本会话只读：能查、能比，装/回滚要走启动器自己的安装流程。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>加载器 %1 不在可用列表里，装不了；先用 loader.listVersions 确认版本号。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>可以装：依次调 loader.install(loaderVersion="%1") 装成独立版本目录，再调 loader.attach(loaderId=…) 切到当前实例，最后用 loader.verify 核对；切换前会先存快照，可用 loader.rollback 还原。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -5802,6 +5850,136 @@
         </message>
     </context>
     <context>
+        <name>AgentRepairBudget</name>
+        <message>
+            <source>事务范围 %1 MB 超过硬上限 %2 MB，不予批准。</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>AgentRepairRunner</name>
+        <message>
+            <source>已有事务操作在运行。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>主窗口或实例未接入。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例目录不存在。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例正在运行或安装，不能开始事务。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>这个实例已有活动事务。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>本次事务预算 %1 MB 超过自动上限 %2 MB，需要用户确认。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例超过 16 GB 事务上限。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务工作区所在磁盘空间不足。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务创建已取消。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例未接入。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务已经结束。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务还没有通过的验证，不能提交。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>回滚文件失败：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>找不到事务工作区登记。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>设置 %1 的事务记录不完整，无法提交。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>设置 %1 已被外部修改。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>设置提交失败。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务差异超过 2000 个文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务差异里有不安全路径。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>源文件在提交前被修改：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>本次修复要替换的原文件超过 %1 MB，未应用修复。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>磁盘空间不足，无法在修复前备份原文件，未应用修复。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法记录修复前备份的位置，未应用修复。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>删除源文件失败：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工作区文件不存在：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>读工作区文件失败：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>写入源文件失败：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工作区文件在提交前变化：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>提交后哈希不匹配：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>修复未能完成，部分文件未能回滚；修复前的原文件备份已保留，可在实例设置「备份与操作」页的「从快照恢复…」中还原。</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>AgentRepairState</name>
         <message>
             <source>写入失败：%1</source>
@@ -5855,7 +6033,67 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>事务只写隔离工作区；提交前会再核对源文件哈希。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>未知工具。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工具未实现。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已有事务操作在运行。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>修复事务宿主未接入。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>会话还没有锁定实例。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>这个实例已有活动事务 %1（状态 %2）。先用 repair.recover：rollback 结束未提交事务（含无备份的 failed 事务），adopt 绑到当前会话。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>symptomKey 只允许字母、数字和 _.:+|-，最多 %1 个字符。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>创建修复事务</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>为「%1」创建隔离工作区，范围：%2。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>、</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>提交前需要用 repair.verify 验证；commit 会先备份原文件并核对基线。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>范围实测 %1 MB，本次预算 %2 MB。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>本次预算超过自动上限 %1 MB，需要你确认后才会开始复制。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务还在准备工作区。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务差异：%1 个文件改动，%2 个设置改动。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -5863,7 +6101,35 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>测试启动宿主未接入。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务已经结束，不能重新验证。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>keepWorkspaceOnFailure 必须是布尔值。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务验证通过。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>事务验证没有达到目标：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务验证没有达到目标。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已自动回滚事务工作区。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>自动回滚失败，保留现场。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -5871,7 +6137,131 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>测试启动没有开始。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务验证已开始，等待里程碑或超时…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务已经结束。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务还没有通过的验证；不能提交。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>提交修复事务</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>把事务差异提交到原实例；提交前逐个核对基线哈希。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>先备份原文件，再原子替换；失败自动回滚。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>验证没有通过（只剩环境噪音），仍要提交事务。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>本次症状已不在失败信号里；剩下的是：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无致命信号</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>；</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>action 只支持 commit/rollback。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务已回滚。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务回滚失败。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务回滚没有开始。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务回滚已开始…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务已经结束，不需要恢复。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>这个事务属于另一个实例。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>action 只支持 rollback/adopt。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务已绑到当前会话（状态 %1）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>这个事务已进入提交阶段或存在原件备份，不能直接收尾；用 repair.finish rollback。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>遗留事务已结束。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>遗留事务没能结束。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务收尾没有开始。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在结束遗留事务…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务 %1 个，其中活动 %2 个。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>审批请求已失效。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>用户拒绝了本次事务操作。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务已创建。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务没有创建。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务没有开始。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在复制工作区、记录基线…</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -5887,7 +6277,82 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>事务提交没有开始。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在提交事务、备份原文件…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>这次事务操作已取消。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>事务只在本机工作区进行，不发送文件内容</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>AgentRepairTransactionStore</name>
+        <message>
+            <source>读不动文件：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>读文件哈希失败：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务范围文件超过 20000 个。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法创建事务目录。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法写入事务日志。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务日志保存失败。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务登记信息不完整。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务 id 已存在。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务 id 不合法。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>找不到事务日志。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务日志不是有效 JSON。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务日志与 id 不匹配。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>该设置的原值读不到，不能记进事务：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>找不到这个工作区对应的事务。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>事务范围 %1 MB 超过本次预算 %2 MB。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -6685,6 +7150,53 @@
         </message>
     </context>
     <context>
+        <name>AgentSkillLibrary</name>
+        <message>
+            <source>skill 文件头不完整（需要 id / when / version 三行加一个空行）：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>skill 文件头第一行必须是 `id: &lt;id&gt;`：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>skill 文件头 id 不合法：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>skill 文件头 id（%1）与文件名（%2）不一致</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>skill 文件头第二行必须是 `when: &lt;一句话&gt;`：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>skill 的 when 不能为空：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>skill 文件头第三行必须是 `version: &lt;正整数&gt;`：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>skill 的 version 必须是正整数：%1（%2）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>skill 文件头之后必须是一个空行：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>skill 正文为空：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>skill id 不合法：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>AgentSkillToolEngine</name>
         <message>
             <source>加载 skill 手册</source>
@@ -6832,7 +7344,95 @@
     <context>
         <name>AgentTestLaunchRunner</name>
         <message>
+            <source>测试启动超时。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>java 进程没有在 %1 秒内启动。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>出现新的崩溃报告。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>出现 hs_err_pid 日志。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>找不到 Java 可执行文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>测试启动的进程清理配置失败。重启启动器后重试。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>java 进程异常退出（退出码 %1）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>进程在达到观察窗口前退出。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启动游戏进程失败：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已有一个测试启动在运行。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>主窗口未接入。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例目录不存在。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>这个实例正在运行，不能同时做测试启动。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>读不到实例的 version.json。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例的 JVM 参数包含能加载本地代码的选项（-javaagent/-agentlib 等），测试启动拒绝执行。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工作区与当前实例不匹配。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例超过 16 GB 工作区上限，改用只读诊断。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工作区所在磁盘空间不足。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工作区实例目录没有建出来。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>找不到可用的 Java。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工作区里没有世界 %1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>这个版本不支持 --quickPlaySingleplayer。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>没有拼出启动参数。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -6848,6 +7448,90 @@
         </message>
         <message>
             <source>触发失败判定：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>未知工具。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已有一个测试启动在运行。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>测试启动宿主未接入。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>会话还没有锁定实例。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>workspaceId 不合法。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>在隔离工作区启动「%1」：最多 %2 秒，里程碑 %3，重复 %4 次。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工作区：%1；观察窗口 %2 秒；期望：%3；%4</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>新建临时工作区</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>沿用现有工作区</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>复现崩溃</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>稳定到里程碑</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>不进世界</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>进入副本世界 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>只写隔离工作区；原实例一个字节不改。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>审批请求已失效。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>用户拒绝了本次测试启动；未启动进程。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>测试启动达到目标。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>测试启动没有达到目标。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>测试启动没有开始。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>测试启动已开始，等待里程碑或超时…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>这次测试启动已取消。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -6906,6 +7590,10 @@
         </message>
         <message>
             <source>共 %1 个</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>、</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -6970,6 +7658,10 @@
         </message>
         <message>
             <source>%1 项</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1（%2）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -7683,6 +8375,65 @@
         </message>
         <message>
             <source>用户拒绝了修复计划；计划已作废，停止执行写操作。</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>AgentWorkspaceStore</name>
+        <message>
+            <source>无法创建工作区登记目录。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法写入工作区登记文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工作区登记文件保存失败。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工作区登记信息不完整。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工作区路径与登记 id 不匹配。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工作区 id 已存在。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法创建工作区目录。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工作区 id 不合法。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>找不到工作区登记。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工作区登记不是有效 JSON。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工作区登记与 id 不匹配。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>拒绝删除路径不匹配的工作区。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工作区目录删不掉，可能仍被占用。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>工作区日志目录删不掉。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -12368,6 +13119,10 @@
         </message>
         <message>
             <source>第 %1 步&#x3000;%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 / %2&#x3000;%3</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -22261,6 +23016,10 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>原版</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>（%1）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -34186,6 +34945,14 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>同一实例、同一目标、同一模组选择上次失败：
+
+%1
+
+按同一方案再试一次吗？</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>游戏目录已改变，或当前实例/下载/文件操作正在运行。请完成后重试。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -34220,20 +34987,6 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>这个方案上次已经失败过</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>同一实例、同一目标、同一模组选择上次失败：
-
-%1
-
-原因报告 reportId=%2
-
-按同一方案再试一次吗？</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
