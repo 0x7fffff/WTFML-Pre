@@ -15,6 +15,7 @@
 #include "controllers/ServerVersionPicker.hpp"
 #include "controllers/UpdateCenterController.hpp"
 #include "net/ControlGet.hpp"
+#include "network/ScaffoldingCode.hpp"
 #include "presets/PresetModInstaller.hpp"
 #include "settings/LauncherSettings.hpp"
 
@@ -210,6 +211,12 @@ int UiLanguageChecks(MainWindowUI &ui, QTabWidget *tabs) {
               "ArmorTrimPreview 用自己的上下文查译文");
         check(InstanceUpdateWizard::tr("实例更新向导") != QStringLiteral("实例更新向导"),
               "InstanceUpdateWizard 用自己的上下文查译文");
+        QString scaffoldingProblem;
+        check(!Network::ScaffoldingCode::validate(QStringLiteral("X/ABCD-EFGH-JKLM-NPQR"),
+                                                  &scaffoldingProblem) &&
+                  !scaffoldingProblem.isEmpty() &&
+                  scaffoldingProblem != QStringLiteral("邀请码应以 U/ 开头"),
+              "英文界面下 ScaffoldingCode 校验失败的原因不是中文原句", scaffoldingProblem);
 
         WorldSettingsPage world;
         auto *difficulty = world.findChild<QComboBox *>(WorldSettingsPage::difficultyName());

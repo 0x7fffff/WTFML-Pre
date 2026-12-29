@@ -18,8 +18,6 @@ namespace Presets {
 
 namespace {
 
-[[maybe_unused]] QString planText(const char *source) { return QCoreApplication::translate("Presets", source); }
-
 QString resolvedTitle(const ModResolveInput &input, const ModReference &reference) {
     if (!input.title.trimmed().isEmpty()) {
         return input.title.trimmed();

@@ -355,7 +355,8 @@ int main(int argc, char *argv[]) {
         StartupAcceptance::dismissRefusal(acceptance);
         // 主窗还没建：开一扇小窗当提示卡的底，和主窗里的提示长一个样（自绘窄条，不带系统标题栏；
         // 提示卡摆在条下面那块，条上的 × 和拖动照常能用）。
-        const QString refusalTitle = QStringLiteral("启动器已在运行或目录不可用");
+        const QString refusalTitle =
+            QCoreApplication::translate("main", "启动器已在运行或目录不可用");
         ChromeDialog host;  // surface-registry-ignore: 主窗建不起来时的拒开提示小窗，进程随即退出，sweep 够不到
         host.setWindowTitle(refusalTitle);
         host.resize(OverlayHost::promptWidth() + 80, 400 + ChromeDialog::stripHeight());

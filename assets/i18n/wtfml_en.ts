@@ -555,6 +555,10 @@ The current account's sign-in credentials were kept.</translation>
             <translation>This action isn't supported.</translation>
         </message>
         <message>
+            <source>未知工具。</source>
+            <translation>Unknown tool.</translation>
+        </message>
+        <message>
             <source>修复进行中，暂时不能直接修改原实例。</source>
             <translation>Can't modify the original instance directly while a repair is in progress.</translation>
         </message>
@@ -776,9 +780,6 @@ The current account's sign-in credentials were kept.</translation>
             <source>路径里带 .. 不在授权范围</source>
             <translation>Paths containing .. aren't covered by authorization</translation>
         </message>
-    </context>
-    <context>
-        <name>AgentAutoSafe::Authorizer</name>
         <message>
             <source>Auto-safe 未开启</source>
             <translation>Auto-safe isn't enabled</translation>
@@ -4157,7 +4158,7 @@ Location: %4
         </message>
     </context>
     <context>
-        <name>AgentModBisect::Bisect</name>
+        <name>AgentModBisect</name>
         <message>
             <source>没有可停用的候选模组：问题不来自模组集合</source>
             <translation>No candidate mods to disable: issue doesn't come from the mod set</translation>
@@ -4179,6 +4180,10 @@ Location: %4
             <translation>The launch didn't complete</translation>
         </message>
         <message>
+            <source>连续 3 次启动失败，停止二分</source>
+            <translation>3 consecutive launch failures; bisect stopped</translation>
+        </message>
+        <message>
             <source>全部启用后启动未崩溃，该问题无法通过二分定位</source>
             <translation>No crash with all mods enabled: issue can't be isolated by bisect</translation>
         </message>
@@ -4187,20 +4192,16 @@ Location: %4
             <translation>Didn't reproduce once during confirmation; running one more round</translation>
         </message>
         <message>
+            <source>重复确认结果不一致（flaky），不给出责任模组</source>
+            <translation>Inconsistent confirmation results (flaky); no culprit mod reported</translation>
+        </message>
+        <message>
             <source>仅在 %1 个模组同时启用时复现，未能缩小到一个或两个模组</source>
             <translation>Reproduces only with %1 mods enabled together; couldn't narrow to one or two</translation>
         </message>
         <message>
             <source>确认时未能复现，追加一轮测试</source>
             <translation>Didn't reproduce during confirmation; running one more round</translation>
-        </message>
-        <message>
-            <source>连续 3 次启动失败，停止二分</source>
-            <translation>3 consecutive launch failures; bisect stopped</translation>
-        </message>
-        <message>
-            <source>重复确认结果不一致（flaky），不给出责任模组</source>
-            <translation>Inconsistent confirmation results (flaky); no culprit mod reported</translation>
         </message>
     </context>
     <context>
@@ -9474,6 +9475,55 @@ Confirm you have the right to use these game assets and have read the Minecraft 
         <message>
             <source>皮革覆盖纹理缺失。</source>
             <translation>Leather overlay texture is missing.</translation>
+        </message>
+    </context>
+    <context>
+        <name>AsciiPathAlias</name>
+        <message>
+            <source>Windows 错误码 %1</source>
+            <translation>Windows error code %1</translation>
+        </message>
+        <message>
+            <source>别名不支持网络路径（%1）。</source>
+            <translation>Aliases don't support network paths (%1).</translation>
+        </message>
+        <message>
+            <source>无法创建别名目录 %1：%2</source>
+            <translation>Can't create alias folder %1: %2</translation>
+        </message>
+        <message>
+            <source>无法打开别名目录 %1：%2</source>
+            <translation>Can't open alias folder %1: %2</translation>
+        </message>
+        <message>
+            <source>无法将 %1 设为别名（指向 %2）：%3</source>
+            <translation>Can't set up %1 as an alias (pointing to %2): %3</translation>
+        </message>
+        <message>
+            <source>无法创建别名文件 %1（指向 %2）：%3</source>
+            <translation>Can't create alias file %1 (pointing to %2): %3</translation>
+        </message>
+        <message>
+            <source>该实例需要使用 Java 8 启动，但所在路径包含非 ASCII 字符。系统已启用 Windows 的「Beta: 使用 Unicode UTF-8 提供全球语言支持」，Java 8 无法打开此类路径。
+
+启动器会改用纯 ASCII 的别名路径，但游戏目录自身的路径也包含非 ASCII 字符，无法使用别名：
+%1
+
+请将游戏目录移动到仅含英文字母和数字的路径（例如 E:\MC\.minecraft），然后重新启动实例。</source>
+            <translation>This instance needs Java 8, but its path contains non-ASCII characters. Windows has "Beta: Use Unicode UTF-8 for worldwide language support" turned on, and Java 8 can't open such paths in that case.
+
+The launcher normally switches to an ASCII-only alias path, but the game directory's own path also contains non-ASCII characters, so an alias can't be used:
+%1
+
+Move the game directory to a path with only English letters and numbers (for example, E:\MC\.minecraft), then launch the instance again.</translation>
+        </message>
+        <message>
+            <source>无法创建别名目录：%1</source>
+            <translation>Can't create alias folder: %1</translation>
+        </message>
+        <message>
+            <source>该实例的目录中没有 JAR 文件，无法准备别名路径：%1</source>
+            <translation>The instance folder has no JAR files, so the alias path can't be prepared: %1</translation>
         </message>
     </context>
     <context>
@@ -17475,6 +17525,37 @@ Use a different instance name to keep the existing progress. To resume that impo
         <message>
             <source>无法将存档备份从 %1 移至 %2。请检查文件是否被占用。</source>
             <translation>Can't move world backup from %1 to %2. Check if files are in use.</translation>
+        </message>
+    </context>
+    <context>
+        <name>InstanceMetaFile</name>
+        <message>
+            <source>非数字</source>
+            <translation>not a number</translation>
+        </message>
+        <message>
+            <source>无法读取 %1（无法打开、内容损坏或文件过大）。为避免覆盖已有内容，未作修改。</source>
+            <translation>Can't read %1 (it can't be opened, is damaged, or is too large). It wasn't changed, to avoid overwriting existing content.</translation>
+        </message>
+        <message>
+            <source>%1 的格式版本为 %2，当前启动器仅支持 %3，未作修改。</source>
+            <translation>%1 has format version %2, but this launcher only supports %3. It wasn't changed.</translation>
+        </message>
+        <message>
+            <source>无法创建目录 %1。</source>
+            <translation>Can't create directory %1.</translation>
+        </message>
+        <message>
+            <source>%1 的内容超过大小上限，未作修改。</source>
+            <translation>The content of %1 exceeds the size limit. It wasn't changed.</translation>
+        </message>
+        <message>
+            <source>无法写入 %1。</source>
+            <translation>Can't write %1.</translation>
+        </message>
+        <message>
+            <source>写入 %1 失败。</source>
+            <translation>Couldn't write %1.</translation>
         </message>
     </context>
     <context>
@@ -29806,6 +29887,26 @@ How to complete: Open the project page above, find the file matching the game ve
             <source>联机信息接口无法监听：%1</source>
             <translation>Couldn't start the multiplayer info service: %1</translation>
         </message>
+        <message>
+            <source>房间码生成失败</source>
+            <translation>Could not generate a room code</translation>
+        </message>
+        <message>
+            <source>邀请码应以 U/ 开头</source>
+            <translation>Invite code should start with U/</translation>
+        </message>
+        <message>
+            <source>邀请码长度不正确</source>
+            <translation>The invite code has the wrong length</translation>
+        </message>
+        <message>
+            <source>邀请码包含无效字符</source>
+            <translation>The invite code contains invalid characters</translation>
+        </message>
+        <message>
+            <source>邀请码校验未通过</source>
+            <translation>The invite code didn't pass verification</translation>
+        </message>
     </context>
     <context>
         <name>Network::MultiplayerSessionController</name>
@@ -29932,29 +30033,6 @@ How to complete: Open the project page above, find the file matching the game ve
         <message>
             <source>日志写入失败：%1</source>
             <translation>Could not write the log: %1</translation>
-        </message>
-    </context>
-    <context>
-        <name>Network::ScaffoldingCode</name>
-        <message>
-            <source>房间码生成失败</source>
-            <translation>Could not generate a room code</translation>
-        </message>
-        <message>
-            <source>邀请码应以 U/ 开头</source>
-            <translation>Invite code should start with U/</translation>
-        </message>
-        <message>
-            <source>邀请码长度不正确</source>
-            <translation>The invite code has the wrong length</translation>
-        </message>
-        <message>
-            <source>邀请码包含无效字符</source>
-            <translation>The invite code contains invalid characters</translation>
-        </message>
-        <message>
-            <source>邀请码校验未通过</source>
-            <translation>The invite code didn't pass verification</translation>
         </message>
     </context>
     <context>
@@ -33409,10 +33487,6 @@ Not captured: %1</translation>
             <translation>Record file isn't valid JSON</translation>
         </message>
         <message>
-            <source>此版本不支持记录中的文件格式。</source>
-            <translation>Record file format isn't supported in this version.</translation>
-        </message>
-        <message>
             <source>登记记录引用的项目是链接</source>
             <translation>Item referenced in record is a link</translation>
         </message>
@@ -33457,6 +33531,10 @@ Not captured: %1</translation>
             <translation>Can't delete folder "%1".</translation>
         </message>
         <message>
+            <source>「%1」存在未完成的替换操作，无法确认当前状态（%2）；文件未修改，请先手动检查目录：%3</source>
+            <translation>"%1" has an unfinished replacement and its state can't be confirmed (%2). No files were changed; check the folder manually first: %3</translation>
+        </message>
+        <message>
             <source>登记文件本身为链接</source>
             <translation>Record file itself is a link</translation>
         </message>
@@ -33473,12 +33551,20 @@ Not captured: %1</translation>
             <translation>Reading record file interrupted</translation>
         </message>
         <message>
+            <source>此版本不支持登记文件的格式</source>
+            <translation>This version doesn't support the record file's format</translation>
+        </message>
+        <message>
             <source>原件无法放回原位</source>
             <translation>Can't restore original item to its original path</translation>
         </message>
         <message>
             <source>登记中的目标名不能作为目录名</source>
             <translation>Target name in record can't be used as a folder name</translation>
+        </message>
+        <message>
+            <source>「%1」旁有未登记的旧内容或暂存文件，无法确认归属，已全部保留；请先手动检查目录：%2</source>
+            <translation>Unrecorded old content or staging files were found next to "%1", and their origin can't be confirmed. Everything was kept; check the folder manually first: %2</translation>
         </message>
         <message>
             <source>无法复制「%1」：%2</source>
@@ -33529,6 +33615,10 @@ Not captured: %1</translation>
             <translation>World save "%1" is a link; not followed.</translation>
         </message>
         <message>
+            <source>「%1」中的「%2」是启动器替换数据包时留下的文件，未收集；下次应用同一项时将按登记处理，没有登记时请手动检查。</source>
+            <translation>"%2" in "%1" was left by the launcher while replacing a data pack and wasn't captured. It is handled from its record the next time the same item is applied; if there is no record, check it manually.</translation>
+        </message>
+        <message>
             <source>「%1」中的「%2」为链接，未收集。</source>
             <translation>"%2" in "%1" is a link; not captured.</translation>
         </message>
@@ -33559,6 +33649,10 @@ Not captured: %1</translation>
         <message>
             <source>未找到目标实例目录，无法应用数据包。</source>
             <translation>Target instance folder not found; can't apply data packs.</translation>
+        </message>
+        <message>
+            <source>数据包不支持此应用方式，文件未修改；请改为「覆盖」或「仅在缺失时复制」。</source>
+            <translation>Data packs don't support this apply mode; no files were changed. Use "Overwrite" or "Copy if missing" instead.</translation>
         </message>
         <message>
             <source>预设的 files/ 目录中未找到「%1」。</source>
@@ -33627,6 +33721,14 @@ Not captured: %1</translation>
         <message>
             <source>目标「%1」是链接，已跳过。</source>
             <translation>Target "%1" is a link; skipped.</translation>
+        </message>
+        <message>
+            <source>已将 %1 个数据包部署到对应存档的 datapacks/。是否启用由存档决定，可在游戏内使用 /datapack list 查看。</source>
+            <translation>Data packs deployed to datapacks/ in the matching worlds: %1. Each world decides whether they are enabled; run /datapack list in the game to check.</translation>
+        </message>
+        <message>
+            <source>目标实例中没有对应的存档，%1 个数据包已记为「待应用」（%2/&lt;存档名&gt;/，清单为 %3）；未新建世界。</source>
+            <translation>The target instance doesn't have the matching worlds. Data packs marked as pending: %1 (%2/&lt;world&gt;/, list: %3). No world was created.</translation>
         </message>
         <message>
             <source>已保留目标中的 %1 个同名数据包。</source>
@@ -33745,6 +33847,10 @@ Not captured: %1</translation>
             <translation>Copies missing items to target (existing items unchanged).</translation>
         </message>
         <message>
+            <source>此文件为 MaLiLib 配置，其中的热键由「MaLiLib 热键」部分处理；此处仅支持整份复制或覆盖。</source>
+            <translation>This is a MaLiLib config file; its hotkeys are handled by the "MaLiLib hotkeys" section. Only copying or overwriting the whole file is supported here.</translation>
+        </message>
+        <message>
             <source>未指定目标实例。</source>
             <translation>Target instance not specified.</translation>
         </message>
@@ -33761,6 +33867,14 @@ Not captured: %1</translation>
             <translation>This section isn't handled by the generic files layer.</translation>
         </message>
         <message>
+            <source>通用文件组的第 %1 项（%2）不在支持的目录范围内。</source>
+            <translation>Generic file group item %1 (%2) isn't in a supported folder.</translation>
+        </message>
+        <message>
+            <source>通用文件组的第 %1 项位于 %2，与前面各项所在的 %3 不一致；每段只能包含一个目录。</source>
+            <translation>Generic file group item %1 is in %2, but earlier items are in %3; a section can only cover one folder.</translation>
+        </message>
+        <message>
             <source>未修改此部分。</source>
             <translation>Section unchanged.</translation>
         </message>
@@ -33771,6 +33885,10 @@ Not captured: %1</translation>
         <message>
             <source>通用文件组的第 %1 项应为对象。</source>
             <translation>Generic file group item %1 must be an object.</translation>
+        </message>
+        <message>
+            <source>通用文件组的第 %1 项缺少 path，或其类型不是字符串。</source>
+            <translation>Generic file group item %1 is missing path, or it isn't a string.</translation>
         </message>
         <message>
             <source>通用文件组的第 %1 项路径无效：%2</source>
@@ -33849,6 +33967,22 @@ Not captured: %1</translation>
             <translation>Type mismatch for "%1". Target is %2, preset is %3; skipped.</translation>
         </message>
         <message>
+            <source>「%1」：目标配置项的类型为%2，应为对象，已保留原值。</source>
+            <translation>"%1": the target entry is of type %2, but an object is expected; original value kept.</translation>
+        </message>
+        <message>
+            <source>「%1」：目标配置项的 hotkey 类型为%2，应为对象，已保留原值。</source>
+            <translation>"%1": hotkey on the target is of type %2, but an object is expected; original value kept.</translation>
+        </message>
+        <message>
+            <source>「%1」：目标配置项的 enabled 类型为%2，应为开关，已保留原值。</source>
+            <translation>"%1": enabled on the target is of type %2, but a boolean is expected; original value kept.</translation>
+        </message>
+        <message>
+            <source>「%1」：目标配置项缺少 enabled；热键与开关须一并应用，已跳过此项。</source>
+            <translation>"%1": the target entry has no enabled field. The hotkey and its toggle must be applied together, so this entry was skipped.</translation>
+        </message>
+        <message>
             <source>JSON 格式无效（%1，字节偏移 %2）。</source>
             <translation>Invalid JSON (%1, byte offset %2).</translation>
         </message>
@@ -33877,20 +34011,48 @@ Not captured: %1</translation>
             <translation>MaLiLib config item %1 must be an object.</translation>
         </message>
         <message>
+            <source>MaLiLib 配置第 %1 项缺少 mod，或其类型不是字符串。</source>
+            <translation>MaLiLib config item %1 is missing mod, or it isn't a string.</translation>
+        </message>
+        <message>
             <source>MaLiLib 配置第 %1 项的模组名称无效：%2</source>
             <translation>MaLiLib config item %1 has an invalid mod name: %2</translation>
+        </message>
+        <message>
+            <source>MaLiLib 配置第 %1 项的模组为「%2」，与前面各项的「%3」不一致；每段只能包含一个模组。</source>
+            <translation>MaLiLib config item %1 is for "%2", but earlier items are for "%3"; a section can only contain one mod.</translation>
         </message>
         <message>
             <source>MaLiLib 配置第 %1 项的 type 无法识别（%2）。</source>
             <translation>MaLiLib config item %1 has an unrecognized type (%2).</translation>
         </message>
         <message>
+            <source>MaLiLib 配置第 %1 项缺少 group 或 option，或其类型不是字符串。</source>
+            <translation>MaLiLib config item %1 is missing group or option, or they aren't strings.</translation>
+        </message>
+        <message>
             <source>MaLiLib 配置第 %1 项的 keys 字段类型无效。</source>
             <translation>MaLiLib config item %1 has an invalid keys field type.</translation>
         </message>
         <message>
+            <source>MaLiLib 配置第 %1 项的 keys 中包含非字符串项。</source>
+            <translation>MaLiLib config item %1 has a non-string entry in keys.</translation>
+        </message>
+        <message>
+            <source>MaLiLib 配置第 %1 项的 enabled 字段应为开关。</source>
+            <translation>MaLiLib config item %1 must have a boolean for enabled.</translation>
+        </message>
+        <message>
+            <source>MaLiLib 配置第 %1 项为值类型，但缺少 value。</source>
+            <translation>MaLiLib config item %1 is a value entry but has no value field.</translation>
+        </message>
+        <message>
             <source>MaLiLib 配置第 %1 项的 extra 字段应为对象。</source>
             <translation>MaLiLib config item %1 must have an object for extra.</translation>
+        </message>
+        <message>
+            <source>MaLiLib 配置段的标识与其中的模组名称「%1」不一致，未修改实例。</source>
+            <translation>The MaLiLib section ID doesn't match the mod name "%1" inside it; the instance wasn't changed.</translation>
         </message>
         <message>
             <source>未指定实例目录，无法读取目标配置。</source>
@@ -33907,6 +34069,10 @@ Not captured: %1</translation>
         <message>
             <source>「%1」未匹配到配置项，已保留原值。</source>
             <translation>"%1" didn't match any config entry; original value kept.</translation>
+        </message>
+        <message>
+            <source>「%1」：已解除 %2 个热键的绑定；另有 %3 项（值类型或无法识别的配置项）未修改。</source>
+            <translation>"%1": hotkeys unbound: %2; other entries left unchanged (values or unrecognized): %3.</translation>
         </message>
         <message>
             <source>「%1」的路径包含目录联接或符号链接，已跳过写入。</source>
@@ -34177,6 +34343,10 @@ Not captured: %1</translation>
             <translation>Unknown content</translation>
         </message>
         <message>
+            <source>「%1」大小异常（%2 字节），可能不是有效的 options.txt，未修改。</source>
+            <translation>"%1" has an unusual size (%2 bytes) and may not be a valid options.txt; it wasn't changed.</translation>
+        </message>
+        <message>
             <source>未找到目标实例目录，无法应用预设。</source>
             <translation>Target instance folder not found; can't apply preset.</translation>
         </message>
@@ -34185,12 +34355,20 @@ Not captured: %1</translation>
             <translation>No pending preset sections; queued data packs are still waiting for a target world.</translation>
         </message>
         <message>
+            <source>无法创建备份目录，未修改该实例。</source>
+            <translation>Can't create the backup folder; the instance wasn't changed.</translation>
+        </message>
+        <message>
             <source>按键「%1」被 %2 个动作占用。</source>
             <translation>Key "%1" is bound to %2 actions.</translation>
         </message>
         <message>
             <source>以下服务器已在列表中：%1</source>
             <translation>Servers already in list: %1</translation>
+        </message>
+        <message>
+            <source>该实例的游戏版本不支持数据包（需要 17w43a 或更高版本），已跳过此部分。</source>
+            <translation>This instance's game version doesn't support data packs (17w43a or later required); this section is skipped.</translation>
         </message>
         <message>
             <source>资源包启用顺序未写入。</source>
@@ -34265,6 +34443,14 @@ Not captured: %1</translation>
             <translation>Instance folder not found; can't capture preset.</translation>
         </message>
         <message>
+            <source>实例中没有 options.txt（尚未启动过游戏），未收集游戏设置和按键。</source>
+            <translation>The instance has no options.txt (the game hasn't been launched yet); game settings and key binds weren't captured.</translation>
+        </message>
+        <message>
+            <source>「%1」大小异常（%2 字节），可能不是有效的 options.txt，未收集游戏设置。</source>
+            <translation>"%1" has an unusual size (%2 bytes) and may not be a valid options.txt; game settings weren't captured.</translation>
+        </message>
+        <message>
             <source>options.txt 中无可收集的游戏设置。</source>
             <translation>No game settings to capture in options.txt.</translation>
         </message>
@@ -34283,6 +34469,10 @@ Not captured: %1</translation>
         <message>
             <source>资源包启用顺序读取失败：%1</source>
             <translation>Couldn't read resource pack enable order: %1</translation>
+        </message>
+        <message>
+            <source>实例的 options.txt 中没有资源包列表，仅收集文件，不包含启用状态。</source>
+            <translation>The instance's options.txt has no resource pack list; only the files were captured, without their enabled state.</translation>
         </message>
         <message>
             <source>数据包收集失败：%1</source>
@@ -34329,12 +34519,24 @@ Not captured: %1</translation>
             <translation>Overwrite removes server entries only on the target. Confirmation required.</translation>
         </message>
         <message>
+            <source>覆盖会替换目标中的同名文件，其余文件保持不变，需要确认。</source>
+            <translation>Overwrite replaces files with the same name on the target and leaves other files unchanged. Confirmation required.</translation>
+        </message>
+        <message>
+            <source>覆盖会解绑目标中未包含在预设内的热键（配置项保留），需要确认。</source>
+            <translation>Overwrite unbinds target hotkeys that aren't in the preset (the entries are kept). Confirmation required.</translation>
+        </message>
+        <message>
             <source>「覆盖」会修改目标已有内容，需先确认。</source>
             <translation>"Overwrite" modifies existing items on the target. Confirmation required.</translation>
         </message>
         <message>
             <source>当前版本不支持类别 %1，已跳过此部分。</source>
             <translation>Category %1 isn't supported in this version; section skipped.</translation>
+        </message>
+        <message>
+            <source>覆盖会替换目标存档中的同名数据包，需要确认。</source>
+            <translation>Overwrite replaces data packs with the same name in the target worlds. Confirmation required.</translation>
         </message>
         <message>
             <source>文件组 ID 无法识别且内容为空，已跳过此部分。</source>
@@ -34529,6 +34731,10 @@ Not captured: %1</translation>
             <translation>No changes</translation>
         </message>
         <message>
+            <source>该实例正在运行，游戏退出时会覆盖本次写入的设置。请先关闭游戏，再应用预设。</source>
+            <translation>This instance is running, and the game will overwrite these settings when it exits. Close the game before applying the preset.</translation>
+        </message>
+        <message>
             <source>冲突 %1 项</source>
             <translation>%1 conflicts</translation>
         </message>
@@ -34541,12 +34747,20 @@ Not captured: %1</translation>
             <translation>Instance folder not specified.</translation>
         </message>
         <message>
+            <source>此预设不包含资源包启用顺序（提取时未读取到 options.txt），资源包仅部署，不启用。</source>
+            <translation>This preset has no resource pack enable order (options.txt wasn't read when it was captured); resource packs are deployed but not enabled.</translation>
+        </message>
+        <message>
             <source>未指定实例目录，无法保存资源包启用顺序。</source>
             <translation>Instance folder not specified; can't save resource pack enable order.</translation>
         </message>
         <message>
             <source>此预设的资源包项无启用信息，仅部署、不启用。</source>
             <translation>Resource pack entries in this preset have no enable order; files deployed without enabling.</translation>
+        </message>
+        <message>
+            <source>目标实例的 options.txt 中没有资源包列表（可能是较早的游戏版本），资源包仅部署，未自动启用。</source>
+            <translation>The target instance's options.txt has no resource pack list (possibly an older game version); resource packs were deployed but not enabled automatically.</translation>
         </message>
         <message>
             <source>「%1」未出现在目标的 resourcepacks/ 中，未启用。</source>
@@ -40817,6 +41031,90 @@ Close the app using the port, or change the port in General.</translation>
     <context>
         <name>TextFormat</name>
         <message>
+            <source>黑</source>
+            <translation>Black</translation>
+        </message>
+        <message>
+            <source>深蓝</source>
+            <translation>Dark blue</translation>
+        </message>
+        <message>
+            <source>深绿</source>
+            <translation>Dark green</translation>
+        </message>
+        <message>
+            <source>深青</source>
+            <translation>Dark aqua</translation>
+        </message>
+        <message>
+            <source>深红</source>
+            <translation>Dark red</translation>
+        </message>
+        <message>
+            <source>深紫</source>
+            <translation>Dark purple</translation>
+        </message>
+        <message>
+            <source>金</source>
+            <translation>Gold</translation>
+        </message>
+        <message>
+            <source>灰</source>
+            <translation>Gray</translation>
+        </message>
+        <message>
+            <source>深灰</source>
+            <translation>Dark gray</translation>
+        </message>
+        <message>
+            <source>蓝</source>
+            <translation>Blue</translation>
+        </message>
+        <message>
+            <source>绿</source>
+            <translation>Green</translation>
+        </message>
+        <message>
+            <source>青</source>
+            <translation>Aqua</translation>
+        </message>
+        <message>
+            <source>红</source>
+            <translation>Red</translation>
+        </message>
+        <message>
+            <source>浅紫</source>
+            <translation>Light purple</translation>
+        </message>
+        <message>
+            <source>黄</source>
+            <translation>Yellow</translation>
+        </message>
+        <message>
+            <source>白</source>
+            <translation>White</translation>
+        </message>
+        <message>
+            <source>随机</source>
+            <translation>Obfuscated</translation>
+        </message>
+        <message>
+            <source>粗体</source>
+            <translation>Bold</translation>
+        </message>
+        <message>
+            <source>删除线</source>
+            <translation>Strikethrough</translation>
+        </message>
+        <message>
+            <source>下划线</source>
+            <translation>Underline</translation>
+        </message>
+        <message>
+            <source>斜体</source>
+            <translation>Italic</translation>
+        </message>
+        <message>
             <source>默认</source>
             <translation>Default</translation>
         </message>
@@ -41207,6 +41505,14 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>无法保护登录凭据，未写入，原数据保留。</source>
             <translation>Can't protect sign-in credentials; nothing was written and existing data was kept.</translation>
+        </message>
+        <message>
+            <source>凭据写入磁盘失败（%1，已尝试 %2 次）：%3</source>
+            <translation>Couldn't save credentials (%1, attempts: %2): %3</translation>
+        </message>
+        <message>
+            <source>凭据回滚写入失败（%1，已尝试 %2 次）：%3</source>
+            <translation>Couldn't restore credentials (%1, attempts: %2): %3</translation>
         </message>
     </context>
     <context>
@@ -45041,6 +45347,10 @@ This world can only be viewed and backed up because its save data couldn't be re
         <message>
             <source>退出</source>
             <translation>Exit</translation>
+        </message>
+        <message>
+            <source>启动器已在运行或目录不可用</source>
+            <translation>Launcher already running or folder unavailable</translation>
         </message>
         <message>
             <source>无法删除锁文件</source>

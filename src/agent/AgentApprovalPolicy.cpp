@@ -46,10 +46,6 @@ int launchCountOf(const Agent::ToolCall &call) {
     return 0;
 }
 
-QString translate(const char *text) {
-    return QCoreApplication::translate("AgentApprovalPolicy", text);
-}
-
 /// 给模型的拒绝原因 → 给玩家的那句。原因里带技能名、工具名的有几种变体，各记一条；
 /// 上限只防异常增长，正常用不到。
 // shortcut: 按原句文本匹配，旧会话里的老记录没有 cardReason；引擎统一改为携带 verdict 时升级
@@ -328,7 +324,9 @@ Verdict decide(const Agent::ToolCall &call, const Context &context) {
 
     // 1b. 不在注册表里的工具：白名单（上面那一关）放行之后才按未知工具拒绝。
     if (unregistered) {
-        return block(BlockKind::Precondition, translate("未知工具。"), QCoreApplication::translate("AgentApprovalPolicy", "暂不支持此操作。"));
+        return block(BlockKind::Precondition,
+                     QCoreApplication::translate("AgentApprovalPolicy", "未知工具。"),
+                     QCoreApplication::translate("AgentApprovalPolicy", "暂不支持此操作。"));
     }
 
     // 2. D11 的硬阻断由策略表达原因，检测仍留在文件/外发策略里。
