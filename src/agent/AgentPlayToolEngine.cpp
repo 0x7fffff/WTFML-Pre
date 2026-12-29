@@ -442,7 +442,7 @@ AgentToolResult AgentPlayToolEngine::handleLaunch(const Agent::ToolCall &call) {
     if (!started) {
         m_async.remove(call.id);
         return errorResult(Agent::ErrorKind::ToolError,
-                           problem.isEmpty() ? QCoreApplication::translate("AgentPlayToolEngine", "启动没有开始。") : problem);
+                           problem.isEmpty() ? QCoreApplication::translate("AgentPlayToolEngine", "启动未能开始。") : problem);
     }
     AgentToolResult result;
     result.status = AgentToolResult::Status::Pending;
@@ -588,7 +588,7 @@ AgentToolResult AgentPlayToolEngine::handleSearchModpacks(const Agent::ToolCall 
             // 两个源都没取到才报错；只有一个失败时下面照常交回另一个的结果。
             deliver(call, errorResult(Agent::ErrorKind::ToolError,
                                       round->problem.isEmpty()
-                                          ? QCoreApplication::translate("AgentPlayToolEngine", "搜索没有开始。")
+                                          ? QCoreApplication::translate("AgentPlayToolEngine", "搜索未能开始。")
                                           : round->problem));
             return;
         }
@@ -761,7 +761,7 @@ AgentToolResult AgentPlayToolEngine::handleInstall(const Agent::ToolCall &call) 
     if (!started) {
         m_async.remove(call.id);
         return errorResult(Agent::ErrorKind::ToolError,
-                           problem.isEmpty() ? QCoreApplication::translate("AgentPlayToolEngine", "安装校验没有开始。")
+                           problem.isEmpty() ? QCoreApplication::translate("AgentPlayToolEngine", "安装校验未能开始。")
                                              : problem);
     }
     AgentToolResult result;
@@ -948,7 +948,7 @@ AgentToolResult AgentPlayToolEngine::resolveApproval(const QString &approvalId, 
     if (!started) {
         m_async.remove(call.id);
         return errorResult(Agent::ErrorKind::ToolError,
-                           problem.isEmpty() ? QCoreApplication::translate("AgentPlayToolEngine", "安装没有开始。") : problem);
+                           problem.isEmpty() ? QCoreApplication::translate("AgentPlayToolEngine", "安装未能开始。") : problem);
     }
     AgentToolResult result;
     result.status = AgentToolResult::Status::Pending;

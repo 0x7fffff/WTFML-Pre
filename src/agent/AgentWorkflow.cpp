@@ -564,9 +564,9 @@ bool AgentWorkflow::validateSteps(const QList<AgentPlanStep> &steps,
             .arg(reason);
         return fail(QCoreApplication::translate(
             "AgentWorkflow",
-            "计划须至少包含一个验证步：某一步写 `\"verify\": true`，或直接用 repair.verify / "
-            "instance.testLaunch（这两个工具本身就当验证步算）。当前这份计划里所有步骤都是写操作，"
-            "没有任何一步能观测修好没有。可直接复制到 planSteps 的修正模板：%1。")
+            "计划须至少包含一个验证步骤：将某一步设为 `\"verify\": true`，或直接使用 repair.verify / "
+            "instance.testLaunch（这两个工具本身即为验证步骤）。当前计划的所有步骤都是写操作，"
+            "没有任何一步能验证修复结果。可直接复制到 planSteps 的修正模板：%1。")
             .arg(templateText));
     }
     return true;
@@ -625,7 +625,7 @@ bool AgentWorkflow::amendPlan(const QList<AgentPlanStep> &remainingSteps, QStrin
         if (problem != nullptr) {
             *problem = QCoreApplication::translate(
                 "AgentWorkflow",
-                "现在不能改计划：只有已批准、还没收尾的计划才能改剩下的步骤。");
+                "当前无法修改计划：仅已批准且未结束的计划可以修改剩余步骤。");
         }
         return false;
     }
@@ -1010,7 +1010,7 @@ bool AgentWorkflow::canFinish(QString *problem) const {
         if (!touchedCrash) {
             return fail(QCoreApplication::translate(
                 "AgentWorkflow",
-                "本次处置从崩溃开始：收尾前先调用 diagnostics.crash 或 diagnostics.crashSnapshot 拿到现场。"));
+                "本次处置始于崩溃：结束前须先调用 diagnostics.crash 或 diagnostics.crashSnapshot 获取现场。"));
         }
     }
     if (m_evidenceIds.isEmpty()) return fail(QCoreApplication::translate("AgentWorkflow", "缺少证据 id，不能标记完成。"));
@@ -1018,7 +1018,7 @@ bool AgentWorkflow::canFinish(QString *problem) const {
         AgentRepairTransactionStore transactions;
         AgentRepairTransactionRecord active;
         if (transactions.activeForInstance(m_instanceId, &active, nullptr)) {
-            return fail(QCoreApplication::translate("AgentWorkflow", "仍有未收尾的修复事务（%1）；需先通过 repair.finish 提交或回滚。")
+            return fail(QCoreApplication::translate("AgentWorkflow", "仍有未结束的修复事务（%1）；需先通过 repair.finish 提交或回滚。")
                             .arg(active.id));
         }
     }

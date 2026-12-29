@@ -176,9 +176,9 @@ AgentToolResult AgentCompositeToolEngine::applyAllowance(const Agent::ToolCall &
         pending.approval.insert(QStringLiteral("autoSafeReason"),
                                 result.approval.value(QStringLiteral("budgetRequiresConfirm")).toBool()
                                     ? QCoreApplication::translate("AgentCompositeToolEngine",
-                                                                  "本次事务预算超过自动上限，需要你确认。")
+                                                                  "本次事务预算超过自动上限，需要确认。")
                                     : QCoreApplication::translate("AgentCompositeToolEngine",
-                                                                  "验证没有通过，需要你确认后才能提交。"));
+                                                                  "验证未通过，确认后才能提交。"));
         return pending;
     }
     const AgentApprovalPolicy::Context context = policyContext(call, false);

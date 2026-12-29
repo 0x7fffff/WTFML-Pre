@@ -506,7 +506,7 @@ AgentToolResult AgentModToolEngine::startResolveProject(const Pending &pending) 
     if (m_modHost == nullptr || m_active) {
         out.status = AgentToolResult::Status::Error;
         out.summary = QCoreApplication::translate(
-            "AgentModToolEngine", "平台未接入或已有任务在跑，稍后再试。");
+            "AgentModToolEngine", "平台未接入或已有任务正在运行，请稍后再试。");
         out.error.kind = Agent::ErrorKind::ToolError;
         out.error.message = out.summary;
         // 平台没接上 = 缺上下文；已有任务在跑 = 事务占用：两者对模型的处置不一样。
@@ -931,7 +931,7 @@ void AgentModToolEngine::solveSet(const Run &run) {
     for (const AgentModCompat::InstalledFile &file : scan.files) {
         if (!file.readProblem.isEmpty()) {
             coverageNotes.append(
-                QCoreApplication::translate("AgentModToolEngine", "文件 %1 的声明读不动：%2")
+                QCoreApplication::translate("AgentModToolEngine", "无法读取文件 %1 的声明：%2")
                     .arg(file.fileName, file.readProblem));
         } else if (file.declaration.modId.isEmpty()) {
             coverageNotes.append(QCoreApplication::translate(

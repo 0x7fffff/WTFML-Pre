@@ -98,7 +98,7 @@ public:
         Q_UNUSED(projectIds);
         Q_UNUSED(done);
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("AgentModHost", "项目查询还没接好。");
+            *problem = QCoreApplication::translate("AgentModHost", "项目查询尚未就绪。");
         }
         return false;
     }

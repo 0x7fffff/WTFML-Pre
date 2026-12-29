@@ -164,7 +164,7 @@ void AgentComposer::insertFromMimeData(const QMimeData *source) {
     const auto emitHtmlImages = [this](const HtmlImages &html) {
         if (html.unreadable > 0) {
             emit noticeRequested(
-                tr("剪贴板里有图片来自网页，读不到。请把图片存成文件后拖进来，或用截图工具复制。"));
+                tr("无法读取剪贴板中来自网页的图片。请将图片保存为文件后拖入，或用截图工具复制。"));
         }
         if (!html.images.isEmpty()) {
             QList<AgentView::PendingAttachment> attachments;
@@ -212,7 +212,7 @@ void AgentComposer::insertFromMimeData(const QMimeData *source) {
         // 一张都读不到：给提示，文本照旧处理，别把人家一并复制的文字吞掉。
         if (html.unreadable > 0) {
             emit noticeRequested(
-                tr("剪贴板里有图片来自网页，读不到。请把图片存成文件后拖进来，或用截图工具复制。"));
+                tr("无法读取剪贴板中来自网页的图片。请将图片保存为文件后拖入，或用截图工具复制。"));
         }
     }
     if (!paths.isEmpty()) {

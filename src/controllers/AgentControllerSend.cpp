@@ -199,8 +199,8 @@ bool AgentController::needsImageProbe(const QList<EncodedAttachment> &encoded) c
 void AgentController::showImageProbeBlocked(const QString &reason) const {
     const QString text =
         QCoreApplication::translate("AgentController",
-                                    "没能确认当前模型收不收图片，附件已保留在输入框。\n原因：%1\n"
-                                    "可以稍后重试，或在「API 与模型设置」里把「图片输入」改成「支持」。")
+                                    "未能确认当前模型是否支持图片输入，附件已保留在输入框。\n原因：%1\n"
+                                    "可稍后重试，或在「API 与模型设置」中将「图片输入」改为「支持」。")
             .arg(reason);
     const QString title = QCoreApplication::translate("AgentController", "附件不能发送");
     if (m_overlay != nullptr) {

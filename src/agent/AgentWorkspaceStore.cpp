@@ -210,7 +210,7 @@ bool AgentWorkspaceStore::removeWorkspaceTree(const QString &id, QString *proble
         return false;
     }
     if (!removeTreeWithoutFollowingLinks(record.rootPath)) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "工作区目录删不掉，可能仍被占用。");
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "无法删除工作区目录，可能仍被占用。");
         return false;
     }
     return true;
@@ -232,13 +232,13 @@ bool AgentWorkspaceStore::remove(const QString &id, bool removeWorkspace, QStrin
             return false;
         }
         if (!removeTreeWithoutFollowingLinks(record.rootPath)) {
-            if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "工作区目录删不掉，可能仍被占用。");
+            if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "无法删除工作区目录，可能仍被占用。");
             return false;
         }
     }
     const QString dir = recordDir(id);
     if (QFileInfo::exists(dir) && !removeTreeWithoutFollowingLinks(dir)) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "工作区日志目录删不掉。");
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentWorkspaceStore", "无法删除工作区日志目录。");
         return false;
     }
     QFile::remove(recordPath(id));

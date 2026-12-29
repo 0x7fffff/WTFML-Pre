@@ -648,7 +648,7 @@ bool AgentTestLaunchRunner::start(const QString &instanceId, const QString &work
         return false;
     }
     if (m_owner->m_launcherManager->isVersionRunning(instanceId)) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentTestLaunchRunner", "这个实例正在运行，不能同时做测试启动。");
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentTestLaunchRunner", "该实例正在运行，无法同时进行测试启动。");
         return false;
     }
 
@@ -666,7 +666,7 @@ bool AgentTestLaunchRunner::start(const QString &instanceId, const QString &work
 
     m_versionJson = m_owner->m_versionManager->getVersionJson(instanceId);
     if (m_versionJson.isEmpty()) {
-        finishAll(QCoreApplication::translate("AgentTestLaunchRunner", "读不到实例的 version.json。"));
+        finishAll(QCoreApplication::translate("AgentTestLaunchRunner", "无法读取实例的 version.json。"));
         return true;
     }
     const JavaSettingsOverride override = m_owner->javaOverrideForLaunch(instanceId);
@@ -786,7 +786,7 @@ bool AgentTestLaunchRunner::start(const QString &instanceId, const QString &work
                 workspaceRoot + QStringLiteral("/versions/") + versionId);
         }
         if (!QDir(workspaceRoot + QStringLiteral("/versions/") + versionId).exists()) {
-            prepared.problem = QCoreApplication::translate("AgentTestLaunchRunner", "工作区实例目录没有建出来。");
+            prepared.problem = QCoreApplication::translate("AgentTestLaunchRunner", "未能创建工作区实例目录。");
             return prepared;
         }
         if (cancelFlag->load()) return prepared;
@@ -828,11 +828,11 @@ void AgentTestLaunchRunner::onPrepared(const Prepared &prepared) {
         const QString worldDir =
             roots.versionDir + QStringLiteral("/saves/") + m_options.quickPlayWorld;
         if (!QDir(worldDir).exists()) {
-            finishAll(QCoreApplication::translate("AgentTestLaunchRunner", "工作区里没有世界 %1。").arg(m_options.quickPlayWorld));
+            finishAll(QCoreApplication::translate("AgentTestLaunchRunner", "工作区中没有世界 %1。").arg(m_options.quickPlayWorld));
             return;
         }
         if (!QuickPlay::supports(m_versionJson, QuickPlay::Kind::Singleplayer)) {
-            finishAll(QCoreApplication::translate("AgentTestLaunchRunner", "这个版本不支持 --quickPlaySingleplayer。"));
+            finishAll(QCoreApplication::translate("AgentTestLaunchRunner", "该版本不支持 --quickPlaySingleplayer。"));
             return;
         }
         quickPlay.kind = QuickPlay::Kind::Singleplayer;
@@ -854,7 +854,7 @@ void AgentTestLaunchRunner::onPrepared(const Prepared &prepared) {
         m_javaSettings, true, javaMajorFor(m_versionJson), m_versionJvmArgs,
         QStringLiteral("WTFML-Test"), QString(), window, screen, quickPlay, &roots);
     if (m_args.isEmpty()) {
-        finishAll(QCoreApplication::translate("AgentTestLaunchRunner", "没有拼出启动参数。"));
+        finishAll(QCoreApplication::translate("AgentTestLaunchRunner", "未能生成启动参数。"));
         return;
     }
     m_store.updateStatus(m_workspaceId, QStringLiteral("running"));

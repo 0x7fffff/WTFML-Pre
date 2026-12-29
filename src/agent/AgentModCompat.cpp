@@ -293,7 +293,7 @@ Analysis analyzeLocal(const QList<InstalledFile> &files, const Target &target) {
         }
         if (modIdOf(file).isEmpty()) {
             addIssue(&analysis, QStringLiteral("unknown"), QStringLiteral("warning"), QString(),
-                     file.fileName, tr("读不到 mod id，依赖图里对不上"));
+                     file.fileName, tr("无法读取 mod id，不能在依赖图中匹配"));
         } else {
             const QString id = modIdOf(file).toLower();
             const auto providerList = topLevelProviders.value(id);

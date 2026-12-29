@@ -136,7 +136,7 @@ Result evaluate(const Request &request) {
             result.issues.append(block("model_unsupported", QString(), QCoreApplication::translate("AgentAttachmentPolicy", "当前模型不接受图片输入（接口已确认）")));
             break;
         case ImageSupport::Unknown:
-            result.issues.append(block("model_unknown", QString(), QCoreApplication::translate("AgentAttachmentPolicy", "还没确认当前模型收不收图片")));
+            result.issues.append(block("model_unknown", QString(), QCoreApplication::translate("AgentAttachmentPolicy", "尚未确认当前模型是否支持图片")));
             break;
         case ImageSupport::Supported:
             break;

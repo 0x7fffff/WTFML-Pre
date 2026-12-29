@@ -1167,7 +1167,7 @@ void AgentLoop::finishClosingRound(const Agent::ModelReply &reply) {
         Agent::Error fallback = error;
         if (fallback.isEmpty()) {
             fallback.kind = Agent::ErrorKind::ToolError;
-            fallback.message = tr("收尾轮没有给出结论。");
+            fallback.message = tr("最后一轮未给出结论。");
         }
         deliverFailure(fallback);
         return;

@@ -142,7 +142,7 @@ bool AgentRepairRunner::begin(const QString &instanceId, const QStringList &scop
     }
     QString txProblem;
     if (m_transactions.activeForInstance(instanceId, nullptr, &txProblem)) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairRunner", "这个实例已有活动事务。");
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairRunner", "该实例已有活动事务。");
         return false;
     }
 
@@ -384,7 +384,7 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
     }
     if (commit && !record.verification.value(QStringLiteral("ok")).toBool() &&
         !record.verification.value(QStringLiteral("allowNonFatalCommit")).toBool()) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairRunner", "事务还没有通过的验证，不能提交。");
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairRunner", "事务尚未通过验证，无法提交。");
         return false;
     }
     m_finishTransactionId = transactionId;
@@ -592,7 +592,7 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
         QHash<QString, QString> expectedSha;
         for (const AgentRepairFileChange &change : changes) {
             if (!safeRelative(change.relativePath)) {
-                prepared.problem = QCoreApplication::translate("AgentRepairRunner", "事务差异里有不安全路径。");
+                prepared.problem = QCoreApplication::translate("AgentRepairRunner", "事务差异中包含不安全的路径。");
                 return prepared;
             }
             if (change.kind == AgentRepairFileChange::Kind::Added) continue;
@@ -697,7 +697,7 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
                 }
                 QFile source(workspacePath);
                 if (!source.open(QIODevice::ReadOnly)) {
-                    prepared.problem = QCoreApplication::translate("AgentRepairRunner", "读工作区文件失败：%1")
+                    prepared.problem = QCoreApplication::translate("AgentRepairRunner", "读取工作区文件失败：%1")
                                            .arg(change.relativePath);
                     break;
                 }
@@ -726,7 +726,7 @@ bool AgentRepairRunner::finish(const QString &transactionId, bool commit,
                 }
                 if (source.error() != QFileDevice::NoError) {
                     target.cancelWriting();
-                    prepared.problem = QCoreApplication::translate("AgentRepairRunner", "读工作区文件失败：%1")
+                    prepared.problem = QCoreApplication::translate("AgentRepairRunner", "读取工作区文件失败：%1")
                                            .arg(change.relativePath);
                     break;
                 }

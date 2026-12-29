@@ -850,8 +850,8 @@ QJsonObject integrity(const VersionIntegrity::Report &report, const InstanceFact
         object.insert(QStringLiteral("profileNote"),
                       QCoreApplication::translate(
                           "AgentDiagnosticProjection",
-                          "加载器 profile 这一趟没有核对（推不出可核对的坐标）；"
-                          "profile.ok=true 只表示没发现问题，不表示档案已核对。"));
+                          "本次未核对加载器 profile（无法推断可核对的坐标）；"
+                          "profile.ok=true 仅表示未发现问题，不表示档案已核对。"));
     }
     if (evidence != nullptr) {
         Evidence item;

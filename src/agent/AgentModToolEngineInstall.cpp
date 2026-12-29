@@ -137,7 +137,7 @@ AgentToolResult AgentModToolEngine::startInstall(const Pending &pending) {
         // 先返回 Pending 再由事件队列交付失败，避免 AgentLoop 丢结果挂死。
         post([this, run] {
             finishWithError(run, Agent::ErrorKind::ToolError,
-                            QCoreApplication::translate("AgentModToolEngine", "建不出暂存目录，未下载任何文件。"));
+                            QCoreApplication::translate("AgentModToolEngine", "无法创建暂存目录，未下载任何文件。"));
         });
         return pendingResult(QCoreApplication::translate("AgentModToolEngine", "正在解析下载地址…"));
     }
@@ -324,7 +324,7 @@ void AgentModToolEngine::downloadNext(Run run) {
         &problem);
     if (!started) {
         const QString err = problem.isEmpty()
-                                ? QCoreApplication::translate("AgentModToolEngine", "下载没有开始，未写任何文件。")
+                                ? QCoreApplication::translate("AgentModToolEngine", "下载未能开始，未写入任何文件。")
                                 : problem;
         post([this, run, err] {
             finishWithError(run, Agent::ErrorKind::ToolError, err, QStringLiteral("network_error"));
@@ -336,7 +336,7 @@ void AgentModToolEngine::copyStagedIntoWorkspace(Run run) {
     if (!runAlive(run)) return;
     const QString modsDir = workspaceModsDir(run.pending.workspace);
     if (!QDir().mkpath(modsDir)) {
-        finishWithError(run, Agent::ErrorKind::ToolError, QCoreApplication::translate("AgentModToolEngine", "建不出工作区 mods 目录。"));
+        finishWithError(run, Agent::ErrorKind::ToolError, QCoreApplication::translate("AgentModToolEngine", "无法创建工作区 mods 目录。"));
         return;
     }
 
@@ -672,7 +672,7 @@ void AgentModToolEngine::copyStagedIntoWorkspace(Run run) {
                             .arg(replaced.size())
                       : QCoreApplication::translate(
                             "AgentModToolEngine",
-                            "模组修复：%1 个文件已写进工作区，跳过 %2 个已存在文件，删掉 %3 个旧文件")
+                            "模组修复：%1 个文件已写入工作区，跳过 %2 个已存在文件，删除 %3 个旧文件")
                             .arg(copied.size())
                             .arg(skippedExisting.size())
                             .arg(replaced.size());
@@ -726,7 +726,7 @@ AgentToolResult AgentModToolEngine::startRepairCore(const Pending &pending) {
                         problem += QLatin1Char('\n') +
                                    QCoreApplication::translate(
                                        "AgentModToolEngine",
-                                       "游戏目录现在只有读权限：需要管理员授权才能写。");
+                                       "游戏目录当前为只读权限，需要管理员授权才能写入。");
                     }
                     finishWithError(run, Agent::ErrorKind::ToolError, problem,
                                     denied ? QStringLiteral("elevation_required")
@@ -773,7 +773,7 @@ AgentToolResult AgentModToolEngine::startRepairCore(const Pending &pending) {
         &problem);
     if (!started) {
         const QString err = problem.isEmpty()
-                                ? QCoreApplication::translate("AgentModToolEngine", "核心文件修复没有开始。")
+                                ? QCoreApplication::translate("AgentModToolEngine", "核心文件修复未能开始。")
                                 : problem;
         post([this, run, err] {
             finishWithError(run, Agent::ErrorKind::ToolError, err,

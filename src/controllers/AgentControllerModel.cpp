@@ -110,7 +110,7 @@ void AgentController::requestImageProbe(
             auto pending = std::exchange(m_imageProbeDone, nullptr);
             if (!pending) return;
             pending(false, false,
-                    QCoreApplication::translate("AgentController", "接口没有回应这次实测。"));
+                    QCoreApplication::translate("AgentController", "接口未响应本次检测。"));
         });
     }
     m_imageProbeDone = std::move(done);

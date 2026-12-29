@@ -358,7 +358,7 @@ AgentToolResult AgentLauncherTools::handleResourcesSearch(const Agent::ToolCall 
         if (round->failedSources.size() >= sourceCount) {
             QString problem = round->problems.isEmpty()
                                   ? QCoreApplication::translate("AgentLauncherTools",
-                                                                "搜索没有开始。")
+                                                                "搜索未能开始。")
                                   : round->problems.constFirst();
             AgentToolResult failure =
                 errorResult(Agent::ErrorKind::ToolError, problem, QStringLiteral("network_error"));

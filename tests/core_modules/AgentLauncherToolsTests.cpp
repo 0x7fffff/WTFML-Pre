@@ -1961,7 +1961,7 @@ void runAgentLauncherToolsTests() {
 
         // 宿主没接：如实回 unsupported_operation，不假装算过。
         host.preflightStarts = false;
-        host.preflightStartProblem = QStringLiteral("升级预检还没接好。");
+        host.preflightStartProblem = QStringLiteral("升级预检尚未就绪。");
         result = tools.invoke(callFor(
             QStringLiteral("upgrade.preflight"),
             QJsonObject{{QStringLiteral("targetId"), QStringLiteral("26.2-fabric")}}));

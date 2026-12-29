@@ -239,7 +239,7 @@ ProjectListResult lookupProjects(const ProjectQuery &query) {
     ProjectListResult result;
     ResourceCatalog::Source source = ResourceCatalog::Source::Modrinth;
     if (!sourceFromQuery(query.source, &source)) {
-        result.problem = tr("认不出来源「%1」。").arg(query.source);
+        result.problem = tr("无法识别来源「%1」。").arg(query.source);
         return result;
     }
     QStringList ids;
@@ -377,7 +377,7 @@ VersionListResult listVersions(const VersionQuery &query) {
     VersionListResult result;
     ResourceCatalog::Source source = ResourceCatalog::Source::Modrinth;
     if (!sourceFromQuery(query.source, &source)) {
-        result.problem = tr("认不出来源「%1」。").arg(query.source);
+        result.problem = tr("无法识别来源「%1」。").arg(query.source);
         return result;
     }
     result.source = ResourceCatalog::sourceKey(source);
@@ -418,7 +418,7 @@ TargetResult resolveTarget(const TargetQuery &query) {
     TargetResult result;
     ResourceCatalog::Source source = ResourceCatalog::Source::Modrinth;
     if (!sourceFromQuery(query.source, &source)) {
-        result.problem = tr("认不出来源「%1」。").arg(query.source);
+        result.problem = tr("无法识别来源「%1」。").arg(query.source);
         return result;
     }
     QNetworkAccessManager network;
@@ -488,7 +488,7 @@ TargetResult resolveTarget(const TargetQuery &query) {
             }
         }
         if (file == nullptr) {
-            result.problem = tr("这一版里没有哈希为 %1 的文件。").arg(query.expectedSha1);
+            result.problem = tr("该版本中没有哈希为 %1 的文件。").arg(query.expectedSha1);
             return result;
         }
         if (!file->primary && primary != nullptr && primary != file &&

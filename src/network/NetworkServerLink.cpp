@@ -26,7 +26,7 @@ quint16 NetworkServerLink::readServerPort(const QString &serverDir, QString *pro
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
         if (problem) {
-            *problem = QCoreApplication::translate("Network", "读不到服务端配置：%1").arg(file.errorString());
+            *problem = QCoreApplication::translate("Network", "无法读取服务端配置：%1").arg(file.errorString());
         }
         return 0;
     }

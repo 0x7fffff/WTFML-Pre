@@ -31,12 +31,12 @@ QString relativePath(const QString &root, const QString &path) {
 QString sha256OfFile(const QString &path, QString *problem) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairTransactionStore", "读不动文件：%1").arg(QFileInfo(path).fileName());
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairTransactionStore", "无法读取文件：%1").arg(QFileInfo(path).fileName());
         return {};
     }
     QCryptographicHash hash(QCryptographicHash::Sha256);
     if (!hash.addData(&file)) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairTransactionStore", "读文件哈希失败：%1").arg(QFileInfo(path).fileName());
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairTransactionStore", "计算文件哈希失败：%1").arg(QFileInfo(path).fileName());
         return {};
     }
     return QString::fromLatin1(hash.result().toHex());
@@ -373,7 +373,7 @@ bool AgentRepairTransactionStore::recordSetting(const QString &id, const QString
         // 原值读不到就没有可回放的旧值：这样的条目提交时只能跳过，等于没写。
         if (oldValue.isUndefined()) {
             if (problem != nullptr) {
-                *problem = QCoreApplication::translate("AgentRepairTransactionStore", "该设置的原值读不到，不能记进事务：%1").arg(key);
+                *problem = QCoreApplication::translate("AgentRepairTransactionStore", "无法读取该设置的原值，不能记入事务：%1").arg(key);
             }
             return false;
         }
@@ -406,7 +406,7 @@ bool AgentRepairTransactionStore::loadByWorkspace(const QString &workspaceId,
             return true;
         }
     }
-    if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairTransactionStore", "找不到这个工作区对应的事务。");
+    if (problem != nullptr) *problem = QCoreApplication::translate("AgentRepairTransactionStore", "找不到该工作区对应的事务。");
     return false;
 }
 

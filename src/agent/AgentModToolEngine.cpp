@@ -509,7 +509,7 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
     }
     if (context.instanceId.isEmpty()) {
         return errorResult(Agent::ErrorKind::ToolError,
-                           QCoreApplication::translate("AgentModToolEngine", "会话还没有锁定实例。"),
+                           QCoreApplication::translate("AgentModToolEngine", "会话尚未锁定实例。"),
                            QStringLiteral("missing_required_context"));
     }
 
@@ -841,7 +841,7 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
             AgentToolResult noHash;
             noHash.status = AgentToolResult::Status::Error;
             noHash.summary = QCoreApplication::translate(
-                "AgentModToolEngine", "算不出这个文件的 SHA-1，无法按哈希认领项目号。");
+                "AgentModToolEngine", "无法计算该文件的 SHA-1，不能按哈希匹配项目号。");
             noHash.error.kind = Agent::ErrorKind::ToolError;
             noHash.error.message = noHash.summary;
             noHash.data = QJsonObject{{QStringLiteral("errorCode"),
@@ -1152,8 +1152,8 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
         const QString preview =
             QCoreApplication::translate("AgentModToolEngine",
                                         "反复启用/停用工作区 mods/ 并启动游戏，每轮把 config/ 与 options.txt "
-                                        "重置到二分开始时的快照；不写原实例、不下载、不改世界。结束后把 "
-                                        "mods/、config/、options.txt 恢复成二分前的样子。");
+                                        "重置到二分开始时的快照；不写原实例、不下载、不改世界。结束后将 "
+                                        "mods/、config/、options.txt 恢复到二分前的状态。");
         policyContext.checkPreconditions = false;
         const AgentApprovalPolicy::Verdict verdict =
             AgentApprovalPolicy::decide(call, policyContext);
@@ -1318,7 +1318,7 @@ AgentToolResult AgentModToolEngine::resolveApproval(const QString &approvalId, b
     if (!approved) {
         AgentToolResult result = errorResult(
             Agent::ErrorKind::ApprovalDenied,
-            QCoreApplication::translate("AgentModToolEngine", "用户拒绝了这次操作；没有发平台请求，也没有读写任何文件。"));
+            QCoreApplication::translate("AgentModToolEngine", "用户拒绝了本次操作；未发送平台请求，也未读写任何文件。"));
         result.data = QJsonObject{{QStringLiteral("denied"), true}};
         return result;
     }
@@ -1380,6 +1380,6 @@ void AgentModToolEngine::cancelPending() {
         cleanupStaging(m_run.stagingDir);
     }
     if (wasActive && m_sink && !call.name.isEmpty()) {
-        m_sink(call, errorResult(Agent::ErrorKind::Cancelled, QCoreApplication::translate("AgentModToolEngine", "这次模组任务已取消。")));
+        m_sink(call, errorResult(Agent::ErrorKind::Cancelled, QCoreApplication::translate("AgentModToolEngine", "本次模组任务已取消。")));
     }
 }

@@ -464,7 +464,7 @@ AgentToolResult AgentLauncherTools::handleLogsTail(const Agent::ToolCall &call,
             AgentToolResult missing = errorResult(
                 Agent::ErrorKind::ToolError,
                 QCoreApplication::translate("AgentLauncherTools",
-                                            "没有这份日志。source 只收日志来源键，可用的有：%1。")
+                                            "找不到该日志。source 仅接受日志来源键，可用的有：%1。")
                     .arg(keys.join(QStringLiteral(", "))),
                 QStringLiteral("not_found"));
             missing.data.insert(QStringLiteral("availableSources"),
@@ -564,7 +564,7 @@ AgentToolResult AgentLauncherTools::handleLogsSearch(const Agent::ToolCall &call
                                                      const AgentToolContext &context) {
     if (context.instanceId.isEmpty() && context.serverPath.isEmpty()) {
         return errorResult(Agent::ErrorKind::ToolError,
-                           QCoreApplication::translate("AgentLauncherTools", "会话还没有锁定实例。"),
+                           QCoreApplication::translate("AgentLauncherTools", "会话尚未锁定实例。"),
                            QStringLiteral("missing_required_context"));
     }
     QList<AgentHostLogSource> sources;
@@ -592,9 +592,9 @@ AgentToolResult AgentLauncherTools::handleLogsSearch(const Agent::ToolCall &call
             Agent::ErrorKind::ToolError,
             keys.isEmpty()
                 ? QCoreApplication::translate("AgentLauncherTools",
-                                              "实例还没有可读的日志文件。")
+                                              "实例尚无可读的日志文件。")
                 : QCoreApplication::translate("AgentLauncherTools",
-                                              "没有这份日志。source 只收日志来源键，可用的有：%1。")
+                                              "找不到该日志。source 仅接受日志来源键，可用的有：%1。")
                       .arg(keys.join(QStringLiteral(", "))),
             QStringLiteral("not_found"));
         missing.data.insert(QStringLiteral("availableSources"), QJsonArray::fromStringList(keys));
@@ -641,7 +641,7 @@ AgentToolResult AgentLauncherTools::handleLogsSearch(const Agent::ToolCall &call
     if (source == nullptr) {
         return errorResult(Agent::ErrorKind::ToolError,
                            QCoreApplication::translate("AgentLauncherTools",
-                                                       "实例还没有可读的日志文件。"),
+                                                       "实例尚无可读的日志文件。"),
                            QStringLiteral("not_found"));
     }
     int redactionHits = 0;
@@ -699,7 +699,7 @@ AgentToolResult AgentLauncherTools::handleLogsReadRange(const Agent::ToolCall &c
                                                         const AgentToolContext &context) {
     if (context.instanceId.isEmpty() && context.serverPath.isEmpty()) {
         return errorResult(Agent::ErrorKind::ToolError,
-                           QCoreApplication::translate("AgentLauncherTools", "会话还没有锁定实例。"),
+                           QCoreApplication::translate("AgentLauncherTools", "会话尚未锁定实例。"),
                            QStringLiteral("missing_required_context"));
     }
     QList<AgentHostLogSource> sources;
@@ -719,9 +719,9 @@ AgentToolResult AgentLauncherTools::handleLogsReadRange(const Agent::ToolCall &c
             Agent::ErrorKind::ToolError,
             keys.isEmpty()
                 ? QCoreApplication::translate("AgentLauncherTools",
-                                              "实例还没有可读的日志文件。")
+                                              "实例尚无可读的日志文件。")
                 : QCoreApplication::translate("AgentLauncherTools",
-                                              "没有这份日志。source 只收日志来源键，可用的有：%1。")
+                                              "找不到该日志。source 仅接受日志来源键，可用的有：%1。")
                       .arg(keys.join(QStringLiteral(", "))),
             QStringLiteral("not_found"));
         missing.data.insert(QStringLiteral("availableSources"), QJsonArray::fromStringList(keys));
@@ -817,7 +817,7 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
                                                         const AgentToolContext &context) {
     if (context.instanceId.isEmpty() && context.serverPath.isEmpty()) {
         return errorResult(Agent::ErrorKind::ToolError,
-                           QCoreApplication::translate("AgentLauncherTools", "会话还没有锁定实例。"),
+                           QCoreApplication::translate("AgentLauncherTools", "会话尚未锁定实例。"),
                            QStringLiteral("missing_required_context"));
     }
     QString problem;
@@ -846,7 +846,7 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
     if (pickCrashReport(reports, requestedId, &report)) {
         if (!readCapped(report.path, kSnapshotReadLimit, &text, &bytes, &truncated)) {
             return errorResult(Agent::ErrorKind::ToolError,
-                               QCoreApplication::translate("AgentLauncherTools", "崩溃报告读不动。"),
+                               QCoreApplication::translate("AgentLauncherTools", "无法读取崩溃报告。"),
                                QStringLiteral("not_found"));
         }
         label = report.label;
@@ -855,7 +855,7 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
         sourceModifiedAt = report.modifiedAt;
     } else if (!requestedId.isEmpty()) {
         return errorResult(Agent::ErrorKind::ToolError,
-                           QCoreApplication::translate("AgentLauncherTools", "找不到这份崩溃报告；先用 crash.list 看有哪些。"),
+                           QCoreApplication::translate("AgentLauncherTools", "找不到该崩溃报告；请先用 crash.list 查看可用的报告。"),
                            QStringLiteral("not_found"));
     } else {
         // 没有崩溃报告也可能崩过（进程直接死掉）：退回日志尾，并标明来源是日志。
@@ -1105,7 +1105,7 @@ AgentToolResult AgentLauncherTools::handleCrashSnapshot(const Agent::ToolCall &c
             .arg(data.value(QStringLiteral("suspects")).toArray().size());
     const QString summary = !matchesLockedInstance
         ? QCoreApplication::translate("AgentLauncherTools",
-                                      "崩溃快照（这份报告不属于锁定的实例，不要按它下结论）：%1")
+                                      "崩溃快照（该报告不属于锁定的实例，不能据此下结论）：%1")
               .arg(baseSummary)
         : staleReasons.isEmpty()
               ? baseSummary
@@ -1121,7 +1121,7 @@ AgentToolResult AgentLauncherTools::handleCrashReadFull(const Agent::ToolCall &c
                                                         const AgentToolContext &context) {
     if (context.instanceId.isEmpty() && context.serverPath.isEmpty()) {
         return errorResult(Agent::ErrorKind::ToolError,
-                           QCoreApplication::translate("AgentLauncherTools", "会话还没有锁定实例。"),
+                           QCoreApplication::translate("AgentLauncherTools", "会话尚未锁定实例。"),
                            QStringLiteral("missing_required_context"));
     }
     const QString reportId = call.arguments.value(QStringLiteral("reportId")).toString();
@@ -1136,7 +1136,7 @@ AgentToolResult AgentLauncherTools::handleCrashReadFull(const Agent::ToolCall &c
     AgentHostCrashReport report;
     if (reportId.isEmpty() || !pickCrashReport(reports, reportId, &report)) {
         return errorResult(Agent::ErrorKind::ToolError,
-                           QCoreApplication::translate("AgentLauncherTools", "找不到这份崩溃报告；先用 crash.list 看有哪些。"),
+                           QCoreApplication::translate("AgentLauncherTools", "找不到该崩溃报告；请先用 crash.list 查看可用的报告。"),
                            QStringLiteral("not_found"));
     }
     QString raw;
@@ -1144,7 +1144,7 @@ AgentToolResult AgentLauncherTools::handleCrashReadFull(const Agent::ToolCall &c
     bool truncated = false;
     if (!readCapped(report.path, kSnapshotReadLimit, &raw, &bytes, &truncated)) {
         return errorResult(Agent::ErrorKind::ToolError,
-                           QCoreApplication::translate("AgentLauncherTools", "崩溃报告读不动。"),
+                           QCoreApplication::translate("AgentLauncherTools", "无法读取崩溃报告。"),
                            QStringLiteral("not_found"));
     }
     // 本机路径、账户与硬件痕迹先换掉再进 artifact：artifact.read 只做凭据遮挡，不管这些。

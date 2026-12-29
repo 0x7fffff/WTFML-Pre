@@ -788,7 +788,7 @@ void LaunchController::onStartButtonClicked() {
                 failReason = tr("准备路径别名失败");
                 return;
             }
-            m_owner->appendLog(LaunchController::tr("这个实例的路径里有非 ASCII 字符（Java 8 打不开），已改用 ASCII 别名：%1")
+            m_owner->appendLog(LaunchController::tr("该实例的路径包含非 ASCII 字符（Java 8 无法打开），已改用 ASCII 别名：%1")
                           .arg(alias.root));
         }
     }

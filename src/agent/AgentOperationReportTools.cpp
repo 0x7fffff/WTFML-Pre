@@ -229,7 +229,7 @@ AgentToolResult AgentOperationReportTools::handleReport(const Agent::ToolCall &c
         return errorResult(Agent::ErrorKind::ToolError,
                            problem.isEmpty()
                                ? QCoreApplication::translate("AgentOperationReportTools",
-                                                             "读不到这份报告；用 operations.list 看看现在有哪些。")
+                                                             "无法读取该报告；请用 operations.list 查看可用的报告。")
                                : problem,
                            QStringLiteral("not_found"));
     }

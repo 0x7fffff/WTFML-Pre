@@ -622,7 +622,7 @@ AgentToolResult AgentFileToolEngine::handleListArchive(const Agent::ToolCall &ca
     if (status != ZipUtil::EntryStatus::Ok) {
         return errorResult(Agent::ErrorKind::ToolError,
                            zipProblem.isEmpty()
-                               ? QCoreApplication::translate("AgentFileToolEngine", "列不出压缩包条目。")
+                               ? QCoreApplication::translate("AgentFileToolEngine", "无法列出压缩包条目。")
                                : zipProblem,
                            QStringLiteral("unknown"));
     }
@@ -694,7 +694,7 @@ AgentToolResult AgentFileToolEngine::handleReadArchiveEntry(const Agent::ToolCal
     if (listStatus != ZipUtil::EntryStatus::Ok) {
         return errorResult(Agent::ErrorKind::ToolError,
                            zipProblem.isEmpty()
-                               ? QCoreApplication::translate("AgentFileToolEngine", "列不出压缩包条目。")
+                               ? QCoreApplication::translate("AgentFileToolEngine", "无法列出压缩包条目。")
                                : zipProblem,
                            QStringLiteral("unknown"));
     }
@@ -718,7 +718,7 @@ AgentToolResult AgentFileToolEngine::handleReadArchiveEntry(const Agent::ToolCal
         return errorResult(
             Agent::ErrorKind::ToolError,
             QCoreApplication::translate("AgentFileToolEngine",
-                                        "归档里没有这个条目；用 fs.listArchive 看看有哪些。"),
+                                        "归档中没有该条目；请用 fs.listArchive 查看可用的条目。"),
             QStringLiteral("not_found"));
     }
     // 归档炸弹：单条目大小与压缩比两头都卡。
@@ -751,7 +751,7 @@ AgentToolResult AgentFileToolEngine::handleReadArchiveEntry(const Agent::ToolCal
         return errorResult(
             Agent::ErrorKind::ToolError,
             QCoreApplication::translate("AgentFileToolEngine",
-                                        "归档里没有这个条目；用 fs.listArchive 看看有哪些。"),
+                                        "归档中没有该条目；请用 fs.listArchive 查看可用的条目。"),
             QStringLiteral("not_found"));
     }
     if (readStatus == ZipUtil::EntryStatus::NotAnArchive) {
@@ -763,7 +763,7 @@ AgentToolResult AgentFileToolEngine::handleReadArchiveEntry(const Agent::ToolCal
     if (readStatus != ZipUtil::EntryStatus::Ok) {
         return errorResult(Agent::ErrorKind::ToolError,
                            zipProblem.isEmpty()
-                               ? QCoreApplication::translate("AgentFileToolEngine", "读不了这个条目。")
+                               ? QCoreApplication::translate("AgentFileToolEngine", "无法读取该条目。")
                                : zipProblem,
                            QStringLiteral("unknown"));
     }

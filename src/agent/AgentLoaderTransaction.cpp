@@ -145,7 +145,7 @@ bool prepare(const QString &instanceId, const QString &relativeJsonPath,
     if (!QDir().mkpath(root + QStringLiteral("/snapshots"))) {
         if (problem != nullptr) {
             *problem = QCoreApplication::translate("AgentLoaderTransaction",
-                                                   "建不了快照目录。");
+                                                   "无法创建快照目录。");
         }
         return false;
     }
@@ -283,7 +283,7 @@ bool restore(const QString &recordId, bool *alreadyMatchesOut, QString *problem)
         if (!file.open(QIODevice::ReadOnly)) {
             if (oneProblem != nullptr) {
                 *oneProblem = QCoreApplication::translate("AgentLoaderTransaction",
-                                                          "快照读不出来，拒绝回滚。");
+                                                          "无法读取快照，已拒绝回滚。");
             }
             return false;
         }
@@ -291,7 +291,7 @@ bool restore(const QString &recordId, bool *alreadyMatchesOut, QString *problem)
         if (sha256Of(bytes) != oldSha) {
             if (oneProblem != nullptr) {
                 *oneProblem = QCoreApplication::translate("AgentLoaderTransaction",
-                                                          "快照哈希对不上，拒绝回滚。");
+                                                          "快照哈希不匹配，已拒绝回滚。");
             }
             return false;
         }

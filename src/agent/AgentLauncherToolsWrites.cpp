@@ -341,7 +341,7 @@ AgentToolResult AgentLauncherTools::handleModsRemove(const Agent::ToolCall &call
         pending, QCoreApplication::translate("AgentLauncherTools", "删除模组文件"), summary, summary,
         QString(),
         QCoreApplication::translate("AgentLauncherTools",
-                                    "只删事务工作区里的副本；原实例在 repair.finish commit 之前不动，"
+                                    "仅删除事务工作区中的副本；原实例在 repair.finish commit 之前不作改动，"
                                     "回滚即丢弃工作区。"),
         pending.egress);
 }
@@ -657,7 +657,7 @@ AgentToolResult AgentLauncherTools::resolveApproval(const QString &approvalId, b
         AgentToolResult result;
         result.status = AgentToolResult::Status::Ok;
         result.summary = QCoreApplication::translate("AgentLauncherTools",
-                                                    "已从工作区删除：%1（提交前原实例不动）")
+                                                    "已从工作区删除：%1（提交前不改动原实例）")
                              .arg(pending.fileName);
         result.data = QJsonObject{{QStringLiteral("fileName"), pending.fileName},
                                   {QStringLiteral("removed"), true},
@@ -906,7 +906,7 @@ AgentToolResult AgentLauncherTools::startLoaderInstall(const Pending &pending) {
         AgentToolResult denied = errorResult(
             Agent::ErrorKind::ToolError,
             QCoreApplication::translate("AgentLauncherTools",
-                                        "游戏目录现在只有读权限，需要管理员授权才能写。"),
+                                        "游戏目录当前为只读权限，需要管理员授权才能写入。"),
             QStringLiteral("elevation_required"));
         denied.data.insert(QStringLiteral("path"), AppPaths::minecraftDir());
         denied.data.insert(QStringLiteral("operation"), QStringLiteral("loader.install"));

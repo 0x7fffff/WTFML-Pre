@@ -454,7 +454,7 @@ AgentToolResult AgentLauncherTools::handleUpgradePreflight(const Agent::ToolCall
         {QStringLiteral("reason"),
          QCoreApplication::translate("AgentLauncherTools",
                                      "向 Modrinth / CurseForge 发送模组文件的 SHA-1 与目标版本，"
-                                     "不发文件名；不下载、不写盘。")},
+                                     "不发送文件名；不下载、不写入文件。")},
         {QStringLiteral("redactionHits"), 0}};
     if (verdict.action == AgentApprovalPolicy::Action::Allow) {
         return startUpgradePreflight(pending);
@@ -466,7 +466,7 @@ AgentToolResult AgentLauncherTools::handleUpgradePreflight(const Agent::ToolCall
     AgentToolResult asked = approvalRequired(
         pending, QCoreApplication::translate("AgentLauncherTools", "升级预检"), summary, summary,
         QString(),
-        QCoreApplication::translate("AgentLauncherTools", "只读：只算计划，不下载、不改任何文件。"),
+        QCoreApplication::translate("AgentLauncherTools", "只读：仅计算计划，不下载、不修改任何文件。"),
         pending.egress);
     AgentApprovalPolicy::annotateApprovalReason(verdict, &asked);
     return asked;
@@ -504,7 +504,7 @@ AgentToolResult AgentLauncherTools::startUpgradePreflight(const Pending &pending
         return errorResult(Agent::ErrorKind::ToolError,
                            problem.isEmpty()
                                ? QCoreApplication::translate("AgentLauncherTools",
-                                                             "升级预检没有开始。")
+                                                             "升级预检未能开始。")
                                : problem,
                            errorCode.isEmpty() ? QStringLiteral("unsupported_operation")
                                                : errorCode);

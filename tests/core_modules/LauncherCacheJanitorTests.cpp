@@ -358,7 +358,7 @@ void runBackupCacheJanitorTests() {
           "备份清理：`backup.create` 那份是用户让备的，自动档不删");
     check(blockedWithReason(at(filesBGone)), "备份清理：所属实例已不在的 Files 备份认不出，不动");
     check(blockedWithReason(at(notAnId)), "备份清理：目录名不是备份 id 的不动");
-    check(blockedWithReason(at(noManifest)), "备份清理：清单读不动的 Files 备份不动");
+    check(blockedWithReason(at(noManifest)), "备份清理：无法读取清单的 Files 备份不动");
     check(at(pendingDir) == nullptr, "备份清理：`.pending-` 暂存目录不列也不碰");
     // 保留份数：每个实例最新 `filesExemptNewest` 份不自动删（这里 instA 两份都旧）。
     {
@@ -398,7 +398,7 @@ void runBackupCacheJanitorTests() {
         check(result.removed.isEmpty() && result.failed.size() == 4 &&
                   QFileInfo::exists(wrongKind) && QFileInfo::exists(wrongRoot) &&
                   QFileInfo::exists(mismatch) && QFileInfo::exists(unreadable),
-              "备份清理：不是实例快照 / 目录名对不上 / 记号对不上 / 清单读不动的，删之前被拦下",
+              "备份清理：不是实例快照 / 目录名对不上 / 记号对不上 / 无法读取清单的，删之前被拦下",
               result.failed.join(QLatin1Char('|')));
     }
 

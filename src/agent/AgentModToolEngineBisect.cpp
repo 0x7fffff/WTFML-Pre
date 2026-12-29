@@ -32,7 +32,7 @@ bool copyTree(const QString &from, const QString &to, int *filesLeft, qint64 *by
     QDir source(from);
     if (!source.exists()) return true;
     if (!QDir().mkpath(to)) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentModToolEngine", "建不出快照目录。");
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentModToolEngine", "无法创建快照目录。");
         return false;
     }
     const QFileInfoList entries =
@@ -205,7 +205,7 @@ bool AgentModToolEngine::applyBisectEnabledSet(const QStringList &enabledFiles) 
             return false;
         }
         if (!QFile::rename(file.absoluteFilePath(), targetPath)) {
-            m_bisectState.problem = QCoreApplication::translate("AgentModToolEngine", "改不了模组文件名：%1").arg(base);
+            m_bisectState.problem = QCoreApplication::translate("AgentModToolEngine", "无法重命名模组文件：%1").arg(base);
             return false;
         }
     }
@@ -299,7 +299,7 @@ void AgentModToolEngine::onBisectLaunchDone(const AgentTestLaunchSummary &summar
     if (!problem.isEmpty() || summary.runs.isEmpty()) {
         outcome.completed = false;
         detail = problem.isEmpty()
-                     ? QCoreApplication::translate("AgentModToolEngine", "测试启动没有开始")
+                     ? QCoreApplication::translate("AgentModToolEngine", "测试启动未能开始")
                      : problem;
     } else {
         const AgentTestLaunchRunResult &run = summary.runs.constFirst();

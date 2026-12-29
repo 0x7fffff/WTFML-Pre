@@ -426,7 +426,7 @@ AgentToolResult AgentRepairToolEngine::handleBegin(const Agent::ToolCall &call,
                            QStringLiteral("unsupported_operation"));
     }
     if (context.instanceId.isEmpty()) {
-        return errorResult(Agent::ErrorKind::ToolError, QCoreApplication::translate("AgentRepairToolEngine", "会话还没有锁定实例。"),
+        return errorResult(Agent::ErrorKind::ToolError, QCoreApplication::translate("AgentRepairToolEngine", "会话尚未锁定实例。"),
                            QStringLiteral("missing_required_context"));
     }
     QString problem;
@@ -438,7 +438,7 @@ AgentToolResult AgentRepairToolEngine::handleBegin(const Agent::ToolCall &call,
         // 不必靠 amendPlan + 重新审批去回滚。
         AgentToolResult conflict = errorResult(
             Agent::ErrorKind::ToolError,
-            QCoreApplication::translate("AgentRepairToolEngine", "这个实例已有活动事务 %1（状态 %2）。先用 repair.recover：rollback 结束未提交事务（含无备份的 failed 事务），adopt 绑到当前会话。")
+            QCoreApplication::translate("AgentRepairToolEngine", "该实例已有活动事务 %1（状态 %2）。请先使用 repair.recover：rollback 结束未提交事务（含无备份的 failed 事务），adopt 绑定到当前会话。")
                 .arg(active.id, active.state),
             QStringLiteral("transaction_conflict"));
         conflict.data.insert(QStringLiteral("activeTransaction"),
@@ -510,7 +510,7 @@ AgentToolResult AgentRepairToolEngine::handleBegin(const Agent::ToolCall &call,
                                .arg(scopeBytes / (1024 * 1024))
                                .arg(decision.grantBytes / (1024 * 1024));
         if (decision.needsUserConfirm) {
-            pending.preview += QCoreApplication::translate("AgentRepairToolEngine", "本次预算超过自动上限 %1 MB，需要你确认后才会开始复制。")
+            pending.preview += QCoreApplication::translate("AgentRepairToolEngine", "本次预算超过自动上限 %1 MB，确认后才会开始复制。")
                                    .arg(AgentRepairBudget::kAutoCeilingBytes / (1024 * 1024));
         }
     }
@@ -526,7 +526,7 @@ AgentToolResult AgentRepairToolEngine::handleDiff(const Agent::ToolCall &call,
         return errorResult(Agent::ErrorKind::ToolError, problem, QStringLiteral("not_found"));
     }
     if (record.state == QStringLiteral("preparing") || record.state == QStringLiteral("copying")) {
-        return errorResult(Agent::ErrorKind::ToolError, QCoreApplication::translate("AgentRepairToolEngine", "事务还在准备工作区。"),
+        return errorResult(Agent::ErrorKind::ToolError, QCoreApplication::translate("AgentRepairToolEngine", "事务仍在准备工作区。"),
                            QStringLiteral("missing_required_context"));
     }
     AgentWorkspaceStore workspaceStore;
@@ -784,19 +784,19 @@ AgentToolResult AgentRepairToolEngine::handleVerify(const Agent::ToolCall &call,
                 result.summary = QCoreApplication::translate("AgentRepairToolEngine", "事务验证通过。");
             } else if (!failureSummary.isEmpty()) {
                 result.summary = QCoreApplication::translate(
-                                     "AgentRepairToolEngine", "事务验证没有达到目标：%1")
+                                     "AgentRepairToolEngine", "事务验证未达到目标：%1")
                                      .arg(failureSummary);
             } else if (!findings.firstConflict().isEmpty()) {
                 result.summary = QCoreApplication::translate(
-                                     "AgentRepairToolEngine", "事务验证没有达到目标：%1")
+                                     "AgentRepairToolEngine", "事务验证未达到目标：%1")
                                      .arg(findings.firstConflict());
             } else if (!lastDetail.isEmpty()) {
                 result.summary = QCoreApplication::translate(
-                                     "AgentRepairToolEngine", "事务验证没有达到目标：%1")
+                                     "AgentRepairToolEngine", "事务验证未达到目标：%1")
                                      .arg(lastDetail);
             } else {
                 result.summary = summary.problem.isEmpty()
-                                     ? QCoreApplication::translate("AgentRepairToolEngine", "事务验证没有达到目标。")
+                                     ? QCoreApplication::translate("AgentRepairToolEngine", "事务验证未达到目标。")
                                      : summary.problem;
             }
             // 顶层给一份能直接读的结论（`verification` 里不重复放 logTail 与 evidence）：
@@ -923,7 +923,7 @@ AgentToolResult AgentRepairToolEngine::handleVerify(const Agent::ToolCall &call,
                                 finish.ok ? QStringLiteral("rolled_back") : QStringLiteral("failed"));
                             merged.summary +=
                                 finish.ok ? QCoreApplication::translate("AgentRepairToolEngine", "已自动回滚事务工作区。")
-                                          : QCoreApplication::translate("AgentRepairToolEngine", "自动回滚失败，保留现场。");
+                                          : QCoreApplication::translate("AgentRepairToolEngine", "自动回滚失败，已保留工作区。");
                             const Agent::ToolCall call = m_autoRollbackCall;
                             deliver(call, merged);
                         },
@@ -936,7 +936,7 @@ AgentToolResult AgentRepairToolEngine::handleVerify(const Agent::ToolCall &call,
                                         {QStringLiteral("problem"), rollbackProblem}});
                         merged.summary +=
                             QCoreApplication::translate("AgentRepairToolEngine",
-                                                        "自动回滚没有开始：%1")
+                                                        "自动回滚未能开始：%1")
                                 .arg(rollbackProblem);
                         const Agent::ToolCall call = m_autoRollbackCall;
                         deliver(call, merged);
@@ -953,7 +953,7 @@ AgentToolResult AgentRepairToolEngine::handleVerify(const Agent::ToolCall &call,
         m_store.updateState(transactionId, QStringLiteral("failed"), problem, nullptr);
         // 测试启动没能开始（宿主忙、实例在跑、实例目录不在）：先把状态理顺再来。
         return errorResult(Agent::ErrorKind::ToolError,
-                           problem.isEmpty() ? QCoreApplication::translate("AgentRepairToolEngine", "测试启动没有开始。") : problem,
+                           problem.isEmpty() ? QCoreApplication::translate("AgentRepairToolEngine", "测试启动未能开始。") : problem,
                            QStringLiteral("missing_required_context"));
     }
     AgentToolResult result;
@@ -992,7 +992,7 @@ AgentToolResult AgentRepairToolEngine::handleFinish(const Agent::ToolCall &call,
         if (!verified && !nonFatalCommit) {
             // 没验证过的事务不能提交：先 repair.verify，别靠"应该没事"。
             return errorResult(Agent::ErrorKind::ToolError,
-                               QCoreApplication::translate("AgentRepairToolEngine", "事务还没有通过的验证；不能提交。"),
+                               QCoreApplication::translate("AgentRepairToolEngine", "事务尚未通过验证，无法提交。"),
                                QStringLiteral("transaction_conflict"));
         }
         AgentApprovalPolicy::Context policyContext;
@@ -1016,7 +1016,7 @@ AgentToolResult AgentRepairToolEngine::handleFinish(const Agent::ToolCall &call,
         if (nonFatalCommit) {
             // 这一张不归计划批准与 Auto-safe 替点「允许」：验证没过，用户自己点头才算数。
             pending.requiresUserConfirm = true;
-            pending.summary = QCoreApplication::translate("AgentRepairToolEngine", "验证没有通过（只剩环境噪音），仍要提交事务。");
+            pending.summary = QCoreApplication::translate("AgentRepairToolEngine", "验证未通过（仅剩环境噪音），仍要提交事务。");
             const QJsonArray noise =
                 record.verification.value(QStringLiteral("nonFatalSignals")).toArray();
             QStringList headlines;
@@ -1025,7 +1025,7 @@ AgentToolResult AgentRepairToolEngine::handleFinish(const Agent::ToolCall &call,
             }
             pending.preview =
                 QCoreApplication::translate("AgentRepairToolEngine",
-                                            "本次症状已不在失败信号里；剩下的是：%1")
+                                            "本次症状已不在失败信号中；其余信号：%1")
                     .arg(headlines.isEmpty()
                              ? QCoreApplication::translate("AgentRepairToolEngine", "无致命信号")
                              : headlines.join(
@@ -1083,7 +1083,7 @@ AgentToolResult AgentRepairToolEngine::handleFinish(const Agent::ToolCall &call,
         m_active = false;
         m_activeCall = {};
         return errorResult(Agent::ErrorKind::ToolError,
-                           problem.isEmpty() ? QCoreApplication::translate("AgentRepairToolEngine", "事务回滚没有开始。") : problem,
+                           problem.isEmpty() ? QCoreApplication::translate("AgentRepairToolEngine", "事务回滚未能开始。") : problem,
                            QStringLiteral("missing_required_context"));
     }
     AgentToolResult result;
@@ -1111,7 +1111,7 @@ AgentToolResult AgentRepairToolEngine::handleRecover(const Agent::ToolCall &call
     }
     if (!context.instanceId.isEmpty() && record.instanceId != context.instanceId) {
         return errorResult(Agent::ErrorKind::ToolError,
-                           QCoreApplication::translate("AgentRepairToolEngine", "这个事务属于另一个实例。"),
+                           QCoreApplication::translate("AgentRepairToolEngine", "该事务属于另一个实例。"),
                            QStringLiteral("transaction_conflict"));
     }
     const QString action = call.arguments.value(QStringLiteral("action")).toString();
@@ -1141,7 +1141,7 @@ AgentToolResult AgentRepairToolEngine::handleRecover(const Agent::ToolCall &call
         }
         AgentToolResult result;
         result.status = AgentToolResult::Status::Ok;
-        result.summary = QCoreApplication::translate("AgentRepairToolEngine", "事务已绑到当前会话（状态 %1）。")
+        result.summary = QCoreApplication::translate("AgentRepairToolEngine", "事务已绑定到当前会话（状态 %1）。")
                              .arg(record.state);
         result.data = QJsonObject{{QStringLiteral("transactionId"), record.id},
                                   {QStringLiteral("workspaceId"), record.workspaceId},
@@ -1156,7 +1156,7 @@ AgentToolResult AgentRepairToolEngine::handleRecover(const Agent::ToolCall &call
         // 已进入提交阶段或有原件备份：不能在这里直接关掉，走正常的 repair.finish rollback。
         AgentToolResult refused = errorResult(
             Agent::ErrorKind::ToolError,
-            QCoreApplication::translate("AgentRepairToolEngine", "这个事务已进入提交阶段或存在原件备份，不能直接收尾；用 repair.finish rollback。"),
+            QCoreApplication::translate("AgentRepairToolEngine", "该事务已进入提交阶段或存在原文件备份，无法直接结束；请使用 repair.finish rollback。"),
             QStringLiteral("transaction_conflict"));
         refused.data.insert(QStringLiteral("suggestedAction"), QStringLiteral("repair.finish"));
         refused.data.insert(QStringLiteral("activeTransaction"),
@@ -1184,7 +1184,7 @@ AgentToolResult AgentRepairToolEngine::handleRecover(const Agent::ToolCall &call
             result.summary = finish.ok
                                  ? QCoreApplication::translate("AgentRepairToolEngine", "遗留事务已结束。")
                                  : (finish.problem.isEmpty()
-                                        ? QCoreApplication::translate("AgentRepairToolEngine", "遗留事务没能结束。")
+                                        ? QCoreApplication::translate("AgentRepairToolEngine", "遗留事务未能结束。")
                                         : finish.problem);
             result.data = QJsonObject{
                 {QStringLiteral("transactionId"), transactionId},
@@ -1205,7 +1205,7 @@ AgentToolResult AgentRepairToolEngine::handleRecover(const Agent::ToolCall &call
         m_active = false;
         m_activeCall = {};
         return errorResult(Agent::ErrorKind::ToolError,
-                           problem.isEmpty() ? QCoreApplication::translate("AgentRepairToolEngine", "事务收尾没有开始。") : problem,
+                           problem.isEmpty() ? QCoreApplication::translate("AgentRepairToolEngine", "遗留事务的结束操作未能开始。") : problem,
                            QStringLiteral("missing_required_context"));
     }
     AgentToolResult result;
@@ -1321,7 +1321,7 @@ AgentToolResult AgentRepairToolEngine::resolveApproval(const QString &approvalId
                                          : AgentToolResult::Status::Error;
                 result.summary = begin.ok
                                      ? QCoreApplication::translate("AgentRepairToolEngine", "事务已创建。")
-                                     : (begin.problem.isEmpty() ? QCoreApplication::translate("AgentRepairToolEngine", "事务没有创建。")
+                                     : (begin.problem.isEmpty() ? QCoreApplication::translate("AgentRepairToolEngine", "事务未能创建。")
                                                                 : begin.problem);
                 result.data = QJsonObject{{QStringLiteral("transactionId"), begin.transactionId},
                                           {QStringLiteral("workspaceId"), begin.workspaceId},
@@ -1349,7 +1349,7 @@ AgentToolResult AgentRepairToolEngine::resolveApproval(const QString &approvalId
             m_activeCall = {};
             m_beginActive = false;
             return errorResult(Agent::ErrorKind::ToolError,
-                               problem.isEmpty() ? QCoreApplication::translate("AgentRepairToolEngine", "事务没有开始。") : problem,
+                               problem.isEmpty() ? QCoreApplication::translate("AgentRepairToolEngine", "事务未能开始。") : problem,
                                QStringLiteral("missing_required_context"));
         }
         AgentToolResult result;
@@ -1442,7 +1442,7 @@ AgentToolResult AgentRepairToolEngine::resolveApproval(const QString &approvalId
         m_committing = false;
         if (nonFatalCommit) setAllowNonFatal(false);
         return errorResult(Agent::ErrorKind::ToolError,
-                           problem.isEmpty() ? QCoreApplication::translate("AgentRepairToolEngine", "事务提交没有开始。") : problem,
+                           problem.isEmpty() ? QCoreApplication::translate("AgentRepairToolEngine", "事务提交未能开始。") : problem,
                            QStringLiteral("missing_required_context"));
     }
     AgentToolResult result;
@@ -1526,7 +1526,7 @@ void AgentRepairToolEngine::cancelPending() {
     if (wasActive && beginInFlight && m_repairHost != nullptr) m_repairHost->cancelBegin();
     if (m_sink && !call.name.isEmpty()) {
         AgentToolResult result = errorResult(Agent::ErrorKind::Cancelled,
-                                             QCoreApplication::translate("AgentRepairToolEngine", "这次事务操作已取消。"));
+                                             QCoreApplication::translate("AgentRepairToolEngine", "本次事务操作已取消。"));
         m_sink(call, result);
     }
 }

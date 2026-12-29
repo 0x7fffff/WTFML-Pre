@@ -117,7 +117,7 @@ void AgentController::showAttachmentsBlocked(const AgentAttachmentPolicy::Result
     }
     const int count = qMax(1, allBlocked ? itemCount : blocked);
     const QString text =
-        QCoreApplication::translate("AgentController", "有 %1 个附件发不出去：").arg(count) +
+        QCoreApplication::translate("AgentController", "有 %1 个附件无法发送：").arg(count) +
         QLatin1Char('\n') + lines.join(QLatin1Char('\n')) + QLatin1Char('\n') +
         QCoreApplication::translate("AgentController",
                                     "已保留在输入框。换成支持图片的模型，或删掉这些附件后再发送。");

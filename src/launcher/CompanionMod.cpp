@@ -104,7 +104,7 @@ QString CompanionMod::releaseJar(const QString &sourcePath, QString *problem) {
     }
     QFile source(sourcePath);
     if (!source.open(QIODevice::ReadOnly)) {
-        return fail(QCoreApplication::translate("CompanionMod", "读不到模组 jar：%1")
+        return fail(QCoreApplication::translate("CompanionMod", "无法读取模组 jar：%1")
                         .arg(source.errorString()));
     }
     const QByteArray bytes = source.readAll();

@@ -442,7 +442,7 @@ AgentToolResult AgentLauncherTools::runHostAsync(
         m_async.remove(call.id);
         return errorResult(Agent::ErrorKind::ToolError,
                            problem.isEmpty()
-                               ? QCoreApplication::translate("AgentLauncherTools", "操作没有开始。")
+                               ? QCoreApplication::translate("AgentLauncherTools", "操作未能开始。")
                                : problem,
                            startErrorCode);
     }

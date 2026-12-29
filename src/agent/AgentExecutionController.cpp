@@ -929,12 +929,12 @@ AgentToolResult AgentExecutionController::invokeRouted(const Agent::ToolCall &ca
             rewritten
                 ? QCoreApplication::translate(
                       "AgentExecutionController",
-                      "这一发上次已经失败且不可重试；它的参数被计划第 %1 步改写过，"
-                      "请按那一步的参数重发，不要换别的文件。")
+                      "该调用上次已失败且不可重试；其参数已由计划第 %1 步改写，"
+                      "请按该步骤的参数重新发送，不要改用其他文件。")
                       .arg(rewrittenPlanIndex + 1)
                 : QCoreApplication::translate(
                       "AgentExecutionController",
-                      "这次调用上次已经失败且不可重试，不再执行。请换参数或换一条路。"),
+                      "该调用上次已失败且不可重试，未再执行。请更换参数或改用其他方法。"),
             QString(), false,
             rewritten ? QStringLiteral("invalid_arguments")
                       : QStringLiteral("unsupported_operation"));
@@ -996,7 +996,7 @@ AgentToolResult AgentExecutionController::invokeRouted(const Agent::ToolCall &ca
             AgentToolResult reused = batch.value();
             reused.summary = QCoreApplication::translate(
                                  "AgentExecutionController",
-                                 "本轮同参数的调用已经跑过，已直接复用那一条结果（没有重新执行）。") +
+                                 "本轮已执行过相同参数的调用，已直接复用其结果（未重新执行）。") +
                              (reused.summary.isEmpty() ? QString()
                                                        : QLatin1Char('\n') + reused.summary);
             reused.data.insert(QStringLiteral("reusedRepeat"), true);
@@ -1038,8 +1038,8 @@ AgentToolResult AgentExecutionController::invokeRouted(const Agent::ToolCall &ca
     const int limit = budgetFor(internal);
     if (limit > 0 && usedFor(internal) >= limit) {
         QString hint = QCoreApplication::translate("AgentExecutionController",
-                                                   "确实还需要再查，就用 %1 申请追加并写明理由；"
-                                                   "否则请换一条诊断路径。")
+                                                   "如确需继续查询，请用 %1 申请追加并写明理由；"
+                                                   "否则请更换诊断路径。")
                            .arg(budgetToolName());
         // 替代路径（#B3）：申请额度之外再给一条不用额度就能走的路。
         const QString alternative = budgetAlternativePath(internal);

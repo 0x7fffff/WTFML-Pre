@@ -810,8 +810,8 @@ void AgentController::ensureGameRootWritable(const QString &root, std::function<
             QCoreApplication::translate("AgentController", "需要管理员权限"),
             QCoreApplication::translate(
                 "AgentController",
-                "「%1」现在写不进去，而这块盘不支持单独给文件夹授权。\n"
-                "可以把游戏目录换到本机 NTFS 盘上的文件夹，或者关掉启动器后用「以管理员身份运行」重新打开。")
+                "「%1」当前无法写入，且所在磁盘不支持为单个文件夹授权。\n"
+                "可将游戏目录改到本机 NTFS 磁盘上的文件夹，或关闭启动器后以管理员身份重新运行。")
                 .arg(shown));
         AgentSessionLog::append(m_session.meta.id, QStringLiteral("elevation"),
                                 QStringLiteral("unsupported-volume root=%1").arg(shown));
@@ -823,8 +823,8 @@ void AgentController::ensureGameRootWritable(const QString &root, std::function<
         QCoreApplication::translate("AgentController", "需要管理员权限"),
         QCoreApplication::translate(
             "AgentController",
-            "「%1」现在只有读权限：启动器建不了目录，也写不进文件。\n"
-            "点「授予」后 Windows 会弹一次管理员确认，授权写进这个文件夹的权限，之后一直有效。")
+            "「%1」当前仅有读取权限，启动器无法创建目录或写入文件。\n"
+            "选择「授予」后，Windows 会显示一次管理员确认，授权将写入该文件夹的权限设置并长期有效。")
             .arg(shown),
         QStringList{QCoreApplication::translate("AgentController", "授予"),
                     QCoreApplication::translate("AgentController", "取消")},

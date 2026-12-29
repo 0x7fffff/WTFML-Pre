@@ -1372,7 +1372,7 @@ private:
         if (match->corrupt || match->sha1.isEmpty()) {
             AgentToolResult noHash;
             noHash.status = AgentToolResult::Status::Error;
-            noHash.summary = QStringLiteral("算不出这个文件的 SHA-1，无法按哈希认领项目号。");  // i18n-ignore
+            noHash.summary = QStringLiteral("无法计算该文件的 SHA-1，不能按哈希匹配项目号。");  // i18n-ignore
             noHash.error.kind = Agent::ErrorKind::ToolError;
             noHash.error.message = noHash.summary;
             noHash.data = QJsonObject{{u"errorCode"_s, u"integrity_failure"_s},
@@ -1466,7 +1466,7 @@ public:
                     : call.arguments.value(u"loader"_s).toString().trimmed();
             const QString mc = m_fixture.environment.value(u"minecraft"_s).toString();
             displayName = QStringLiteral("安装加载器");  // i18n-ignore
-            summary = QStringLiteral("安装 %1 %2（Minecraft %3）：新的独立版本目录，不动现有实例")
+            summary = QStringLiteral("安装 %1 %2（Minecraft %3）：新的独立版本目录，不改动现有实例")
                           .arg(loaderKind, version, mc);
             preview = QStringLiteral("会写入 versions/ 与共享 libraries/；旧加载器目录保留。");  // i18n-ignore
             backupHint = QStringLiteral("安装失败不会改动任何实例配置。");  // i18n-ignore
