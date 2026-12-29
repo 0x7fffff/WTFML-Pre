@@ -366,4 +366,147 @@ void runAgentGameBridgeTests() {
                   bridge.isConnected(GameBridge::sessionKey(2)),
               "桥：删掉前面的会话后，待绑定的令牌仍绑到新会话上", connected.join(QLatin1Char(',')));
     }
+
+    // ---- 重开启动器后接回：按当初那个端口与令牌恢复（见 restoreSession） ----
+    {
+        // 第一趟启动：拿到那一趟交出去的端口与令牌，然后桥随启动器一起没了。
+        GameBridge::LaunchEnvironment environment;
+        quint16 oldPort = 0;
+        QString oldToken;
+        {
+            GameBridge first;
+            environment = first.beginLaunch();
+            oldPort = first.port();
+            oldToken = environment.value(QStringLiteral("WTFML_BRIDGE_TOKEN"));
+        }
+        check(oldPort > 0 && oldToken.size() == 64, "桥恢复 前提：第一趟交出去过一份端口与令牌",
+              QStringLiteral("%1 / %2").arg(oldPort).arg(oldToken.size()));
+
+        // 重开启动器：新桥自己先听了一个随机端口。
+        GameBridge bridge;
+        const QString key = GameBridge::sessionKey(21);
+        QStringList connected;
+        QObject::connect(&bridge, &GameBridge::connected, [&](const QString &id) { connected.append(id); });
+        check(bridge.restoreSession(key, environment), "桥恢复：接回来的那一局按账上的端口与令牌恢复出来");
+        check(bridge.port() == oldPort && bridge.hasSession(key),
+              "桥恢复：改听当初那个端口，槽位已经绑到这一局上",
+              QStringLiteral("端口 %1（原来 %2）").arg(bridge.port()).arg(oldPort));
+
+        // 模组下一次重连（它拿的还是那一趟的环境变量）就握得上手。
+        FakeMod mod;
+        check(mod.connectTo(bridge.port()), "桥恢复：模组下一次重连连得上");
+        mod.send(helloFor(oldToken, QJsonObject{{QStringLiteral("keys"),
+                                                 QJsonObject{{QStringLiteral("ask"), QStringLiteral("`")}}}}));
+        check(waitFor([&] { return mod.sawType(QStringLiteral("welcome")); }),
+              "桥恢复：拿原令牌握手成功，回一份 welcome");
+        check(waitFor([&] { return connected == QStringList{key}; }) && bridge.isConnected(key),
+              "桥恢复：connected 带这一局的会话键", connected.join(QLatin1Char(',')));
+        check(bridge.keys(key).value(QStringLiteral("ask")).toString() == QStringLiteral("`"),
+              "桥恢复：hello 里的按键也收下了");
+
+        // 令牌不对的连接照样被断开。
+        FakeMod intruder;
+        check(intruder.connectTo(bridge.port()), "桥恢复：再来一条令牌不对的连接");
+        intruder.send(helloFor(QStringLiteral("不是令牌")));
+        check(waitFor([&] { return intruder.socket.state() == QAbstractSocket::UnconnectedState; }),
+              "桥恢复：令牌不对仍被断开");
+        check(connected == QStringList{key}, "桥恢复：令牌不对那条不发 connected");
+
+        // 同一个会话再恢复一遍：不多出槽位、也不动已经连上的那一条。
+        check(!bridge.restoreSession(key, environment), "桥恢复：同一份会话重复恢复是无操作");
+        check(bridge.isConnected(key) && connected.size() == 1,
+              "桥恢复：重复恢复不打断连接、不重发 connected", QString::number(connected.size()));
+
+        // 恢复之后新启动的游戏也用这一个端口，两局的令牌各认各的。
+        const GameBridge::LaunchEnvironment second = bridge.beginLaunch();
+        check(!second.isEmpty() && second.value(QStringLiteral("WTFML_BRIDGE_PORT")).toUShort() == oldPort,
+              "桥恢复：恢复之后再启动的游戏用的是同一个端口");
+        bridge.bindSession(GameBridge::sessionKey(22));
+        FakeMod another;
+        check(another.connectTo(oldPort), "桥恢复：第二个模组连的还是这一个端口");
+        another.send(helloFor(second.value(QStringLiteral("WTFML_BRIDGE_TOKEN"))));
+        check(waitFor([&] { return bridge.isConnected(GameBridge::sessionKey(22)); }) && bridge.isConnected(key),
+              "桥恢复：两局各拿各的令牌，都算连着");
+
+        // 那一局结束：槽位收掉、端口继续听着（下一次启动不用换端口）。
+        bridge.endSession(key);
+        check(!bridge.hasSession(key) && bridge.port() == oldPort,
+              "桥恢复：接回来的那一局结束后槽位收掉、端口照旧", QString::number(bridge.port()));
+        bridge.endSession(GameBridge::sessionKey(22));
+    }
+
+    // ---- 表不完整 / 端口被占：回假，桥照常能开新的启动 ----
+    {
+        QTcpServer occupier;
+        check(occupier.listen(QHostAddress::LocalHost, 0), "桥恢复 前提：先让别的程序占住一个端口");
+        const quint16 takenPort = occupier.serverPort();
+        GameBridge bridge;
+        const QString key = GameBridge::sessionKey(31);
+        const QString madeUpToken(64, QLatin1Char('a'));
+        const auto table = [](const QString &port, const QString &token) {
+            GameBridge::LaunchEnvironment environment;
+            if (!port.isNull()) environment.insert(QStringLiteral("WTFML_BRIDGE_PORT"), port);
+            if (!token.isNull()) environment.insert(QStringLiteral("WTFML_BRIDGE_TOKEN"), token);
+            return environment;
+        };
+        check(!bridge.restoreSession(key, GameBridge::LaunchEnvironment{}) && !bridge.hasSession(key),
+              "桥恢复：空表回假");
+        check(!bridge.restoreSession(key, table(QString::number(takenPort), QString())) &&
+                  !bridge.restoreSession(key, table(QString(), madeUpToken)),
+              "桥恢复：表里缺端口或缺令牌回假");
+        check(!bridge.restoreSession(key, table(QStringLiteral("不是端口"), madeUpToken)),
+              "桥恢复：端口不是数字回假");
+        check(!bridge.restoreSession(key, table(QStringLiteral("0"), madeUpToken)),
+              "桥恢复：端口 0 回假");
+        check(!bridge.restoreSession(key, table(QString::number(takenPort), madeUpToken)),
+              "桥恢复：那个端口被别的程序占着就回假（不硬抢）");
+        check(bridge.port() > 0 && bridge.port() != takenPort && !bridge.hasSession(key),
+              "桥恢复：占不到就退回随机端口，这一局没有槽位", QString::number(bridge.port()));
+        // 失败之后桥照常能开新的启动。
+        const GameBridge::LaunchEnvironment fresh = bridge.beginLaunch();
+        check(fresh.size() == 2 &&
+                  fresh.value(QStringLiteral("WTFML_BRIDGE_PORT")).toUShort() == bridge.port(),
+              "桥恢复：恢复失败之后桥照常能开新的启动");
+        FakeMod mod;
+        check(mod.connectTo(bridge.port()), "桥恢复：恢复失败之后新启动的模组连得上");
+        mod.send(helloFor(fresh.value(QStringLiteral("WTFML_BRIDGE_TOKEN"))));
+        check(waitFor([&] { return mod.sawType(QStringLiteral("welcome")); }),
+              "桥恢复：恢复失败之后新启动照常握手");
+        bridge.cancelLaunch();
+    }
+
+    // ---- 端口取舍：相同就加槽位，不同而已经有槽位就不换端口 ----
+    {
+        GameBridge bridge;
+        const quint16 currentPort = bridge.port();
+        const GameBridge::LaunchEnvironment pending = bridge.beginLaunch();  // 一份还没绑上的槽位
+        const QString pendingToken = pending.value(QStringLiteral("WTFML_BRIDGE_TOKEN"));
+        // 端口相同：直接加一个已绑定的槽位，别的槽位不动。
+        const QString sameKey = GameBridge::sessionKey(41);
+        const QString sameToken(64, QLatin1Char('c'));
+        GameBridge::LaunchEnvironment sameTable;
+        sameTable.insert(QStringLiteral("WTFML_BRIDGE_PORT"), QString::number(currentPort));
+        sameTable.insert(QStringLiteral("WTFML_BRIDGE_TOKEN"), sameToken);
+        check(bridge.restoreSession(sameKey, sameTable), "桥恢复：端口与现在听的一样就直接加一个槽位");
+        check(bridge.port() == currentPort && bridge.hasSession(sameKey),
+              "桥恢复：端口没动，新槽位已经绑上");
+        // 端口不同而已经有槽位：不动现有的、不换端口。
+        const quint16 otherPort = currentPort == 65535 ? quint16(currentPort - 1) : quint16(currentPort + 1);
+        GameBridge::LaunchEnvironment otherTable;
+        otherTable.insert(QStringLiteral("WTFML_BRIDGE_PORT"), QString::number(otherPort));
+        otherTable.insert(QStringLiteral("WTFML_BRIDGE_TOKEN"), QString(64, QLatin1Char('b')));
+        const QString otherKey = GameBridge::sessionKey(43);
+        check(!bridge.restoreSession(otherKey, otherTable), "桥恢复：已经有别的槽位时不换端口、回假");
+        check(bridge.port() == currentPort && !bridge.hasSession(otherKey),
+              "桥恢复：端口没变，也没有多出槽位", QString::number(bridge.port()));
+        // 原先那一趟待绑定的启动照旧绑得上、照旧握得上手。
+        bridge.bindSession(GameBridge::sessionKey(42));
+        FakeMod mod;
+        check(mod.connectTo(currentPort), "桥恢复：原有的端口照旧连得上");
+        mod.send(helloFor(pendingToken));
+        check(waitFor([&] { return bridge.isConnected(GameBridge::sessionKey(42)); }),
+              "桥恢复：原有那一趟的模组照常握手");
+        bridge.endSession(sameKey);
+        bridge.endSession(GameBridge::sessionKey(42));
+    }
 }

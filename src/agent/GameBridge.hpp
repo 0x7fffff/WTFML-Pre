@@ -17,6 +17,11 @@
  * 会话号 —— 会话号是 `LauncherManager::startGame()` 内部才分出来的），`bindSession()` 把它
  * 绑到会话上；启动失败就 `cancelLaunch()` 作废。模组在这中间就握上了手也认，只是 `connected`
  * 要等绑定之后才发。
+ *
+ * **重开启动器之后接回来的游戏**走另一条入口 `restoreSession()`：模组那一头只认启动时拿到的
+ * 端口与令牌（`Link` 每 5 秒重连一次，端口写死在环境变量里），所以那一局的槽位要按**当初那一趟**
+ * 的端口与令牌原样恢复，其余一概不变。端口对不上时（新起的进程监听的是另一个随机端口）桥退回
+ * 去听记录的那个端口 —— 一个实例只监听一个端口，接回来后新启动的游戏也用同一个端口。
  */
 
 #pragma once
@@ -67,6 +72,22 @@ public:
     void bindSession(const QString &sessionId);
     /// 最近一次 `beginLaunch()` 没起来：令牌作废，模组那条连接（真有的话）一并断开。
     void cancelLaunch();
+    /**
+     * @brief 把一局**接回来**的游戏（重开启动器之后）的桥接状态恢复出来。
+     * @param sessionId 会话键（`sessionKey()`）。
+     * @param environment 当初启动那一趟交给游戏的那张表（`WTFML_BRIDGE_PORT` /
+     *        `WTFML_BRIDGE_TOKEN`）：从会话账上解出来，见 `LauncherManager::adoptedEnvironment()`。
+     * @return 真 = 这一局现在有一个已绑定的 Slot，模组下一次重连就握得上手；
+     *         假 = 没有恢复（表里缺项或值不合法、这个端口被别的程序占着、已经有别的 Slot 在用、
+     *         或者这个会话已经恢复过了）。上层据此什么都不做，行为与恢复之前一样。
+     *
+     * 端口取舍：当前听的端口与记录相同 ⇒ 直接加一个已绑定的 Slot；不同且一个 Slot 都没有 ⇒
+     * 关掉当前监听改听记录的那个端口（只听 `QHostAddress::LocalHost`），听不上就退回随机端口；
+     * 不同而已经有别的 Slot ⇒ 不动现有的，回假。同一个会话恢复两遍不会多出一个 Slot。
+     *
+     * NOTE: 失败只写一行不带令牌的日志（`environment` 里有令牌，不许进日志与报错）。
+     */
+    bool restoreSession(const QString &sessionId, const QMap<QString, QString> &environment);
     /// 会话结束：令牌作废、断开这个会话的连接、它挂着的查询按「连接断了」收尾。
     void endSession(const QString &sessionId);
 

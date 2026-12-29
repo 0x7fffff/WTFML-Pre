@@ -3243,6 +3243,10 @@ private:
     void setupHud();
     /// 游戏内提问（#204）：建通信服务与 `game.*` 的宿主，把「游戏里问的一句」接到智能体。
     void setupGameAsk();
+    /// 游戏内提问（#204）：把一份**接回来**的游戏会话接回桥与界面（重开启动器之后，见
+    /// `LauncherManager::adoptedSessionRestored`）。建桥之前接回的那几份由 `setupGameAsk()`
+    /// 末尾按会话表补一遍。
+    void restoreGameAsk(int sessionId);
     /// 把当前文件夹的实例按 `HudInstanceOrder` 排好灌进 HUD（`updateHomeRecent()` 末尾调）。
     void refreshHudInstances();
     /// HUD 的 ▷：没账号先登录（成功后接着启动），有账号就排到下一轮启动。
