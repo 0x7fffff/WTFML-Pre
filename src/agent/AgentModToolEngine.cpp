@@ -548,8 +548,8 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
         if (projectId.isEmpty()) {
             return errorResult(Agent::ErrorKind::ToolError,
                                QCoreApplication::translate("AgentModToolEngine",
-                                                           "需要 projectId（先用 mods.verifyFiles "
-                                                           "或平台记录拿到）。"),
+                                                           "需要 projectId（可通过 mods.verifyFiles "
+                                                           "或平台记录获取）。"),
                                QStringLiteral("invalid_arguments"));
         }
         if (m_modHost == nullptr) {
@@ -575,7 +575,7 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
                         {QStringLiteral("reason"),
                          QCoreApplication::translate(
                              "AgentModToolEngine",
-                             "向 %1 查这个项目的版本列表（只发项目号与版本筛选条件，不发文件名与哈希）")
+                             "向 %1 查询该项目的版本列表（仅发送项目号与版本筛选条件，不发送文件名与哈希）")
                              .arg(platformName)},
                         {QStringLiteral("redactionHits"), 0}};
         pending.job = Job::VersionList;
@@ -676,7 +676,7 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
         pending.includeBody = call.arguments.value(QStringLiteral("includeBody")).toBool(false);
         pending.egress = externalSendEgress(
             QCoreApplication::translate("AgentModToolEngine",
-                                        "向 %1 查 %2 个项目号的名称与支持范围（只发项目号，不发文件名与哈希）")
+                                        "向 %1 查询 %2 个项目号的名称与支持范围（仅发送项目号，不发送文件名与哈希）")
                 .arg(platformName)
                 .arg(projectIds.size()),
             projectIds.size());
@@ -812,7 +812,7 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
             missing.status = AgentToolResult::Status::Error;
             missing.summary = QCoreApplication::translate(
                                   "AgentModToolEngine",
-                                  "mods/ 里找不到%1；先用 mods.list 拿到真实文件名，再按文件名解析。")
+                                  "mods/ 中找不到%1；请先用 mods.list 获取实际文件名，再按文件名解析。")
                                   .arg(wantFileName.isEmpty()
                                            ? QCoreApplication::translate(
                                                  "AgentModToolEngine", "该 mod id 对应的文件")
@@ -826,8 +826,8 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
             if (disabledOnly) {
                 missing.summary = QCoreApplication::translate(
                                       "AgentModToolEngine",
-                                      "mods/ 里只有已禁用的 %1（%2）；默认不参与哈希认领，"
-                                      "可传 includeDisabled=true、启用它或按文件名解析。")
+                                      "mods/ 中只有已禁用的 %1（%2）；默认不参与哈希匹配，"
+                                      "可传 includeDisabled=true、启用该文件或按文件名解析。")
                                       .arg(wantModId, disabledFileNames.join(QStringLiteral(", ")));
                 missing.error.message = missing.summary;
                 missing.data.insert(QStringLiteral("disabledOnly"), true);
@@ -1061,19 +1061,19 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
         }
         if (verdict.action == AgentApprovalPolicy::Action::AskUser) {
             const QString reason =
-                QCoreApplication::translate("AgentModToolEngine", "把 %1 个模组文件的 SHA-1 发给 Modrinth，不发文件名").arg(pending.mods.size());
+                QCoreApplication::translate("AgentModToolEngine", "向 Modrinth 发送 %1 个模组文件的 SHA-1，不发送文件名").arg(pending.mods.size());
             const QString summary =
                 QCoreApplication::translate("AgentModToolEngine", "分析模组兼容性：%1 个文件（%2 %3）")
                     .arg(pending.mods.size())
                     .arg(facts.minecraftVersion.isEmpty() ? QCoreApplication::translate("AgentModToolEngine", "版本未知") : facts.minecraftVersion,
                          facts.loaderName.isEmpty() ? QCoreApplication::translate("AgentModToolEngine", "原版") : facts.loaderName);
             const QString preview =
-                QCoreApplication::translate("AgentModToolEngine", "本地先读每个 JAR 的声明（不联网）；平台查询只发 SHA-1，不发文件名，"
-                      "结果按哈希缓存。加 offline=true / platform=false 可只做本地分析。"
+                QCoreApplication::translate("AgentModToolEngine", "先在本地读取每个 JAR 的声明（不联网）；平台查询仅发送 SHA-1，不发送文件名，"
+                      "结果按哈希缓存。使用 offline=true / platform=false 可仅做本地分析。"
                       "确认后，本会话内的平台查询不再询问。");
             AgentToolResult asked = approvalRequired(
                 pending, QCoreApplication::translate("AgentModToolEngine", "模组兼容性分析"), summary,
-                preview, QCoreApplication::translate("AgentModToolEngine", "平台查询只发 SHA-1；本地分析不写盘。"),
+                preview, QCoreApplication::translate("AgentModToolEngine", "平台查询仅发送 SHA-1；本地分析不写入文件。"),
                 externalSendEgress(reason, pending.mods.size()));
             AgentApprovalPolicy::annotateApprovalReason(verdict, &asked);
             return asked;
@@ -1087,7 +1087,7 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
         AgentWorkspaceRecord workspace;
         if (!workspaces.load(workspaceId, &workspace, &problem)) {
             return withWorkspaceRecoveryHint(errorResult(Agent::ErrorKind::ToolError,
-                               problem.isEmpty() ? QCoreApplication::translate("AgentModToolEngine", "没有这个工作区。") : problem,
+                               problem.isEmpty() ? QCoreApplication::translate("AgentModToolEngine", "找不到该工作区。") : problem,
                                QStringLiteral("not_found")));
         }
         if (workspace.sourceInstanceId != context.instanceId) {
@@ -1109,8 +1109,8 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
             return errorResult(
                 Agent::ErrorKind::ToolError,
                 QCoreApplication::translate("AgentModToolEngine",
-                                            "这个工作区不属于活动事务（事务 %1，状态 %2），不能再改。"
-                                            "先 repair.begin，再带新的 workspaceId 调用。")
+                                            "该工作区不属于活动事务（事务 %1，状态 %2），无法继续修改。"
+                                            "请先调用 repair.begin，再使用新的 workspaceId 调用。")
                     .arg(record.id.isEmpty()
                              ? QCoreApplication::translate("AgentModToolEngine", "未登记")
                              : record.id,
@@ -1179,7 +1179,7 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
         AgentWorkspaceRecord workspace;
         if (!workspaces.load(workspaceId, &workspace, &problem)) {
             return withWorkspaceRecoveryHint(errorResult(Agent::ErrorKind::ToolError,
-                               problem.isEmpty() ? QCoreApplication::translate("AgentModToolEngine", "没有这个工作区。") : problem,
+                               problem.isEmpty() ? QCoreApplication::translate("AgentModToolEngine", "找不到该工作区。") : problem,
                                QStringLiteral("not_found")));
         }
         if (workspace.sourceInstanceId != context.instanceId) {
@@ -1201,8 +1201,8 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
             return errorResult(
                 Agent::ErrorKind::ToolError,
                 QCoreApplication::translate("AgentModToolEngine",
-                                            "这个工作区不属于活动事务（事务 %1，状态 %2），不能再改。"
-                                            "先 repair.begin，再带新的 workspaceId 调用。")
+                                            "该工作区不属于活动事务（事务 %1，状态 %2），无法继续修改。"
+                                            "请先调用 repair.begin，再使用新的 workspaceId 调用。")
                     .arg(record.id.isEmpty()
                              ? QCoreApplication::translate("AgentModToolEngine", "未登记")
                              : record.id,
@@ -1276,7 +1276,7 @@ AgentToolResult AgentModToolEngine::invoke(const Agent::ToolCall &call) {
                                 QCoreApplication::translate("AgentModToolEngine", "只写事务工作区；提交/回滚由 repair.finish 决定。"),
                                 QJsonObject{{QStringLiteral("kind"), QStringLiteral("local")},
                                             {QStringLiteral("decision"), QStringLiteral("auto")},
-                                            {QStringLiteral("reason"), QCoreApplication::translate("AgentModToolEngine", "下载与写盘都在本机")},
+                                            {QStringLiteral("reason"), QCoreApplication::translate("AgentModToolEngine", "下载与写入均在本机进行")},
                                             {QStringLiteral("redactionHits"), 0}});
     }
 

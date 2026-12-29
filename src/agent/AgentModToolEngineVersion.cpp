@@ -243,7 +243,7 @@ AgentToolResult AgentModToolEngine::versionPage(const Pending &pending,
     const int total = out.data.value(QStringLiteral("total")).toInt();
     out.summary = QCoreApplication::translate(
                       "AgentModToolEngine",
-                      "可用版本 %1 个（本页 %2 条）；挑一个 versionId 交给 mods.installFix。")
+                      "可用版本 %1 个（本页 %2 条）；请选择一个 versionId 传给 mods.installFix。")
                       .arg(total)
                       .arg(out.data.value(QStringLiteral("count")).toInt());
     out.data.insert(QStringLiteral("evidence"), QJsonArray{QJsonObject{
@@ -497,7 +497,7 @@ AgentToolResult AgentModToolEngine::startResolveProject(const Pending &pending) 
     if (sha1.isEmpty()) {
         out.status = AgentToolResult::Status::Error;
         out.summary = QCoreApplication::translate(
-            "AgentModToolEngine", "这个文件没有算出来的 SHA-1，无法按哈希认领项目号。");
+            "AgentModToolEngine", "该文件没有 SHA-1 计算结果，不能按哈希匹配项目号。");
         out.error.kind = Agent::ErrorKind::ToolError;
         out.error.message = out.summary;
         out.data.insert(QStringLiteral("errorCode"), QStringLiteral("integrity_failure"));
@@ -556,11 +556,11 @@ AgentToolResult AgentModToolEngine::startResolveProject(const Pending &pending) 
                 ? (sourceName == QStringLiteral("curseforge")
                        ? QCoreApplication::translate(
                              "AgentModToolEngine",
-                             "CurseForge 指纹库没认出这个文件（%1）；不按名字猜项目号。")
+                             "CurseForge 指纹库未识别该文件（%1）；不会按名称推测项目号。")
                              .arg(doneRun.pending.resolvedSha1)
                        : QCoreApplication::translate(
                              "AgentModToolEngine",
-                             "Modrinth 没认出这个文件（%1）；不按名字猜项目号。")
+                             "Modrinth 未识别该文件（%1）；不会按名称推测项目号。")
                              .arg(doneRun.pending.resolvedSha1))
                 : problemText;
         result.summary =

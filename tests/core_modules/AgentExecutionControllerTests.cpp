@@ -218,7 +218,7 @@ void runAgentExecutionControllerTests() {
         check(again.data.value(QStringLiteral("reusedRepeat")).toBool(),
               "执行控制器：复用结果标 reusedRepeat");
         check(again.summary.contains(QStringLiteral("复用")),
-              "执行控制器：复用结果写清没有重新执行", again.summary);
+              "执行控制器：复用结果写清未重新执行", again.summary);
 
         // 参数换一个：照常执行。
         controller.invoke(callFor(QStringLiteral("logs.search"),

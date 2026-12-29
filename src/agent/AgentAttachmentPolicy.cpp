@@ -96,7 +96,7 @@ Result evaluate(const Request &request) {
             }
             if (isInsideDataDir(item.sourcePath)) {
                 result.issues.append(block("inside_data_dir", name,
-                                           QCoreApplication::translate("AgentAttachmentPolicy", "这个文件在启动器数据目录里，不允许作为附件")));
+                                           QCoreApplication::translate("AgentAttachmentPolicy", "该文件位于启动器数据目录，不允许作为附件")));
                 continue;
             }
         }

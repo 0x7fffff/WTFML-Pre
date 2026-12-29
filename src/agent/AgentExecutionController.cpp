@@ -147,8 +147,8 @@ QString budgetAlternativePath(const QString &internal) {
     if (internal == QStringLiteral("logs.search")) {
         return QCoreApplication::translate(
             "AgentExecutionController",
-            "上一次测试启动或验证的日志已经存成模型可读 artifact（结果里的 logArtifactId）："
-            "改用 artifact.search 在那份日志里搜同一个关键词。");
+            "上一次测试启动或验证的日志已保存为模型可读 artifact（结果中的 logArtifactId）："
+            "请改用 artifact.search 在该日志中搜索同一关键词。");
     }
     if (internal == QStringLiteral("mods.analyzeCompatibility")) {
         return QCoreApplication::translate(
@@ -598,7 +598,7 @@ AgentToolResult AgentExecutionController::invokeRouted(const Agent::ToolCall &ca
         // 卡上那句给玩家看，不能把给模型的原句（含内部工具名）原样搬上去（#294-6）。
         unknown.data.insert(QStringLiteral("cardReason"),
                             QCoreApplication::translate("AgentExecutionController",
-                                                        "这个会话没有这个工具，已跳过。"));
+                                                        "当前会话没有该工具，已跳过。"));
         recordOperation(call, unknown);
         return unknown;
     }
@@ -1011,7 +1011,7 @@ AgentToolResult AgentExecutionController::invokeRouted(const Agent::ToolCall &ca
         AgentToolResult reused = cached.value();
         reused.summary = QCoreApplication::translate(
                              "AgentExecutionController",
-                             "与上次调用完全相同且状态未变，已直接复用上次结果（没有重新执行）。") +
+                             "与上次调用完全相同且状态未变，已直接复用上次结果（未重新执行）。") +
                          (reused.summary.isEmpty() ? QString()
                                                    : QLatin1Char('\n') + reused.summary);
         reused.data.insert(QStringLiteral("reusedRepeat"), true);

@@ -398,7 +398,7 @@ VersionListResult listVersions(const VersionQuery &query) {
     }
     result.versions = ResourceCatalog::parseVersions(reply.raw);
     if (result.versions.isEmpty()) {
-        result.problem = tr("这个项目在 %1 / %2 下没有可用版本。")
+        result.problem = tr("该项目在 %1 / %2 下没有可用版本。")
                              .arg(query.gameVersion, query.loader);
         return result;
     }
@@ -460,7 +460,7 @@ TargetResult resolveTarget(const TargetQuery &query) {
         versions = ResourceCatalog::parseVersions(reply.raw);
     }
     if (versions.isEmpty()) {
-        result.problem = tr("这个项目没有可用的版本。");
+        result.problem = tr("该项目没有可用的版本。");
         return result;
     }
     const ResourceCatalog::VersionEntry *chosen = nullptr;

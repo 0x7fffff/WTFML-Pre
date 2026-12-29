@@ -497,7 +497,7 @@ AgentToolResult AgentLauncherTools::handleLoaderAttach(const Agent::ToolCall &ca
         AgentToolResult result;
         result.status = AgentToolResult::Status::Ok;
         result.summary = QCoreApplication::translate("AgentLauncherTools",
-                                                     "实例已经挂在这个加载器上，无需切换。");
+                                                     "实例已使用该加载器，无需切换。");
         result.data = QJsonObject{{QStringLiteral("loaderId"), loaderId},
                                   {QStringLiteral("changed"), false}};
         return result;
@@ -634,7 +634,7 @@ AgentToolResult AgentLauncherTools::handleLoaderVerify(const Agent::ToolCall &ca
                        "加载器档案不完整：实例是扁平目录，但无法从版本 json 中识别加载器。")
                  : QCoreApplication::translate(
                        "AgentLauncherTools",
-                       "加载器档案缺失：实例挂在 %1 上，但目标加载器目录或档案不在了。")
+                       "加载器档案缺失：实例当前使用 %1，但目标加载器目录或档案已不存在。")
                        .arg(loaderId);
     } else if (!expect.isEmpty() && !data.value(QStringLiteral("matches")).toBool()) {
         const QString actual = status.value(QStringLiteral("loaderVersion")).toString();
@@ -957,7 +957,7 @@ bool AgentLauncherTools::attachLoaderToInstance(const Pending &pending,
         if (!idOk || !noInherits || !detected) {
             return rollback(QCoreApplication::translate(
                                 "AgentLauncherTools",
-                                "写入后回读不一致（id=%1，认出的加载器=%2 %3），已还原；记录 %4")
+                                "写入后回读不一致（id=%1，识别到的加载器=%2 %3），已还原；记录 %4")
                                 .arg(written.value(QStringLiteral("id")).toString(), writtenKind,
                                      writtenVersion, record.id));
         }

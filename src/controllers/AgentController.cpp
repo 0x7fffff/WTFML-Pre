@@ -484,8 +484,8 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
                         {QStringLiteral("text"),
                          QCoreApplication::translate(
                              "AgentController",
-                             "这个文件夹当前只有读权限：点「允许」后 Windows 会弹一次管理员确认，"
-                             "授权后一直有效。")}};
+                             "该文件夹当前仅有读取权限。选择「允许」后，Windows 会显示一次管理员确认，"
+                             "授权长期有效。")}};
                     m_session.pendingApproval.insert(QStringLiteral("elevation"), elevation);
                 }
                 flushSave(true);

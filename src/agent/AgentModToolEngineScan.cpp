@@ -330,7 +330,7 @@ bool AgentModToolEngine::loadWorkspaceModEntries(const QString &workspaceId,
     if (!workspaces.load(workspaceId, &workspace, &problem)) {
         return fail(withHint(errorResult(
             Agent::ErrorKind::ToolError,
-            problem.isEmpty() ? QCoreApplication::translate("AgentModToolEngine", "没有这个工作区。")
+            problem.isEmpty() ? QCoreApplication::translate("AgentModToolEngine", "找不到该工作区。")
                               : problem,
             QStringLiteral("not_found"))));
     }

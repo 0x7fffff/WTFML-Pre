@@ -663,7 +663,7 @@ void runAgentPlayToolsTests() {
     check(!hasUrl(approval.approval), "启动游戏：审批请求不含地址");
 
     // #2 / #3 卡上那两行：宿主说账号没就绪、要下 Java 时才带，引擎照原样交出去。
-    host.accountRow = QStringLiteral("未登录，装好后需登录才能启动");
+    host.accountRow = QStringLiteral("未登录，安装完成后需登录才能启动");
     host.javaRow = QStringLiteral("将自动下载 Java 21");
     delivered.clear();
     engine.invoke(callFor(QStringLiteral("play.install"),
@@ -673,7 +673,7 @@ void runAgentPlayToolsTests() {
     const QJsonObject noticePlay = delivered.constLast().approval.value(QStringLiteral("play")).toObject();
     check(delivered.constLast().status == AgentToolResult::Status::ApprovalRequired &&
               noticePlay.value(QStringLiteral("account")).toString() ==
-                  QStringLiteral("未登录，装好后需登录才能启动") &&
+                  QStringLiteral("未登录，安装完成后需登录才能启动") &&
               noticePlay.value(QStringLiteral("java")).toString() ==
                   QStringLiteral("将自动下载 Java 21"),
           "★ 启动游戏：账号未就绪、要下载 Java 时卡上带这两行",

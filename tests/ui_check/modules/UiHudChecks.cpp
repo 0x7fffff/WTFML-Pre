@@ -937,7 +937,7 @@ int UiHudChecks(QApplication &app) {
                 {QStringLiteral("source"), QStringLiteral("CurseForge")},
                 {QStringLiteral("downloadSize"), 205884168.0},
                 {QStringLiteral("java"), QStringLiteral("将自动下载 Java 21")},
-                {QStringLiteral("account"), QStringLiteral("未登录，装好后需登录才能启动")}};
+                {QStringLiteral("account"), QStringLiteral("未登录，安装完成后需登录才能启动")}};
             const auto captions = [&]() {
                 QStringList names;
                 auto *form = qobject_cast<QFormLayout *>(card->findChild<QWidget *>(QStringLiteral("agentApprovalPlayRows"))->layout());
@@ -963,7 +963,7 @@ int UiHudChecks(QApplication &app) {
             auto *java = card->findChild<QLabel *>(QStringLiteral("agentApprovalPlay_java"));
             const Theme::Tokens tk = Theme::tokens();
             const QString warn = Theme::textTone(tk.warnInk, tk.warn).name(QColor::HexArgb);
-            check(account != nullptr && account->text() == QStringLiteral("未登录，装好后需登录才能启动") &&
+            check(account != nullptr && account->text() == QStringLiteral("未登录，安装完成后需登录才能启动") &&
                       account->styleSheet().contains(warn) && java != nullptr && java->styleSheet().isEmpty(),
                   "play 卡：账号行用警示色，其余行不染", account != nullptr ? account->styleSheet() : QString());
             QJsonObject bare = atm;

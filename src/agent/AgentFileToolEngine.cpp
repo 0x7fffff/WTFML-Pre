@@ -74,7 +74,7 @@ QString pathProblem(const QString &problem, const QString &relative, const QStri
                               "AgentFileToolEngine",
                               "fs.* 的根目录就是当前锁定实例目录（versions/%1/），"
                               "不需要也不能再从 versions/ 往上访问；"
-                              "要读别的实例，先在智能体页顶部的「实例」处换一个锁定实例。")
+                              "如需读取其他实例，请先在智能体页顶部的「实例」处更换锁定的实例。")
                               .arg(instance);
         }
     }
@@ -111,7 +111,7 @@ bool resolveWorkspaceRoot(const AgentToolContext &context, const QString &worksp
     if (!workspaces.load(workspaceId, &workspace, &problem)) {
         *error = errorResult(Agent::ErrorKind::ToolError,
                              problem.isEmpty()
-                                 ? QCoreApplication::translate("AgentFileToolEngine", "找不到这个工作区。")
+                                 ? QCoreApplication::translate("AgentFileToolEngine", "找不到该工作区。")
                                  : problem,
                              QStringLiteral("not_found"));
         return false;
@@ -129,7 +129,7 @@ bool resolveWorkspaceRoot(const AgentToolContext &context, const QString &worksp
             *error = errorResult(
                 Agent::ErrorKind::ToolError,
                 QCoreApplication::translate("AgentFileToolEngine",
-                                            "这个工作区不属于当前活动事务，不能读。"),
+                                            "该工作区不属于当前活动事务，无法读取。"),
                 QStringLiteral("transaction_conflict"));
             return false;
         }
@@ -551,7 +551,7 @@ AgentToolResult AgentFileToolEngine::handleWrite(const Agent::ToolCall &call,
                 plan.error.message +
                     QCoreApplication::translate(
                         "AgentFileToolEngine",
-                        "这是事务工作区里的副本：先用 fs.read 带上同一个 workspaceId 重读工作区里的这份文件，再用它返回的 fileIdentityToken 写入。"),
+                        "该文件是事务工作区中的副本：请先用 fs.read 和同一 workspaceId 重新读取该文件，再用返回的 fileIdentityToken 写入。"),
                 plan.errorCode);
         }
         return errorResult(plan.error.kind,

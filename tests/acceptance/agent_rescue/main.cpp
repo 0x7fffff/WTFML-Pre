@@ -1359,7 +1359,7 @@ private:
         if (match == nullptr) {
             AgentToolResult missing;
             missing.status = AgentToolResult::Status::Error;
-            missing.summary = QStringLiteral("mods/ 里找不到%1；先用 mods.list 拿到真实文件名，再按文件名解析。")
+            missing.summary = QStringLiteral("mods/ 中找不到%1；请先用 mods.list 获取实际文件名，再按文件名解析。")
                                   .arg(wantFileName.isEmpty() ? QStringLiteral("该 mod id 对应的文件")
                                                               : wantFileName);
             missing.error.kind = Agent::ErrorKind::ToolError;
@@ -1382,7 +1382,7 @@ private:
         // 脱敏夹具里的占位模组在 Modrinth 上没有哈希记录：按产品真实回绝返回 not_found，绝不按名字猜。
         AgentToolResult notFound;
         notFound.status = AgentToolResult::Status::Error;
-        notFound.summary = QStringLiteral("Modrinth 没认出这个文件（%1）；不按名字猜项目号。").arg(match->sha1);
+        notFound.summary = QStringLiteral("Modrinth 未识别该文件（%1）；不会按名称推测项目号。").arg(match->sha1);
         notFound.error.kind = Agent::ErrorKind::ToolError;
         notFound.error.message = notFound.summary;
         notFound.data = QJsonObject{{u"errorCode"_s, u"not_found"_s},

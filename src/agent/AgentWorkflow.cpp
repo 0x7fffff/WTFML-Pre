@@ -407,15 +407,15 @@ bool AgentWorkflow::validateSteps(const QList<AgentPlanStep> &steps,
                         : QStringLiteral("step:%1.result.data.<field>").arg(maxIndex);
                     rangeHint += QCoreApplication::translate(
                         "AgentWorkflow",
-                        "合法引用范围是索引 0–%1。把 %2 的 %3 改成 "
-                        "{\"$from\":\"%4\"} 再提交。")
+                        "合法引用范围是索引 0–%1。请将 %2 的 %3 改为 "
+                        "{\"$from\":\"%4\"} 后重新提交。")
                         .arg(maxIndex)
                         .arg(label, it.key(), rewritten);
                 } else {
                     rangeHint += QCoreApplication::translate(
                         "AgentWorkflow",
                         "当前步骤没有可引用的前序步骤，不能使用 $from；"
-                        "删掉这个字段，改成具体值。");
+                        "请删除该字段，改用具体值。");
                 }
                 return fail(QCoreApplication::translate(
                                 "AgentWorkflow",

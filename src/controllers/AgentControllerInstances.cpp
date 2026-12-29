@@ -195,8 +195,8 @@ bool AgentController::askAboutUpgradeFailure(const QString &context, const QStri
 
     const QString prompt =
         tr("「%1」的实例升级流程失败。请先核对升级阶段、失败原因、模组兼容性和文件状态，"
-           "再给出可执行的修复计划。失败明细用 operations.report 按正文里的 reportId 读，"
-           "读不到先调 operations.list；不要用 fs.read 读实例外路径。"
+           "再给出可执行的修复计划。失败明细请用 operations.report 按正文中的 reportId 读取，"
+           "无法读取时先调用 operations.list；不要用 fs.read 读取实例外的路径。"
            "需要修改文件时先备份并取得确认，完成后汇报原因、回退方式和未解决项。\n\n%2")
             .arg(instanceLabel(instanceId), handoffContext(context));
     m_page->composer()->setPlainText(prompt);

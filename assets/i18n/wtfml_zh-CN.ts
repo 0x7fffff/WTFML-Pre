@@ -581,7 +581,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>只发送 SHA-1 / 项目号，不发文件名与路径。</source>
+            <source>仅发送 SHA-1 / 项目号，不发送文件名与路径。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -647,7 +647,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>这个文件在启动器数据目录里，不允许作为附件</source>
+            <source>该文件位于启动器数据目录，不允许作为附件</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -737,7 +737,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>移除这个附件</source>
+            <source>移除此附件</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -1057,6 +1057,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>该文件夹当前仅有读取权限。选择「允许」后，Windows 会显示一次管理员确认，授权长期有效。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>早先的对话已压缩为摘要。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1066,10 +1070,6 @@
         </message>
         <message>
             <source>参数已接收</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>这个文件夹当前只有读权限：点「允许」后 Windows 会弹一次管理员确认，授权后一直有效。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1213,12 +1213,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>「%1」的实例升级流程失败。请先核对升级阶段、失败原因、模组兼容性和文件状态，再给出可执行的修复计划。失败明细用 operations.report 按正文里的 reportId 读，读不到先调 operations.list；不要用 fs.read 读实例外路径。需要修改文件时先备份并取得确认，完成后汇报原因、回退方式和未解决项。
-
-%2</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>完整清单共 %1 个字符，已整份存成模型可读 artifact（id：%2），用 artifact.read 按 offset / length 分页读完再动手。
 
 开头一段：
@@ -1243,6 +1237,12 @@
         </message>
         <message>
             <source>「%1」的文件有缺失。按修复流程直接开工：先核对完整性证据，再提交修复计划，批准后补齐并复查；能自己做的不要只给我人工步骤。全部做完再汇报结论、回退方式和未解决项。
+
+%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>「%1」的实例升级流程失败。请先核对升级阶段、失败原因、模组兼容性和文件状态，再给出可执行的修复计划。失败明细请用 operations.report 按正文中的 reportId 读取，无法读取时先调用 operations.list；不要用 fs.read 读取实例外的路径。需要修改文件时先备份并取得确认，完成后汇报原因、回退方式和未解决项。
 
 %2</source>
             <translation type="unfinished"></translation>
@@ -1547,7 +1547,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>已保留在输入框。换成支持图片的模型，或删掉这些附件后再发送。</source>
+            <source>已保留在输入框。请更换为支持图片的模型，或移除这些附件后再发送。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1680,10 +1680,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>上一次测试启动或验证的日志已经存成模型可读 artifact（结果里的 logArtifactId）：改用 artifact.search 在那份日志里搜同一个关键词。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>改用 mods.listIssues（按 graphRef 分页取上一次分析出的问题）或 mods.dependencyGraph（取依赖图）。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1705,10 +1701,6 @@
         </message>
         <message>
             <source>未知工具：%1。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>这个会话没有这个工具，已跳过。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1752,7 +1744,19 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>与上次调用完全相同且状态未变，已直接复用上次结果（未重新执行）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>无法填写第 %1 步的参数：%2。请确认被引用的步骤已成功，或将该字段改为具体值。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>上一次测试启动或验证的日志已保存为模型可读 artifact（结果中的 logArtifactId）：请改用 artifact.search 在该日志中搜索同一关键词。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>当前会话没有该工具，已跳过。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1761,10 +1765,6 @@
         </message>
         <message>
             <source>重新提交计划，让引用指向本次事务里那一步的结果。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>与上次调用完全相同且状态未变，已直接复用上次结果（没有重新执行）。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1895,18 +1895,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>fs.* 的根目录就是当前锁定实例目录（versions/%1/），不需要也不能再从 versions/ 往上访问；要读别的实例，先在智能体页顶部的「实例」处换一个锁定实例。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>找不到这个工作区。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>这个工作区不属于当前活动事务，不能读。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>目标是目录，不是压缩包。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1920,10 +1908,6 @@
         </message>
         <message>
             <source>（事务工作区副本）</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>这是事务工作区里的副本：先用 fs.read 带上同一个 workspaceId 重读工作区里的这份文件，再用它返回的 fileIdentityToken 写入。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1960,6 +1944,22 @@
         </message>
         <message>
             <source>压缩包条目：%1（共 %2 项）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>fs.* 的根目录就是当前锁定实例目录（versions/%1/），不需要也不能再从 versions/ 往上访问；如需读取其他实例，请先在智能体页顶部的「实例」处更换锁定的实例。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>找不到该工作区。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>该工作区不属于当前活动事务，无法读取。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>该文件是事务工作区中的副本：请先用 fs.read 和同一 workspaceId 重新读取该文件，再用返回的 fileIdentityToken 写入。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3041,10 +3041,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>实例已经挂在这个加载器上，无需切换。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>实例已经是 %1 %2，无需切换。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -3057,10 +3053,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>加载器档案缺失：实例挂在 %1 上，但目标加载器目录或档案不在了。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>加载器档案在，但版本不符：当前 %1 %2，期望 %3。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -3070,10 +3062,6 @@
         </message>
         <message>
             <source>写实例 wtfml.meta 失败：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>写入后回读不一致（id=%1，认出的加载器=%2 %3），已还原；记录 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3141,6 +3129,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>实例已使用该加载器，无需切换。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>将实例切换到加载器 %1（当前为 %2）</source>
             <translation type="unfinished"></translation>
         </message>
@@ -3150,6 +3142,14 @@
         </message>
         <message>
             <source>扁平实例会原子替换整份版本 json（libraries / mainClass / 参数）并同步 wtfml.meta，继承型实例只改 inheritsFrom；改之前先存可校验快照，旧加载器目录与 libraries 都保留。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>加载器档案缺失：实例当前使用 %1，但目标加载器目录或档案已不存在。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>写入后回读不一致（id=%1，识别到的加载器=%2 %3），已还原；记录 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3270,10 +3270,6 @@
         </message>
         <message>
             <source>工作区与当前实例不匹配。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>这个工作区不属于活动事务（事务 %1，状态 %2），不能再改。先 repair.begin，再带新的 workspaceId 调用。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3414,6 +3410,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>已安装加载器 %1 %2；如需使用，请再调用 loader.attach。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>正在创建备份…</source>
             <translation type="unfinished"></translation>
         </message>
@@ -3427,6 +3427,10 @@
         </message>
         <message>
             <source>以下文件未能读取，未进入备份：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>该工作区不属于活动事务（事务 %1，状态 %2），无法继续修改。请先调用 repair.begin，再使用新的 workspaceId 调用。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3459,10 +3463,6 @@
         </message>
         <message>
             <source>（已清掉半成品版本目录 %1。）</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>已装好加载器 %1 %2；要用它请再调 loader.attach。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -3786,10 +3786,6 @@
     <context>
         <name>AgentLoop</name>
         <message>
-            <source>与本轮上一次调用参数相同，已复用上次结果（没有重新执行）。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>模型客户端未就绪。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -3826,6 +3822,14 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>与上一次调用参数相同，已复用上次结果（未重新执行）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>与本轮上一次调用参数相同，已复用上次结果（未重新执行）。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>工具调用已中断。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -3859,10 +3863,6 @@
         </message>
         <message>
             <source>超过最大工具步数，已停止。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>与上一次调用参数相同，已复用上次结果（没有重新执行）。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -4137,6 +4137,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>全部启用后启动未崩溃，该问题无法通过二分定位</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>确认时有一次未能复现，追加一轮测试</source>
             <translation type="unfinished"></translation>
         </message>
@@ -4146,10 +4150,6 @@
         </message>
         <message>
             <source>连续 3 次启动失败，停止二分</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>完整启用集启动后没有崩溃：这个问题不能靠二分定位</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -4330,11 +4330,11 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>这个项目在 %1 / %2 下没有可用版本。</source>
+            <source>该项目在 %1 / %2 下没有可用版本。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>这个项目没有可用的版本。</source>
+            <source>该项目没有可用的版本。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -4444,10 +4444,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>把 %1 个模组文件的 SHA-1 发给 Modrinth，不发文件名</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>分析模组兼容性：%1 个文件（%2 %3）</source>
             <translation type="unfinished"></translation>
         </message>
@@ -4480,11 +4476,11 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>source 只收 modrinth 或 curseforge。</source>
+            <source>需要 projectId（可通过 mods.verifyFiles 或平台记录获取）。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>向 %1 查这个项目的版本列表（只发项目号与版本筛选条件，不发文件名与哈希）</source>
+            <source>source 只收 modrinth 或 curseforge。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -4493,10 +4489,6 @@
         </message>
         <message>
             <source>resolveProject 只按 SHA-1 在 Modrinth 认领；CurseForge 项目先用 resources.search 找到 projectId，再交给 mods.installFix(source=curseforge)。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>mods/ 里找不到%1；先用 mods.list 拿到真实文件名，再按文件名解析。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -4521,18 +4513,6 @@
         </message>
         <message>
             <source>仅在本机计算兼容的版本组合，不安装、不修改文件。安装前会再次请你确认。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>本地先读每个 JAR 的声明（不联网）；平台查询只发 SHA-1，不发文件名，结果按哈希缓存。加 offline=true / platform=false 可只做本地分析。确认后，本会话内的平台查询不再询问。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>平台查询只发 SHA-1；本地分析不写盘。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>没有这个工作区。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -4576,19 +4556,15 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>向 %1 查询该项目的版本列表（仅发送项目号与版本筛选条件，不发送文件名与哈希）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>projectIds 里至少要有一个项目号。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>向 %1 查 %2 个项目号的名称与支持范围（只发项目号，不发文件名与哈希）</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>查询 %1 个项目号的项目信息</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>mods/ 里只有已禁用的 %1（%2）；默认不参与哈希认领，可传 includeDisabled=true、启用它或按文件名解析。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -4604,7 +4580,35 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>这个工作区不属于活动事务（事务 %1，状态 %2），不能再改。先 repair.begin，再带新的 workspaceId 调用。</source>
+            <source>向 %1 查询 %2 个项目号的名称与支持范围（仅发送项目号，不发送文件名与哈希）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>mods/ 中找不到%1；请先用 mods.list 获取实际文件名，再按文件名解析。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>mods/ 中只有已禁用的 %1（%2）；默认不参与哈希匹配，可传 includeDisabled=true、启用该文件或按文件名解析。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>向 Modrinth 发送 %1 个模组文件的 SHA-1，不发送文件名</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>先在本地读取每个 JAR 的声明（不联网）；平台查询仅发送 SHA-1，不发送文件名，结果按哈希缓存。使用 offline=true / platform=false 可仅做本地分析。确认后，本会话内的平台查询不再询问。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>平台查询仅发送 SHA-1；本地分析不写入文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>找不到该工作区。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>该工作区不属于活动事务（事务 %1，状态 %2），无法继续修改。请先调用 repair.begin，再使用新的 workspaceId 调用。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -4644,7 +4648,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>下载与写盘都在本机</source>
+            <source>下载与写入均在本机进行</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -4697,10 +4701,6 @@
         </message>
         <message>
             <source>查询模组版本</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>需要 projectId（先用 mods.verifyFiles 或平台记录拿到）。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -4848,6 +4848,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>模组修复：%1 个文件已写入工作区，删除 %2 个旧文件</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>模组修复：%1 个文件已写入工作区，跳过 %2 个已存在文件，删除 %3 个旧文件</source>
             <translation type="unfinished"></translation>
         </message>
@@ -4960,15 +4964,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>模组修复：%1 个文件已写进工作区，删掉 %2 个旧文件</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>正在修复核心文件…</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>可用版本 %1 个（本页 %2 条）；挑一个 versionId 交给 mods.installFix。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -4980,19 +4976,15 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>这个文件没有算出来的 SHA-1，无法按哈希认领项目号。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Modrinth 没认出这个文件（%1）；不按名字猜项目号。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>已按哈希认领：%1 → 项目 %2</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>%1 找不到该项目，请核对 projectId，且勿使用 versionId。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>可用版本 %1 个（本页 %2 条）；请选择一个 versionId 传给 mods.installFix。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -5008,6 +5000,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>该文件没有 SHA-1 计算结果，不能按哈希匹配项目号。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>平台未接入或已有任务正在运行，请稍后再试。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -5016,7 +5012,11 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>CurseForge 指纹库没认出这个文件（%1）；不按名字猜项目号。</source>
+            <source>CurseForge 指纹库未识别该文件（%1）；不会按名称推测项目号。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Modrinth 未识别该文件（%1）；不会按名称推测项目号。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -5484,7 +5484,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>这个整合包版本不在本次会话的缓存里：先查一次版本列表，再从里面挑。</source>
+            <source>该整合包版本不在本次会话的缓存中：请先查询版本列表，再从中选择。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -5508,6 +5508,14 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>未登录，安装完成后需登录才能启动</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>登录已过期，安装完成后需重新登录才能启动</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>整合包安装尚未就绪。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -5517,14 +5525,6 @@
         </message>
         <message>
             <source>无法识别加载器「%1」。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>未登录，装好后需登录才能启动</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>登录已过期，装好后需重新登录才能启动</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -6160,6 +6160,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>事务仅在本机工作区进行，不发送文件内容</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>创建修复事务</source>
             <translation type="unfinished"></translation>
         </message>
@@ -6303,10 +6307,6 @@
             <source>正在提交事务、备份原文件…</source>
             <translation type="unfinished"></translation>
         </message>
-        <message>
-            <source>事务只在本机工作区进行，不发送文件内容</source>
-            <translation type="unfinished"></translation>
-        </message>
     </context>
     <context>
         <name>AgentRepairTransactionStore</name>
@@ -6421,7 +6421,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>DPAPI 后备写盘失败（%1）。</source>
+            <source>DPAPI 后备凭据写入磁盘失败（%1）。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -6507,7 +6507,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>写盘失败：%1</source>
+            <source>写入磁盘失败：%1</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -6710,7 +6710,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>配置写盘失败（%1）。</source>
+            <source>配置写入磁盘失败（%1）。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -6961,10 +6961,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>「自动」会向接口确认这个模型收不收图片（模型列表里声明的，或发一张小图实测一次）；也可以在这里直接指定。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>隐私</source>
             <translation type="unfinished"></translation>
         </message>
@@ -6982,6 +6978,10 @@
         </message>
         <message>
             <source>SearXNG 地址</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>「自动」会向接口确认该模型是否支持图片（依据模型列表中的声明，或发送一张小图检测一次）；也可以在此直接指定。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -7226,7 +7226,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>没有这个 skill：%1。可用的：%2</source>
+            <source>找不到该 skill：%1。可用的 skill：%2</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -7458,10 +7458,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>试启动只在本机工作区进行，不发送文件内容</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>触发失败判定：%1</source>
             <translation type="unfinished"></translation>
         </message>
@@ -7511,6 +7507,10 @@
         </message>
         <message>
             <source>workspaceId 不合法。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>测试启动仅在本机工作区进行，不发送文件内容</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -8033,15 +8033,15 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>路径不存在：实例目录里没有这个文件。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>路径不存在：上级目录也不存在。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>没有权限打开这个路径，或它正被其他程序占用。</source>
+            <source>路径不存在：实例目录中没有该文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>没有权限打开该路径，或该路径正被其他程序占用。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -8140,6 +8140,14 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>合法引用范围是索引 0–%1。请将 %2 的 %3 改为 {"$from":"%4"} 后重新提交。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>当前步骤没有可引用的前序步骤，不能使用 $from；请删除该字段，改用具体值。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>%1 的参数 %2 引用了第 %3 步（或更后），只能引用前序步骤。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -8222,14 +8230,6 @@
         </message>
         <message>
             <source>%1 被标记为验证步，但其为写操作。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>合法引用范围是索引 0–%1。把 %2 的 %3 改成 {"$from":"%4"} 再提交。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>当前步骤没有可引用的前序步骤，不能使用 $from；删掉这个字段，改成具体值。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

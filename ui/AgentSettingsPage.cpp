@@ -287,8 +287,8 @@ AgentSettingsPage::AgentSettingsPage(QWidget *parent) : QDialog(parent) {
     row(generation, QCoreApplication::translate("AgentSettingsPage", "图片输入"),
         fieldWithNote(content, m_imageInput, m_imageSupportNote), Placement::Column, QString(),
         QCoreApplication::translate("AgentSettingsPage",
-                                    "「自动」会向接口确认这个模型收不收图片（模型列表里声明的，"
-                                    "或发一张小图实测一次）；也可以在这里直接指定。"));
+                                    "「自动」会向接口确认该模型是否支持图片（依据模型列表中的声明，"
+                                    "或发送一张小图检测一次）；也可以在此直接指定。"));
 
     // ---------- 联网：搜索服务 ----------
     SettingsGroup *web = addGroup(QCoreApplication::translate("AgentSettingsPage", "联网"));

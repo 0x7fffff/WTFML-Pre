@@ -632,7 +632,7 @@ QJsonObject requestForTool(const QString &toolName, const QString &workspaceId,
         // 平台查询卡上写清到底发出去了什么：只发标识，不发文件名与路径。
         card.insert(QStringLiteral("platformNote"),
                     QCoreApplication::translate("AgentApprovalPolicy",
-                                                "只发送 SHA-1 / 项目号，不发文件名与路径。"));
+                                                "仅发送 SHA-1 / 项目号，不发送文件名与路径。"));
     }
     return card;
 }

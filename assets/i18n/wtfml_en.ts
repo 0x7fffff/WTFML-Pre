@@ -595,7 +595,7 @@ The current account's sign-in credentials were kept.</translation>
             <translation>This URL isn't a search result and hasn't appeared in the chat.</translation>
         </message>
         <message>
-            <source>只发送 SHA-1 / 项目号，不发文件名与路径。</source>
+            <source>仅发送 SHA-1 / 项目号，不发送文件名与路径。</source>
             <translation>Sends only SHA-1 hashes and project IDs, not file names or paths.</translation>
         </message>
         <message>
@@ -661,7 +661,7 @@ The current account's sign-in credentials were kept.</translation>
             <translation>The file name looks like a credential file</translation>
         </message>
         <message>
-            <source>这个文件在启动器数据目录里，不允许作为附件</source>
+            <source>该文件位于启动器数据目录，不允许作为附件</source>
             <translation>The file is inside the launcher data directory</translation>
         </message>
         <message>
@@ -751,7 +751,7 @@ The current account's sign-in credentials were kept.</translation>
             <translation>%1 characters</translation>
         </message>
         <message>
-            <source>移除这个附件</source>
+            <source>移除此附件</source>
             <translation>Remove this attachment</translation>
         </message>
     </context>
@@ -1075,6 +1075,10 @@ After you choose Grant, Windows asks for administrator confirmation once and the
             <translation>Compacting the conversation…</translation>
         </message>
         <message>
+            <source>该文件夹当前仅有读取权限。选择「允许」后，Windows 会显示一次管理员确认，授权长期有效。</source>
+            <translation>This folder is read-only for now: after you choose Allow, Windows asks for administrator confirmation once and the permission stays in effect.</translation>
+        </message>
+        <message>
             <source>早先的对话已压缩为摘要。</source>
             <translation>Earlier messages were compacted into a summary.</translation>
         </message>
@@ -1085,10 +1089,6 @@ After you choose Grant, Windows asks for administrator confirmation once and the
         <message>
             <source>参数已接收</source>
             <translation>Arguments received</translation>
-        </message>
-        <message>
-            <source>这个文件夹当前只有读权限：点「允许」后 Windows 会弹一次管理员确认，授权后一直有效。</source>
-            <translation>This folder is read-only for now: after you choose Allow, Windows asks for administrator confirmation once and the permission stays in effect.</translation>
         </message>
         <message>
             <source>已获得管理员写权限，请重试刚才失败的操作。</source>
@@ -1235,14 +1235,6 @@ Retry later, or set "Image input" to "Supported" in API and model settings.</tra
 %2</translation>
         </message>
         <message>
-            <source>「%1」的实例升级流程失败。请先核对升级阶段、失败原因、模组兼容性和文件状态，再给出可执行的修复计划。失败明细用 operations.report 按正文里的 reportId 读，读不到先调 operations.list；不要用 fs.read 读实例外路径。需要修改文件时先备份并取得确认，完成后汇报原因、回退方式和未解决项。
-
-%2</source>
-            <translation>The instance upgrade workflow for "%1" failed. Check the upgrade phase, the failure reason, mod compatibility, and the file state first, then give an actionable repair plan. Read the failure details with operations.report using the reportId in the body; if it can't be read, call operations.list first. Don't use fs.read on paths outside the instance. Back up and get confirmation before changing files; when done, report the reason, how to roll back, and unresolved items.
-
-%2</translation>
-        </message>
-        <message>
             <source>完整清单共 %1 个字符，已整份存成模型可读 artifact（id：%2），用 artifact.read 按 offset / length 分页读完再动手。
 
 开头一段：
@@ -1273,6 +1265,14 @@ First part:
 
 %2</source>
             <translation>"%1" is missing files. Follow the repair workflow right away: check the integrity evidence first, then submit a repair plan; after approval, restore the files and re-check. Do whatever you can yourself instead of giving me manual steps. When everything is done, report the conclusion, how to roll back, and any unresolved items.
+
+%2</translation>
+        </message>
+        <message>
+            <source>「%1」的实例升级流程失败。请先核对升级阶段、失败原因、模组兼容性和文件状态，再给出可执行的修复计划。失败明细请用 operations.report 按正文中的 reportId 读取，无法读取时先调用 operations.list；不要用 fs.read 读取实例外的路径。需要修改文件时先备份并取得确认，完成后汇报原因、回退方式和未解决项。
+
+%2</source>
+            <translation>The instance upgrade workflow for "%1" failed. Check the upgrade phase, the failure reason, mod compatibility, and the file state first, then give an actionable repair plan. Read the failure details with operations.report using the reportId in the body; if it can't be read, call operations.list first. Don't use fs.read on paths outside the instance. Back up and get confirmation before changing files; when done, report the reason, how to roll back, and unresolved items.
 
 %2</translation>
         </message>
@@ -1583,7 +1583,7 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Attachments that can't be sent: %1</translation>
         </message>
         <message>
-            <source>已保留在输入框。换成支持图片的模型，或删掉这些附件后再发送。</source>
+            <source>已保留在输入框。请更换为支持图片的模型，或移除这些附件后再发送。</source>
             <translation>Kept in the composer. Use a model that accepts images, or remove them and send again.</translation>
         </message>
         <message>
@@ -1716,10 +1716,6 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Missing capability</translation>
         </message>
         <message>
-            <source>上一次测试启动或验证的日志已经存成模型可读 artifact（结果里的 logArtifactId）：改用 artifact.search 在那份日志里搜同一个关键词。</source>
-            <translation>The log from the last test launch or verification is saved as a model-readable artifact (logArtifactId in the result): use artifact.search to search that log for the same keyword.</translation>
-        </message>
-        <message>
             <source>改用 mods.listIssues（按 graphRef 分页取上一次分析出的问题）或 mods.dependencyGraph（取依赖图）。</source>
             <translation>Use mods.listIssues (pages through the issues found in the last analysis, by graphRef) or mods.dependencyGraph (for the dependency graph).</translation>
         </message>
@@ -1742,10 +1738,6 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>未知工具：%1。</source>
             <translation>Unknown tool: %1.</translation>
-        </message>
-        <message>
-            <source>这个会话没有这个工具，已跳过。</source>
-            <translation>This tool isn't available in this chat; skipped.</translation>
         </message>
         <message>
             <source>工具参数 JSON 无法解析：%1</source>
@@ -1788,8 +1780,20 @@ This server runs with your Windows user privileges and can access local files an
             <translation>A call with the same arguments already ran in this round; reused that result directly (not executed again).</translation>
         </message>
         <message>
+            <source>与上次调用完全相同且状态未变，已直接复用上次结果（未重新执行）。</source>
+            <translation>Identical to the last call with no state change; reused the previous result instead of running it again.</translation>
+        </message>
+        <message>
             <source>无法填写第 %1 步的参数：%2。请确认被引用的步骤已成功，或将该字段改为具体值。</source>
             <translation>Can't fill in the arguments for step %1: %2. Make sure the referenced step succeeded, or use a literal value.</translation>
+        </message>
+        <message>
+            <source>上一次测试启动或验证的日志已保存为模型可读 artifact（结果中的 logArtifactId）：请改用 artifact.search 在该日志中搜索同一关键词。</source>
+            <translation>The log from the last test launch or verification is saved as a model-readable artifact (logArtifactId in the result): use artifact.search to search that log for the same keyword.</translation>
+        </message>
+        <message>
+            <source>当前会话没有该工具，已跳过。</source>
+            <translation>This tool isn't available in this chat; skipped.</translation>
         </message>
         <message>
             <source>第 %1 步引用的 %2 属于已经结束的事务（当前活动事务是 %3），这一步未执行。</source>
@@ -1798,10 +1802,6 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>重新提交计划，让引用指向本次事务里那一步的结果。</source>
             <translation>Resubmit the plan so the reference points to that step's result in the current transaction.</translation>
-        </message>
-        <message>
-            <source>与上次调用完全相同且状态未变，已直接复用上次结果（没有重新执行）。</source>
-            <translation>Identical to the last call with no state change; reused the previous result instead of running it again.</translation>
         </message>
         <message>
             <source>如确需继续查询，请用 %1 申请追加并写明理由；否则请更换诊断路径。</source>
@@ -1829,7 +1829,7 @@ This server runs with your Windows user privileges and can access local files an
         </message>
         <message>
             <source>现场未变，已沿用 %1 此前采集的证据，未重新采集。</source>
-            <translation>The instance hasn't changed since %1, so that evidence was reused and nothing was collected again.</translation>
+            <translation>Nothing has changed, so the evidence %1 collected earlier was reused; nothing was collected again.</translation>
         </message>
         <message>
             <source>收集信息</source>
@@ -1931,18 +1931,6 @@ This server runs with your Windows user privileges and can access local files an
             <translation> The root of fs.* is the currently locked instance folder (versions/&lt;instance&gt;/); you don't need to and can't traverse above versions/.</translation>
         </message>
         <message>
-            <source>fs.* 的根目录就是当前锁定实例目录（versions/%1/），不需要也不能再从 versions/ 往上访问；要读别的实例，先在智能体页顶部的「实例」处换一个锁定实例。</source>
-            <translation> The root of fs.* is the currently locked instance folder (versions/%1/); you don't need to and can't traverse above versions/. To read another instance, first switch the locked instance from "Instance" at the top of the Agent page.</translation>
-        </message>
-        <message>
-            <source>找不到这个工作区。</source>
-            <translation>Can't find this workspace.</translation>
-        </message>
-        <message>
-            <source>这个工作区不属于当前活动事务，不能读。</source>
-            <translation>This workspace doesn't belong to the active transaction and can't be read.</translation>
-        </message>
-        <message>
             <source>目标是目录，不是压缩包。</source>
             <translation>The target is a folder, not an archive.</translation>
         </message>
@@ -1957,10 +1945,6 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>（事务工作区副本）</source>
             <translation> (transaction workspace copy)</translation>
-        </message>
-        <message>
-            <source>这是事务工作区里的副本：先用 fs.read 带上同一个 workspaceId 重读工作区里的这份文件，再用它返回的 fileIdentityToken 写入。</source>
-            <translation>This is the copy in the transaction workspace: first re-read the file with fs.read using the same workspaceId, then write it with the fileIdentityToken it returns.</translation>
         </message>
         <message>
             <source>写入 %1（%2 → %3 字节）</source>
@@ -1997,6 +1981,22 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>压缩包条目：%1（共 %2 项）</source>
             <translation>Archive entries: %1 (%2 total)</translation>
+        </message>
+        <message>
+            <source>fs.* 的根目录就是当前锁定实例目录（versions/%1/），不需要也不能再从 versions/ 往上访问；如需读取其他实例，请先在智能体页顶部的「实例」处更换锁定的实例。</source>
+            <translation> The root of fs.* is the currently locked instance folder (versions/%1/); you don't need to and can't traverse above versions/. To read another instance, first switch the locked instance from "Instance" at the top of the Agent page.</translation>
+        </message>
+        <message>
+            <source>找不到该工作区。</source>
+            <translation>Can't find this workspace.</translation>
+        </message>
+        <message>
+            <source>该工作区不属于当前活动事务，无法读取。</source>
+            <translation>This workspace doesn't belong to the active transaction and can't be read.</translation>
+        </message>
+        <message>
+            <source>该文件是事务工作区中的副本：请先用 fs.read 和同一 workspaceId 重新读取该文件，再用返回的 fileIdentityToken 写入。</source>
+            <translation>This is the copy in the transaction workspace: first re-read the file with fs.read using the same workspaceId, then write it with the fileIdentityToken it returns.</translation>
         </message>
         <message>
             <source>entry 只能是归档里的相对条目名（不接受绝对路径、盘符与 ..）；用 fs.listArchive 取条目名。</source>
@@ -3078,10 +3078,6 @@ This server runs with your Windows user privileges and can access local files an
             <translation>Missing loaderId.</translation>
         </message>
         <message>
-            <source>实例已经挂在这个加载器上，无需切换。</source>
-            <translation>The instance already uses this loader; nothing to switch.</translation>
-        </message>
-        <message>
             <source>实例已经是 %1 %2，无需切换。</source>
             <translation>The instance is already using %1 %2; nothing to switch.</translation>
         </message>
@@ -3094,10 +3090,6 @@ This server runs with your Windows user privileges and can access local files an
             <translation>The instance has no loader installed (Vanilla).</translation>
         </message>
         <message>
-            <source>加载器档案缺失：实例挂在 %1 上，但目标加载器目录或档案不在了。</source>
-            <translation>Loader profile is missing: the instance is based on %1, but the target loader folder or profile is gone.</translation>
-        </message>
-        <message>
             <source>加载器档案在，但版本不符：当前 %1 %2，期望 %3。</source>
             <translation>The loader profile exists, but the version doesn't match: currently %1 %2, expected %3.</translation>
         </message>
@@ -3108,10 +3100,6 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>写实例 wtfml.meta 失败：%1</source>
             <translation>Couldn't write instance wtfml.meta: %1</translation>
-        </message>
-        <message>
-            <source>写入后回读不一致（id=%1，认出的加载器=%2 %3），已还原；记录 %4</source>
-            <translation>Read-back mismatch after write (id=%1, detected loader=%2 %3); reverted (record %4).</translation>
         </message>
         <message>
             <source>写入后回读不一致（%1），已还原；记录 %2</source>
@@ -3178,6 +3166,10 @@ This server runs with your Windows user privileges and can access local files an
             <translation>The loader folder %1 has no version JSON; install it with loader.install first.</translation>
         </message>
         <message>
+            <source>实例已使用该加载器，无需切换。</source>
+            <translation>The instance already uses this loader; nothing to switch.</translation>
+        </message>
+        <message>
             <source>将实例切换到加载器 %1（当前为 %2）</source>
             <translation>Switch the instance to loader %1 (currently on %2)</translation>
         </message>
@@ -3188,6 +3180,14 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>扁平实例会原子替换整份版本 json（libraries / mainClass / 参数）并同步 wtfml.meta，继承型实例只改 inheritsFrom；改之前先存可校验快照，旧加载器目录与 libraries 都保留。</source>
             <translation>For flat instances, atomically replaces the full version JSON (libraries, mainClass, arguments) and syncs wtfml.meta; for inherited instances, updates only inheritsFrom. Saves a verifiable snapshot before editing and keeps the old loader folder and libraries.</translation>
+        </message>
+        <message>
+            <source>加载器档案缺失：实例当前使用 %1，但目标加载器目录或档案已不存在。</source>
+            <translation>Loader profile is missing: the instance is based on %1, but the target loader folder or profile is gone.</translation>
+        </message>
+        <message>
+            <source>写入后回读不一致（id=%1，识别到的加载器=%2 %3），已还原；记录 %4</source>
+            <translation>Read-back mismatch after write (id=%1, detected loader=%2 %3); reverted (record %4).</translation>
         </message>
         <message>
             <source>已切换到加载器 %1</source>
@@ -3308,10 +3308,6 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>工作区与当前实例不匹配。</source>
             <translation>Workspace doesn't match the current instance.</translation>
-        </message>
-        <message>
-            <source>这个工作区不属于活动事务（事务 %1，状态 %2），不能再改。先 repair.begin，再带新的 workspaceId 调用。</source>
-            <translation>This workspace doesn't belong to an active transaction (transaction %1, state %2) and can't be modified. Call repair.begin first, then pass the new workspaceId.</translation>
         </message>
         <message>
             <source>未登记</source>
@@ -3456,6 +3452,10 @@ Location: %4
             <translation>The game folder is read-only for now; writing there needs administrator permission.</translation>
         </message>
         <message>
+            <source>已安装加载器 %1 %2；如需使用，请再调用 loader.attach。</source>
+            <translation>Loader %1 %2 is installed; call loader.attach to start using it.</translation>
+        </message>
+        <message>
             <source>正在创建备份…</source>
             <translation>Creating backup…</translation>
         </message>
@@ -3470,6 +3470,10 @@ Location: %4
         <message>
             <source>以下文件未能读取，未进入备份：%1</source>
             <translation>These files couldn't be read and aren't in the backup: %1</translation>
+        </message>
+        <message>
+            <source>该工作区不属于活动事务（事务 %1，状态 %2），无法继续修改。请先调用 repair.begin，再使用新的 workspaceId 调用。</source>
+            <translation>This workspace doesn't belong to an active transaction (transaction %1, state %2) and can't be modified. Call repair.begin first, then pass the new workspaceId.</translation>
         </message>
         <message>
             <source>仅删除事务工作区中的副本；原实例在 repair.finish commit 之前不作改动，回滚即丢弃工作区。</source>
@@ -3502,10 +3506,6 @@ Location: %4
         <message>
             <source>（已清掉半成品版本目录 %1。）</source>
             <translation> (Removed the half-installed version folder %1.)</translation>
-        </message>
-        <message>
-            <source>已装好加载器 %1 %2；要用它请再调 loader.attach。</source>
-            <translation>Loader %1 %2 is installed; call loader.attach to start using it.</translation>
         </message>
         <message>
             <source>loader.attach（同版本 attach 是空操作；要重建档案得装不同版本再 attach）</source>
@@ -3828,10 +3828,6 @@ Location: %4
     <context>
         <name>AgentLoop</name>
         <message>
-            <source>与本轮上一次调用参数相同，已复用上次结果（没有重新执行）。</source>
-            <translation>Same arguments as an earlier call in this round; reused that result instead of running again.</translation>
-        </message>
-        <message>
             <source>模型客户端未就绪。</source>
             <translation>Model client isn't ready.</translation>
         </message>
@@ -3868,6 +3864,14 @@ Location: %4
             <translation>Can't parse tool arguments JSON (%1). Output a valid JSON object, then try again.</translation>
         </message>
         <message>
+            <source>与上一次调用参数相同，已复用上次结果（未重新执行）。</source>
+            <translation>Same arguments as the previous call; reused that result instead of running again.</translation>
+        </message>
+        <message>
+            <source>与本轮上一次调用参数相同，已复用上次结果（未重新执行）。</source>
+            <translation>Same arguments as an earlier call in this round; reused that result instead of running again.</translation>
+        </message>
+        <message>
             <source>工具调用已中断。</source>
             <translation>The tool call was interrupted.</translation>
         </message>
@@ -3902,10 +3906,6 @@ Location: %4
         <message>
             <source>超过最大工具步数，已停止。</source>
             <translation>Stopped after reaching maximum tool steps.</translation>
-        </message>
-        <message>
-            <source>与上一次调用参数相同，已复用上次结果（没有重新执行）。</source>
-            <translation>Same arguments as the previous call; reused that result instead of running again.</translation>
         </message>
     </context>
     <context>
@@ -4179,6 +4179,10 @@ Location: %4
             <translation>The launch didn't complete</translation>
         </message>
         <message>
+            <source>全部启用后启动未崩溃，该问题无法通过二分定位</source>
+            <translation>No crash with all mods enabled: issue can't be isolated by bisect</translation>
+        </message>
+        <message>
             <source>确认时有一次未能复现，追加一轮测试</source>
             <translation>Didn't reproduce once during confirmation; running one more round</translation>
         </message>
@@ -4189,10 +4193,6 @@ Location: %4
         <message>
             <source>连续 3 次启动失败，停止二分</source>
             <translation>3 consecutive launch failures; bisect stopped</translation>
-        </message>
-        <message>
-            <source>完整启用集启动后没有崩溃：这个问题不能靠二分定位</source>
-            <translation>No crash with all mods enabled: issue can't be isolated by bisect</translation>
         </message>
         <message>
             <source>重复确认结果不一致（flaky），不给出责任模组</source>
@@ -4247,7 +4247,7 @@ Location: %4
         </message>
         <message>
             <source>无法读取 mod id，不能在依赖图中匹配</source>
-            <translation>Can't read mod ID; missing from dependency graph</translation>
+            <translation>Can't read mod ID, so it can't be matched in the dependency graph</translation>
         </message>
         <message>
             <source>同一个 mod id 出现在 %1 个文件里：%2</source>
@@ -4372,11 +4372,11 @@ Location: %4
             <translation>The platform has no such project ID</translation>
         </message>
         <message>
-            <source>这个项目在 %1 / %2 下没有可用版本。</source>
+            <source>该项目在 %1 / %2 下没有可用版本。</source>
             <translation>This project has no versions for %1 / %2.</translation>
         </message>
         <message>
-            <source>这个项目没有可用的版本。</source>
+            <source>该项目没有可用的版本。</source>
             <translation>No available versions for this project.</translation>
         </message>
         <message>
@@ -4486,10 +4486,6 @@ Location: %4
             <translation>Launcher tool host not connected.</translation>
         </message>
         <message>
-            <source>把 %1 个模组文件的 SHA-1 发给 Modrinth，不发文件名</source>
-            <translation>Send SHA-1 hashes of %1 mod files to Modrinth (no filenames)</translation>
-        </message>
-        <message>
             <source>分析模组兼容性：%1 个文件（%2 %3）</source>
             <translation>Analyze mod compatibility: %1 files (%2 %3)</translation>
         </message>
@@ -4522,12 +4518,12 @@ Location: %4
             <translation>Processing…</translation>
         </message>
         <message>
-            <source>source 只收 modrinth 或 curseforge。</source>
-            <translation>source only accepts modrinth or curseforge.</translation>
+            <source>需要 projectId（可通过 mods.verifyFiles 或平台记录获取）。</source>
+            <translation>A projectId is required (get one from mods.verifyFiles or a platform record).</translation>
         </message>
         <message>
-            <source>向 %1 查这个项目的版本列表（只发项目号与版本筛选条件，不发文件名与哈希）</source>
-            <translation>Queries %1 for this project's version list (sends only the project ID and version filters, never file names or hashes)</translation>
+            <source>source 只收 modrinth 或 curseforge。</source>
+            <translation>source only accepts modrinth or curseforge.</translation>
         </message>
         <message>
             <source>给 modId 或 fileName 之一。</source>
@@ -4536,10 +4532,6 @@ Location: %4
         <message>
             <source>resolveProject 只按 SHA-1 在 Modrinth 认领；CurseForge 项目先用 resources.search 找到 projectId，再交给 mods.installFix(source=curseforge)。</source>
             <translation>resolveProject identifies projects on Modrinth by SHA-1 only; for CurseForge, find the projectId with resources.search first, then pass it to mods.installFix(source=curseforge).</translation>
-        </message>
-        <message>
-            <source>mods/ 里找不到%1；先用 mods.list 拿到真实文件名，再按文件名解析。</source>
-            <translation>Can't find %1 in mods/. Get the real file names with mods.list first, then resolve by file name.</translation>
         </message>
         <message>
             <source>该 mod id 对应的文件</source>
@@ -4564,18 +4556,6 @@ Location: %4
         <message>
             <source>仅在本机计算兼容的版本组合，不安装、不修改文件。安装前会再次请你确认。</source>
             <translation>Computes compatible version combinations on this PC only; nothing is installed or changed. You'll be asked to confirm again before installing.</translation>
-        </message>
-        <message>
-            <source>本地先读每个 JAR 的声明（不联网）；平台查询只发 SHA-1，不发文件名，结果按哈希缓存。加 offline=true / platform=false 可只做本地分析。确认后，本会话内的平台查询不再询问。</source>
-            <translation>Each JAR's declaration is read locally first (no network). Platform lookups send only the SHA-1, never file names, and results are cached by hash. Add offline=true / platform=false for local analysis only. After you confirm, platform lookups in this chat are no longer asked about.</translation>
-        </message>
-        <message>
-            <source>平台查询只发 SHA-1；本地分析不写盘。</source>
-            <translation>Platform queries send SHA-1 hashes only; local analysis writes nothing to disk.</translation>
-        </message>
-        <message>
-            <source>没有这个工作区。</source>
-            <translation>Workspace doesn't exist.</translation>
         </message>
         <message>
             <source>工作区不属于当前锁定的实例。</source>
@@ -4618,20 +4598,16 @@ Location: %4
             <translation>No instance locked for this chat.</translation>
         </message>
         <message>
+            <source>向 %1 查询该项目的版本列表（仅发送项目号与版本筛选条件，不发送文件名与哈希）</source>
+            <translation>Queries %1 for this project's version list (sends only the project ID and version filters, never file names or hashes)</translation>
+        </message>
+        <message>
             <source>projectIds 里至少要有一个项目号。</source>
             <translation>projectIds must contain at least one project ID.</translation>
         </message>
         <message>
-            <source>向 %1 查 %2 个项目号的名称与支持范围（只发项目号，不发文件名与哈希）</source>
-            <translation>Queries %1 for names and supported ranges, project IDs: %2 (sends only project IDs, never file names or hashes)</translation>
-        </message>
-        <message>
             <source>查询 %1 个项目号的项目信息</source>
             <translation>Look up project info (project IDs: %1)</translation>
-        </message>
-        <message>
-            <source>mods/ 里只有已禁用的 %1（%2）；默认不参与哈希认领，可传 includeDisabled=true、启用它或按文件名解析。</source>
-            <translation>mods/ only contains disabled %1 (%2); disabled files aren't looked up by hash by default. Pass includeDisabled=true, enable it, or resolve by file name.</translation>
         </message>
         <message>
             <source>无法计算该文件的 SHA-1，不能按哈希匹配项目号。</source>
@@ -4646,7 +4622,35 @@ Location: %4
             <translation>Queries Modrinth or CurseForge for available versions of these projects (%1), without sending file names.</translation>
         </message>
         <message>
-            <source>这个工作区不属于活动事务（事务 %1，状态 %2），不能再改。先 repair.begin，再带新的 workspaceId 调用。</source>
+            <source>向 %1 查询 %2 个项目号的名称与支持范围（仅发送项目号，不发送文件名与哈希）</source>
+            <translation>Queries %1 for names and supported ranges, project IDs: %2 (sends only project IDs, never file names or hashes)</translation>
+        </message>
+        <message>
+            <source>mods/ 中找不到%1；请先用 mods.list 获取实际文件名，再按文件名解析。</source>
+            <translation>Can't find %1 in mods/. Get the real file names with mods.list first, then resolve by file name.</translation>
+        </message>
+        <message>
+            <source>mods/ 中只有已禁用的 %1（%2）；默认不参与哈希匹配，可传 includeDisabled=true、启用该文件或按文件名解析。</source>
+            <translation>mods/ only contains disabled %1 (%2); disabled files aren't looked up by hash by default. Pass includeDisabled=true, enable it, or resolve by file name.</translation>
+        </message>
+        <message>
+            <source>向 Modrinth 发送 %1 个模组文件的 SHA-1，不发送文件名</source>
+            <translation>Send SHA-1 hashes of %1 mod files to Modrinth (no filenames)</translation>
+        </message>
+        <message>
+            <source>先在本地读取每个 JAR 的声明（不联网）；平台查询仅发送 SHA-1，不发送文件名，结果按哈希缓存。使用 offline=true / platform=false 可仅做本地分析。确认后，本会话内的平台查询不再询问。</source>
+            <translation>Each JAR's declaration is read locally first (no network). Platform lookups send only the SHA-1, never file names, and results are cached by hash. Add offline=true / platform=false for local analysis only. After you confirm, platform lookups in this chat are no longer asked about.</translation>
+        </message>
+        <message>
+            <source>平台查询仅发送 SHA-1；本地分析不写入文件。</source>
+            <translation>Platform queries send SHA-1 hashes only; local analysis writes nothing to disk.</translation>
+        </message>
+        <message>
+            <source>找不到该工作区。</source>
+            <translation>Workspace doesn't exist.</translation>
+        </message>
+        <message>
+            <source>该工作区不属于活动事务（事务 %1，状态 %2），无法继续修改。请先调用 repair.begin，再使用新的 workspaceId 调用。</source>
             <translation>This workspace doesn't belong to an active transaction (transaction %1, state %2) and can't be modified. Call repair.begin first, then pass the new workspaceId.</translation>
         </message>
         <message>
@@ -4686,7 +4690,7 @@ Location: %4
             <translation>Writes to transaction workspace only; commit or rollback is decided via repair.finish.</translation>
         </message>
         <message>
-            <source>下载与写盘都在本机</source>
+            <source>下载与写入均在本机进行</source>
             <translation>Download and disk writes stay local</translation>
         </message>
         <message>
@@ -4740,10 +4744,6 @@ Location: %4
         <message>
             <source>查询模组版本</source>
             <translation>List mod versions</translation>
-        </message>
-        <message>
-            <source>需要 projectId（先用 mods.verifyFiles 或平台记录拿到）。</source>
-            <translation>A projectId is required (get one from mods.verifyFiles or a platform record).</translation>
         </message>
         <message>
             <source>模组平台未接入。</source>
@@ -4890,6 +4890,10 @@ Location: %4
             <translation>Could not save %1</translation>
         </message>
         <message>
+            <source>模组修复：%1 个文件已写入工作区，删除 %2 个旧文件</source>
+            <translation>Mod repair: %1 files written to workspace, %2 old files removed</translation>
+        </message>
+        <message>
             <source>模组修复：%1 个文件已写入工作区，跳过 %2 个已存在文件，删除 %3 个旧文件</source>
             <translation>Mod repair: files written to the workspace: %1; existing files skipped: %2; old files deleted: %3</translation>
         </message>
@@ -5002,16 +5006,8 @@ Location: %4
             <translation>Mod repair: files written to the workspace: %1; existing files skipped: %2</translation>
         </message>
         <message>
-            <source>模组修复：%1 个文件已写进工作区，删掉 %2 个旧文件</source>
-            <translation>Mod repair: %1 files written to workspace, %2 old files removed</translation>
-        </message>
-        <message>
             <source>正在修复核心文件…</source>
             <translation>Repairing game core files…</translation>
-        </message>
-        <message>
-            <source>可用版本 %1 个（本页 %2 条）；挑一个 versionId 交给 mods.installFix。</source>
-            <translation>Available versions: %1 (%2 on this page). Pick a versionId and pass it to mods.installFix.</translation>
         </message>
         <message>
             <source>无法开始查询版本列表。</source>
@@ -5022,20 +5018,16 @@ Location: %4
             <translation>Querying the version list…</translation>
         </message>
         <message>
-            <source>这个文件没有算出来的 SHA-1，无法按哈希认领项目号。</source>
-            <translation>This file has no computed SHA-1, so its project ID can't be looked up by hash.</translation>
-        </message>
-        <message>
-            <source>Modrinth 没认出这个文件（%1）；不按名字猜项目号。</source>
-            <translation>Modrinth didn't recognize this file (%1); project IDs aren't guessed from names.</translation>
-        </message>
-        <message>
             <source>已按哈希认领：%1 → 项目 %2</source>
             <translation>Identified by hash: %1 → project %2</translation>
         </message>
         <message>
             <source>%1 找不到该项目，请核对 projectId，且勿使用 versionId。</source>
             <translation>%1 can't find this project; check the projectId, and don't pass a versionId.</translation>
+        </message>
+        <message>
+            <source>可用版本 %1 个（本页 %2 条）；请选择一个 versionId 传给 mods.installFix。</source>
+            <translation>Available versions: %1 (%2 on this page). Pick a versionId and pass it to mods.installFix.</translation>
         </message>
         <message>
             <source>查到 %1 个项目的信息；%2 个项目号平台不认。</source>
@@ -5050,6 +5042,10 @@ Location: %4
             <translation>Looking up project info…</translation>
         </message>
         <message>
+            <source>该文件没有 SHA-1 计算结果，不能按哈希匹配项目号。</source>
+            <translation>This file has no computed SHA-1, so its project ID can't be looked up by hash.</translation>
+        </message>
+        <message>
             <source>平台未接入或已有任务正在运行，请稍后再试。</source>
             <translation>The platform isn't connected or another task is running. Try again later.</translation>
         </message>
@@ -5058,8 +5054,12 @@ Location: %4
             <translation> (%1 more enabled with the same id)</translation>
         </message>
         <message>
-            <source>CurseForge 指纹库没认出这个文件（%1）；不按名字猜项目号。</source>
+            <source>CurseForge 指纹库未识别该文件（%1）；不会按名称推测项目号。</source>
             <translation>The CurseForge fingerprint index didn't recognize this file (%1); the project ID isn't guessed from the name.</translation>
+        </message>
+        <message>
+            <source>Modrinth 未识别该文件（%1）；不会按名称推测项目号。</source>
+            <translation>Modrinth didn't recognize this file (%1); project IDs aren't guessed from names.</translation>
         </message>
         <message>
             <source>可用 resources.search 查 source=curseforge 的项目号。</source>
@@ -5527,7 +5527,7 @@ Start a new chat for each separate problem.</translation>
             <translation>Incomplete modpack arguments: source, projectId, and versionId are all required.</translation>
         </message>
         <message>
-            <source>这个整合包版本不在本次会话的缓存里：先查一次版本列表，再从里面挑。</source>
+            <source>该整合包版本不在本次会话的缓存中：请先查询版本列表，再从中选择。</source>
             <translation>That modpack version isn't cached in this session. List the versions first, then pick one from the list.</translation>
         </message>
         <message>
@@ -5551,6 +5551,14 @@ Start a new chat for each separate problem.</translation>
             <translation>"%1 %2" isn't in the loader version list for %3. Call play.loaderVersions first.</translation>
         </message>
         <message>
+            <source>未登录，安装完成后需登录才能启动</source>
+            <translation>Not signed in. Sign in after the install to launch the game.</translation>
+        </message>
+        <message>
+            <source>登录已过期，安装完成后需重新登录才能启动</source>
+            <translation>Sign-in expired. Sign in again after the install to launch the game.</translation>
+        </message>
+        <message>
             <source>整合包安装尚未就绪。</source>
             <translation>Modpack install isn't connected yet.</translation>
         </message>
@@ -5561,14 +5569,6 @@ Start a new chat for each separate problem.</translation>
         <message>
             <source>无法识别加载器「%1」。</source>
             <translation>Unknown loader "%1".</translation>
-        </message>
-        <message>
-            <source>未登录，装好后需登录才能启动</source>
-            <translation>Not signed in. Sign in after the install to launch the game.</translation>
-        </message>
-        <message>
-            <source>登录已过期，装好后需重新登录才能启动</source>
-            <translation>Sign-in expired. Sign in again after the install to launch the game.</translation>
         </message>
         <message>
             <source>将自动下载 Java %1</source>
@@ -6204,6 +6204,10 @@ Start a new chat for each separate problem.</translation>
             <translation>symptomKey allows only letters, digits, and _.:+|-, at most %1 characters.</translation>
         </message>
         <message>
+            <source>事务仅在本机工作区进行，不发送文件内容</source>
+            <translation>Repair transactions stay in the local workspace; file contents are not sent.</translation>
+        </message>
+        <message>
             <source>创建修复事务</source>
             <translation>Create repair transaction</translation>
         </message>
@@ -6347,10 +6351,6 @@ Start a new chat for each separate problem.</translation>
             <source>正在提交事务、备份原文件…</source>
             <translation>Committing transaction and backing up original files…</translation>
         </message>
-        <message>
-            <source>事务只在本机工作区进行，不发送文件内容</source>
-            <translation>Repair transactions stay in the local workspace; file contents are not sent.</translation>
-        </message>
     </context>
     <context>
         <name>AgentRepairTransactionStore</name>
@@ -6465,7 +6465,7 @@ Start a new chat for each separate problem.</translation>
             <translation>Windows Credential Manager isn't available on this platform.</translation>
         </message>
         <message>
-            <source>DPAPI 后备写盘失败（%1）。</source>
+            <source>DPAPI 后备凭据写入磁盘失败（%1）。</source>
             <translation>DPAPI fallback write failed (%1).</translation>
         </message>
         <message>
@@ -6551,7 +6551,7 @@ Start a new chat for each separate problem.</translation>
             <translation>Can't write: %1</translation>
         </message>
         <message>
-            <source>写盘失败：%1</source>
+            <source>写入磁盘失败：%1</source>
             <translation>Couldn't write to disk: %1</translation>
         </message>
         <message>
@@ -6754,7 +6754,7 @@ Start a new chat for each separate problem.</translation>
             <translation>Temperature must be between 0 and 2.</translation>
         </message>
         <message>
-            <source>配置写盘失败（%1）。</source>
+            <source>配置写入磁盘失败（%1）。</source>
             <translation>Couldn't save settings (%1).</translation>
         </message>
         <message>
@@ -7005,10 +7005,6 @@ Start a new chat for each separate problem.</translation>
             <translation>Thinking effort</translation>
         </message>
         <message>
-            <source>「自动」会向接口确认这个模型收不收图片（模型列表里声明的，或发一张小图实测一次）；也可以在这里直接指定。</source>
-            <translation>"Automatic" asks the endpoint whether this model accepts images (either declared in the model list, or tested once with a small image); you can also set it here directly.</translation>
-        </message>
-        <message>
             <source>隐私</source>
             <translation>Privacy</translation>
         </message>
@@ -7027,6 +7023,10 @@ Start a new chat for each separate problem.</translation>
         <message>
             <source>SearXNG 地址</source>
             <translation>SearXNG URL</translation>
+        </message>
+        <message>
+            <source>「自动」会向接口确认该模型是否支持图片（依据模型列表中的声明，或发送一张小图检测一次）；也可以在此直接指定。</source>
+            <translation>"Automatic" asks the endpoint whether this model accepts images (either declared in the model list, or tested once with a small image); you can also set it here directly.</translation>
         </message>
         <message>
             <source>允许诊断命令</source>
@@ -7270,7 +7270,7 @@ Start a new chat for each separate problem.</translation>
             <translation>Missing skill id.</translation>
         </message>
         <message>
-            <source>没有这个 skill：%1。可用的：%2</source>
+            <source>找不到该 skill：%1。可用的 skill：%2</source>
             <translation>No such skill: %1. Available: %2</translation>
         </message>
         <message>
@@ -7502,10 +7502,6 @@ Start a new chat for each separate problem.</translation>
             <translation>Test launch</translation>
         </message>
         <message>
-            <source>试启动只在本机工作区进行，不发送文件内容</source>
-            <translation>Test launches stay in the local workspace; file contents are not sent.</translation>
-        </message>
-        <message>
             <source>触发失败判定：%1</source>
             <translation>Failure conditions triggered: %1</translation>
         </message>
@@ -7556,6 +7552,10 @@ Start a new chat for each separate problem.</translation>
         <message>
             <source>workspaceId 不合法。</source>
             <translation>workspaceId is invalid.</translation>
+        </message>
+        <message>
+            <source>测试启动仅在本机工作区进行，不发送文件内容</source>
+            <translation>Test launches stay in the local workspace; file contents are not sent.</translation>
         </message>
         <message>
             <source>工作区：%1；观察窗口 %2 秒；期望：%3；%4</source>
@@ -8077,15 +8077,15 @@ Start a new chat for each separate problem.</translation>
             <translation>Can't read file size.</translation>
         </message>
         <message>
-            <source>路径不存在：实例目录里没有这个文件。</source>
-            <translation>Path doesn't exist: the instance folder has no such file.</translation>
-        </message>
-        <message>
             <source>路径不存在：上级目录也不存在。</source>
             <translation>Path doesn't exist: the parent folder is missing too.</translation>
         </message>
         <message>
-            <source>没有权限打开这个路径，或它正被其他程序占用。</source>
+            <source>路径不存在：实例目录中没有该文件。</source>
+            <translation>Path doesn't exist: the instance folder has no such file.</translation>
+        </message>
+        <message>
+            <source>没有权限打开该路径，或该路径正被其他程序占用。</source>
             <translation>No permission to open this path, or another program holds it.</translation>
         </message>
         <message>
@@ -8184,6 +8184,14 @@ Start a new chat for each separate problem.</translation>
             <translation> Steps completed: %1; the remaining steps start at step %2 (index %3); </translation>
         </message>
         <message>
+            <source>合法引用范围是索引 0–%1。请将 %2 的 %3 改为 {"$from":"%4"} 后重新提交。</source>
+            <translation>The valid reference range is index 0–%1. Change %3 of %2 to {"$from":"%4"} and submit again.</translation>
+        </message>
+        <message>
+            <source>当前步骤没有可引用的前序步骤，不能使用 $from；请删除该字段，改用具体值。</source>
+            <translation>This step has no earlier step to reference, so $from can't be used; remove the field and use a concrete value.</translation>
+        </message>
+        <message>
             <source>%1 的参数 %2 引用了第 %3 步（或更后），只能引用前序步骤。</source>
             <translation>In %1, argument %2 references step %3 or a later step; only earlier steps can be referenced.</translation>
         </message>
@@ -8268,14 +8276,6 @@ Start a new chat for each separate problem.</translation>
         <message>
             <source>%1 被标记为验证步，但其为写操作。</source>
             <translation>%1 is marked for verification, but it's a write action.</translation>
-        </message>
-        <message>
-            <source>合法引用范围是索引 0–%1。把 %2 的 %3 改成 {"$from":"%4"} 再提交。</source>
-            <translation>The valid reference range is index 0–%1. Change %3 of %2 to {"$from":"%4"} and submit again.</translation>
-        </message>
-        <message>
-            <source>当前步骤没有可引用的前序步骤，不能使用 $from；删掉这个字段，改成具体值。</source>
-            <translation>This step has no earlier step to reference, so $from can't be used; remove the field and use a concrete value.</translation>
         </message>
         <message>
             <source>计划未包含任何修复步骤，不能仅包含只读步骤。</source>

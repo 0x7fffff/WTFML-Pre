@@ -191,8 +191,8 @@ AgentToolResult AgentLauncherTools::handleModsSetEnabled(const Agent::ToolCall &
                 return errorResult(
                     Agent::ErrorKind::ToolError,
                     QCoreApplication::translate("AgentLauncherTools",
-                                                "这个工作区不属于活动事务（事务 %1，状态 %2），不能再改。"
-                                                "先 repair.begin，再带新的 workspaceId 调用。")
+                                                "该工作区不属于活动事务（事务 %1，状态 %2），无法继续修改。"
+                                                "请先调用 repair.begin，再使用新的 workspaceId 调用。")
                         .arg(record.id.isEmpty() ? QCoreApplication::translate(
                                                        "AgentLauncherTools", "未登记")
                                                  : record.id,
@@ -304,8 +304,8 @@ AgentToolResult AgentLauncherTools::handleModsRemove(const Agent::ToolCall &call
             return errorResult(
                 Agent::ErrorKind::ToolError,
                 QCoreApplication::translate("AgentLauncherTools",
-                                            "这个工作区不属于活动事务（事务 %1，状态 %2），不能再改。"
-                                            "先 repair.begin，再带新的 workspaceId 调用。")
+                                            "该工作区不属于活动事务（事务 %1，状态 %2），无法继续修改。"
+                                            "请先调用 repair.begin，再使用新的 workspaceId 调用。")
                     .arg(record.id.isEmpty()
                              ? QCoreApplication::translate("AgentLauncherTools", "未登记")
                              : record.id,
@@ -987,7 +987,7 @@ AgentToolResult AgentLauncherTools::startLoaderInstall(const Pending &pending) {
         AgentToolResult done;
         done.status = AgentToolResult::Status::Ok;
         done.summary = QCoreApplication::translate("AgentLauncherTools",
-                                                  "已装好加载器 %1 %2；要用它请再调 loader.attach。")
+                                                  "已安装加载器 %1 %2；如需使用，请再调用 loader.attach。")
                            .arg(pending.loaderKind, pending.loaderVersion);
         const QString finalLoaderId = !installedId.isEmpty() ? installedId : expectedId;
         done.data = QJsonObject{

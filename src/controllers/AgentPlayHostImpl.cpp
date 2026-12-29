@@ -556,7 +556,7 @@ bool AgentPlayHostImpl::planInstall(const QJsonObject &args, InstallPlan *plan,
             // 下载地址不经过模型：不在缓存里就不装（方案 §5.3）。
             return fail(QCoreApplication::translate(
                 "AgentPlayHostImpl",
-                "这个整合包版本不在本次会话的缓存里：先查一次版本列表，再从里面挑。"));
+                "该整合包版本不在本次会话的缓存中：请先查询版本列表，再从中选择。"));
         }
         plan->modpack = cached.value();
         const QString projectTitleKey =
@@ -722,12 +722,12 @@ QString AgentPlayHostImpl::accountNotice() const {
     if (m_owner->offlineIdentity()) return QString();
     AuthManager *auth = m_owner->m_authManager;
     if (auth == nullptr) {
-        return QCoreApplication::translate("AgentPlayHostImpl", "未登录，装好后需登录才能启动");
+        return QCoreApplication::translate("AgentPlayHostImpl", "未登录，安装完成后需登录才能启动");
     }
     if (auth->loggedIn() && !auth->needsRelogin()) return QString();
     return auth->needsRelogin()
-               ? QCoreApplication::translate("AgentPlayHostImpl", "登录已过期，装好后需重新登录才能启动")
-               : QCoreApplication::translate("AgentPlayHostImpl", "未登录，装好后需登录才能启动");
+               ? QCoreApplication::translate("AgentPlayHostImpl", "登录已过期，安装完成后需重新登录才能启动")
+               : QCoreApplication::translate("AgentPlayHostImpl", "未登录，安装完成后需登录才能启动");
 }
 
 void AgentPlayHostImpl::requestJavaRow(const QString &gameVersion, const QJsonObject &rows,

@@ -1698,7 +1698,7 @@ bool AgentLoop::reuseRepeatedResult(const Agent::ToolCall &call, AgentToolResult
         AgentToolResult copy = entry->second;
         // 两张表里存的一律是**原样**结果（只有 `recordForReuse` 那一发会写进去），所以这句
         // 说明不会随「复用再被复用」一层层往上叠（#294-1）。
-        copy.summary = tr("与上一次调用参数相同，已复用上次结果（没有重新执行）。") +
+        copy.summary = tr("与上一次调用参数相同，已复用上次结果（未重新执行）。") +
                        (copy.summary.isEmpty() ? QString() : QLatin1Char('\n') + copy.summary);
         copy.data.insert(QStringLiteral("reusedRepeat"), true);
         *reused = copy;
@@ -1712,7 +1712,7 @@ bool AgentLoop::reuseBatchResult(const Agent::ToolCall &call, AgentToolResult *r
     const auto found = m_batchResults.constFind(callSignature(call));
     if (found == m_batchResults.constEnd()) return false;
     AgentToolResult copy = found.value();
-    copy.summary = tr("与本轮上一次调用参数相同，已复用上次结果（没有重新执行）。") +
+    copy.summary = tr("与本轮上一次调用参数相同，已复用上次结果（未重新执行）。") +
                    (copy.summary.isEmpty() ? QString() : QLatin1Char('\n') + copy.summary);
     copy.data.insert(QStringLiteral("reusedRepeat"), true);
     *reused = copy;

@@ -120,7 +120,7 @@ void AgentController::showAttachmentsBlocked(const AgentAttachmentPolicy::Result
         QCoreApplication::translate("AgentController", "有 %1 个附件无法发送：").arg(count) +
         QLatin1Char('\n') + lines.join(QLatin1Char('\n')) + QLatin1Char('\n') +
         QCoreApplication::translate("AgentController",
-                                    "已保留在输入框。换成支持图片的模型，或删掉这些附件后再发送。");
+                                    "已保留在输入框。请更换为支持图片的模型，或移除这些附件后再发送。");
     const QString title = QCoreApplication::translate("AgentController", "附件不能发送");
     if (m_overlay != nullptr) {
         InlineMessage::warning(m_overlay, title, text);

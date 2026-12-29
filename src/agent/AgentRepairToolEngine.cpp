@@ -69,7 +69,7 @@ QJsonObject localEgress() {
                        {QStringLiteral("decision"), QStringLiteral("auto")},
                        {QStringLiteral("reason"),
                         QCoreApplication::translate("AgentRepairToolEngine",
-                                                    "事务只在本机工作区进行，不发送文件内容")},
+                                                    "事务仅在本机工作区进行，不发送文件内容")},
                        {QStringLiteral("redactionHits"), 0}};
 }
 

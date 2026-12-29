@@ -2971,7 +2971,7 @@ void runAgentLoopTests() {
         // 模型不必再 artifact_search 往返一趟；长字符串截到上限，artifactId 照旧留着深挖。
         AgentToolResult failed;
         failed.status = AgentToolResult::Status::Error;
-        failed.summary = QStringLiteral("事务验证没有达到目标：核心库缺失");
+        failed.summary = QStringLiteral("事务验证未达到目标：核心库缺失");
         failed.error.kind = Agent::ErrorKind::ToolError;
         failed.error.message = failed.summary;
         failed.data = QJsonObject{

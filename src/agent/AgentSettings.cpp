@@ -180,7 +180,7 @@ bool AgentSettings::saveProfile(const AgentProviderProfile &profile, QString *pr
     settings.sync();
     if (settings.status() != QSettings::NoError) {
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("AgentSettings", "配置写盘失败（%1）。").arg(settings.fileName());
+            *problem = QCoreApplication::translate("AgentSettings", "配置写入磁盘失败（%1）。").arg(settings.fileName());
         }
         return false;
     }
@@ -206,7 +206,7 @@ bool AgentSettings::removeProfile(const QString &profileId, QString *problem) {
     settings.sync();
     if (settings.status() != QSettings::NoError) {
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("AgentSettings", "配置写盘失败（%1）。").arg(settings.fileName());
+            *problem = QCoreApplication::translate("AgentSettings", "配置写入磁盘失败（%1）。").arg(settings.fileName());
         }
         return false;
     }

@@ -96,7 +96,7 @@ AgentToolResult AgentSkillToolEngine::invoke(const Agent::ToolCall &call) {
     if (!registered.contains(id)) {
         return errorResult(
             Agent::ErrorKind::ToolError,
-            QCoreApplication::translate("AgentSkillToolEngine", "没有这个 skill：%1。可用的：%2")
+            QCoreApplication::translate("AgentSkillToolEngine", "找不到该 skill：%1。可用的 skill：%2")
                 .arg(id, registered.isEmpty()
                               ? QCoreApplication::translate("AgentSkillToolEngine", "（没有注册任何 skill）")
                               : registered.join(QStringLiteral(", "))),

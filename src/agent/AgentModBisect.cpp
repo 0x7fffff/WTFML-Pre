@@ -353,7 +353,7 @@ void Bisect::report(const LaunchOutcome &outcome, qint64 elapsedMs) {
     if (m_phase == Phase::Baseline) {
         if (!outcome.crashed) {
             finish(QStringLiteral("not_reproducible"), {},
-                   {tr("完整启用集启动后没有崩溃：这个问题不能靠二分定位")});
+                   {tr("全部启用后启动未崩溃，该问题无法通过二分定位")});
             return;
         }
         beginReduce();

@@ -667,7 +667,7 @@ void AgentModToolEngine::copyStagedIntoWorkspace(Run run) {
         summary = skippedExisting.isEmpty()
                       ? QCoreApplication::translate(
                             "AgentModToolEngine",
-                            "模组修复：%1 个文件已写进工作区，删掉 %2 个旧文件")
+                            "模组修复：%1 个文件已写入工作区，删除 %2 个旧文件")
                             .arg(copied.size())
                             .arg(replaced.size())
                       : QCoreApplication::translate(
