@@ -256,6 +256,21 @@ QString dropItemIdParens(const QString &text) {
 /// 一行结论 / 标题的纯文字形态。
 QString plainLine(const QString &text) { return dropItemIdParens(stripInlineMarkers(text)); }
 
+/// 标题开头的步骤序号去掉：`第 1 步：`、`第一步、`、`步骤 1：`、`Step 1:`、`Step 1 -` 这几类，
+/// 后面要有分隔符或空格（`第一次点火`、`Step stone` 不动）；去掉后一个字都不剩时保留原样。
+QString stripStepNumber(const QString &title) {
+    static const QRegularExpression prefix(QStringLiteral(
+        R"(^[ \t]*(?:第[ \t]*(?:[0-9]+|[零一二三四五六七八九十百两]+)[ \t]*步|步骤[ \t]*(?:[0-9]+|[零一二三四五六七八九十百两]+)|[Ss][Tt][Ee][Pp][ \t]*[0-9]+)(?=[ \t：:、,，.．\-—–)）]))"));  // i18n-ignore: 标点不是文案
+    const QRegularExpressionMatch match = prefix.match(title);
+    if (!match.hasMatch()) return title;
+    static const QRegularExpression separators(QStringLiteral(R"(^[ \t：:、,，.．\-—–)）]+)"));  // i18n-ignore: 标点不是文案
+    QString rest = title.mid(match.capturedLength());
+    rest.remove(separators);
+    rest = rest.trimmed();
+    if (rest.isEmpty()) return title;
+    return rest;
+}
+
 /// 逐行去掉记号（结论可以是几行，见 .hpp）。
 QString plainLines(const QString &text) {
     QStringList lines;
@@ -405,7 +420,7 @@ AgentAnswer AgentAnswerSteps::split(const QString &markdown, bool finished) {
             step.imageId = introImage;
             firstStep = false;
         }
-        step.title = plainLine(pieces.at(index).text);
+        step.title = stripStepNumber(plainLine(pieces.at(index).text));
         ++index;
         QStringList bodyLines;
         while (index < pieces.size() && pieces.at(index).kind != kHeading) {

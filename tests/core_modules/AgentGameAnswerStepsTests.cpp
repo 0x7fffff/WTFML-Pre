@@ -477,6 +477,50 @@ void runAgentGameAnswerStepsTests() {
                   "★ 结论：真斜体照旧，旁边的乘法不受影响",
                   summaryOf(QStringLiteral("*别* 用 3*3 的坑。")));
 
+            // 标题开头的步骤序号去掉；不是序号的、去掉后没字的都不动。
+            {
+                const auto titleOf = [](const QString &line) {
+                    const AgentAnswer answer =
+                        AgentAnswerSteps::split(QStringLiteral("开头一句。\n\n### ") + line + QStringLiteral("\n做这一步。\n"),
+                                                /*finished=*/true);
+                    return answer.steps.isEmpty() ? QString() : answer.steps.constFirst().title;
+                };
+                check(titleOf(QStringLiteral("第 1 步：备好村民")) == QStringLiteral("备好村民"),
+                      "标题序号：去掉「第 1 步：」", titleOf(QStringLiteral("第 1 步：备好村民")));
+                check(titleOf(QStringLiteral("第一步、备好村民")) == QStringLiteral("备好村民"),
+                      "标题序号：去掉「第一步、」", titleOf(QStringLiteral("第一步、备好村民")));
+                check(titleOf(QStringLiteral("步骤 1：备好村民")) == QStringLiteral("备好村民"),
+                      "标题序号：去掉「步骤 1：」", titleOf(QStringLiteral("步骤 1：备好村民")));
+                check(titleOf(QStringLiteral("Step 1: Get villagers")) == QStringLiteral("Get villagers"),
+                      "标题序号：去掉「Step 1:」", titleOf(QStringLiteral("Step 1: Get villagers")));
+                check(titleOf(QStringLiteral("Step 1 - Get villagers")) == QStringLiteral("Get villagers"),
+                      "标题序号：去掉「Step 1 -」", titleOf(QStringLiteral("Step 1 - Get villagers")));
+                check(titleOf(QStringLiteral("第一步 备好村民")) == QStringLiteral("备好村民"),
+                      "标题序号：序号后面是空格也去掉", titleOf(QStringLiteral("第一步 备好村民")));
+                check(titleOf(QStringLiteral("**第 2 步：**搭好门框")) == QStringLiteral("搭好门框"),
+                      "标题序号：加了粗体的序号也认", titleOf(QStringLiteral("**第 2 步：**搭好门框")));
+
+                check(titleOf(QStringLiteral("第一次点火")) == QStringLiteral("第一次点火"),
+                      "★ 标题序号：「第一次点火」不许误伤", titleOf(QStringLiteral("第一次点火")));
+                check(titleOf(QStringLiteral("Step stone")) == QStringLiteral("Step stone"),
+                      "★ 标题序号：「Step stone」不许误伤", titleOf(QStringLiteral("Step stone")));
+                check(titleOf(QStringLiteral("第 1 步走上去")) == QStringLiteral("第 1 步走上去"),
+                      "标题序号：序号后面没有分隔符或空格时不动", titleOf(QStringLiteral("第 1 步走上去")));
+                check(titleOf(QStringLiteral("第 1 步：")) == QStringLiteral("第 1 步："),
+                      "★ 标题序号：去掉后没字了保留原样", titleOf(QStringLiteral("第 1 步：")));
+                check(titleOf(QStringLiteral("Step 2:")) == QStringLiteral("Step 2:"),
+                      "★ 标题序号：英文序号去掉后没字也保留原样", titleOf(QStringLiteral("Step 2:")));
+
+                // 结论那一行不跟着去序号（只管标题）。
+                const AgentAnswer summaryKept = AgentAnswerSteps::split(
+                    QStringLiteral("第 1 步：先备好村民。\n\n### 第 1 步：备好村民\n做这一步。\n"),
+                    /*finished=*/true);
+                check(summaryKept.summary == QStringLiteral("第 1 步：先备好村民。") &&
+                          summaryKept.steps.size() == 1 &&
+                          summaryKept.steps.constFirst().title == QStringLiteral("备好村民"),
+                      "标题序号：只动标题，不动结论", summaryKept.summary);
+            }
+
             // 流式写到一半：这一帧的结论照样是纯文字（不等到写完整份才去记号）。
             const AgentAnswer halfway = AgentAnswerSteps::split(marked, /*finished=*/false);
             check(halfway.summary == QStringLiteral("沉重核心不会自然生成，见MC百科。"),
