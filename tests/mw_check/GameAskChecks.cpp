@@ -159,8 +159,8 @@ void checkTileSettles() {
     Anim::setEnabled(false);
 }
 
-/// 正文放不下：写到一半右键本来不可用，只要还能往下滚就可用。
-void checkScrollButton() {
+/// 正文放不下时的右键，和卡片底的深浅。
+void checkCardFace() {
     GameAskOverlay overlay;
     overlay.setBounds(QRect(0, 0, 854, 480));
     GameAskView view;
@@ -174,13 +174,27 @@ void checkScrollButton() {
     check(!next().isEmpty(), "游戏内提问：写到一半还能往下滚时右键可用");
     for (int i = 0; i < 20 && overlay.scrollBody(1); ++i) {}
     check(next().isEmpty(), "游戏内提问：滚到头、下一步还没写时右键不可用");
+    QWidget *card = overlay.cardWindow();
+    const auto backing = [&] {  // 左缘中间那一点只有底色
+        const QRect face = overlay.cardRect().translated(-card->pos());
+        const QImage shot = card->grab().toImage();
+        return shot.pixelColor((QPointF(face.left() + 2, face.center().y()) * shot.devicePixelRatio()).toPoint()).alpha();
+    };
+    const int resting = backing();
+    QEnterEvent enter({}, {}, {});
+    QApplication::sendEvent(card, &enter);
+    const int hovered = backing();
+    QEvent leave(QEvent::Leave);
+    QApplication::sendEvent(card, &leave);
+    check(qAbs(resting - 128) <= 2 && qAbs(hovered - 204) <= 2 && backing() == resting,
+          "游戏内提问：卡片底平时五成，鼠标在上面八成，移开退回", QStringLiteral("%1 / %2").arg(resting).arg(hovered));
 }
 
 }  // namespace
 
 void runGameAskChecks(MainWindow &window) {
     checkTileSettles();
-    checkScrollButton();
+    checkCardFace();
     {
         HudWindow fresh;
         const int inset = fresh.brandRect().x() - fresh.geometry().left();
