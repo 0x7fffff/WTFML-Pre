@@ -46,6 +46,8 @@ int gamePercent();
 void setGamePercent(int percent);
 /// 按着 Ctrl 滚轮：一格改一档，返回真（事件已经用掉）。没按 Ctrl 返回假。
 bool zoomGame(QWheelEvent *event);
+/// 鼠标现在看不看得见。玩家按 Esc 回到游戏时，游戏把鼠标收走，我们的窗口不一定收得到「离开」，要问系统。
+bool mouseVisible();
 
 class Watch : public QObject {
     Q_OBJECT

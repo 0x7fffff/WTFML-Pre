@@ -21,6 +21,7 @@
 #include "controllers/GameAskController.hpp"
 #include "settings/LauncherSettings.hpp"
 
+#include <QCursor>
 #include <QLabel>
 #include <QLineEdit>
 #include <QSettings>
@@ -335,6 +336,191 @@ void checkNotClipped() {
     Anim::setEnabled(false);
 }
 
+/// 整张红、绿色从上到下 0 到 255 的图：在卡片里找得到它在哪、露出了哪几段。
+QImage testPicture(const QSize &size) {
+    QImage image(size, QImage::Format_RGB32);
+    for (int y = 0; y < size.height(); ++y) {
+        const QRgb row = qRgb(255, 255 * y / std::max(1, size.height() - 1), 0);
+        std::fill_n(reinterpret_cast<QRgb *>(image.scanLine(y)), size.width(), row);
+    }
+    return image;
+}
+
+/// 教程图片：摆多大、文字动不动、按键怎么滚、点开和收起。
+void checkPicture() {
+    using Button = GameAskOverlay::Button;
+    GameAskOverlay overlay;
+    overlay.setBounds(k2K);
+    overlay.setTileRatio({0.0, 0.0});  // 下面够高
+    GameAskView view;
+    view.card = true;
+    view.page = 1;
+    view.pages = 3;
+    view.title = QStringLiteral("放活塞和侦测器");
+    view.body = QStringLiteral("在甘蔗后面放一个方块，方块上放活塞，活塞朝向甘蔗。").repeated(2);
+    overlay.setView(view);
+    overlay.setShown(true);
+    QWidget *card = overlay.cardWindow(), *big = overlay.pictureWindow();
+    const auto shot = [&] { return card->grab(overlay.cardRect().translated(-card->pos())).toImage(); };
+    // 图占的那一块（卡片里的坐标）：红色满、蓝色空的只有它。
+    const auto area = [&] {
+        const QImage image = shot();
+        QRect box;
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x) {
+                const QColor c = image.pixelColor(x, y);
+                if (c.alpha() > 200 && c.red() > 240 && c.blue() < 20) box |= QRect(x, y, 1, 1);
+            }
+        return box;
+    };
+    const auto put = [&](const QSize &size) {
+        view.picture = size.isEmpty() ? QImage() : testPicture(size);
+        view.pictureSite = size.isEmpty() ? QString() : QStringLiteral("example.com");
+        overlay.setView(view);
+        return area();
+    };
+
+    const QRect bare = overlay.cardRect();
+    const QImage before = shot();
+    const QRect wide = put({1080, 550});
+    check(wide.size() == QSize(466, 237) && wide.left() == 17, "游戏内图片：横图占满正文宽", rectText(wide));
+    const QRect grown = overlay.cardRect();
+    const int above = bare.height() - 50;  // 按钮以上
+    check(grown.topLeft() == bare.topLeft() && grown.height() > bare.height() + 237 &&
+              shot().copy(0, 0, bare.width(), above) == before.copy(0, 0, bare.width(), above),
+          "游戏内图片：图到了，上面的字一个像素都不动，卡片往下长", rectText(grown));
+    const QRect square = put({800, 800});
+    check(square.size() == QSize(300, 300) && square.left() == 17, "游戏内图片：方图最高 300，靠左", rectText(square));
+    const QRect tall = put({400, 1000});
+    check(tall.size() == QSize(120, 300) && tall.left() == 17, "游戏内图片：竖图按高缩", rectText(tall));
+    const QRect little = put({320, 200});
+    check(little.size() == QSize(320, 200) && overlay.buttonRect(Button::Picture).isEmpty(),
+          "游戏内图片：小图不放大，也不能点", rectText(little));
+    put({});
+    check(overlay.cardRect() == bare && shot() == before, "游戏内图片：没有图和原来一模一样");
+
+    // 下面不够高：先缩小一点，字不动
+    const int limit = qRound(1440 * 0.62);
+    overlay.setTileCenter({44, limit - grown.height() + 40 + 24});  // 差 40 才放得下原大小
+    const QRect low = overlay.cardRect();
+    const QRect squeezed = put({1080, 550});
+    check(squeezed.width() < 466 && squeezed.width() >= 326 && overlay.cardRect().top() == low.top() && !overlay.scrollBody(1),
+          "游戏内图片：下面不够高时图缩小一点，字不动，也不用滚", rectText(squeezed));
+    overlay.setTileRatio({0.0, 0.60});
+    const QRect lifted = area();
+    check(lifted.width() == 466 && !overlay.scrollBody(1), "游戏内图片：再低就整张往上让，图照原大小", rectText(lifted));
+
+    // 跟着大小走
+    overlay.setTileRatio({0.0, 0.0});
+    for (const auto &[percent, width] : {std::pair{80, 373}, std::pair{150, 699}}) {
+        HudScale::setGamePercent(percent);
+        const QRect scaled = area();
+        check(qAbs(scaled.width() - width) <= 1 && qAbs(scaled.height() - width * 550 / 1080) <= 1,
+              "游戏内图片：玩家调大小，图跟着缩放", QStringLiteral("%1% %2").arg(percent).arg(rectText(scaled)));
+    }
+    HudScale::setGamePercent(100);
+    overlay.setTileRatio(GameAskOverlay::defaultTileRatio());
+
+    // 小窗：先滚到图，滚到头才翻；比可见区还高的图每一段都露得出来
+    const QRect small(700, 300, 854, 480);
+    overlay.setBounds(small);
+    check(!overlay.buttonRect(Button::Next).isEmpty() && overlay.scrollBody(1), "游戏内图片：小窗里放不下，按键先滚");
+    while (overlay.scrollBody(1)) {}
+    const QRect reached = area();
+    check(reached.height() >= reached.width() * 550 / 1080 - 1 && !overlay.scrollBody(1), "游戏内图片：滚到头看得到整张图，再按才翻步",
+          rectText(reached));
+    put({500, 1000});
+    while (overlay.scrollBody(-1)) {}
+    QList<int> seen;
+    do {
+        const QImage image = shot();
+        const QRect box = area();
+        for (int y = box.top(); y <= box.bottom(); ++y) seen.append(image.pixelColor(box.center().x(), y).green());
+    } while (overlay.scrollBody(1));
+    std::sort(seen.begin(), seen.end());
+    int gap = seen.isEmpty() ? 255 : std::max(seen.constFirst(), 255 - seen.constLast());
+    for (int i = 1; i < seen.size(); ++i) gap = std::max(gap, seen.at(i) - seen.at(i - 1));
+    check(gap <= 8, "游戏内图片：比可见区还高的图，滚着看得全", QString::number(gap));
+
+    // ---- 点开 ----
+    overlay.setBounds(k2K);
+    put({1080, 550});
+    const auto center = [&] { return overlay.buttonRect(Button::Picture).center(); };
+    int sent = 0;
+    QObject::connect(&overlay, &GameAskOverlay::buttonClicked, &overlay, [&] { ++sent; });
+    const auto open = [&] {
+        QCursor::setPos(center());
+        pause(20);
+        click(card, center());
+        return big->isVisible();
+    };
+    check(open() && big->size() == QSize(1080, 550) && (big->geometry().center() - k2K.center()).manhattanLength() <= 1 && sent == 0,
+          "游戏内图片：点一下在画面正中放大，不超过原图", rectText(big->geometry()));
+    check(card->cursor().shape() == Qt::PointingHandCursor, "游戏内图片：能点的图上是手形");
+    check(big->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus) && big->windowFlags().testFlag(Qt::WindowTransparentForInput) &&
+              big->testAttribute(Qt::WA_ShowWithoutActivating),
+          "游戏内图片：大图不拿焦点，鼠标穿得过去");
+    check(overlay.windows().constLast() == big, "游戏内图片：大图也在要抬到游戏上面的窗口里");
+    pause(250);
+    check(big->isVisible(), "游戏内图片：鼠标停在小图上，大图一直在");
+    click(card, center());
+    check(!big->isVisible(), "游戏内图片：再点一下收起");
+
+    const GameAskView shown = view;
+    const auto closes = [&](const char *how, const std::function<void()> &act) {
+        const bool opened = open();
+        QMouseEvent over(QEvent::MouseMove, QPointF(center() - card->pos()), center(), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(card, &over);
+        act();
+        pause(20);
+        check(opened && !big->isVisible(), how);
+        overlay.setBounds(k2K);
+        overlay.setShown(true);
+        overlay.setView(shown);
+    };
+    closes("游戏内图片：鼠标离开小图就收", [&] {
+        const QPointF at = overlay.cardRect().center() - card->pos(), off(at.x(), overlay.cardRect().top() - card->y() + 4);
+        QMouseEvent move(QEvent::MouseMove, off, card->mapToGlobal(off), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(card, &move);
+    });
+    closes("游戏内图片：鼠标离开卡片就收", [&] {
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(card, &leave);
+    });
+    closes("游戏内图片：翻步就收", [&] { GameAskView next = shown; next.page = 2; next.title = QStringLiteral("下一步"); overlay.setView(next); });
+    closes("游戏内图片：卡片收起就收", [&] { GameAskView line; line.line = QStringLiteral("2 / 3"); overlay.setView(line); });
+    closes("游戏内图片：图换掉就收", [&] { GameAskView other = shown; other.picture = testPicture({1080, 550}); overlay.setView(other); });
+    closes("游戏内图片：图没了就收", [&] { GameAskView none = shown; none.picture = QImage(); overlay.setView(none); });
+    closes("游戏内图片：游戏离开前台就收", [&] { overlay.setShown(false); });
+    closes("游戏内图片：窗口大小变了就收", [&] { overlay.setBounds(QRect(0, 0, 1920, 1080)); });
+    {
+        // 游戏把鼠标收走时不发「离开」：把这类事件拦掉，只剩自己看
+        struct Deaf final : QObject {
+            bool eventFilter(QObject *, QEvent *event) override {
+                return event->type() == QEvent::Leave || event->type() == QEvent::MouseMove;
+            }
+        } deaf;
+        const bool opened = open();
+        card->installEventFilter(&deaf);
+        QCursor::setPos(k2K.center());
+        check(opened && waitUntil([&] { return !big->isVisible(); }, 1000), "游戏内图片：收不到「离开」时也自己收");
+        card->removeEventFilter(&deaf);
+    }
+    overlay.setBounds(small);
+    while (overlay.scrollBody(1)) {}
+    check(open() && big->width() == int(854 * 0.7) && small.contains(big->geometry()), "游戏内图片：大图不超过画面的 70%",
+          rectText(big->geometry()));
+    overlay.scrollBody(-1);
+    check(!big->isVisible(), "游戏内图片：滚动就收");
+    overlay.setTileCenter({200, 300});
+    check(open() && (big->geometry().center() - small.center()).manhattanLength() <= 1, "游戏内图片：小方在画面外，大图仍在画面正中",
+          rectText(big->geometry()));
+    put({500, 260});
+    check(overlay.buttonRect(Button::Picture).isEmpty() && !big->isVisible() && card->cursor().shape() == Qt::ArrowCursor,
+          "游戏内图片：原图不到显示宽度的 1.25 倍，不能点，不变手形");
+    QCursor::setPos(0, 0);
+}
+
 }  // namespace
 
 void runGameAskChecks(MainWindow &window) {
@@ -343,6 +529,7 @@ void runGameAskChecks(MainWindow &window) {
     checkCardFace();
     checkPlacing();
     checkNotClipped();
+    checkPicture();
     {
         HudWindow fresh;
         const int inset = fresh.brandRect().x() - fresh.geometry().left();

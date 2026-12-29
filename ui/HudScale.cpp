@@ -87,6 +87,18 @@ bool zoomGame(QWheelEvent *event) {
     return true;
 }
 
+bool mouseVisible() {
+#ifdef Q_OS_WIN
+    if (QGuiApplication::platformName() == QLatin1String("windows")) {
+        CURSORINFO info{};
+        info.cbSize = sizeof info;
+        // 游戏收鼠标有两种做法：藏起来，或者把指针设成空的。
+        return !GetCursorInfo(&info) || ((info.flags & CURSOR_SHOWING) != 0 && info.hCursor != nullptr);
+    }
+#endif
+    return true;
+}
+
 Watch *watch() {
     static Watch *const instance = [] {
         auto *made = new Watch;

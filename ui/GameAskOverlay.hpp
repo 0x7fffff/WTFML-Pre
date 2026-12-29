@@ -9,7 +9,8 @@
  *   摆的时候保证整块留在某块屏幕里（`HudScale::roomFor()`）。
  * - **卡片**：平时没有底，只有文字和图标，带投影（鼠标移上去垫深底），一次一步。旁边只有一行字时是同一块面收短。
  *   窗口取卡片能占到的整条区域，面在里面变形；没画到的像素点得穿。
- * - 两块窗口都不接受焦点、显示时不激活：全屏的游戏一失去焦点就会最小化。
+ * - **教程图片**：在卡片里跟着文字滚，点一下在游戏画面正中放大（另一块鼠标穿得过去的窗口），鼠标离开小图就收。
+ * - 几块窗口都不接受焦点、显示时不激活：全屏的游戏一失去焦点就会最小化。
  *
  * 坐标全是 Qt 逻辑像素；`setBounds()` 给的是游戏画面（客户区）。大小按 `scale()` 缩放：
  * 游戏所在屏幕的系数 × 玩家定的百分比（`HudScale`），和游戏窗口多大无关；窗口窄到放不下时只收窄卡片。
@@ -73,12 +74,13 @@ struct GameAskView {
 
 class GameAskTile;
 class GameAskCard;
+class GameAskPicture;
 
 class GameAskOverlay : public QObject {
     Q_OBJECT
 
 public:
-    enum class Button { None, Prev, Next, Line };
+    enum class Button { None, Prev, Next, Line, Picture };
 
     explicit GameAskOverlay(QObject *parent = nullptr);
     ~GameAskOverlay() override;
@@ -121,6 +123,8 @@ public:
     QRect buttonRect(Button button) const;
     QWidget *tileWindow() const;
     QWidget *cardWindow() const;
+    /// 点开的大图。
+    QWidget *pictureWindow() const;
     /// 正在显示的窗口，从下到上（被游戏盖住时按这个顺序重新抬上来）。
     QList<QWidget *> windows() const;
     /// 动画跳到第 @p t（0..1）刻，只给样张用。
@@ -131,6 +135,7 @@ signals:
     void tileClicked();
     /// 拖完松手：新的比例位置。
     void tileMoved(const QPointF &ratio);
+    /// 图片不发：放大在这里自己做。
     void buttonClicked(GameAskOverlay::Button button);
 
 private:
@@ -139,12 +144,16 @@ private:
     /// 重算 `scale()`；真变了返回真。
     bool rescale();
     void relayout();
+    /// 这一步的图放大后多大：不超过画面的 70%，不超过原图像素。没有图是空的。
+    QSize zoomSize() const;
+    void zoom(bool open);
 
     QRect m_bounds;
     qreal m_scale = 1.0;
     QPointF m_ratio = defaultTileRatio();
     GameAskView m_view;
     bool m_shown = false;
+    std::unique_ptr<GameAskPicture> m_picture;
     std::unique_ptr<GameAskTile> m_tile;
     std::unique_ptr<GameAskCard> m_card;
     std::unique_ptr<QWidget> m_morph;

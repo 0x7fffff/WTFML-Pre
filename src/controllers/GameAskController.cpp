@@ -115,6 +115,7 @@ GameAskController::GameAskController(AgentController *agent, GameBridge *bridge,
                 openDialog();
             }
             break;
+        case GameAskOverlay::Button::Picture:
         case GameAskOverlay::Button::None: break;
         }
     });
