@@ -175,6 +175,16 @@ void checkCardFace() {
     for (int i = 0; i < 20 && overlay.scrollBody(1); ++i) {}
     check(next().isEmpty(), "游戏内提问：滚到头、下一步还没写时右键不可用");
     QWidget *card = overlay.cardWindow();
+    // 描边：黑 75%（191）叠在投影上。只有两层投影时字外面到不了 180；有描边时字边上是 191 以上。
+    const QImage still = card->grab().toImage();
+    int rim = 0;
+    for (int y = 0; y < still.height(); ++y) {
+        for (int x = 0; x < still.width(); ++x) {
+            const QColor c = still.pixelColor(x, y);
+            if (c.alpha() >= 180 && c.value() <= 40) ++rim;
+        }
+    }
+    check(rim >= 500, "游戏内提问：平时没有底，字外面有一圈黑描边", QString::number(rim));
     const auto backing = [&] {  // 左缘中间那一点只有底色
         const QRect face = overlay.cardRect().translated(-card->pos());
         const QImage shot = card->grab().toImage();
@@ -186,8 +196,9 @@ void checkCardFace() {
     const int hovered = backing();
     QEvent leave(QEvent::Leave);
     QApplication::sendEvent(card, &leave);
-    check(qAbs(resting - 128) <= 2 && qAbs(hovered - 204) <= 2 && backing() == resting,
-          "游戏内提问：卡片底平时五成，鼠标在上面八成，移开退回", QStringLiteral("%1 / %2").arg(resting).arg(hovered));
+    check(resting > 0 && resting <= 3 && qAbs(hovered - 153) <= 2 && backing() == resting,
+          "游戏内提问：卡片底平时看不见但收得到鼠标，鼠标在上面六成，移开退回",
+          QStringLiteral("%1 / %2").arg(resting).arg(hovered));
 }
 
 }  // namespace
