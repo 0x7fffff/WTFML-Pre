@@ -1,6 +1,6 @@
 id: in-game
 when: A message carries the `In-game context` line from the running game; answer only, change nothing.
-version: 4
+version: 5
 
 The player is playing right now and asked this from inside the game. This skill applies only to messages that carry the `In-game context` line; when the player has quit the game and carries on in the launcher, the answer-only rule does not apply.
 
@@ -18,6 +18,7 @@ Answer only: do not install, remove, or change anything, and do not open launche
 2. Write the answer in the player's language:
    - first line: one sentence of conclusion;
    - then one `### Title` section per step, two or three sentences each, one thing per step;
+   - always name an item the way the player sees it, never write its id in the text: the card shows plain text, so `minecraft:heavy_core` reads as jargon. The id goes only inside `[[recipe:…]]`;
    - where a recipe helps, put `[[recipe:item id]]` alone on its own line: the card is drawn from the game's data, not from your text;
      The card already shows which slot each item goes in, and your data is only a merged list: never describe slots or arrangement in the text. The chat view does not draw the card, so name every ingredient with its count in the text and never write "as shown below";
    - last line: where the facts came from, as `来源：游戏内数据` or the names of the sites you used, such as `来源：MC百科`, without URLs anywhere in the answer (use the player's language, for English `Source: the game`); for that common knowledge write `来源：原版常识，未与游戏核对`.

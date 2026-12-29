@@ -273,6 +273,16 @@ void MainWindow::setupGameAsk() {
         const LauncherManager::GameSession game = m_launcherManager->session(sessionId);
         m_gameAsk->gameStarted(sessionId, game.processId, game.versionId);
     });
+    // 这一局在游戏里问的是哪条对话：记进会话账（`agentConversation` 一栏，明文），重开启动器
+    // 接回这一局之后接着用同一条。一次游戏里换过对话也照样记最新的那一条。
+    connect(m_agentController, &AgentController::gameSessionMapped, this,
+            [this](const QString &gameSessionKey, const QString &conversationId) {
+                bool ok = false;
+                const int sessionId = gameSessionKey.toInt(&ok);
+                if (ok && sessionId > 0) {
+                    m_launcherManager->rememberAgentConversation(sessionId, conversationId);
+                }
+            });
     // 重开启动器后接回来的会话（#510）：切游戏目录时再接的那几份也走这一条。
     connect(m_launcherManager, &LauncherManager::adoptedSessionRestored, this,
             [this](int sessionId) { restoreGameAsk(sessionId); });
@@ -296,6 +306,12 @@ void MainWindow::restoreGameAsk(int sessionId) {
     // 恢复成功：这一局和刚启动的那一局走同一条路（小方、步骤卡片、翻页、`/wtf` 照常）。
     const LauncherManager::GameSession game = m_launcherManager->session(sessionId);
     m_gameAsk->gameStarted(sessionId, game.processId, game.versionId);
+    // 这一局上次问的是哪条对话也在账上（`agentConversation`）：还给智能体，接着问就落在同一条里。
+    // 那条对话已经删了、归档了、打不开时不用在这里判 —— 下一次提问自己另起一条并记回来。
+    if (m_agentController != nullptr) {
+        m_agentController->rememberGameSession(GameBridge::sessionKey(sessionId),
+                                               m_launcherManager->adoptedAgentConversation(sessionId));
+    }
 }
 
 void MainWindow::showHud() {

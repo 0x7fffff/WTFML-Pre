@@ -97,16 +97,15 @@ QString AgentController::sendFromGame(const QString &gameSessionKey, const QStri
         usable = usable && m_session.meta.id == mapped;
     }
     if (!usable) {
-        const QString previous = m_session.meta.id;
         if (!ensureBlankSession(/*resetHud=*/false)) {
             return QCoreApplication::translate("AgentController", "无法新建会话，请稍后再试。");
         }
         updateHeader();
         refreshSessions();
-        if (!previous.isEmpty() && previous != m_session.meta.id) {
-            emit hudNotice(QCoreApplication::translate("AgentController", "已新建会话。"));
-        }
+        // 这里不再发「已新建会话。」：游戏里那一问的对话框底部会一直挂着它，和答案无关。
         m_gameSessions.insert(gameSessionKey, m_session.meta.id);
+        // 会话账上那一栏跟着换：重开启动器之后这一局接着用同一条对话。
+        emit gameSessionMapped(gameSessionKey, m_session.meta.id);
     }
     // 锁到这一次游戏的实例（与文件缺失转发同一个写法）。
     lockInstanceForHandoff(findInstance(instanceId, false));
@@ -121,6 +120,13 @@ QString AgentController::sendFromGame(const QString &gameSessionKey, const QStri
 }
 
 void AgentController::forgetGameSession(const QString &gameSessionKey) { m_gameSessions.remove(gameSessionKey); }
+
+void AgentController::rememberGameSession(const QString &gameSessionKey, const QString &conversationId) {
+    if (gameSessionKey.isEmpty() || conversationId.isEmpty()) return;
+    // 这个 id 就是从会话账上读出来的（`MainWindow::restoreGameAsk()` 递进来的），装回去就完事：
+    // **不发 `gameSessionMapped`** —— 那会让主窗口把它原样再写一遍盘。
+    m_gameSessions.insert(gameSessionKey, conversationId);
+}
 
 void AgentController::onSend(const QString &text,
                              const QList<AgentView::PendingAttachment> &attachments) {
