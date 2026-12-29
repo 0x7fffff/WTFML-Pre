@@ -128,15 +128,16 @@ bool GameBridge::restoreSession(const QString &sessionId, const QMap<QString, QS
     const QString portText = environment.value(QString::fromLatin1(kPortVariable)).trimmed();
     const QString tokenText = environment.value(QString::fromLatin1(kTokenVariable)).trimmed();
     bool portOk = false;
-    const uint port = portText.toUInt(&portOk);
+    // NOTE: 不要叫 `port` —— 那会盖住成员函数 `port()`，而下面要拿它比"现在听的是哪个端口"。
+    const uint recordedPort = portText.toUInt(&portOk);
     const QByteArray token = tokenText.toLatin1();
     // 表里缺项、端口不在 1..65535、令牌空或长到不像一条令牌：当这一局没有可恢复的桥。
     // NOTE: 日志里**不许出现** portText / tokenText 以外的环境内容，值一律不打。
-    if (!portOk || port == 0 || port > 65535 || token.isEmpty() || token.size() > 256) {
+    if (!portOk || recordedPort == 0 || recordedPort > 65535 || token.isEmpty() || token.size() > 256) {
         qWarning() << "game bridge: cannot restore session" << sessionId << "(no usable port/token)";
         return false;
     }
-    const quint16 wanted = quint16(port);
+    const quint16 wanted = quint16(recordedPort);
     if (port() != wanted) {
         // 端口对不上：只有「一个槽位都没有」时才换端口。接回来之后新启动的游戏也用这一个端口，
         // 所以一次只监听一个端口，不为接回来的那几份再开监听。

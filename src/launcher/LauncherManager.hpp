@@ -427,7 +427,8 @@ private:
         qint64 recordCreatedAtMs = 0;
         /// 接回来的会话：当初启动那一趟带的环境变量，从账上那条记录解出来的（见
         /// `adoptedEnvironment()`）。自己起的会话这里是空的。**有令牌，不许进日志。**
-        QMap<QString, QString> adoptedEnvironment;
+        /// NOTE: 不叫 `adoptedEnvironment` —— 那和上面那个查询接口同名，读起来分不清是哪个。
+        QMap<QString, QString> sessionEnvironment;
     };
 
     /// 按某份会话**实际使用的**输出编码解码它的 stdout/stderr。

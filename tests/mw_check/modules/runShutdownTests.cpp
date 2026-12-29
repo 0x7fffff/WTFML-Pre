@@ -546,6 +546,7 @@ void runShutdownTests() {
                 QFile ledger(AppPaths::gameSessionRecordsPath());
                 const QString text = ledger.open(QIODevice::ReadOnly)
                     ? QString::fromUtf8(ledger.readAll()) : QString();
+                ledger.close();
                 check(text.contains(QStringLiteral("\"environment\"")) && !text.contains(recordedToken) &&
                           !text.contains(QStringLiteral("WTFML_BRIDGE")),
                       "★ T43.7 会话账上有环境变量那一栏（密文），原文里搜不到明文令牌与变量名",

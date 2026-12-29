@@ -2074,8 +2074,8 @@ int LauncherManager::adoptRecordedSessions() {
         entry.recordCreatedAtMs = record.createdAtMs;
         // 当初带模组启动的那几份把环境表（桥接端口 + 令牌）解出来放回这一份会话上：界面层
         // 收到 `adoptedSessionRestored` 之后交给 `GameBridge::restoreSession()`。
-        entry.adoptedEnvironment = unprotectEnvironment(record.environment);
-        if (!entry.adoptedEnvironment.isEmpty()) {
+        entry.sessionEnvironment = unprotectEnvironment(record.environment);
+        if (!entry.sessionEnvironment.isEmpty()) {
             restored.append(sessionId);
         }
         m_sessions.insert(sessionId, entry);
@@ -2103,7 +2103,7 @@ int LauncherManager::adoptRecordedSessions() {
 
 QMap<QString, QString> LauncherManager::adoptedEnvironment(int sessionId) const {
     const auto it = m_sessions.constFind(sessionId);
-    return it == m_sessions.constEnd() ? QMap<QString, QString>() : it->adoptedEnvironment;
+    return it == m_sessions.constEnd() ? QMap<QString, QString>() : it->sessionEnvironment;
 }
 
 bool LauncherManager::commandDeclaresUtf8Output(const QStringList &arguments) {

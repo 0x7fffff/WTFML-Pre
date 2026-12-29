@@ -61,7 +61,7 @@ void MainWindow::onGameFinished(int sessionId, int exitCode, QProcess::ExitStatu
 
 void MainWindow::onAdoptedSessionFinished(int sessionId, const QString &displayName, int exitCode) {
     // 游戏内提问（#204）：接回来的那一局结束了也一样 —— 令牌作废、模组的连接断开（小方随之
-    // 收起）。恢复过的那一份在桥上有槽位；没恢复过的（旧账、开关关着）这两句是空操作。
+    // 收起）。恢复过的那一份在桥上有槽位；没恢复过的（旧账、开关关着）这三句是空操作。
     if (m_gameBridge != nullptr) m_gameBridge->endSession(GameBridge::sessionKey(sessionId));
     // 这一趟游戏结束：「哪次游戏用哪条对话」的对应关系作废（对话本身留着）。
     if (m_agentController != nullptr) m_agentController->forgetGameSession(GameBridge::sessionKey(sessionId));
