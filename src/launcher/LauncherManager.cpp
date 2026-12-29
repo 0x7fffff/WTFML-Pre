@@ -2125,6 +2125,13 @@ QString LauncherManager::adoptedAgentConversation(int sessionId) const {
     return it == m_sessions.constEnd() ? QString() : it->agentConversation;
 }
 
+QList<qint64> LauncherManager::recordedStartTimes() const {
+    QList<qint64> times;
+    for (const SessionRecord &record : loadSessionRecords()) {
+        if (record.startedAtMs > 0) times.append(record.startedAtMs);
+    }
+    return times;
+}
 
 bool LauncherManager::rememberAgentConversation(int sessionId, const QString &conversationId) {
     const auto known = m_sessions.find(sessionId);

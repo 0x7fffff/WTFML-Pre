@@ -922,6 +922,230 @@ void runShutdownTests() {
         }
     }
 
+    // ---------- ⑩ 启动器关着的时候退出的那一局：账上不再一直写「游玩中」（B5）----------
+    //
+    // 「上一次启动」那本账只有启动器在场时收得到结局。启动游戏之后关掉启动器是件常事：游戏自己
+    // 在外面退掉，那一条会一直写着 `Running`（主页那张卡就一直写「游玩中」）。启动时收一次：
+    // 账上写着「还在跑」、可**会话账**里已经没有它了 ⇒ 改成 `Unknown`（已结束，当时启动器没开着，
+    // 没看到结局；时长照旧未知，不编）。
+    //
+    // 这一段同时验 B3 的**真进程**那一条：接回来的那一局自己按 0xC0000005（Minecraft 挂掉时那种
+    // 系统级退出码，转成 int 是负数）退出，账上要记 `Crash` —— 负数不许再被当成「读不到」。
+    {
+        EffectiveJavaSettings holderSettings;
+        holderSettings.javaPath = QCoreApplication::applicationFilePath();
+        const QString sentinel = root.path() + QStringLiteral("/t43-10-exit-sentinel");
+        QFile::remove(sentinel);
+        const QString otherFolder = root.path() + QStringLiteral("/t43-10-other-game-dir");
+        QDir().mkpath(otherFolder);
+        const auto findRecord = [](LaunchHistoryController *history, qint64 at) {
+            const QList<LaunchHistory::Record> records =
+                history != nullptr ? history->records() : QList<LaunchHistory::Record>();
+            for (const LaunchHistory::Record &record : records) {
+                if (record.startedAt.toMSecsSinceEpoch() == at) return record;
+            }
+            return LaunchHistory::Record();
+        };
+        // 账上某一格（按进程号找那条记录）；找不到回空串。
+        const auto ledgerField = [](qint64 pid, const QString &key) -> QString {
+            QFile file(AppPaths::gameSessionRecordsPath());
+            if (!file.open(QIODevice::ReadOnly)) return QString();
+            const QJsonObject json = QJsonDocument::fromJson(file.readAll()).object();
+            for (const QJsonValue &value : json.value(QStringLiteral("records")).toArray()) {
+                const QJsonObject record = value.toObject();
+                if (record.value(QStringLiteral("processId")).toInteger() == pid) {
+                    return record.value(key).toString();
+                }
+            }
+            return QString();
+        };
+        const QString crashExitCode = QString::number(static_cast<int>(0xC0000005u));
+        qint64 crashPid = 0;
+        qint64 deadPid = 0;
+        qint64 otherDirPid = 0;
+        qint64 tCrash = 0;
+        qint64 tDead = 0;
+        qint64 tOther = 0;
+        // 账上那两条"旧的还在跑"：没有会话账记录，启动器一进来就该被收掉。
+        const qint64 tOldA =
+            QDateTime::fromString(QStringLiteral("2026-01-02T03:04:05.006"), Qt::ISODateWithMs)
+                .toMSecsSinceEpoch();
+        const qint64 tOldB = tOldA + 60000;
+        QList<qint64> writtenTimes;
+        {
+            MainWindow w;
+            w.show();
+            QApplication::processEvents();
+            LauncherManager *manager = w.findChild<LauncherManager *>();
+            LaunchHistoryController *history = w.findChild<LaunchHistoryController *>();
+            check(manager != nullptr && history != nullptr,
+                  "T43.10 前提：会话账（LauncherManager）与「上一次启动」那本账都在主窗口上");
+            if (manager != nullptr && history != nullptr) {
+                const int sCrash = manager->startGame(
+                    QStringList{QStringLiteral("session-holder"), QStringLiteral("exit"), crashExitCode,
+                                sentinel},
+                    holderSettings, idV, QStringLiteral("1.98.1 一会儿要崩的那一局"));
+                const int sDead = manager->startGame(
+                    QStringList{QStringLiteral("session-holder")}, holderSettings, idV,
+                    QStringLiteral("1.98.1 一会儿要没了的那一局"));
+                const int sOther = manager->startGame(
+                    QStringList{QStringLiteral("session-holder")}, holderSettings, idV,
+                    QStringLiteral("1.98.1 别的目录那一局"));
+                pumpUntil([manager] { return manager->runningGames().size() == 3; }, 8000);
+                crashPid = manager->session(sCrash).processId;
+                tCrash = manager->session(sCrash).startedAtMs;
+                deadPid = manager->session(sDead).processId;
+                tDead = manager->session(sDead).startedAtMs;
+                otherDirPid = manager->session(sOther).processId;
+                tOther = manager->session(sOther).startedAtMs;
+                check(sCrash > 0 && sDead > 0 && sOther > 0 && crashPid > 0 && deadPid > 0 &&
+                          otherDirPid > 0 && tCrash > 0 && tDead > 0 && tOther > 0,
+                      "T43.10 前提：三份替身进程都起来了",
+                      QStringLiteral("PID %1 / %2 / %3").arg(crashPid).arg(deadPid).arg(otherDirPid));
+                // 启动那一刻各自往「上一次启动」记一条（`Running`），外加两条早年的陈旧记录。
+                history->recordStart(idV, QStringLiteral("1.98.1 一会儿要崩的那一局"),
+                                     QStringLiteral("offline:acct"), QuickPlay::Target(), tCrash);
+                history->recordStart(idV, QStringLiteral("1.98.1 一会儿要没了的那一局"),
+                                     QStringLiteral("offline:acct"), QuickPlay::Target(), tDead);
+                history->recordStart(idV, QStringLiteral("1.98.1 别的目录那一局"),
+                                     QStringLiteral("offline:acct"), QuickPlay::Target(), tOther);
+                history->recordStart(idV, QStringLiteral("早先没关掉的那一局"),
+                                     QStringLiteral("offline:acct"), QuickPlay::Target(), tOldA);
+                history->recordStart(idV, QStringLiteral("更早没关掉的那一局"),
+                                     QStringLiteral("offline:acct"), QuickPlay::Target(), tOldB);
+                writtenTimes = {tCrash, tDead, tOther, tOldA, tOldB};
+                check(findRecord(history, tCrash).result == LaunchHistory::Result::Running &&
+                          findRecord(history, tOldA).result == LaunchHistory::Result::Running,
+                      "T43.10 前提：这一次写下的几条都写着「还在跑」");
+                // 第三份改成"别的游戏目录起的"：重开之后它留在账上、但不接回当前会话表。
+                {
+                    QFile ledger(AppPaths::gameSessionRecordsPath());
+                    QJsonObject json;
+                    if (ledger.open(QIODevice::ReadOnly)) {
+                        json = QJsonDocument::fromJson(ledger.readAll()).object();
+                        ledger.close();
+                    }
+                    QJsonArray records = json.value(QStringLiteral("records")).toArray();
+                    for (int i = 0; i < records.size(); ++i) {
+                        QJsonObject record = records.at(i).toObject();
+                        if (record.value(QStringLiteral("processId")).toInteger() == otherDirPid) {
+                            record.insert(QStringLiteral("gameDir"), otherFolder);
+                            records.replace(i, record);
+                        }
+                    }
+                    json.insert(QStringLiteral("records"), records);
+                    if (ledger.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                        ledger.write(QJsonDocument(json).toJson(QJsonDocument::Indented));
+                        ledger.close();
+                    }
+                    check(ledgerField(otherDirPid, QStringLiteral("gameDir")) == otherFolder,
+                          "T43.10 前提：第三份的账上那一格改成了别的游戏目录",
+                          ledgerField(otherDirPid, QStringLiteral("gameDir")));
+                }
+                g_modalTitle.clear();
+                answerNextPrompt(0);
+                w.close();
+                QApplication::processEvents();
+                check(!w.isVisible() && g_modalTitle == QStringLiteral("仍有程序正在运行"),
+                      "T43.10 关窗照旧先问一句「仍有程序正在运行」", g_modalTitle);
+            }
+        }
+        check(crashPid > 0 && processAlive(crashPid) && otherDirPid > 0 && processAlive(otherDirPid),
+              "T43.10 关掉启动器之后那两份还在跑");
+        // 中间那一份在启动器关着的时候没了（"游戏自己在外面退掉"）。
+        killProcess(deadPid);
+        pumpUntil([deadPid] { return !processAlive(deadPid); }, 5000);
+        check(deadPid > 0 && !processAlive(deadPid), "T43.10 前提：中间那一份在启动器关着时退出了");
+
+        // 重开启动器：该收的收成 Unknown，还活着的那两份照旧「游玩中」。
+        {
+            MainWindow w;
+            w.show();
+            QApplication::processEvents();
+            LauncherManager *manager = w.findChild<LauncherManager *>();
+            LaunchHistoryController *history = w.findChild<LaunchHistoryController *>();
+            const QList<LauncherManager::GameSession> games =
+                manager != nullptr ? manager->runningGames() : QList<LauncherManager::GameSession>();
+            check(games.size() == 1 && games.constFirst().adopted &&
+                      games.constFirst().processId == crashPid,
+                  "T43.10 只接回当前游戏目录里还在跑的那一份（别的目录那一份留着等切过去）",
+                  QStringLiteral("在跑 %1 份").arg(games.size()));
+            const QList<qint64> alive = manager != nullptr ? manager->recordedStartTimes()
+                                                           : QList<qint64>();
+            check(alive.contains(tCrash) && alive.contains(tOther) && !alive.contains(tDead) &&
+                      !alive.contains(tOldA),
+                  "★ T43.10 名单取**会话账**：还活着的两份都在里面（含别的目录那一份），"
+                  "没了的那一份与旧记录不在",
+                  QStringLiteral("%1 条").arg(alive.size()));
+
+            check(findRecord(history, tCrash).result == LaunchHistory::Result::Running,
+                  "★ T43.10 B5：游戏还在跑，重开之后账上那条仍是 Running",
+                  QString::number(static_cast<int>(findRecord(history, tCrash).result)));
+            check(findRecord(history, tOther).result == LaunchHistory::Result::Running,
+                  "★ T43.10 B5：别的游戏目录起的那一份还活着 ⇒ 不误判成已结束",
+                  QString::number(static_cast<int>(findRecord(history, tOther).result)));
+            const LaunchHistory::Record dead = findRecord(history, tDead);
+            check(dead.isValid() && dead.result == LaunchHistory::Result::Unknown,
+                  "★ T43.10 B5：进程已经没了的那一条改成 Unknown（不再写「游玩中」）",
+                  QString::number(static_cast<int>(dead.result)));
+            check(LaunchHistory::resultNote(dead).isEmpty() && dead.durationSeconds < 0 &&
+                      LaunchHistory::durationText(dead.durationSeconds).isEmpty(),
+                  "★ T43.10 B5：Unknown 那一档不写「游玩中」，时长保持未知（不编）",
+                  LaunchHistory::resultNote(dead));
+            check(findRecord(history, tOldA).result == LaunchHistory::Result::Unknown &&
+                      findRecord(history, tOldB).result == LaunchHistory::Result::Unknown,
+                  "★ T43.10 B5：账上旧的那几条「还在跑」一次全收",
+                  QStringLiteral("%1 / %2")
+                      .arg(static_cast<int>(findRecord(history, tOldA).result))
+                      .arg(static_cast<int>(findRecord(history, tOldB).result)));
+
+            // 真进程那一条（B3）：接回来的那一局自己按 0xC0000005 退出。
+            {
+                QFile sentinelFile(sentinel);
+                check(sentinelFile.open(QIODevice::WriteOnly), "T43.10 前提：放哨兵文件");
+                sentinelFile.write("exit");
+                sentinelFile.close();
+            }
+            const bool exited = pumpUntil(
+                [&] { return findRecord(history, tCrash).result != LaunchHistory::Result::Running; },
+                20000);
+            const LaunchHistory::Record crashed = findRecord(history, tCrash);
+            check(exited && crashed.result == LaunchHistory::Result::Crash &&
+                      crashed.exitCode == static_cast<int>(0xC0000005u),
+                  "★ T43.10 B3：接回来的那一局按 0xC0000005 自己退出 ⇒ 账上记 Crash"
+                  "（负的退出码不再当「读不到」）",
+                  QStringLiteral("结局 %1 / 退出码 %2")
+                      .arg(static_cast<int>(crashed.result))
+                      .arg(crashed.exitCode));
+            check(crashed.durationSeconds >= 0, "T43.10 B3：真进程那一笔照样带着时长",
+                  QString::number(crashed.durationSeconds));
+            // 这一扇窗里一份会话都不剩了（别的目录那一份不在这份会话表里）：关窗直接关掉。
+            g_modalTitle.clear();
+            w.close();
+            QApplication::processEvents();
+            check(!w.isVisible() && g_modalTitle.isEmpty(),
+                  "T43.10 那一局退出后关窗直接关掉，不弹「仍有程序正在运行」",
+                  g_modalTitle.isEmpty() ? QStringLiteral("没有弹") : g_modalTitle);
+        }
+        for (const qint64 pid : {crashPid, deadPid, otherDirPid}) {
+            killProcess(pid);
+            pumpUntil([pid] { return !processAlive(pid); }, 5000);
+        }
+        check(!processAlive(crashPid) && !processAlive(deadPid) && !processAlive(otherDirPid),
+              "T43.10 三份替身进程收拾干净了");
+        QFile::remove(sentinel);
+        QFile::remove(AppPaths::gameSessionRecordsPath());
+        // 「上一次启动」那本只把我们写下的那几条拿掉（别处一个字都不动）。
+        {
+            QList<LaunchHistory::Record> kept;
+            for (const LaunchHistory::Record &record :
+                 LaunchHistory::load(LaunchHistory::historyPath())) {
+                if (!writtenTimes.contains(record.startedAt.toMSecsSinceEpoch())) kept.append(record);
+            }
+            LaunchHistory::save(LaunchHistory::historyPath(), kept);
+        }
+    }
+
     restoreSettings();
     check(AppPaths::minecraftDir() == originalDir, "T43.9 数据根目录换回来了");
 }

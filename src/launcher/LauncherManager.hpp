@@ -360,6 +360,18 @@ public:
      */
     bool rememberAgentConversation(int sessionId, const QString &conversationId);
 
+    /**
+     * @brief 会话账上**还认的**那些记录各自的启动时刻（Unix 毫秒，按账上的顺序）。
+     *
+     * 账上「上一次启动」那本要拿它分辨哪些 `Running` 是真的还在跑：游戏在启动器关着的时候
+     * 退出，会话账上那一条会被 `adoptRecordedSessions()` 当场清掉，这里就不再列出它。
+     *
+     * NOTE: 返回的是**账上所有游戏目录**的记录，不是 `runningGames()` —— 别的游戏目录起的那几份
+     * 还活着也不进会话表，只看会话表会把它们误判成"已经结束"。所以这一步要在
+     * `adoptRecordedSessions()` **之后**叫（它顺手把对不上的记录从账上删掉了）。
+     */
+    QList<qint64> recordedStartTimes() const;
+
 
     /**
      * @brief 从最终命令行判断游戏进程的输出是不是 UTF-8。
