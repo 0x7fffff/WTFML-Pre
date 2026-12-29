@@ -302,6 +302,10 @@ set(PROJECT_SOURCES
     ${REPO_ROOT}/src/agent/AgentWebTransport.hpp
     ${REPO_ROOT}/src/agent/QtAgentWebTransport.cpp
     ${REPO_ROOT}/src/agent/QtAgentWebTransport.hpp
+    ${REPO_ROOT}/src/agent/AgentWebGet.cpp
+    ${REPO_ROOT}/src/agent/AgentWebGet.hpp
+    ${REPO_ROOT}/src/agent/AgentWebPictures.cpp
+    ${REPO_ROOT}/src/agent/AgentWebPictures.hpp
     ${REPO_ROOT}/src/agent/AgentWebTools.cpp
     ${REPO_ROOT}/src/agent/AgentWebTools.hpp
     ${REPO_ROOT}/src/agent/AgentCommandTools.cpp

@@ -161,6 +161,7 @@
   "AgentMcpClientTests.cpp": "agent",
   "AgentWebPolicyTests.cpp": "agent",
   "AgentWebToolsTests.cpp": "agent",
+  "AgentWebPicturesTests.cpp": "agent",
   "AgentWebSearchTests.cpp": "agent",
   "AgentCommandToolsTests.cpp": "agent",
   "AgentPerformanceTests.cpp": "agent",

@@ -11,11 +11,13 @@
 #include "agent/AgentSecretStore.hpp"
 #include "agent/AgentSettings.hpp"
 #include "agent/AgentWebTools.hpp"
+#include "agent/AgentWebPictures.hpp"
 #include "agent/QtAgentWebTransport.hpp"
 #include "net/HttpClient.hpp"
 #include "net/LauncherProxyFactory.hpp"
 
 #include <QEventLoop>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -89,6 +91,7 @@ public:
     QStringList unresolvable;
     bool proxied = false;
     bool hold = false;
+    int delayMs = 0;
     int aborts = 0;
     QList<AgentHttpRequest> requests;
     QList<std::pair<AgentHttpRequest, ResponseCallback>> held;
@@ -109,7 +112,12 @@ public:
             held.append({request, done});
             return;
         }
-        done(respond ? respond(request) : reply(500, {}));
+        const AgentHttpResponse response = respond ? respond(request) : reply(500, {});
+        if (delayMs > 0) {
+            QTimer::singleShot(delayMs, [done, response] { done(response); });
+            return;
+        }
+        done(response);
     }
     void abortAll() override {
         ++aborts;
@@ -158,15 +166,26 @@ struct Bench {
                           {QStringLiteral("goal"), goal}};
         return tools.invoke(call);
     }
-    AgentToolResult fetch(const QStringList &urls) {
+    AgentToolResult fetch(const QStringList &urls, bool images = false) {
         Agent::ToolCall call;
         call.id = QStringLiteral("call");
         call.name = QStringLiteral("web_fetch");
         call.arguments = {{QStringLiteral("urls"), QJsonArray::fromStringList(urls)}};
+        if (images) call.arguments.insert(QStringLiteral("images"), true);
         return tools.invoke(call);
     }
     AgentToolResult last() const { return delivered.isEmpty() ? AgentToolResult{} : delivered.constLast(); }
 };
+
+QByteArray picturePng(int width = 320, int height = 180) {
+    QImage image(width, height, QImage::Format_ARGB32);
+    image.fill(QColor(0x33, 0x66, 0x99));
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return bytes;
+}
 
 QJsonArray items(const AgentToolResult &result) {
     return result.data.value(QStringLiteral("items")).toArray();
@@ -181,8 +200,7 @@ bool asks(const AgentToolResult &result) {
     return result.status == AgentToolResult::Status::ApprovalRequired;
 }
 
-Agent::Message toolMessage(const QString &tool, bool ok, const QJsonObject &data) {
-    Agent::Message message;
+Agent::Message toolMessage(const QString &tool, bool ok, const QJsonObject &data) {    Agent::Message message;
     message.role = Agent::Role::Tool;
     message.toolName = tool;
     message.content = QString::fromUtf8(
@@ -909,6 +927,365 @@ void testTransport() {
           HttpClient::networkErrorReason(int(QNetworkReply::HostNotFoundError)));
 }
 
+QJsonObject pageRow(const AgentToolResult &result, int index = 0) {
+    const QJsonArray rows = pages(result);
+    return index >= 0 && index < rows.size() ? rows.at(index).toObject() : QJsonObject{};
+}
+
+QJsonArray imagesOf(const AgentToolResult &result, int index) {
+    return pageRow(result, index).value(QStringLiteral("images")).toArray();
+}
+
+QString pictureIdOf(const QString &url) {
+    return QString::fromLatin1(
+        QCryptographicHash::hash(url.toUtf8(), QCryptographicHash::Sha1).toHex().left(6));
+}
+
+/// `web.fetch` 的 `images`：不带时照旧、带着取 HTML 与试取、限时与取消、审批三档。
+void testFetchPictures() {
+    const QString page = QStringLiteral("https://site.example/guide");
+    const QString imageUrl = QStringLiteral("https://img.example/pic.png");
+    const QByteArray png = picturePng();
+    const QString html = QStringLiteral(
+        "<div>step words here</div><img src=\"%1\" width=\"320\" height=\"180\">").arg(imageUrl);
+    const auto textReply = [](const AgentHttpRequest &request) {
+        return request.url.host() == kExa || request.url.host() == kParallel
+                   ? sse(exaPage(QStringLiteral("https://site.example/guide"), QStringLiteral("正文")))
+                   : reply(200, QByteArrayLiteral("正文"));
+    };
+    const auto pictureReply = [&html, &png](const AgentHttpRequest &request) {
+        if (request.url.path() == QStringLiteral("/pic.png")) return reply(200, png, QStringLiteral("image/png"));
+        return reply(200, html.toUtf8(), QStringLiteral("text/html; charset=utf-8"));
+    };
+    {
+        // 不带 images：请求数和结果跟以前一样，另接的挑图一条请求也不发。
+        Bench bench(Mode::Full);
+        FakeTransport picsTransport;
+        AgentWebPictures pictures(&picsTransport);
+        bench.tools.setPictures(&pictures);
+        bench.transport.respond = textReply;
+        picsTransport.respond = pictureReply;
+        bench.fetch({page});
+        check(bench.delivered.size() == 1 && bench.last().status == AgentToolResult::Status::Ok &&
+                  pages(bench.last()).size() == 1 &&
+                  !pageRow(bench.last()).contains(QStringLiteral("images")),
+              "web.fetch：不带 images 时结果照旧没有 images");
+        check(bench.transport.requests.size() == 1 && picsTransport.requests.isEmpty(),
+              "web.fetch：不带 images 时不多发任何请求");
+    }
+    {
+        // 没接挑图：images 当作没写（确认卡仍是旧说明，结果没有 images）。
+        Bench bench(Mode::Ask);
+        bench.playerSays(page);
+        bench.transport.respond = textReply;
+        const AgentToolResult card = bench.fetch({page}, true);
+        const QString reason = card.approval.value(QStringLiteral("egress")).toObject()
+                                   .value(QStringLiteral("reason"))
+                                   .toString();
+        check(asks(card) && reason == QStringLiteral("网址将发送至 Exa、Parallel；读取失败时由本机直接访问。"),
+              "web.fetch：没接挑图时 images 当作没写", reason);
+        bench.tools.resolveApproval(approvalId(card), true);
+        check(bench.last().status == AgentToolResult::Status::Ok &&
+                  !pageRow(bench.last()).contains(QStringLiteral("images")),
+              "web.fetch：没接挑图时不列图");
+    }
+    {
+        // 完全访问档：带 images 直接取；结果只有编号和说明，不出现图片网址。
+        Bench bench(Mode::Full);
+        FakeTransport picsTransport;
+        AgentWebPictures pictures(&picsTransport);
+        bench.tools.setPictures(&pictures);
+        bench.transport.respond = textReply;
+        picsTransport.respond = pictureReply;
+        const AgentToolResult started = bench.fetch({page}, true);
+        check(started.status == AgentToolResult::Status::Pending && bench.delivered.size() == 1 &&
+                  bench.last().status == AgentToolResult::Status::Ok,
+              "web.fetch：带 images 取到图后交结果", bench.last().summary);
+        const QJsonArray images = imagesOf(bench.last(), 0);
+        check(images.size() == 1 &&
+                  images.at(0).toString().startsWith(pictureIdOf(imageUrl) + QStringLiteral(" | ")),
+              "web.fetch：结果的 images 是「编号 | 说明」",
+              images.isEmpty() ? QString() : images.at(0).toString());
+        check(!QJsonDocument(bench.last().data).toJson().contains("img.example"),
+              "web.fetch：结果里不出现图片网址");
+        check(picsTransport.requests.size() == 2 &&
+                  picsTransport.requests.constFirst().timeoutMs <= 5000 &&
+                  picsTransport.requests.constFirst().timeoutMs > 0,
+              "web.fetch：带 images 时另发 HTML 与试取，限时不超过 5 秒",
+              QString::number(picsTransport.requests.size()));
+    }
+    {
+        // 正文先到会等图片，HTML 与试取都到齐才交付。
+        Bench bench(Mode::Full);
+        FakeTransport picsTransport;
+        AgentWebPictures pictures(&picsTransport);
+        bench.tools.setPictures(&pictures);
+        bench.transport.respond = textReply;
+        picsTransport.respond = pictureReply;
+        picsTransport.hold = true;
+        bench.fetch({page}, true);
+        check(bench.delivered.isEmpty() && picsTransport.held.size() == 1 &&
+                  picsTransport.requests.size() == 1,
+              "web.fetch：正文先到会等图片");
+        {
+            const auto entry = picsTransport.held.takeFirst();
+            entry.second(picsTransport.respond(entry.first));
+        }
+        check(bench.delivered.isEmpty() && picsTransport.held.size() == 1 &&
+                  picsTransport.requests.size() == 2,
+              "web.fetch：HTML 回来后再试取第一张，仍等");
+        {
+            const auto entry = picsTransport.held.takeFirst();
+            entry.second(picsTransport.respond(entry.first));
+        }
+        check(bench.delivered.size() == 1 && imagesOf(bench.last(), 0).size() == 1,
+              "web.fetch：正文与图片都到齐才交付一次");
+    }
+    {
+        // HTML 超时：照样交正文，这一页没有 images。
+        Bench bench(Mode::Full);
+        FakeTransport picsTransport;
+        AgentWebPictures pictures(&picsTransport);
+        bench.tools.setPictures(&pictures);
+        bench.transport.respond = textReply;
+        picsTransport.respond = [](const AgentHttpRequest &) {
+            AgentHttpResponse response;
+            response.ok = false;
+            response.error = QStringLiteral("请求超时或已取消。");
+            return response;
+        };
+        bench.fetch({page}, true);
+        check(bench.delivered.size() == 1 && bench.last().status == AgentToolResult::Status::Ok &&
+                  pages(bench.last()).size() == 1 &&
+                  !pageRow(bench.last()).contains(QStringLiteral("images")),
+              "web.fetch：HTML 超时照样交正文");
+        check(picsTransport.requests.size() == 1 &&
+                  picsTransport.requests.constFirst().timeoutMs <= 5000,
+              "web.fetch：取 HTML 这一路总共不超过 5 秒");
+    }
+    {
+        // 取 HTML 与试取共用 5 秒，不是每个请求各 5 秒。
+        Bench bench(Mode::Full);
+        FakeTransport picsTransport;
+        picsTransport.delayMs = 60;
+        AgentWebPictures pictures(&picsTransport);
+        bench.tools.setPictures(&pictures);
+        bench.transport.respond = textReply;
+        picsTransport.respond = pictureReply;
+        bench.fetch({page}, true);
+        QElapsedTimer clock;
+        clock.start();
+        while (bench.delivered.isEmpty() && clock.elapsed() < 3000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+            QThread::msleep(1);
+        }
+        int htmlTimeout = 0;
+        int probeTimeout = 0;
+        for (const AgentHttpRequest &request : picsTransport.requests) {
+            if (request.url.path() == QStringLiteral("/pic.png")) probeTimeout = request.timeoutMs;
+            else htmlTimeout = request.timeoutMs;
+        }
+        check(bench.delivered.size() == 1 && htmlTimeout <= 5000 && htmlTimeout > 4000 &&
+                  probeTimeout < 5000 && probeTimeout <= htmlTimeout,
+              "web.fetch：取 HTML 与试取合计限时 5 秒",
+              QStringLiteral("HTML %1 ms，试取 %2 ms").arg(htmlTimeout).arg(probeTimeout));
+    }
+    {
+        // 第一张试取拿不到（返回网页）：整页不列图，正文照交。
+        Bench bench(Mode::Full);
+        FakeTransport picsTransport;
+        picsTransport.respond = [&html](const AgentHttpRequest &request) {
+            if (request.url.path() == QStringLiteral("/guide"))
+                return reply(200, html.toUtf8(), QStringLiteral("text/html; charset=utf-8"));
+            return reply(200, QByteArrayLiteral("<html>verify browser</html>"), QStringLiteral("text/html"));
+        };
+        AgentWebPictures pictures(&picsTransport);
+        bench.tools.setPictures(&pictures);
+        bench.transport.respond = textReply;
+        bench.fetch({page}, true);
+        check(bench.delivered.size() == 1 && bench.last().status == AgentToolResult::Status::Ok &&
+                  !pageRow(bench.last()).contains(QStringLiteral("images")) &&
+                  picsTransport.requests.size() == 2,
+              "web.fetch：第一张取不到图的站整页不列图");
+    }
+    {
+        // 一次调用合计最多 40 张（16 + 16 + 8）。
+        AgentSettings::setWebSearchProvider(QStringLiteral("searxng"));
+        AgentSettings::setWebSearchEndpoint(QStringLiteral("https://searx.example.com"));
+        QStringList urls;
+        QHash<QString, QString> pagesByPath;
+        for (int p = 0; p < 3; ++p) {
+            const QString url = QStringLiteral("https://site.example/p%1").arg(p);
+            urls.append(url);
+            QString pageHtml = QStringLiteral("<div>step words here</div>");
+            for (int i = 0; i < 16; ++i) {
+                pageHtml += QStringLiteral("<img src=\"https://img.example/p%1-%2.png\" width=\"320\" height=\"180\">")
+                                .arg(p)
+                                .arg(i);
+            }
+            pagesByPath.insert(QStringLiteral("/p%1").arg(p), pageHtml);
+        }
+        FakeTransport picsTransport;
+        picsTransport.respond = [&png, &pagesByPath](const AgentHttpRequest &request) {
+            if (request.url.path().endsWith(QStringLiteral(".png"))) return reply(200, png);
+            return reply(200, pagesByPath.value(request.url.path()).toUtf8(),
+                         QStringLiteral("text/html; charset=utf-8"));
+        };
+        AgentWebPictures pictures(&picsTransport);
+        Bench bench(Mode::Full);
+        bench.tools.setPictures(&pictures);
+        bench.transport.respond = [](const AgentHttpRequest &) { return reply(200, QByteArrayLiteral("正文")); };
+        bench.fetch(urls, true);
+        const QJsonArray rows = pages(bench.last());
+        int total = 0;
+        for (const QJsonValue &row : rows) {
+            total += int(row.toObject().value(QStringLiteral("images")).toArray().size());
+        }
+        check(bench.last().status == AgentToolResult::Status::Ok && rows.size() == 3 &&
+                  imagesOf(bench.last(), 0).size() == 16 && imagesOf(bench.last(), 1).size() == 16 &&
+                  imagesOf(bench.last(), 2).size() == 8 && total == 40,
+              "web.fetch：每页最多 16 张、一次调用合计最多 40 张", QString::number(total));
+        AgentSettings::setWebSearchEndpoint(QString());
+        QSettings().remove(AgentSettings::webSearchProviderKey());
+    }
+    {
+        // 逐项确认档：带 images 的确认卡说明、批准之前不取 HTML、批准后取图。
+        Bench bench(Mode::Ask);
+        bench.playerSays(page);
+        FakeTransport picsTransport;
+        picsTransport.respond = pictureReply;
+        AgentWebPictures pictures(&picsTransport);
+        bench.tools.setPictures(&pictures);
+        bench.transport.respond = textReply;
+        const AgentToolResult card = bench.fetch({page}, true);
+        const QString reason = card.approval.value(QStringLiteral("egress")).toObject()
+                                   .value(QStringLiteral("reason"))
+                                   .toString();
+        check(asks(card) &&
+                  reason == QStringLiteral("网址将发送至 Exa、Parallel，并由本机直接访问以获取图片。"),
+              "web.fetch：带 images 的确认卡按方案写", reason);
+        check(picsTransport.requests.isEmpty(), "web.fetch：没批准的网址不取 HTML");
+        const AgentToolResult after = bench.tools.resolveApproval(approvalId(card), true);
+        check(after.status == AgentToolResult::Status::Pending && bench.delivered.size() == 1 &&
+                  imagesOf(bench.last(), 0).size() == 1 && picsTransport.requests.size() == 2,
+              "web.fetch：批准后才取 HTML 与试取");
+    }
+    {
+        // 自动审批档：出现过的网址照常取图；没出现过的、被拒的网址不取 HTML。
+        Bench bench(Mode::Auto);
+        bench.playerSays(page);
+        FakeTransport picsTransport;
+        picsTransport.respond = pictureReply;
+        AgentWebPictures pictures(&picsTransport);
+        bench.tools.setPictures(&pictures);
+        bench.transport.respond = textReply;
+        const AgentToolResult result = bench.fetch({page}, true);
+        check(!asks(result) && bench.delivered.size() == 1 &&
+                  bench.last().status == AgentToolResult::Status::Ok &&
+                  imagesOf(bench.last(), 0).size() == 1,
+              "web.fetch：自动审批档出现过的网址照常取图");
+        picsTransport.requests.clear();
+        const AgentToolResult unseen = bench.fetch({QStringLiteral("https://evil.example/x")}, true);
+        check(!asks(unseen) && unseen.status == AgentToolResult::Status::Error &&
+                  picsTransport.requests.isEmpty(),
+              "web.fetch：自动审批档没出现过的网址不取 HTML", unseen.summary);
+        const AgentToolResult blocked = bench.fetch({QStringLiteral("http://192.168.1.1/x")}, true);
+        check(blocked.status == AgentToolResult::Status::Blocked && picsTransport.requests.isEmpty(),
+              "web.fetch：被拒的网址不取 HTML");
+    }
+    {
+        // 完全访问档与严格外发：严格外发照样逐次确认，说明是带图那句。
+        Bench bench(Mode::Full);
+        bench.context.strictEgress = true;
+        bench.playerSays(page);
+        FakeTransport picsTransport;
+        picsTransport.respond = pictureReply;
+        AgentWebPictures pictures(&picsTransport);
+        bench.tools.setPictures(&pictures);
+        bench.transport.respond = textReply;
+        const AgentToolResult card = bench.fetch({page}, true);
+        const QString reason = card.approval.value(QStringLiteral("egress")).toObject()
+                                   .value(QStringLiteral("reason"))
+                                   .toString();
+        check(asks(card) &&
+                  reason == QStringLiteral("网址将发送至 Exa、Parallel，并由本机直接访问以获取图片。"),
+              "web.fetch：严格外发下带 images 也逐次确认", reason);
+        check(picsTransport.requests.isEmpty(), "web.fetch：严格外发下批准前不取 HTML");
+    }
+    {
+        // 没有可用搜索服务时，确认卡还是那句「由本机直接访问网页。」，不换成带图的说明。
+        AgentSettings::setWebSearchProvider(QStringLiteral("brave"));
+        const QString secretId = AgentSettings::webSearchSecretId(QStringLiteral("brave"));
+        AgentSecretStore::write(secretId, QStringLiteral("test-key-0123456789"));
+        Bench bench(Mode::Ask);
+        bench.playerSays(page);
+        FakeTransport picsTransport;
+        picsTransport.respond = pictureReply;
+        AgentWebPictures pictures(&picsTransport);
+        bench.tools.setPictures(&pictures);
+        bench.transport.respond = textReply;
+        const AgentToolResult card = bench.fetch({page}, true);
+        const QString reason = card.approval.value(QStringLiteral("egress")).toObject()
+                                   .value(QStringLiteral("reason"))
+                                   .toString();
+        check(asks(card) && reason == QStringLiteral("由本机直接访问网页。"),
+              "web.fetch：没有可用搜索服务时确认卡说明不变", reason);
+        AgentSecretStore::clear(secretId);
+        QSettings().remove(AgentSettings::webSearchProviderKey());
+    }
+    {
+        // 取消：不掐图片那条传输，HTML 之后不再发下一跳，也不再试取。
+        Bench bench(Mode::Full);
+        FakeTransport picsTransport;
+        picsTransport.hold = true;
+        picsTransport.respond = pictureReply;
+        AgentWebPictures pictures(&picsTransport);
+        bench.tools.setPictures(&pictures);
+        bench.transport.respond = textReply;
+        bench.fetch({page}, true);
+        check(bench.delivered.isEmpty() && picsTransport.requests.size() == 1,
+              "web.fetch：取 HTML 的请求在途");
+        bench.tools.cancelPending();
+        check(bench.delivered.size() == 1 &&
+                  bench.last().error.kind == Agent::ErrorKind::Cancelled &&
+                  bench.transport.aborts == 1 && picsTransport.aborts == 0,
+              "web.fetch：取消只掐自己的传输，不掐图片传输");
+        {
+            const auto entry = picsTransport.held.takeFirst();
+            entry.second(redirectTo(QStringLiteral("/next")));
+        }
+        check(picsTransport.requests.size() == 1 && picsTransport.held.isEmpty(),
+              "web.fetch：取消后 HTML 不再发下一跳，也不再试取");
+    }
+    {
+        // 取消时试取正在途：也不再跟重定向。
+        Bench bench(Mode::Full);
+        FakeTransport picsTransport;
+        picsTransport.hold = true;
+        picsTransport.respond = pictureReply;
+        AgentWebPictures pictures(&picsTransport);
+        bench.tools.setPictures(&pictures);
+        bench.transport.respond = textReply;
+        bench.fetch({page}, true);
+        {
+            const auto entry = picsTransport.held.takeFirst();
+            entry.second(picsTransport.respond(entry.first));
+        }
+        check(bench.delivered.isEmpty() && picsTransport.requests.size() == 2 &&
+                  picsTransport.held.size() == 1,
+              "web.fetch：HTML 回来后试取第一张在途");
+        bench.tools.cancelPending();
+        {
+            const auto entry = picsTransport.held.takeFirst();
+            entry.second(redirectTo(QStringLiteral("/next.png")));
+        }
+        check(picsTransport.requests.size() == 2 && picsTransport.held.isEmpty(),
+              "web.fetch：取消后试取不再发下一跳");
+    }
+    AgentSettings::setWebSearchEndpoint(QString());
+    QSettings().remove(AgentSettings::webSearchProviderKey());
+}
+
 }  // namespace
 
 void runAgentWebToolsTests() {
@@ -928,6 +1305,7 @@ void runAgentWebToolsTests() {
     testUrlSeen();
     testCancel();
     testTransport();
+    testFetchPictures();
 
     app->setProperty("wtfml.testAgentDisableCredentialManager", credentials);
 }

@@ -9,8 +9,11 @@
 #include "AgentRedaction.hpp"
 #include "AgentSecretStore.hpp"
 #include "AgentSettings.hpp"
+#include "AgentWebGet.hpp"
+#include "AgentWebPictures.hpp"
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
@@ -26,6 +29,12 @@ constexpr int kMaxItems = 10;
 constexpr int kMaxItemChars = 1200;
 constexpr int kMaxPageChars = 8000;
 constexpr int kMaxPagesChars = 24000;
+constexpr int kMaxPicturesPerPage = 16;
+constexpr int kMaxPicturesPerCall = 40;
+constexpr int kMaxPictureChars = 300;
+constexpr int kPictureBudgetMs = 5000;
+const char kDirectAccept[] =
+    "text/html,application/xhtml+xml,text/plain,application/json;q=0.8,*/*;q=0.1";
 
 QJsonObject stringField(int maxLength, const QString &description = QString()) {
     QJsonObject field{{QStringLiteral("type"), QStringLiteral("string")},
@@ -78,24 +87,6 @@ QString urlKey(QUrl url) {
     url.setFragment(QString());
     if (url.path().isEmpty()) url.setPath(QStringLiteral("/"));
     return url.toString(QUrl::FullyEncoded);
-}
-
-/// Minecraft Wiki 的正文等授权，授权后删掉这一条。
-bool isWithheldSite(const QUrl &url) {
-    const QString host = url.host().toLower();
-    return host == QLatin1String("minecraft.wiki") || host.endsWith(QLatin1String(".minecraft.wiki"));
-}
-
-/// 这个网址能不能读。每一跳重定向都要重新过一遍。
-AgentToolResult pageProblem(const QUrl &url) {
-    if (isWithheldSite(url)) {
-        return errorResult(Agent::ErrorKind::ToolError,
-                           QCoreApplication::translate(
-                               "AgentWebTools", "该站暂不读取正文，请使用搜索结果中的摘要。"));
-    }
-    const AgentWebPolicy::UrlCheck check = AgentWebPolicy::validatePublicUrl(url);
-    if (!check.ok) return errorResult(Agent::ErrorKind::EgressBlocked, check.problem);
-    return {};
 }
 
 /// 「自动审批」档下没出现过的网址：不问玩家也不读，记成这一个网址读取失败。
@@ -153,8 +144,11 @@ void put(QJsonObject *object, const QString &key, const QString &value) {
 }  // namespace
 
 AgentWebTools::AgentWebTools(AgentWebTransport *transport, ContextProvider provider,
-                             QObject *parent)
-    : QObject(parent), m_transport(transport), m_provider(std::move(provider)) {}
+                             QObject *parent, AgentWebPictures *pictures)
+    : QObject(parent),
+      m_transport(transport),
+      m_pictures(pictures),
+      m_provider(std::move(provider)) {}
 
 void AgentWebTools::setTransport(AgentWebTransport *transport) {
     m_transport = transport;
@@ -186,7 +180,12 @@ QList<AgentToolSpec> AgentWebTools::specs() {
                        listField(5, 2048, QStringLiteral("Public http/https pages, read in parallel."))},
                       {QStringLiteral("goal"),
                        stringField(400, QStringLiteral("What to look for; returns only the matching "
-                                                       "passages where supported."))}})});
+                                                       "passages where supported."))},
+                      {QStringLiteral("images"),
+                       QJsonObject{{QStringLiteral("type"), QStringLiteral("boolean")},
+                                   {QStringLiteral("description"),
+                                    QStringLiteral("Also list the pictures on each page. Only for "
+                                                   "in-game answers.")}}}})});
     return list;
 }
 
@@ -331,6 +330,8 @@ AgentToolResult AgentWebTools::invoke(const Agent::ToolCall &call) {
     // 搜索词和目的都要发给第三方：先遮凭据，审批卡上显示的就是实际发出的内容。
     flight.goal =
         AgentRedaction::redact(call.arguments.value(QStringLiteral("goal")).toString().trimmed()).text;
+    flight.images = !flight.search && m_pictures != nullptr &&
+                    call.arguments.value(QStringLiteral("images")).toBool();
 
     bool unseen = false;
     if (flight.search) {
@@ -355,7 +356,7 @@ AgentToolResult AgentWebTools::invoke(const Agent::ToolCall &call) {
             if (flight.inputs.contains(text)) continue;
             flight.inputs.append(text);
             const int index = int(flight.inputs.size()) - 1;
-            const AgentToolResult refused = pageProblem(url);
+            const AgentToolResult refused = AgentWebGet::pageProblem(url);
             if (!refused.error.isEmpty()) {
                 flight.problems.insert(index, refused);
                 continue;
@@ -398,6 +399,8 @@ AgentToolResult AgentWebTools::invoke(const Agent::ToolCall &call) {
         sentTo = tr("搜索词将发送至 %1。").arg(services);
     } else if (names.isEmpty()) {
         sentTo = tr("由本机直接访问网页。");
+    } else if (flight.images) {
+        sentTo = tr("网址将发送至 %1，并由本机直接访问以获取图片。").arg(services);
     } else {
         sentTo = tr("网址将发送至 %1；读取失败时由本机直接访问。").arg(services);
     }
@@ -451,6 +454,12 @@ AgentToolResult AgentWebTools::resolveSessionApproval(const QString &approvalId)
 AgentToolResult AgentWebTools::start(const Flight &flight) {
     const QString requestId = QStringLiteral("web-%1").arg(m_counter++);
     m_running.insert(requestId, flight);
+    Flight &running = m_running[requestId];
+    if (running.images) {
+        const QList<int> indices = running.todo;
+        running.picturesPending = int(indices.size());
+        for (const int index : indices) fetchPicture(requestId, index);
+    }
     nextService(requestId);
     AgentToolResult result;
     result.status = AgentToolResult::Status::Pending;
@@ -514,11 +523,11 @@ void AgentWebTools::nextService(const QString &requestId) {
     }
     const Flight flight = m_running.value(requestId);
     if (flight.search || flight.todo.isEmpty()) {
-        finish(requestId);
+        textSideDone(requestId);
         return;
     }
     m_running[requestId].outstanding = int(flight.todo.size());
-    for (const int index : flight.todo) fetchDirect(requestId, index, QUrl(flight.inputs.at(index)), 0);
+    for (const int index : flight.todo) fetchDirect(requestId, index, QUrl(flight.inputs.at(index)));
 }
 
 void AgentWebTools::onServiceReply(const QString &requestId, const QString &service,
@@ -551,7 +560,7 @@ void AgentWebTools::onServiceReply(const QString &requestId, const QString &serv
         status = reply.status;
         detail = reply.detail;
         for (const AgentWebSearch::Page &page : reply.pages) {
-            if (page.text.trimmed().isEmpty() || isWithheldSite(QUrl(page.url))) continue;
+            if (page.text.trimmed().isEmpty() || AgentWebGet::isWithheldSite(QUrl(page.url))) continue;
             for (const int index : batch) {
                 const bool same = looseKey(page.url) == looseKey(flight.inputs.at(index));
                 // 只要了一页时，回来的就是它（网址可能因跳转变了样）。
@@ -586,88 +595,83 @@ void AgentWebTools::onServiceReply(const QString &requestId, const QString &serv
     if (--flight.outstanding == 0) nextService(requestId);
 }
 
-void AgentWebTools::fetchDirect(const QString &requestId, int index, const QUrl &url, int redirects) {
-    const AgentToolResult refused = pageProblem(url);
-    if (!refused.error.isEmpty()) {
-        directDone(requestId, index, {}, refused);
-        return;
-    }
-    const bool proxied = m_transport->usesProxy(url);
-    m_transport->resolve(url.host(), [this, requestId, index, url, redirects, proxied](
-                                         bool ok, const QList<QHostAddress> &addresses,
-                                         const QString &error) {
-        if (!m_running.contains(requestId)) return;
-        // 有代理时域名由代理解析，本机解析不出是常事；解析得出就照样要查。
-        if (!ok && !proxied) {
-            // 传输出来的已经是一句完整的话（`找不到服务器（域名解析失败）`），不再套一层前缀。
-            directDone(requestId, index, {}, errorResult(Agent::ErrorKind::Network, error));
-            return;
-        }
-        QString addressProblem;
-        if (ok && !AgentWebPolicy::allAddressesAllowed(addresses, &addressProblem)) {
-            directDone(requestId, index, {},
-                       errorResult(Agent::ErrorKind::EgressBlocked, addressProblem));
-            return;
-        }
-        AgentHttpRequest request;
-        request.followProxy = proxied;
-        request.url = proxied ? url : AgentWebPolicy::pinnedUrl(url, addresses.constFirst());
-        if (!proxied) {
-            request.hostHeader = hostHeaderFor(url);
-            request.peerVerifyName = url.host();
-        }
-        request.headers = {{"Accept", "text/html,application/xhtml+xml,text/plain,"
-                                      "application/json;q=0.8,*/*;q=0.1"}};
-        m_transport->send(request, [this, requestId, index, url,
-                                    redirects](const AgentHttpResponse &response) {
-            onDirectResponse(requestId, index, url, redirects, response);
-        });
-    });
+void AgentWebTools::fetchDirect(const QString &requestId, int index, const QUrl &url) {
+    const auto wanted = [this, requestId] { return m_running.contains(requestId); };
+    agentWebGet(m_transport, url, QByteArray(kDirectAccept), AgentWebPolicy::kTimeoutMs, wanted,
+                [this, requestId, index](const AgentToolResult &problem, const QUrl &finalUrl,
+                                         const AgentHttpResponse &response) {
+                    if (!m_running.contains(requestId)) return;
+                    const auto fail = [this, requestId, index](Agent::ErrorKind kind,
+                                                               const QString &message) {
+                        directDone(requestId, index, {}, errorResult(kind, message));
+                    };
+                    if (!problem.error.isEmpty()) {
+                        directDone(requestId, index, {}, problem);
+                        return;
+                    }
+                    if (!AgentWebPolicy::contentTypeAllowed(response.contentType)) {
+                        fail(Agent::ErrorKind::EgressBlocked,
+                             tr("拒绝解析此 Content-Type：%1").arg(response.contentType));
+                        return;
+                    }
+                    AgentWebSearch::Page page;
+                    page.url = finalUrl.toString(QUrl::FullyEncoded);
+                    page.text = AgentWebPolicy::decodeText(response.body, response.contentType);
+                    page.truncated = response.truncated;
+                    if (response.contentType.contains(QLatin1String("html"), Qt::CaseInsensitive)) {
+                        static const QRegularExpression title(
+                            QStringLiteral("<title[^>]*>(.*?)</title>"),
+                            QRegularExpression::CaseInsensitiveOption |
+                                QRegularExpression::DotMatchesEverythingOption);
+                        page.title =
+                            AgentWebPolicy::htmlToText(title.match(page.text).captured(1)).simplified();
+                        page.text = AgentWebPolicy::htmlToText(page.text);
+                    }
+                    directDone(requestId, index, page);
+                });
 }
 
-void AgentWebTools::onDirectResponse(const QString &requestId, int index, const QUrl &url,
-                                     int redirects, const AgentHttpResponse &response) {
+void AgentWebTools::fetchPicture(const QString &requestId, int index) {
+    if (!m_running.contains(requestId) || m_pictures == nullptr) return;
+    const QUrl url(m_running.value(requestId).inputs.at(index));
+    const auto wanted = [this, requestId] { return m_running.contains(requestId); };
+    QElapsedTimer clock;
+    clock.start();
+    m_pictures->fetchHtml(
+        url, kPictureBudgetMs, wanted,
+        [this, requestId, index, clock, wanted](const QString &html, const QUrl &finalUrl) {
+            if (!m_running.contains(requestId)) return;
+            if (html.isEmpty()) {
+                pictureReady(requestId, index, {});
+                return;
+            }
+            const QUrl page = finalUrl.isValid() ? finalUrl : QUrl(m_running.value(requestId).inputs.at(index));
+            const QStringList ids = m_pictures->list(html, page, kMaxPicturesPerPage);
+            if (ids.isEmpty()) {
+                pictureReady(requestId, index, {});
+                return;
+            }
+            const int remaining = int(kPictureBudgetMs - clock.elapsed());
+            if (remaining <= 0) {
+                pictureReady(requestId, index, {});
+                return;
+            }
+            const QString firstId = ids.constFirst().left(6);
+            m_pictures->probe(
+                firstId, remaining, wanted,
+                [this, requestId, index, ids](bool ok) {
+                    if (!m_running.contains(requestId)) return;
+                    pictureReady(requestId, index, ok ? ids : QStringList{});
+                });
+        });
+}
+
+void AgentWebTools::pictureReady(const QString &requestId, int index, const QStringList &ids) {
     if (!m_running.contains(requestId)) return;
-    const auto fail = [this, &requestId, index](Agent::ErrorKind kind, const QString &message) {
-        directDone(requestId, index, {}, errorResult(kind, message));
-    };
-    if (response.status >= 300 && response.status < 400 && !response.location.isEmpty()) {
-        if (redirects >= AgentWebPolicy::kMaxRedirects) {
-            fail(Agent::ErrorKind::Network,
-                 tr("重定向次数超过上限（%1）。").arg(AgentWebPolicy::kMaxRedirects));
-            return;
-        }
-        QUrl next = url.resolved(QUrl(response.location));
-        next.setFragment(QString());
-        // 每一跳都重新查网址、重新解析、重新校验全部地址，不复用上一跳结果。
-        fetchDirect(requestId, index, next, redirects + 1);
-        return;
-    }
-    if (response.status >= 400) {
-        fail(Agent::ErrorKind::Network, tr("目标返回 HTTP %1。").arg(response.status));
-        return;
-    }
-    if (!response.ok) {
-        fail(Agent::ErrorKind::Network, response.error);
-        return;
-    }
-    if (!AgentWebPolicy::contentTypeAllowed(response.contentType)) {
-        fail(Agent::ErrorKind::EgressBlocked,
-             tr("拒绝解析此 Content-Type：%1").arg(response.contentType));
-        return;
-    }
-    AgentWebSearch::Page page;
-    page.url = url.toString(QUrl::FullyEncoded);
-    page.text = AgentWebPolicy::decodeText(response.body, response.contentType);
-    page.truncated = response.truncated;
-    if (response.contentType.contains(QLatin1String("html"), Qt::CaseInsensitive)) {
-        static const QRegularExpression title(
-            QStringLiteral("<title[^>]*>(.*?)</title>"),
-            QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
-        page.title = AgentWebPolicy::htmlToText(title.match(page.text).captured(1)).simplified();
-        page.text = AgentWebPolicy::htmlToText(page.text);
-    }
-    directDone(requestId, index, page);
+    Flight &flight = m_running[requestId];
+    if (!ids.isEmpty()) flight.pictures.insert(index, ids);
+    if (flight.picturesPending > 0) --flight.picturesPending;
+    if (flight.picturesPending <= 0) maybeFinish(requestId);
 }
 
 void AgentWebTools::directDone(const QString &requestId, int index, const AgentWebSearch::Page &page,
@@ -679,7 +683,20 @@ void AgentWebTools::directDone(const QString &requestId, int index, const AgentW
     } else {
         flight.problems.insert(index, problem);
     }
-    if (--flight.outstanding == 0) finish(requestId);
+    if (--flight.outstanding == 0) textSideDone(requestId);
+}
+
+void AgentWebTools::textSideDone(const QString &requestId) {
+    if (!m_running.contains(requestId)) return;
+    m_running[requestId].textDone = true;
+    maybeFinish(requestId);
+}
+
+void AgentWebTools::maybeFinish(const QString &requestId) {
+    if (!m_running.contains(requestId)) return;
+    const Flight &flight = m_running.value(requestId);
+    if (!flight.textDone || flight.picturesPending > 0) return;
+    finish(requestId);
 }
 
 AgentToolResult AgentWebTools::searchResult(const Flight &flight) const {
@@ -739,7 +756,9 @@ AgentToolResult AgentWebTools::fetchResult(const Flight &flight) const {
     QJsonArray pages;
     int left = int(flight.pages.size());
     int room = kMaxPagesChars;
-    for (const AgentWebSearch::Page &page : flight.pages) {
+    int pictureRoom = kMaxPicturesPerCall;
+    for (auto pageIt = flight.pages.cbegin(); pageIt != flight.pages.cend(); ++pageIt) {
+        const AgentWebSearch::Page &page = pageIt.value();
         bool cut = page.truncated;
         QJsonObject row{{QStringLiteral("url"), page.url}};
         put(&row, QStringLiteral("title"), clip(page.title, 300, &cut));
@@ -749,6 +768,17 @@ AgentToolResult AgentWebTools::fetchResult(const Flight &flight) const {
         room -= int(text.size());
         row.insert(QStringLiteral("text"), text);
         if (cut) row.insert(QStringLiteral("truncated"), true);
+        if (flight.images && pictureRoom > 0) {
+            const QStringList entries = flight.pictures.value(pageIt.key());
+            QJsonArray images;
+            for (const QString &entry : entries) {
+                if (pictureRoom <= 0) break;
+                bool imageCut = false;
+                images.append(clip(entry, kMaxPictureChars, &imageCut));
+                --pictureRoom;
+            }
+            if (!images.isEmpty()) row.insert(QStringLiteral("images"), images);
+        }
         pages.append(row);
     }
     AgentToolResult result;
