@@ -121,6 +121,16 @@ QString describeProcessFailure(QProcess::ProcessError failure, const QString &de
     }
 }
 
+/// 去掉 Windows 的长路径前缀（`\\?\` 与 `\\?\UNC\`）：那是 PowerShell 侧的 IO 写法，
+/// 不该出现在给用户看的路径里（#524 之前只对脚本那一行做，现在脚本还原出来的路径、
+/// 系统原文也要过一遍）。
+QString stripLongPathPrefix(const QString &text) {
+    QString out = text;
+    out.replace(QStringLiteral("\\\\?\\UNC\\"), QStringLiteral("\\\\"), Qt::CaseInsensitive);
+    out.replace(QStringLiteral("\\\\?\\"), QString());
+    return out;
+}
+
 /**
  * @brief 从 PowerShell 的错误输出里挑一句能给用户看的话。
  * @param raw runPowershell() 写进 errorOut 的东西。
@@ -141,16 +151,6 @@ QString describeProcessFailure(QProcess::ProcessError failure, const QString &de
  * `_x000D__x000A_` 那种转义），那种**不解**：解出来是给排查的人看的，不是给用户
  * 看的；那种形态只说明脚本自己就没跑起来，弹给用户的框里说不了。
  */
-/// 去掉 Windows 的长路径前缀（`\\?\` 与 `\\?\UNC\`）：那是 PowerShell 侧的 IO 写法，
-/// 不该出现在给用户看的路径里（#524 之前只对脚本那一行做，现在脚本还原出来的路径、
-/// 系统原文也要过一遍）。
-QString stripLongPathPrefix(const QString &text) {
-    QString out = text;
-    out.replace(QStringLiteral("\\\\?\\UNC\\"), QStringLiteral("\\\\"), Qt::CaseInsensitive);
-    out.replace(QStringLiteral("\\\\?\\"), QString());
-    return out;
-}
-
 QString readProcessError(const QString &raw) {
     const QStringList lines = raw.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
     for (const QString &line : lines) {

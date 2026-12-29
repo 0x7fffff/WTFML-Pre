@@ -2005,7 +2005,7 @@ This server runs with your Windows user privileges and can access local files an
         </message>
         <message>
             <source>读取压缩包条目</source>
-            <translation>Reading archive entry</translation>
+            <translation>Read archive entry</translation>
         </message>
         <message>
             <source>条目解压后超过 32 MB 上限，不读取。</source>

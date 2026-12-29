@@ -1892,10 +1892,11 @@ int runInstanceUpgradeChecks() {
     }
     {
         // #524：撞上单条上限时，那条句子由 C++ 按脚本报的原因代码与条目名拼出来；
-        // 条目名带中文、空格、单引号、`|` 和 `%1` 也得原样出现在句子里（Base64 往返）。
+        // 条目名带中文、空格、单引号和 `%1` 也得原样出现在句子里（Base64 往返）。
+        // 不能带 `|`：Windows PowerShell 5.1 的 CreateEntryFromFile 会报路径里有非法字符，包都建不出来。
         const QString archive = scratch.path() + "/extract-limit-name.zip";
         const QString payload = scratch.path() + "/extract-limit-name/big.bin";
-        const QString entryName = QStringLiteral("root/中文 空格 '单引号' | 竖线 %1.bin");
+        const QString entryName = QStringLiteral("root/中文 空格 '单引号' %1.bin");
         check(write(payload, QByteArray(4096, 'x')) &&
                   ZipUtil::createZip(archive, {{entryName, payload}}),
               "prepare an archive with a tricky entry name for the limit-message check");
