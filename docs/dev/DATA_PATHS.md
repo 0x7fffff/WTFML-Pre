@@ -55,7 +55,7 @@
 | `versions/<id>/wtfml.update-changes.json` | 实例升级核心/模组变更明细（保留最近 20 趟） |
 | `versions/<id>/wtfml.upgrade-history.json` | 该实例的升级历史 |
 | `versions/<id>/.wtfml/pack-source/` | MultiMC/Prism 导入时保留的 `mmc-pack.json`、`patches/`、`instance.cfg` 等原包信息 |
-| `versions/<id>/.wtfml-natives-ok` | natives 解压完成标记 |
+| `versions/<id>/natives/.wtfml-natives-ok` | natives 解压完成标记 |
 | `versions/<id>/*.wtfml.lock` | 资源包顺序等配置文件的短暂互斥锁 |
 
 `versions/.wtfml-staging/<uuid>/` 是复制实例时的同卷暂存目录，成功后改名为正式实例。
