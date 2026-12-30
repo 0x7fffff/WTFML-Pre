@@ -110,8 +110,8 @@
 | `agent/logs/<会话 id>.log`（及 `.log.1`） | 智能体会话过程日志，超过 8 MB 轮转一份旧档 |
 | `agent/cache/nested/` | 嵌套 JAR 扫描缓存 |
 | `authlib-injector/authlib-injector-<版本>.jar` | 第三方认证启动器 Agent 固定版本 |
-| `companion-mod/index.json` | 游戏内提问模组的清单，从 GitHub Release 取来、校验通过才写（`QSaveFile`） |
-| `companion-mod/wtfml/<制品>/<哈希前 8 位>/<制品>-<哈希>.jar` | 游戏内提问的客户端模组 jar，按清单从 GitHub Release 下载后摆成 Maven 目录（启动时自动带上） |
+| `bridge-mod/index.json` | WTFML Bridge 模组的清单，从 GitHub Release 取来、校验通过才写（`QSaveFile`） |
+| `bridge-mod/wtfml/<制品>/<哈希前 8 位>/<制品>-<哈希>.jar` | WTFML Bridge 模组的 jar，按清单从 GitHub Release 下载后摆成 Maven 目录（启动时自动带上） |
 | `cache/range-downloads/<哈希>/` | 断点续传分段缓存（`manifest.json`、`part-N.bin`、`lock`、`management.lock`） |
 | `mod-map.json`、`mod-map-project-urls.json` | 本地可选的模组名称/平台映射扩展表 |
 | `cache/wtfml-directory-<sha256>.lock` | 系统临时目录不可写时，目录会话锁的兜底位置 |
