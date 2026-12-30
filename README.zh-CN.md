@@ -10,7 +10,7 @@
   <a href="https://github.com/0x7fffff/WTFML-Pre/releases"><img src="assets/readme/download-zh.svg" alt="下载最新版" height="48"></a>
 </p>
 
-Ubuntu 24.04 x86-64 预览版。下载 AppImage，赋予执行权限后运行。没有 FUSE 时，可加 `--appimage-extract-and-run` 启动。本项目基于 [WTFML](https://github.com/Hyperlands/WTFML) 进行 Linux 移植。
+支持 Windows x64 与 Ubuntu 24.04 x86-64 预览版。Linux 上下载 AppImage，赋予执行权限后运行。没有 FUSE 时，可加 `--appimage-extract-and-run` 启动。本项目基于 [WTFML](https://github.com/Hyperlands/WTFML) 进行 Linux 移植。
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="许可：GPL-3.0"></a>
