@@ -60,6 +60,8 @@ public:
 
     QJsonArray schemas() const override;
     bool allowsResultReuse(const Agent::ToolCall &call) const override;
+    /// 这一发能不能和同批里还在跑的只读调用并发：看它落在哪个子引擎上（#499 第 2 项）。
+    bool allowsConcurrentRead(const Agent::ToolCall &call) const override;
     AgentToolResult invoke(const Agent::ToolCall &call) override;
     AgentToolResult resolveApproval(const QString &approvalId, bool approved) override;
     AgentToolResult resolveSessionApproval(const QString &approvalId) override;
@@ -103,7 +105,8 @@ private:
                                    AgentToolEngine *engine);
     AgentToolResult resolveApprovalInternal(const QString &approvalId, bool approved,
                                             bool sessionScope);
-    /// 记审计需要的节点：repair.begin 绑事务、repair.verify 记验证、repair.finish 收尾写审计。
+    /// 记审计需要的节点：repair.begin 绑事务、repair.verify 记验证、repair.finish 收尾写审计，
+    /// 以及事务内写操作/启动操作终态记账。
     void observeResult(const Agent::ToolCall &call, AgentToolResult *result);
     void notifyAutoExecuted(const Agent::ToolCall &call, const AgentToolResult &result) const;
 

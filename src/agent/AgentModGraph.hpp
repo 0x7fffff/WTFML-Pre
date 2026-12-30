@@ -21,6 +21,10 @@
  * 模组间 `depends` 边的 `satisfied` 判三件事：盘上有没有这个 id、有没有启用、版本区间是否满足；
  * `source` 写的是声明条目加点名的前置（`<条目> / dependency <id>`）。区间按声明条目的语法判：
  * `mods.toml` 走 Maven（裸版本号是「推荐版本」，不限制版本），其余走 semver 习惯。
+ *
+ * `breaks` 边与 `depends` 同一极性：`satisfied=no` 表示声明的冲突真的成立（目标在盘上、启用且
+ * 版本落在区间内；Minecraft 那一格比实例版本），`yes` = 不成立（目标没装、全停用或版本不在区间
+ * 内），`unknown` = 判不了（目标版本读不到或区间比不出来）。
  */
 
 #pragma once

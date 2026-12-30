@@ -103,7 +103,8 @@ bool TokenStore::writeJson(const QString &key, const QJsonObject &json, QString 
     int attempts = 0;
     if (!SettingsSyncRetry::write([&](QSettings &s) { s.setValue(key, stored); }, &fileName, &attempts)) {
         if (errorOut != nullptr) {
-            *errorOut = QStringLiteral("凭据写盘失败（%1，已试 %2 次）：%3")
+            *errorOut = QCoreApplication::translate("TokenStore",
+                                                    "凭据写入磁盘失败（%1，已尝试 %2 次）：%3")
                             .arg(key).arg(attempts).arg(fileName);
         }
         qWarning() << "凭据写盘失败：" << key << fileName << "尝试" << attempts << "次";
@@ -190,7 +191,9 @@ bool TokenStore::writeRaw(const QString &key, const QByteArray &stored, QString 
     if (!SettingsSyncRetry::write([&](QSettings &s) { s.setValue(key, stored); }, &fileName, &attempts)) {
         qWarning() << "凭据回滚写盘失败：" << key << fileName << "尝试" << attempts << "次";
         if (errorOut != nullptr) {
-            *errorOut = QStringLiteral("凭据回滚写盘失败（%1，已试 %2 次）：%3").arg(key).arg(attempts).arg(fileName);
+            *errorOut = QCoreApplication::translate("TokenStore",
+                                                    "凭据回滚写入失败（%1，已尝试 %2 次）：%3")
+                            .arg(key).arg(attempts).arg(fileName);
         }
         return false;
     }

@@ -261,6 +261,8 @@ void ServerSettingsPageController::open(const QString &serverId) {
                 [this](const QString &path) { m_owner.toggleServerContentFile(path); });
         connect(m_page, &ServerSettingsPage::contentFileDeleteRequested, this,
                 [this](const QString &path) { m_owner.deleteServerContentFile(path); });
+        connect(m_page, &ServerSettingsPage::contentFileActivateRequested, this,
+                [this](const QString &path) { m_owner.showServerContentFileInfo(path); });
         // 「踢出…」：送一条 kick 命令进正在跑的服务端（必须走控制台、回显结果）。
         connect(m_page, &ServerSettingsPage::playerKickRequested, this,
                 [this](const QString &name) { m_owner.kickServerPlayer(name); });
@@ -410,6 +412,11 @@ void ServerSettingsPageController::refresh() {
         {MainWindow::tr("服务端目录"), QDir::toNativeSeparators(entry.dirPath)}
     };
     if (!entry.launchJar.isEmpty()) facts.append({MainWindow::tr("启动 JAR"), entry.launchJar});
+    if (!entry.startScript.isEmpty()) {
+        facts.append({MainWindow::tr("启动脚本"), entry.startScript});
+    } else if (!entry.startScriptProblem.isEmpty()) {
+        facts.append({MainWindow::tr("启动脚本"), entry.startScriptProblem});
+    }
     page->setOverview(facts);
     refreshForm(properties);
     page->setRawText(raw);

@@ -6,6 +6,7 @@
 #include "AgentWorkflow.hpp"
 
 #include "AgentRepairTransaction.hpp"
+#include "AgentToolError.hpp"
 
 
 #include <QCoreApplication>
@@ -100,6 +101,113 @@ bool isImpliedContextKey(const QString &key) {
     return key == QStringLiteral("workspaceId") || key == QStringLiteral("transactionId");
 }
 
+/// 各工具明确定义的可选参数默认值：计划与执行一侧显式写了默认值、另一侧省略时视为等价。
+bool isDefaultArgumentValue(const QString &internalTool, const QString &key,
+                            const QJsonValue &value) {
+    const auto isString = [&value](const char *expected) {
+        return value.isString() && value.toString() == QLatin1String(expected);
+    };
+    const auto isInt = [&value](int expected) {
+        return value.isDouble() && value.toDouble() == double(expected);
+    };
+    const auto isBool = [&value](bool expected) {
+        return value.isBool() && value.toBool() == expected;
+    };
+    if (internalTool == QStringLiteral("mods.installFix")) {
+        return (key == QStringLiteral("source") && isString("modrinth")) ||
+               (key == QStringLiteral("installDependencies") && isBool(true)) ||
+               (key == QStringLiteral("replace") && value.isArray() && value.toArray().isEmpty());
+    }
+    if (internalTool == QStringLiteral("mods.analyzeCompatibility")) {
+        return key == QStringLiteral("offline") && isBool(false);
+    }
+    if (internalTool == QStringLiteral("mods.verifyFiles")) {
+        return key == QStringLiteral("platform") && isBool(false);
+    }
+    if (internalTool == QStringLiteral("mods.dependencyGraph")) {
+        return key == QStringLiteral("detail") && isString("summary");
+    }
+    if (internalTool == QStringLiteral("mods.listVersions")) {
+        return (key == QStringLiteral("source") && isString("modrinth")) ||
+               (key == QStringLiteral("includeDependencies") && isBool(false)) ||
+               (key == QStringLiteral("offset") && isInt(0));
+    }
+    if (internalTool == QStringLiteral("mods.resolveProject")) {
+        return (key == QStringLiteral("source") && isString("modrinth")) ||
+               (key == QStringLiteral("includeDisabled") && isBool(false));
+    }
+    if (internalTool == QStringLiteral("mods.resolveCompatibleSet")) {
+        return (key == QStringLiteral("source") && isString("modrinth")) ||
+               (key == QStringLiteral("allowDisable") && isBool(true)) ||
+               (key == QStringLiteral("ignoreInstalledViolations") && isBool(false));
+    }
+    if (internalTool == QStringLiteral("mods.bisect")) {
+        return (key == QStringLiteral("respectDependencies") && isBool(true)) ||
+               (key == QStringLiteral("maxLaunches") && isInt(8)) ||
+               (key == QStringLiteral("repeatPerCandidate") && isInt(2)) ||
+               (key == QStringLiteral("timeoutSeconds") && isInt(120));
+    }
+    if (internalTool == QStringLiteral("repair.verify")) {
+        return (key == QStringLiteral("milestone") && isString("main_menu")) ||
+               (key == QStringLiteral("timeoutSeconds") && isInt(120)) ||
+               (key == QStringLiteral("settleSeconds") && isInt(10)) ||
+               (key == QStringLiteral("repeat") && isInt(1)) ||
+               (key == QStringLiteral("keepWorkspaceOnFailure") && isBool(false));
+    }
+    if (internalTool == QStringLiteral("repair.finish")) {
+        return key == QStringLiteral("allowNonFatal") && isBool(false);
+    }
+    if (internalTool == QStringLiteral("instance.testLaunch")) {
+        return (key == QStringLiteral("milestone") && isString("main_menu")) ||
+               (key == QStringLiteral("timeoutSeconds") && isInt(120)) ||
+               (key == QStringLiteral("settleSeconds") && isInt(10)) ||
+               (key == QStringLiteral("repeat") && isInt(1)) ||
+               (key == QStringLiteral("captureLogs") && isBool(true)) ||
+               (key == QStringLiteral("expect") && isString("stable")) ||
+               (key == QStringLiteral("keepWorkspace") && isBool(false));
+    }
+    if (internalTool == QStringLiteral("resources.install")) {
+        return (key == QStringLiteral("source") && isString("modrinth")) ||
+               (key == QStringLiteral("installDependencies") && isBool(true));
+    }
+    if (internalTool == QStringLiteral("logs.tail")) {
+        return key == QStringLiteral("source") && isString("auto");
+    }
+    if (internalTool == QStringLiteral("logs.search")) {
+        return (key == QStringLiteral("source") && isString("auto")) ||
+               (key == QStringLiteral("before") && isInt(0)) ||
+               (key == QStringLiteral("after") && isInt(0)) ||
+               (key == QStringLiteral("countOnly") && isBool(false));
+    }
+    if (internalTool == QStringLiteral("logs.readRange")) {
+        return key == QStringLiteral("source") && isString("auto");
+    }
+    if (internalTool == QStringLiteral("instance.classpath") ||
+        internalTool == QStringLiteral("mods.list") ||
+        internalTool == QStringLiteral("crash.list") ||
+        internalTool == QStringLiteral("instance.list") ||
+        internalTool == QStringLiteral("upgrade.inspect")) {
+        return key == QStringLiteral("detail") && isString("summary");
+    }
+    return false;
+}
+
+bool isRollbackCleanupStep(const AgentPlanStep &step) {
+    const QString tool = AgentToolRegistry::internalName(step.tool);
+    return (tool == QStringLiteral("repair.finish") ||
+            tool == QStringLiteral("repair.recover")) &&
+           step.arguments.value(QStringLiteral("action")).toString() ==
+               QLatin1String("rollback");
+}
+
+bool isRollbackOnlySteps(const QList<AgentPlanStep> &steps) {
+    if (steps.isEmpty()) return false;
+    for (const AgentPlanStep &step : steps) {
+        if (!isRollbackCleanupStep(step)) return false;
+    }
+    return true;
+}
+
 /// 把一步的参数拆成两份：静态值（现在就能校验）与待解析引用（执行时才有值）。
 /// 引用路径的语法也在这里判：写错路径和一个根本填不出来的参数不应该拖到执行期才发现。
 bool splitDeferred(const QJsonObject &arguments, QJsonObject *staticOut,
@@ -138,6 +246,8 @@ QJsonObject AgentPlanStep::toJson() const {
                        {QStringLiteral("arguments"), arguments},
                        {QStringLiteral("reason"), reason},
                        {QStringLiteral("verify"), verify}};
+    // 每步的回退方式：计划卡与计划预览按它显示，schema 收、解析时也留着。
+    if (!rollback.isEmpty()) object.insert(QStringLiteral("rollback"), rollback);
     // 计划卡上把待解析的引用标出来：人眼能看出“这一步的 workspaceId 取决于上一步”。
     if (!deferredArguments.isEmpty()) {
         object.insert(QStringLiteral("deferredArguments"), deferredArguments);
@@ -191,6 +301,10 @@ void AgentWorkflow::reset(const QString &reason) {
     m_touchedTools.clear();
     m_executedSteps = 0;
     m_failedSteps = 0;
+    m_stepRetries.clear();
+    m_lastFailureRetryable = false;
+    m_haltedSteps = 0;
+    m_haltedReason.clear();
     m_verified = false;
     m_failureReason = reason;
     m_blockedReason.clear();
@@ -293,15 +407,15 @@ bool AgentWorkflow::validateSteps(const QList<AgentPlanStep> &steps,
                         : QStringLiteral("step:%1.result.data.<field>").arg(maxIndex);
                     rangeHint += QCoreApplication::translate(
                         "AgentWorkflow",
-                        "合法引用范围是索引 0–%1。把 %2 的 %3 改成 "
-                        "{\"$from\":\"%4\"} 再提交。")
+                        "合法引用范围是索引 0–%1。请将 %2 的 %3 改为 "
+                        "{\"$from\":\"%4\"} 后重新提交。")
                         .arg(maxIndex)
                         .arg(label, it.key(), rewritten);
                 } else {
                     rangeHint += QCoreApplication::translate(
                         "AgentWorkflow",
                         "当前步骤没有可引用的前序步骤，不能使用 $from；"
-                        "删掉这个字段，改成具体值。");
+                        "请删除该字段，改用具体值。");
                 }
                 return fail(QCoreApplication::translate(
                                 "AgentWorkflow",
@@ -339,7 +453,8 @@ bool AgentWorkflow::validateSteps(const QList<AgentPlanStep> &steps,
                        "{\"$from\":\"step:%5.result.data.transactionId\"}（workspaceId 同理）。")
                 .arg(label, problem)
                 .arg(beginAt + 1)
-                .arg(AgentToolRegistry::wireName(QStringLiteral("repair.begin")))
+                // 计划里写的是内部名（点号）：这里给点号名，别把线上名混进来（#499 第 5 项）。
+                .arg(QStringLiteral("repair.begin"))
                 .arg(beginAt);
         };
         // 前置 repair.begin 存在时，workspaceId / transactionId 可以在执行期按活动事务自动注入，
@@ -353,7 +468,10 @@ bool AgentWorkflow::validateSteps(const QList<AgentPlanStep> &steps,
                 break;
             }
         }
-        QJsonObject schemaArgs = staticArgs;
+        QJsonObject schemaArgs = AgentToolRegistry::normalizeToolArguments(
+            AgentToolRegistry::internalName(step.tool),
+            AgentToolRegistry::stripNullOptionals(toolSpec.schema, staticArgs));
+        staticArgs = schemaArgs;
         if (priorBeginIndex >= 0) {
             const QJsonObject properties =
                 toolSpec.schema.value(QStringLiteral("properties")).toObject();
@@ -395,6 +513,11 @@ bool AgentWorkflow::validateSteps(const QList<AgentPlanStep> &steps,
                             .arg(label)
                             .arg(kMaxReasonLength));
         }
+        if (step.rollback.size() > kMaxReasonLength) {
+            return fail(QCoreApplication::translate("AgentWorkflow", "%1 的回退方式过长（上限 %2 字）。")
+                            .arg(label)
+                            .arg(kMaxReasonLength));
+        }
         if (isRepairStep(step)) hasRepair = true;
         AgentPlanStep normalizedStep = step;
         // 验证步可以由工具本身认出来：`repair.verify` / `instance.testLaunch` 就是验证动作，
@@ -415,8 +538,11 @@ bool AgentWorkflow::validateSteps(const QList<AgentPlanStep> &steps,
         normalizedStep.deferredArguments = deferred;
         normalized->append(normalizedStep);
     }
-    if (!hasRepair) return fail(QCoreApplication::translate("AgentWorkflow", "计划未包含任何修复步骤，不能仅包含只读步骤。"));
-    if (!hasVerify) {
+    const bool rollbackCleanupOnly = completedCount > 0 && isRollbackOnlySteps(steps);
+    if (!hasRepair && !rollbackCleanupOnly) {
+        return fail(QCoreApplication::translate("AgentWorkflow", "计划未包含任何修复步骤，不能仅包含只读步骤。"));
+    }
+    if (!hasVerify && !rollbackCleanupOnly) {
         // 把模板直接给出来：只说“缺验证步”模型会反复交同一份（#304）。
         int beginIndex = -1;
         for (int j = 0; j < completedCount + int(steps.size()); ++j) {
@@ -438,9 +564,9 @@ bool AgentWorkflow::validateSteps(const QList<AgentPlanStep> &steps,
             .arg(reason);
         return fail(QCoreApplication::translate(
             "AgentWorkflow",
-            "计划须至少包含一个验证步：某一步写 `\"verify\": true`，或直接用 repair.verify / "
-            "instance.testLaunch（这两个工具本身就当验证步算）。当前这份计划里所有步骤都是写操作，"
-            "没有任何一步能观测修好没有。可直接复制到 planSteps 的修正模板：%1。")
+            "计划须至少包含一个验证步骤：将某一步设为 `\"verify\": true`，或直接使用 repair.verify / "
+            "instance.testLaunch（这两个工具本身即为验证步骤）。当前计划的所有步骤都是写操作，"
+            "没有任何一步能验证修复结果。可直接复制到 planSteps 的修正模板：%1。")
             .arg(templateText));
     }
     return true;
@@ -474,6 +600,10 @@ bool AgentWorkflow::submitPlan(const QString &goal, const QList<AgentPlanStep> &
     m_planApproved = false;
     m_executedSteps = 0;
     m_failedSteps = 0;
+    m_stepRetries.clear();
+    m_lastFailureRetryable = false;
+    m_haltedSteps = 0;
+    m_haltedReason.clear();
     m_failureReason.clear();
     m_verified = false;
     m_stage = AgentWorkflowStage::AwaitPlanApproval;
@@ -495,7 +625,7 @@ bool AgentWorkflow::amendPlan(const QList<AgentPlanStep> &remainingSteps, QStrin
         if (problem != nullptr) {
             *problem = QCoreApplication::translate(
                 "AgentWorkflow",
-                "现在不能改计划：只有已批准、还没收尾的计划才能改剩下的步骤。");
+                "当前无法修改计划：仅已批准且未结束的计划可以修改剩余步骤。");
         }
         return false;
     }
@@ -503,7 +633,7 @@ bool AgentWorkflow::amendPlan(const QList<AgentPlanStep> &remainingSteps, QStrin
     // 失败，模型只剩这一步可改，补上比退回一条错误更安全。没有活动事务就不擅自补，
     // 由 validateSteps 的报错给出可复制的修正模板。
     QList<AgentPlanStep> stepsToValidate = remainingSteps;
-    bool needsVerify = true;
+    bool needsVerify = !isRollbackOnlySteps(remainingSteps);
     for (const AgentPlanStep &step : remainingSteps) {
         if (isVerifyStep(step)) {
             needsVerify = false;
@@ -560,6 +690,10 @@ bool AgentWorkflow::amendPlan(const QList<AgentPlanStep> &remainingSteps, QStrin
     m_steps = m_steps.mid(0, m_executedSteps) + normalized;
     m_planApproved = false;
     m_failedSteps = 0;
+    m_stepRetries.clear();
+    m_lastFailureRetryable = false;
+    m_haltedSteps = 0;
+    m_haltedReason.clear();
     m_failureReason.clear();
     // 改完要重新点一次头：计划批准的是“这几步具体写什么”。
     m_stage = AgentWorkflowStage::AwaitPlanApproval;
@@ -582,6 +716,9 @@ QString AgentWorkflow::planPreview() const {
         text += QStringLiteral("%1. %2 — %3").arg(index).arg(step.tool, step.reason);
         if (step.verify) text += QCoreApplication::translate("AgentWorkflow", "（验证步）");
         text += QLatin1Char('\n');
+        if (!step.rollback.isEmpty()) {
+            text += QCoreApplication::translate("AgentWorkflow", "回退：%1\n").arg(step.rollback);
+        }
         if (!step.arguments.isEmpty()) {
             text += QString::fromUtf8(
                 QJsonDocument(step.arguments).toJson(QJsonDocument::Compact));
@@ -612,13 +749,16 @@ bool AgentWorkflow::stepAllows(const QString &tool) const {
 }
 
 bool AgentWorkflow::matchesPlannedStep(const AgentPlanStep &step, const QJsonObject &arguments) {
-    // 静态字段必须全在、且逐个相等：少一个就不是这一步（模型漏了计划里写明的参数）。
+    const QString tool = AgentToolRegistry::internalName(step.tool);
+    // 静态字段必须全在、且逐个相等；计划里写了等价默认值而调用省略了也放行。
     for (auto it = step.arguments.begin(); it != step.arguments.end(); ++it) {
-        if (!arguments.contains(it.key())) return false;
+        if (!arguments.contains(it.key())) {
+            if (isDefaultArgumentValue(tool, it.key(), it.value())) continue;
+            return false;
+        }
         if (arguments.value(it.key()) != it.value()) return false;
     }
-    // 多出来的键只许是引用字段或执行控制器自动注入的上下文：模型自己猜的值会被真值覆盖，
-    // 自动注入的 workspaceId / transactionId 不算“参数对不上”。
+    // 多出来的键只许是引用字段、自动注入的上下文或已知默认值。
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
         if (step.arguments.contains(it.key())) continue;
         if (step.deferredArguments.contains(it.key())) continue;
@@ -626,16 +766,17 @@ bool AgentWorkflow::matchesPlannedStep(const AgentPlanStep &step, const QJsonObj
             !it.value().toString().trimmed().isEmpty()) {
             continue;
         }
+        if (isDefaultArgumentValue(tool, it.key(), it.value())) continue;
         return false;
     }
     return true;
 }
 
 bool AgentWorkflow::stepArgumentsMatch(const AgentPlanStep &step, const QJsonObject &arguments) {
+    const QString tool = AgentToolRegistry::internalName(step.tool);
     // 整份参数对象比：计划这一步的静态参数，加上执行控制器从 `$from` 解析出来填进去的字段，
-    // 以及计划省略后由执行控制器按活动事务自动补上的 workspaceId / transactionId。静态字段
-    // 的值必须相同；`$from` 字段的取值只有执行控制器能给，计划里存的是引用路径，这里确认它
-    // 确实属于这一步就够了。
+    // 以及自动注入的 workspaceId / transactionId 与已知等价默认值。静态字段的值必须相同；
+    // `$from` 字段的取值只有执行控制器能给，计划里存的是引用路径，这里确认它确实属于这一步就够了。
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
         if (step.arguments.contains(it.key())) {
             if (step.arguments.value(it.key()) != it.value()) return false;
@@ -646,10 +787,14 @@ bool AgentWorkflow::stepArgumentsMatch(const AgentPlanStep &step, const QJsonObj
             !it.value().toString().trimmed().isEmpty()) {
             continue;
         }
+        if (isDefaultArgumentValue(tool, it.key(), it.value())) continue;
         return false;
     }
     for (auto it = step.arguments.begin(); it != step.arguments.end(); ++it) {
-        if (!arguments.contains(it.key())) return false;
+        if (!arguments.contains(it.key())) {
+            if (isDefaultArgumentValue(tool, it.key(), it.value())) continue;
+            return false;
+        }
     }
     for (auto it = step.deferredArguments.begin(); it != step.deferredArguments.end(); ++it) {
         if (!arguments.contains(it.key())) return false;
@@ -662,7 +807,12 @@ bool AgentWorkflow::planCovers(const QString &tool, const QJsonObject &resolvedA
     // 为假时这里直接返回假，不需要另判来源。
     if (!m_planApproved) return false;
     // 失败或受阻之后计划不再覆盖任何一步：先说明原因、重新提交计划。
-    if (m_stage != AgentWorkflowStage::Execute && m_stage != AgentWorkflowStage::Verify) return false;
+    // 原地重发同一步且还有重试次数时例外：那一步的批准仍然有效，不重新审批。
+    const bool retrying = stepRetryAvailable(tool, resolvedArguments);
+    if (!retrying && m_stage != AgentWorkflowStage::Execute &&
+        m_stage != AgentWorkflowStage::Verify) {
+        return false;
+    }
     if (m_executedSteps >= m_steps.size()) return false;
     const AgentPlanStep &step = m_steps.at(m_executedSteps);
     if (AgentToolRegistry::internalName(step.tool) != AgentToolRegistry::internalName(tool)) return false;
@@ -671,8 +821,20 @@ bool AgentWorkflow::planCovers(const QString &tool, const QJsonObject &resolvedA
 
 int AgentWorkflow::nextStepIndex() const { return m_executedSteps; }
 
+bool AgentWorkflow::stepRetryAvailable(const QString &tool, const QJsonObject &arguments) const {
+    if (!m_planApproved || m_executedSteps >= m_steps.size()) return false;
+    if (!m_lastFailureRetryable) return false;
+    if (m_stepRetries.value(m_executedSteps, 0) >= AgentToolError::kMaxStepRetries) return false;
+    const AgentPlanStep &step = m_steps.at(m_executedSteps);
+    if (AgentToolRegistry::internalName(step.tool) != AgentToolRegistry::internalName(tool)) {
+        return false;
+    }
+    return stepArgumentsMatch(step, arguments);
+}
+
 void AgentWorkflow::recordResult(const Agent::ToolCall &call, const AgentToolResult &result) {
-    m_touchedTools.insert(call.name);
+    const QString internalTool = AgentToolRegistry::internalName(call.name);
+    m_touchedTools.insert(internalTool);
     const QJsonArray evidenceIds = result.data.value(QStringLiteral("evidenceIds")).toArray();
     for (const QJsonValue &value : evidenceIds) {
         const QString id = value.toString();
@@ -682,20 +844,39 @@ void AgentWorkflow::recordResult(const Agent::ToolCall &call, const AgentToolRes
         const QString id = value.toObject().value(QStringLiteral("id")).toString();
         if (!id.isEmpty() && !m_evidenceIds.contains(id)) m_evidenceIds.append(id);
     }
-    // 失败之后事务已经回滚：这份计划写下的东西全部作废，回到 Collect 重新规划或单步做。
-    // 不退出来的话，工作流一直停在 Failed，`repair.begin` / `loader.install` 这类写工具会
-    // 被审批闸按「计划已停在这一步」一直拦着，模型只能反复交同一份计划。
-    if (m_stage == AgentWorkflowStage::Failed && result.status == AgentToolResult::Status::Ok &&
-        AgentToolRegistry::internalName(call.name) == QStringLiteral("repair.finish") &&
-        call.arguments.value(QStringLiteral("action")).toString() == QLatin1String("rollback")) {
+    const auto resetAfterRollback = [this] {
         m_steps.clear();
         m_goal.clear();
         m_planApproved = false;
         m_executedSteps = 0;
         m_failedSteps = 0;
+        m_stepRetries.clear();
+        m_lastFailureRetryable = false;
+        m_haltedSteps = 0;
+        m_haltedReason.clear();
         m_failureReason.clear();
         m_verified = false;
         m_stage = AgentWorkflowStage::Collect;
+    };
+    // 失败之后事务已经回滚：这份计划写下的东西全部作废，回到 Collect 重新规划或单步做。
+    // 不退出来的话，工作流一直停在 Failed，`repair.begin` / `loader.install` 这类写工具会
+    // 被审批闸按「计划已停在这一步」一直拦着，模型只能反复交同一份计划。
+    //
+    // Auto-safe 自动回滚（D12）是同一件事的另一种走法：`repair.verify` 失败时事务工具自己把
+    // 事务回滚了，结果里带 `autoRollback.ok`。这条结果本身是失败（Error），阶段还没走到
+    // Failed，不认它的话工作流停在 Failed 并建议再调 `repair.finish` 回滚 —— 而事务早已结束。
+    const bool verifyAutoRolledBack =
+        internalTool == QStringLiteral("repair.verify") &&
+        result.data.value(QStringLiteral("autoRollback"))
+            .toObject()
+            .value(QStringLiteral("ok"))
+            .toBool(false);
+    if (verifyAutoRolledBack ||
+        (m_stage == AgentWorkflowStage::Failed && result.status == AgentToolResult::Status::Ok &&
+         (internalTool == QStringLiteral("repair.finish") ||
+          internalTool == QStringLiteral("repair.recover")) &&
+         call.arguments.value(QStringLiteral("action")).toString() == QLatin1String("rollback"))) {
+        resetAfterRollback();
         return;
     }
     if (m_stage != AgentWorkflowStage::Execute && m_stage != AgentWorkflowStage::Verify) return;
@@ -704,19 +885,55 @@ void AgentWorkflow::recordResult(const Agent::ToolCall &call, const AgentToolRes
     if (m_steps.size() > m_executedSteps) {
         const AgentPlanStep &step = m_steps.at(m_executedSteps);
         // 同名不同参的调用不算这一步：它按计划外处理（逐次确认），也不推进步号。
-        if (step.tool != call.name || !stepArgumentsMatch(step, call.arguments)) return;
+        if (AgentToolRegistry::internalName(step.tool) != internalTool ||
+            !stepArgumentsMatch(step, call.arguments)) {
+            return;
+        }
+        // 挂起（异步还没出终态、或中途又要一张卡）：步号与阶段都不动，结果从别的出口回来再记。
+        if (result.status == AgentToolResult::Status::Pending ||
+            result.status == AgentToolResult::Status::ApprovalRequired) {
+            return;
+        }
+        // 用户拒绝 / 策略阻断：记成 halted，与工具失败分开 —— 不推进步号、不把计划判死，
+        // 模型可以换一步、改计划或原地重发。
+        if (result.status == AgentToolResult::Status::Cancelled ||
+            result.status == AgentToolResult::Status::Blocked) {
+            ++m_haltedSteps;
+            m_haltedReason =
+                QCoreApplication::translate("AgentWorkflow",
+                                            "第 %1 步（%2）被中止（用户拒绝或策略阻断）：%3")
+                    .arg(m_executedSteps + 1)
+                    .arg(step.tool, result.summary);
+            return;
+        }
         if (result.status != AgentToolResult::Status::Ok) {
+            const bool retryable = AgentToolError::isRetryableStepFailure(result);
+            m_lastFailureRetryable = retryable;
+            const int used = m_stepRetries.value(m_executedSteps, 0);
+            if (retryable && used < AgentToolError::kMaxStepRetries) {
+                // 原地重发同一步：不转失败、不重交计划、不重新审批、不重开事务。
+                m_stepRetries.insert(m_executedSteps, used + 1);
+                return;
+            }
             ++m_failedSteps;
             m_failureReason = QCoreApplication::translate("AgentWorkflow", "第 %1 步（%2）失败：%3")
                                   .arg(m_executedSteps + 1)
                                   .arg(step.tool, result.summary);
+            if (retryable) {
+                m_failureReason += QCoreApplication::translate(
+                    "AgentWorkflow", "（已原地重试 %1 次）").arg(used);
+            }
             m_stage = AgentWorkflowStage::Failed;
             return;
         }
+        m_lastFailureRetryable = false;
         ++m_executedSteps;
         if (step.verify) {
             m_verified = true;
             m_stage = AgentWorkflowStage::Verify;
+        } else if (m_executedSteps == m_steps.size() && !m_verified &&
+                   isRollbackCleanupStep(step)) {
+            resetAfterRollback();
         }
     }
 }
@@ -768,7 +985,11 @@ bool AgentWorkflow::canFinish(QString *problem) const {
                             .arg(m_steps.size() - m_executedSteps)
                             .arg(m_executedSteps)
                             .arg(describeSteps(0, m_executedSteps),
-                                 describeSteps(m_executedSteps, int(m_steps.size()))));
+                                 describeSteps(m_executedSteps, int(m_steps.size()))) +
+                        (m_haltedReason.isEmpty()
+                             ? QString()
+                             : QCoreApplication::translate("AgentWorkflow", "被中止的那一步：%1")
+                                   .arg(m_haltedReason)));
         }
         if (!m_verified) {
             return fail(QCoreApplication::translate(
@@ -789,7 +1010,7 @@ bool AgentWorkflow::canFinish(QString *problem) const {
         if (!touchedCrash) {
             return fail(QCoreApplication::translate(
                 "AgentWorkflow",
-                "本次处置从崩溃开始：收尾前先调用 diagnostics.crash 或 diagnostics.crashSnapshot 拿到现场。"));
+                "本次处置始于崩溃：结束前须先调用 diagnostics.crash 或 diagnostics.crashSnapshot 获取现场。"));
         }
     }
     if (m_evidenceIds.isEmpty()) return fail(QCoreApplication::translate("AgentWorkflow", "缺少证据 id，不能标记完成。"));
@@ -797,7 +1018,7 @@ bool AgentWorkflow::canFinish(QString *problem) const {
         AgentRepairTransactionStore transactions;
         AgentRepairTransactionRecord active;
         if (transactions.activeForInstance(m_instanceId, &active, nullptr)) {
-            return fail(QCoreApplication::translate("AgentWorkflow", "仍有未收尾的修复事务（%1）；需先通过 repair.finish 提交或回滚。")
+            return fail(QCoreApplication::translate("AgentWorkflow", "仍有未结束的修复事务（%1）；需先通过 repair.finish 提交或回滚。")
                             .arg(active.id));
         }
     }
@@ -818,6 +1039,13 @@ void AgentWorkflow::markBlocked(const QString &reason) {
     m_blockedReason = reason;
 }
 
+void AgentWorkflow::syncEvidenceIds(const QStringList &ids) {
+    m_evidenceIds.clear();
+    for (const QString &id : ids) {
+        if (!id.isEmpty() && !m_evidenceIds.contains(id)) m_evidenceIds.append(id);
+    }
+}
+
 QJsonObject AgentWorkflow::statusJson() const {
     const bool needsPlan = m_skill.requiresPlan;
     QJsonObject object{{QStringLiteral("skill"), m_skill.id},
@@ -830,6 +1058,9 @@ QJsonObject AgentWorkflow::statusJson() const {
                        {QStringLiteral("executedSteps"), m_executedSteps},
                        {QStringLiteral("evidenceIds"), QJsonArray::fromStringList(m_evidenceIds)}};
     if (!m_blockedReason.isEmpty()) object.insert(QStringLiteral("blockedReason"), m_blockedReason);
+    // 被中止的步数与原因：与工具失败分开，模型看得见「这一步是被拒绝的，不是坏了」。
+    if (m_haltedSteps > 0) object.insert(QStringLiteral("haltedSteps"), m_haltedSteps);
+    if (!m_haltedReason.isEmpty()) object.insert(QStringLiteral("haltedReason"), m_haltedReason);
     return object;
 }
 

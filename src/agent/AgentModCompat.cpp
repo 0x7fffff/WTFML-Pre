@@ -95,6 +95,36 @@ QStringList issueTypes() {
             QStringLiteral("corrupt_file"), QStringLiteral("unknown")};
 }
 
+QStringList projectIdentityCandidates(const QString &slug, const QString &title) {
+    QStringList out;
+    const auto add = [&out](const QString &value) {
+        const QString trimmed = value.trimmed().toLower();
+        if (!trimmed.isEmpty() && !out.contains(trimmed)) out.append(trimmed);
+    };
+    add(slug);
+    // 标题归一化两档：「Placeholder API」→ `placeholder-api`（连字符）与 `placeholderapi`（只留字母数字）。
+    // mod id 两种写法都有，只留一档会漏。
+    const QString raw = title.trimmed().toLower();
+    if (!raw.isEmpty()) {
+        QString dashed;
+        QString compact;
+        bool pendingDash = false;
+        for (const QChar ch : raw) {
+            if (ch.isLetterOrNumber()) {
+                if (pendingDash && !dashed.isEmpty()) dashed.append(QLatin1Char('-'));
+                pendingDash = false;
+                dashed.append(ch);
+                compact.append(ch);
+            } else {
+                pendingDash = true;
+            }
+        }
+        add(dashed);
+        add(compact);
+    }
+    return out;
+}
+
 QString modIdOf(const InstalledFile &file) {
     return file.declaration.modId.trimmed();
 }
@@ -143,11 +173,16 @@ Analysis analyzeLocal(const QList<InstalledFile> &files, const Target &target) {
     // mod id → 提供它的文件（启用与停用都算，用来区分"没装"和"只有停用文件"）。
     // **按 `providedIds` 建**（自己的 id + 声明的 provides + 嵌套 JAR 的 id）：只看顶层
     // modId 会把 fabric-api 那些模块判成"缺前置"（真机上一片假问题）。
+    // `topLevelProviders` 只登记每个文件自己的顶层 mod id，避免「顶层 + 嵌套库」共存被误报 duplicate_mod。
     QHash<QString, QList<ProviderInfo>> providers;
+    QHash<QString, QList<ProviderInfo>> topLevelProviders;
     for (const InstalledFile &file : files) {
         QStringList ids = file.declaration.providedIds;
         const QString own = modIdOf(file).toLower();
-        if (!own.isEmpty() && !ids.contains(own)) ids.append(own);
+        if (!own.isEmpty()) {
+            topLevelProviders[own].append({file.fileName, file.enabled, file.declaration.version.trimmed()});
+            if (!ids.contains(own)) ids.append(own);
+        }
         for (const QString &raw : std::as_const(ids)) {
             const QString id = raw.toLower().trimmed();
             if (id.isEmpty()) continue;
@@ -173,7 +208,7 @@ Analysis analyzeLocal(const QList<InstalledFile> &files, const Target &target) {
             // 语言提供者/库类 JAR（如 kotlinforforge-all.jar）或仅打包嵌套 JAR 的容器不是坏文件。
             if (file.declaration.fmlModType.isEmpty() && file.declaration.embeddedIds.isEmpty()) {
                 addIssue(&analysis, QStringLiteral("unknown"), QStringLiteral("info"), QString(),
-                         file.fileName, tr("JAR 里没有可识别的模组声明"));
+                         file.fileName, tr("JAR 中没有可识别的模组声明"));
             }
             continue;
         }
@@ -258,10 +293,10 @@ Analysis analyzeLocal(const QList<InstalledFile> &files, const Target &target) {
         }
         if (modIdOf(file).isEmpty()) {
             addIssue(&analysis, QStringLiteral("unknown"), QStringLiteral("warning"), QString(),
-                     file.fileName, tr("读不到 mod id，依赖图里对不上"));
+                     file.fileName, tr("无法读取 mod id，不能在依赖图中匹配"));
         } else {
             const QString id = modIdOf(file).toLower();
-            const auto providerList = providers.value(id);
+            const auto providerList = topLevelProviders.value(id);
             if (providerList.size() > 1 && !duplicateReported.contains(id)) {
                 duplicateReported.insert(id);
                 int enabledCount = 0;
@@ -340,6 +375,116 @@ Analysis analyzeLocal(const QList<InstalledFile> &files, const Target &target) {
                          {required});
             }
         }
+        // 嵌套 JAR（如包装器内层模组）声明的游戏版本范围、前置依赖与 breaks。
+        for (const ModDeclarations::EmbeddedMod &embedded : std::as_const(file.declaration.embeddedMods)) {
+            if (embedded.id.trimmed().isEmpty()) continue;
+            ModDeclarations::Declaration embeddedDecl;
+            embeddedDecl.loader = ModDeclarations::Loader::Fabric;
+            embeddedDecl.mavenRanges = false;
+            if (!embedded.game.isNull() && !embedded.game.isUndefined() &&
+                !target.gameVersion.isEmpty() &&
+                matchText(embeddedDecl, embedded.game, target.gameVersion) == QStringLiteral("no")) {
+                addIssue(&analysis, QStringLiteral("incompatible_version"), QStringLiteral("problem"),
+                         embedded.id, file.fileName,
+                         tr("嵌套模组 %1 声明不支持 Minecraft %2（要求 %3）")
+                             .arg(embedded.id, target.gameVersion, rangeText(embedded.game)),
+                         {QStringLiteral("nested-jar / depends.minecraft")});
+            }
+            for (const ModDeclarations::RequiredDependency &dep : embedded.requiredDependencies) {
+                const QString required = dep.id.trimmed();
+                const QString key = required.toLower();
+                if (key.isEmpty() || key == QStringLiteral("fabric") ||
+                    key == QStringLiteral("fabricloader") || key == QStringLiteral("fabric-loader") ||
+                    key == QStringLiteral("quilt") || key == QStringLiteral("quilt_loader") ||
+                    key == QStringLiteral("quilt-loader")) {
+                    continue;
+                }
+                const auto provided = providers.value(key);
+                bool satisfied = false;
+                QStringList disabledFiles;
+                QStringList enabledVersions;
+                for (const auto &item : provided) {
+                    if (item.enabled) {
+                        satisfied = true;
+                        if (!item.version.isEmpty() && !item.version.startsWith(QStringLiteral("${"))) {
+                            enabledVersions.append(item.version);
+                        }
+                    } else {
+                        disabledFiles.append(item.fileName);
+                    }
+                }
+                if (!satisfied) {
+                    const QString detail =
+                        disabledFiles.isEmpty()
+                            ? tr("嵌套模组 %1 缺少前置 %2（未安装）").arg(embedded.id, required)
+                            : tr("嵌套模组 %1 缺少前置 %2（只有停用文件：%3）")
+                                  .arg(embedded.id, required,
+                                       disabledFiles.join(QStringLiteral(", ")));
+                    addIssue(&analysis, QStringLiteral("missing_dependency"),
+                             QStringLiteral("problem"), embedded.id, file.fileName, detail,
+                             {QStringLiteral("nested-jar / depends"), required});
+                    continue;
+                }
+                const QString range = dep.range.trimmed();
+                if (range.isEmpty() || range == QStringLiteral("*") || enabledVersions.isEmpty()) {
+                    continue;
+                }
+                bool anyYesOrUnknown = false;
+                bool anyNo = false;
+                for (const QString &installedVer : std::as_const(enabledVersions)) {
+                    if (matchText(embeddedDecl, QJsonValue(range), installedVer) ==
+                        QStringLiteral("no")) {
+                        anyNo = true;
+                    } else {
+                        anyYesOrUnknown = true;
+                        break;
+                    }
+                }
+                if (!anyYesOrUnknown && anyNo) {
+                    addIssue(&analysis, QStringLiteral("incompatible_version"),
+                             QStringLiteral("problem"), embedded.id, file.fileName,
+                             tr("嵌套模组 %1 需要前置 %2 %3（当前 %4）")
+                                 .arg(embedded.id, required, range,
+                                      enabledVersions.join(QStringLiteral(", "))),
+                             {QStringLiteral("nested-jar / depends"), required});
+                }
+            }
+            for (auto it = embedded.breaks.constBegin(); it != embedded.breaks.constEnd(); ++it) {
+                const QString key = it.key().trimmed().toLower();
+                const QString range = it.value().trimmed();
+                if (key.isEmpty()) continue;
+                if (key == QStringLiteral("minecraft")) {
+                    if (!target.gameVersion.isEmpty() && !range.isEmpty() &&
+                        matchText(embeddedDecl, QJsonValue(range), target.gameVersion) ==
+                            QStringLiteral("yes")) {
+                        addIssue(&analysis, QStringLiteral("incompatible_version"),
+                                 QStringLiteral("problem"), embedded.id, file.fileName,
+                                 tr("嵌套模组 %1 与 Minecraft %2 冲突（breaks %3）")
+                                     .arg(embedded.id, target.gameVersion, range),
+                                 {QStringLiteral("nested-jar / breaks")});
+                    }
+                    continue;
+                }
+                const auto provided = providers.value(key);
+                for (const auto &item : provided) {
+                    if (!item.enabled) continue;
+                    const bool hits =
+                        range.isEmpty() || range == QStringLiteral("*") ||
+                        (!item.version.isEmpty() &&
+                         matchText(embeddedDecl, QJsonValue(range), item.version) ==
+                             QStringLiteral("yes"));
+                    if (hits) {
+                        addIssue(&analysis, QStringLiteral("incompatible_version"),
+                                 QStringLiteral("problem"), embedded.id, file.fileName,
+                                 tr("嵌套模组 %1 与已启用的 %2 冲突（%3）")
+                                     .arg(embedded.id, key,
+                                          range.isEmpty() ? QStringLiteral("*") : range),
+                                 {QStringLiteral("nested-jar / breaks"), key});
+                        break;
+                    }
+                }
+            }
+        }
     }
     return analysis;
 }
@@ -350,23 +495,41 @@ void applyPlatform(Analysis *analysis, const QList<InstalledFile> &files,
     if (analysis == nullptr) return;
     QHash<QString, PlatformEntry> bySha1;
     QSet<QString> installedProjects;
+    // 已启用文件提供的 mod id（小写）：自己的 + `provides` + 嵌套 JAR。停用文件不加载，不算。
+    QSet<QString> providedIds;
+    for (const InstalledFile &file : files) {
+        if (!file.enabled) continue;
+        const QString own = modIdOf(file).toLower();
+        if (!own.isEmpty()) providedIds.insert(own);
+        for (const QString &raw : file.declaration.providedIds) {
+            const QString id = raw.toLower().trimmed();
+            if (!id.isEmpty()) providedIds.insert(id);
+        }
+        for (const QString &raw : file.declaration.embeddedIds) {
+            const QString id = raw.toLower().trimmed();
+            if (!id.isEmpty()) providedIds.insert(id);
+        }
+    }
     for (const PlatformEntry &entry : platform) {
         const QString sha1 = entry.sha1.trimmed().toLower();
         if (!sha1.isEmpty()) bySha1.insert(sha1, entry);
-        if (!entry.projectId.isEmpty()) installedProjects.insert(entry.projectId);
     }
     for (const InstalledFile &file : files) {
+        // 停用文件不加载：既不报它自己的平台结论，也不算「已装」去满足别人的前置要求
+        // （与 `analyzeLocal()` 一致）。
+        if (!file.enabled) continue;
         const QString sha1 = file.sha1.trimmed().toLower();
         if (sha1.isEmpty()) continue;
         const auto it = bySha1.constFind(sha1);
         if (it == bySha1.constEnd()) {
             if (platformComplete) {
                 addIssue(analysis, QStringLiteral("unknown"), QStringLiteral("info"), modIdOf(file),
-                         file.fileName, tr("平台没有这个哈希的记录（可能是自行构建的版本）"));
+                         file.fileName, tr("平台中没有该哈希的记录（可能是自行构建的版本）"));
             }
             continue;
         }
         const PlatformEntry &entry = it.value();
+        if (!entry.projectId.isEmpty()) installedProjects.insert(entry.projectId);
         if (!entry.problem.isEmpty()) {
             addIssue(analysis, QStringLiteral("unknown"), QStringLiteral("info"), modIdOf(file),
                      file.fileName, entry.problem);
@@ -392,8 +555,18 @@ void applyPlatform(Analysis *analysis, const QList<InstalledFile> &files,
                               target.loader));
         }
         // 平台版本元数据里的必需前置：按项目号对已装清单，补上"声明没写但平台要求"的那一类。
+        // 项目号对不上时再按那个项目可能对应的 mod id 对一遍已启用文件提供的 id：
+        // 嵌套在别的模组里的前置（modmenu 里的 placeholder-api）盘上就有，不该报缺。
         for (const QString &project : entry.requiredProjectIds) {
             if (installedProjects.contains(project)) continue;
+            bool satisfied = false;
+            for (const QString &identity : entry.requiredProjectIdentities.value(project)) {
+                if (providedIds.contains(identity.toLower())) {
+                    satisfied = true;
+                    break;
+                }
+            }
+            if (satisfied) continue;
             addIssue(analysis, QStringLiteral("missing_dependency"), QStringLiteral("warning"),
                      modIdOf(file), file.fileName,
                      tr("平台要求的前置项目 %1 不在已装清单里").arg(project), {project});

@@ -108,6 +108,7 @@ class LoadingOverlay;
 void registerOverlay(LoadingOverlay *overlay);
 
 class LoadingOverlay : public QWidget {
+    Q_DECLARE_TR_FUNCTIONS(LoadingOverlay)
 public:
     explicit LoadingOverlay(QWidget *host) : QWidget(host) {
         setObjectName(QString::fromLatin1(kOverlayName));

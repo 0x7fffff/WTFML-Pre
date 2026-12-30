@@ -380,7 +380,7 @@ void InstanceTransferController::runUpgradeJob(const InstanceUpgrade::Request &r
             if (result.ok) {
                 // 文件变更清单已经显示在升级向导和操作报告中。任务详情只保留摘要，
                 // 避免打开任务弹窗时再次铺出同一大段内容并把正文挤出可视区域。
-                detail = tr("已完成。禁用旧模组 %1 个。恢复材料已保留。")
+                detail = tr("已完成。禁用旧模组 %1 个。恢复数据已保留。")
                              .arg(result.disabledMods);
             }
             if (cancelled && detail.isEmpty()) {

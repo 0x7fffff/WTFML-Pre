@@ -96,6 +96,20 @@ int main(int argc, char *argv[]) {
     }
 
     if (argc >= 2 && std::strcmp(argv[1], "session-holder") == 0) {
+        if (argc >= 3 && std::strcmp(argv[2], "exit") == 0) {
+            // mw_check.exe session-holder exit <退出码> <哨兵文件>
+            //
+            // 接回来的那一局按**指定退出码**退出（T43.10 验"崩了要记成 Crash"：真崩溃退 -1 / -2
+            // 或 0xC0000005 这类负数）。等哨兵文件出现再退 —— 测试侧先让启动器接回它，再放哨兵，
+            // 这样"退"这件事一定发生在接回之后。没有哨兵那一格就睡够四分钟自己退。
+            const int code = argc >= 4 ? QByteArray(argv[3]).toInt() : 0;
+            const QString sentinel = argc >= 5 ? QString::fromLocal8Bit(argv[4]) : QString();
+            for (int attempt = 0; attempt < 24000; ++attempt) {
+                if (!sentinel.isEmpty() && QFileInfo::exists(sentinel)) return code;
+                QThread::msleep(10);
+            }
+            return code;
+        }
         if (argc >= 3 && std::strcmp(argv[2], "live-log") == 0) {
             for (int attempt = 0; attempt < 3000; ++attempt) {
                 if (QFileInfo::exists(QStringLiteral("wtfml-live-log-continue"))) {
@@ -2772,7 +2786,7 @@ int main(int argc, char *argv[]) {
         check(bar != nullptr && avatar != nullptr && account != nullptr && status != nullptr &&
                   runState != nullptr && runDetail != nullptr && progress != nullptr,
               "底栏那几块都能按 objectName 找回来");
-        check(tabs != nullptr && tabs->count() == 6, "真窗口里是六个选项卡（含工具箱）");
+        check(tabs != nullptr && tabs->count() == 7, "真窗口里是七个选项卡（含工具箱）");
 
         if (account != nullptr && avatar != nullptr) {
             // 左下角显示的名字来自 MainWindow 自己那个 AuthManager。测试这边新起一个
@@ -3135,6 +3149,9 @@ int main(int argc, char *argv[]) {
 
     header("AG. 左下角那枚运行图标：走产品那条启动路，黄的那一态真的亮起来");
     if (const int result = MwRunStateLifecycleChecks(root, versionsDir); result != 0) return result;
+
+    header("BM. 启动那一刻按需下 WTFML Bridge 模组：下到了带参数、等着能取消、下不动照常启动");
+    if (const int result = MwBridgeModLaunchChecks(root, versionsDir); result != 0) return result;
 
     header("Y. 下载页「模组加载器」那组钮的接线");
     if (const int result = MwInstalledVersionsChecks(versionsDir, window, gameStack, installNameEdit, installNameError, installBtn, installBackBtn, windowJava, pinGlobalJava, unpinGlobalJava, fakeNet); result != 0) return result;

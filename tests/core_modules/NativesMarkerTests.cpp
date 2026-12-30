@@ -68,6 +68,27 @@ void runNativesMarkerTests() {
     check(launcher.prepareNatives(versionJson, versionId, &errors) == nativesDir,
           "ZNat1 第二趟走的是复用那条路（标记 + DLL 都在）");
 
+    // 标记仍在时，有效的原生库应命中，目录及它的子文件不应命中。
+#ifdef Q_OS_LINUX
+    const QString alternateLibrary = nativesDir + QStringLiteral("/lwjgl64.so.1");
+#else
+    const QString alternateLibrary = nativesDir + QStringLiteral("/lwjgl64.DlL");
+#endif
+    const QString originalLibrary = QDir(nativesDir).filePath(firstLibrary);
+    check(QFile::remove(originalLibrary), "ZNat1 移除初始原生库");
+    writeFileAt(alternateLibrary, QByteArray("native"));
+    bool extractedAgain = false;
+    const auto recordExtraction = [&](int, int) { extractedAgain = true; };
+    check(launcher.prepareNatives(versionJson, versionId, &errors, recordExtraction) == nativesDir &&
+              !extractedAgain && QFileInfo(alternateLibrary).isFile(),
+          "ZNat1 可以复用带平台后缀的原生库");
+    check(QFile::remove(alternateLibrary), "ZNat1 清理替代原生库");
+    writeFileAt(QDir(nativesDir).filePath(QStringLiteral("other") + extension + QLatin1Char('/') +
+                                         QStringLiteral("nested") + extension), QByteArray("native"));
+    check(launcher.prepareNatives(versionJson, versionId, &errors) == nativesDir &&
+              QFileInfo(originalLibrary).isFile(),
+          "ZNat1 只有同名目录及其子文件时，标记不能代替顶层原生库");
+
     // ---------- ZNat2. ★ 半套目录（DLL 在、标记不在）必须重解，不许复用 ----------
     // 这就是"第一组成功、第二组失败"留下的形状：目录里有 DLL，但没有完成标记。
     // 旧判据（只看有没有 .dll）会在这里直接返回 —— 换一份**多了个 DLL** 的压缩包，

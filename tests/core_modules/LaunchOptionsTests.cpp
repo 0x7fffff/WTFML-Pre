@@ -477,6 +477,83 @@ void runLaunchOptionsTests(const QString &sandbox) {
                   QStringLiteral("G1=%1 ZGC=%2")
                       .arg(countFlag(args, QStringLiteral("-XX:+UseG1GC")))
                       .arg(countFlag(args, QStringLiteral("-XX:+UseZGC"))));
+            // PR3：default-user-jvm 的 -Xms2G/-Xmx4G 不应重复出现或覆盖启动器设定。
+            EffectiveJavaSettings heapJvm = jvm;
+            heapJvm.xms = 1024;
+            heapJvm.xmx = 6144;
+            const QStringList heapArgs = launcher.generateJvmArguments(
+                QString(), QStringLiteral("26.2"), QStringLiteral("1"), real, heapJvm, true, 25);
+            const auto flagsStartingWith = [](const QStringList &list, const QString &prefix) {
+                QStringList out;
+                for (const QString &a : list) {
+                    if (a.startsWith(prefix)) out.append(a);
+                }
+                return out;
+            };
+            const QStringList xmsList = flagsStartingWith(heapArgs, QStringLiteral("-Xms"));
+            const QStringList xmxList = flagsStartingWith(heapArgs, QStringLiteral("-Xmx"));
+            check(xmsList == QStringList{QStringLiteral("-Xms1024m")} &&
+                      xmxList == QStringList{QStringLiteral("-Xmx6144m")},
+                  "PR3：26.2 夹具下堆参数不重复且不被 default-user-jvm 覆盖",
+                  QStringLiteral("Xms=%1 Xmx=%2")
+                      .arg(xmsList.join(QLatin1Char(',')), xmxList.join(QLatin1Char(','))));
+            EffectiveJavaSettings customExtra = heapJvm;
+            customExtra.extraJvmArgs = QStringLiteral("-Xms512m -Xmx8G");
+            const QStringList extraHeapArgs = launcher.generateJvmArguments(
+                QString(), QStringLiteral("26.2"), QStringLiteral("1"), real, customExtra, true, 25);
+            check(flagsStartingWith(extraHeapArgs, QStringLiteral("-Xms")) ==
+                      QStringList{QStringLiteral("-Xms512m")} &&
+                      flagsStartingWith(extraHeapArgs, QStringLiteral("-Xmx")) ==
+                      QStringList{QStringLiteral("-Xmx8G")},
+                  "PR3：extraJvmArgs 自定义堆参数时跳过启动器默认 -Xms/-Xmx");
+            const QStringList versionHeapArgs = launcher.generateJvmArguments(
+                QString(), QStringLiteral("26.2"), QStringLiteral("1"), real, heapJvm, true, 25,
+                QStringList{QStringLiteral("-Xms1536m"), QStringLiteral("-Xmx5G")});
+            check(flagsStartingWith(versionHeapArgs, QStringLiteral("-Xms")) ==
+                      QStringList{QStringLiteral("-Xms1536m")} &&
+                      flagsStartingWith(versionHeapArgs, QStringLiteral("-Xmx")) ==
+                      QStringList{QStringLiteral("-Xmx5G")},
+                  "PR3：versionJvmArgs 自定义堆参数时跳过启动器默认 -Xms/-Xmx");
+        }
+
+        // ---- (h) Java 25 的 G1 兜底：默认档位仍是 g1，但在 25 上关掉那个会崩的特性 ----
+        // JDK 25 的「按时间回收已提交堆」在空闲评估时有已知崩溃（g1HeapRegionManager 断言）。
+        // 版本自己声明了 GC（26.x 的 ZGC）时走 (g)；没有声明的老版本配 Java 25 时靠这两个参数，
+        // 且只在主版本 25 上加（别的 JDK 没有这个选项，发出去会 Unrecognized VM option）。
+        {
+            const QJsonObject plain = loadJson(metaDir + "/1.19.json");
+            const QStringList on25 = launcher.generateJvmArguments(
+                QString(), QStringLiteral("1.19"), QStringLiteral("1"), plain, jvm, true, 25);
+            check(on25.contains(QStringLiteral("-XX:+UseG1GC")) &&
+                      on25.contains(QStringLiteral("-XX:-G1UseTimeBasedHeapSizing")) &&
+                      on25.contains(QStringLiteral("-XX:+UnlockDiagnosticVMOptions")),
+                  "ZD4 Java 25 + G1 会带上关掉「按时间回收已提交堆」的诊断参数",
+                  on25.join(QLatin1Char(' ')));
+            const QStringList on21 = launcher.generateJvmArguments(
+                QString(), QStringLiteral("1.19"), QStringLiteral("1"), plain, jvm, true, 21);
+            check(!on21.contains(QStringLiteral("-XX:-G1UseTimeBasedHeapSizing")) &&
+                      on21.contains(QStringLiteral("-XX:+UseG1GC")),
+                  "ZD4 Java 21 的 G1 不带那条参数（那个 JDK 不认识它）",
+                  on21.join(QLatin1Char(' ')));
+        }
+        {
+            // 版本自己声明了 GC + 也用 UnlockDiagnosticVMOptions（26.3 就是）：撤掉我们的
+            // G1 那一串时，版本那份「解锁」不能被一起删掉，否则它的其它诊断参数会起不来。
+            QJsonObject withDefaults = loadJson(metaDir + "/1.19.json");
+            QJsonObject arguments = withDefaults.value(QStringLiteral("arguments")).toObject();
+            arguments[QStringLiteral("default-user-jvm")] = QJsonArray{
+                QJsonObject{{QStringLiteral("value"),
+                             QJsonArray{QStringLiteral("-XX:+UnlockDiagnosticVMOptions"),
+                                        QStringLiteral("-XX:+UseZGC")}}}};
+            withDefaults[QStringLiteral("arguments")] = arguments;
+            const QStringList args = launcher.generateJvmArguments(
+                QString(), QStringLiteral("1.19"), QStringLiteral("1"), withDefaults, jvm, true, 25);
+            check(args.contains(QStringLiteral("-XX:+UseZGC")) &&
+                      args.contains(QStringLiteral("-XX:+UnlockDiagnosticVMOptions")) &&
+                      !args.contains(QStringLiteral("-XX:+UseG1GC")) &&
+                      !args.contains(QStringLiteral("-XX:-G1UseTimeBasedHeapSizing")),
+                  "ZD4 版本声明了 GC 时撤掉整个 G1 兜底，但保留版本自己的 UnlockDiagnosticVMOptions",
+                  args.join(QLatin1Char(' ')));
         }
 
         // ---- (f) 那两个 resolution_* 占位符真的是填进去的 ----

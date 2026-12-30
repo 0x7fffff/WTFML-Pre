@@ -564,6 +564,12 @@ QString textRolePropertyName();
 QString pageTitleTextRoleValue();
 QString sectionTitleTextRoleValue();
 QString secondaryTextRoleValue();
+/**
+ * 给 @p label 换「文字角色」；空串 = 摘掉，字色改由调用方写调色板。换角色一律走这里：样式表按属性
+ * 选规则，控件上过样式之后只改属性不会重算，旧角色的字色会一直盖着后写的颜色。
+ * NOTE: 重算会还原调色板，自己的颜色要在这之后再写。
+ */
+void setTextRole(QWidget *label, const QString &role);
 
 // ---------------------------------------------------------------------------
 // 尺寸令牌

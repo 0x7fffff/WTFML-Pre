@@ -1,6 +1,10 @@
 #include "Support.hpp"
 #include "LoadingState.hpp"
+#include <QCheckBox>
 #include <QElapsedTimer>
+#include <QFocusEvent>
+#include <QKeyEvent>
+#include <QPlainTextEdit>
 #include <QProcess>
 #include <QScrollBar>
 #include <QTableWidget>
@@ -2937,6 +2941,55 @@ void runInstanceFilesPagesTests() {
                 }
                 return combo != nullptr;
             };
+
+            {
+                const QString gameField = QStringLiteral("gameArgs");
+                const QString rows = QStringLiteral("--disableChat\n--example.name A B");
+                const QJsonArray expected{QStringLiteral("--disableChat"), QStringLiteral("--example.name A B")};
+                const auto beforeGame = readMeta();
+                const QJsonArray unrecognized{QStringLiteral("--disableChat"), false};
+                auto manualMeta = beforeGame;
+                manualMeta.insert(gameField, unrecognized);
+                writeFileAt(metaPath, QJsonDocument(manualMeta).toJson(QJsonDocument::Compact));
+                withPage(idV, [&](InstanceSettingsDialog *page) {
+                    page->showPage(InstanceSettingsDialog::launchCategoryKey());
+                    auto *edit = page->findChild<QPlainTextEdit *>(InstanceSettingsDialog::gameArgsEditName());
+                    check(edit != nullptr, "T20 游戏参数有独立输入框");
+                    if (!edit) return;
+                    auto *warning = page->findChild<QCheckBox *>(InstanceSettingsDialog::warnJavaMismatchCheckName());
+                    check(warning && edit->toPlainText().isEmpty(), "T20 异常数组不部分生效");
+                    if (warning) {
+                        warning->click();
+                        check(readMeta().value(gameField).toArray() == unrecognized,
+                              "T20 修改版本提醒不会抹掉无法解析的游戏参数");
+                        warning->click();
+                    }
+                    edit->setPlainText(rows);
+                    check(readMeta().value(gameField).toArray() == unrecognized, "T20 游戏参数输入途中不写盘");
+                    QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::ControlModifier);
+                    QApplication::sendEvent(edit, &enter);
+                    check(readMeta().value(gameField).toArray() == expected, "T20 Ctrl+Enter 按行保存游戏参数");
+                    edit->setPlainText(QStringLiteral("--disableChat\n--width 1200"));
+                    QFocusEvent focusOut(QEvent::FocusOut);
+                    QApplication::sendEvent(edit, &focusOut);
+                    const auto *hint = page->findChild<QLabel *>(QStringLiteral("instanceGameArgsHint"));
+                    check(hint && hint->text().contains(QLatin1Char('2')) && readMeta().value(gameField).toArray() == expected,
+                          "T20 无效行有行号提示，保留上次有效参数");
+                });
+                withPage(idV, [&](InstanceSettingsDialog *page) {
+                    check(page->override().gameArgs.join(QLatin1Char('\n')) == rows, "T20 未打开启动页时也保留游戏参数");
+                    page->showPage(InstanceSettingsDialog::launchCategoryKey());
+                    auto *edit = page->findChild<QPlainTextEdit *>(InstanceSettingsDialog::gameArgsEditName());
+                    check(edit && edit->toPlainText() == rows, "T20 重开实例设置可见保存的游戏参数");
+                    if (!edit) return;
+                    edit->clear();
+                    QFocusEvent focusOut(QEvent::FocusOut);
+                    QApplication::sendEvent(edit, &focusOut);
+                });
+                const auto cleared = readMeta();
+                check(!cleared.contains(gameField) && cleared.value(QStringLiteral("jvmArgs")) == beforeGame.value(QStringLiteral("jvmArgs")),
+                      "T20 清空失焦后删掉游戏参数，不改变 JVM 参数");
+            }
 
             const QJsonObject winBefore = readMeta();
             check(!winBefore.contains(gameWindowModeMetaField()),

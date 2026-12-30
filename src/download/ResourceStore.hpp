@@ -128,6 +128,24 @@ public:
     /// Uses the same request-key cancellation and bounded transport as version lists.
     void fetchModrinthVersion(const QString &requestKey, const QString &versionId);
     void fetchCurseForgeVersion(const QString &requestKey, const QString &fileId);
+    /**
+     * @brief 问 CurseForge 上**某一个文件**（`GET /mods/{projectId}/files/{fileId}`）。
+     *
+     * 服务端包走的就是这一条：客户端文件上只有 `serverPackFileId`，而服务端包本身**不在**
+     * `/mods/{id}/files` 那张清单里（见 ResourceCatalog::ServerPack 那段实测），要点它一下
+     * 才问得到地址。
+     *
+     * @param requestKey 这一发的钥匙（`ResourceCatalog::serverPackRequestKey()` 拼的那把）。
+     *        同一把钥匙上还有一发没回来就先掐掉。
+     * @param projectId / @param fileId 必须是**正整数**的十进制串（不是就当场回一发失败，
+     *        一个字节都不发 —— 那两个号是要拼进地址里的）。
+     *
+     * 结果走 `curseForgeServerPackFinished`。problem 非空 = 没取到；problem 空 = `file` 可用
+     * （`file.url` 空而 `unavailableNote` 非空 = 平台明确标记不可用，那句话直接给用户看）。
+     * 回信里的项目号 / 文件号和问的对不上时**按失败算**（不拿别人的文件去解压成服务端）。
+     */
+    void fetchCurseForgeServerPack(const QString &requestKey, const QString &projectId,
+                                   const QString &fileId);
     // Exact installed files, not latest updates. At most 100 unique SHA-1s per call.
     void fetchModrinthFiles(const QString &requestKey, const QStringList &sha1s);
     /// @param allPages CurseForge 专用：`/mods/{id}/files` 默认只回第一页 50 条。
@@ -393,6 +411,10 @@ signals:
                                 const ResourceCatalog::VersionEntry &version, const QString &problem);
     void curseForgeVersionFinished(const QString &requestKey, const QString &projectId,
                                   const ResourceCatalog::VersionEntry &version, const QString &problem);
+    /// 某一个文件（服务端包）问回来了（见 fetchCurseForgeServerPack）。
+    void curseForgeServerPackFinished(const QString &requestKey, const QString &projectId,
+                                      const QString &fileId, const ResourceCatalog::FileEntry &file,
+                                      const QString &problem);
     void modrinthFilesFinished(const QString &requestKey, const QHash<QString, QString> &projects,
                               const QHash<QString, ResourceCatalog::VersionEntry> &versions,
                               const QString &problem);

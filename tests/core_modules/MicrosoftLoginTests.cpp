@@ -47,6 +47,8 @@ struct MockLoginServer {
     int deviceCodeDelayMs = 0;
     int tokenHits = 0;
     int totalHits = 0;                     ///< 每一发请求（不管哪条路径）都算一次
+    int xstsHits = 0;                      ///< /xsts 被问了几次
+    int xstsFailures = 0;                  ///< 还要让前几发 /xsts 直接断开（演瞬时失败）
     QList<QByteArray> deviceCodeRequests;  ///< 每一发申请代码的请求体（原样字节）
     QStringList tokenDeviceCodes;          ///< 每一发轮询带的 device_code
     QList<qint64> tokenTimes;              ///< 每一发轮询到达的时刻（毫秒）
@@ -143,6 +145,13 @@ struct MockLoginServer {
             return;
         }
         if (path == "/xsts") {
+            ++xstsHits;
+            if (xstsFailures > 0) {
+                --xstsFailures;
+                // 不回正文、直接断开：客户端看到的是网络错误（重试那一层该认出它）。
+                sock->disconnectFromHost();
+                return;
+            }
             reply(sock, 200,
                   QByteArrayLiteral("{\"Token\":\"xsts-tok\",\"DisplayClaims\":{\"xui\":[{\"uhs\":\"u123\"}]}}"));
             return;
@@ -249,6 +258,22 @@ void clearCachedCredentials() {
     QSettings().remove(QStringLiteral("MicrosoftAccountRecovery"));
     QSettings().remove(QStringLiteral("OfflineAccounts"));
 #endif
+}
+
+/// 账号列表里这个账号那份副本的 refresh_token（列表里没有这个人就空串）。
+QString listedRefreshToken(const QString &uuid) {
+    const QJsonArray accounts =
+        TokenStore::readJson(TokenStore::accountsKey()).value(QStringLiteral("accounts")).toArray();
+    for (const QJsonValue &value : accounts) {
+        const QJsonObject item = value.toObject();
+        if (item.value(QStringLiteral("uuid")).toString() == uuid) {
+            return item.value(QStringLiteral("microsoft"))
+                .toObject()
+                .value(QStringLiteral("refresh_token"))
+                .toString();
+        }
+    }
+    return QString();
 }
 
 QByteArray pendingBody() {
@@ -388,7 +413,7 @@ void runMicrosoftLoginTests() {
                   !auth.needsRelogin() && !AccountStore::needsRelogin(uuidA),
               "ZB3 剩余 < 6h 时按统一策略触发完整链刷新（令牌 + XBL + XSTS + MC + 档案）", err);
 
-        // 3) 网络不通（关闭端口）：分类为 Network，不标「需要重新登录」，保留现有凭据
+        // 3) 网络不通（关闭端口）+ 盘上令牌还剩 30 分钟：沿用现有令牌，不降级成离线
         check(seedAccount(uuidA, QStringLiteral("Alice"), QStringLiteral("mc-keep-local"), 1800),
               "ZB4 准备剩余 30 分钟的账号 Alice");
         QTcpServer deadPort;
@@ -399,11 +424,24 @@ void runMicrosoftLoginTests() {
         deadOverrides.oauthTokenUrl = QStringLiteral("http://127.0.0.1:%1/token").arg(closedPort);
         AuthManager::setEndpointOverridesForTest(deadOverrides);
         err.clear();
-        check(auth.loadSavedToken(&err).isEmpty() && !err.isEmpty() &&
+        check(auth.loadSavedToken(&err) == QStringLiteral("mc-keep-local") && !err.isEmpty() &&
+                  auth.usedExistingToken() &&
+                  auth.lastRefreshFailureKind() == AuthManager::RefreshFailureKind::Network &&
+                  !auth.needsRelogin() && !AccountStore::needsRelogin(uuidA) && auth.loggedIn(),
+              "ZB4 刷新失败（网络）且令牌未过期：沿用现有令牌，不置需要重新登录", err);
+        check(err.contains(QStringLiteral("代理")) && err.contains(QStringLiteral("127.0.0.1")) &&
+                  !err.contains(QStringLiteral("Connection refused")),
+              "ZB4 网络失败给的是中文 + 主机名 + 代理提示，不端 Qt 的英文原文", err);
+
+        // 3b) 同样断网，但令牌已经过期：没有可沿用的，按失败交回
+        check(seedAccount(uuidA, QStringLiteral("Alice"), QStringLiteral("mc-expired"), -60),
+              "ZB4b 准备已过期的账号 Alice");
+        err.clear();
+        check(auth.loadSavedToken(&err).isEmpty() && !err.isEmpty() && !auth.usedExistingToken() &&
                   auth.lastRefreshFailureKind() == AuthManager::RefreshFailureKind::Network &&
                   !auth.needsRelogin() && !AccountStore::needsRelogin(uuidA) &&
-                  auth.loggedIn() && auth.savedAccessToken() == QStringLiteral("mc-keep-local"),
-              "ZB4 断网/连接失败分类为 Network，不置需要重新登录且保留本地档案与令牌", err);
+                  auth.savedAccessToken() == QStringLiteral("mc-expired"),
+              "ZB4b 令牌已过期且刷新失败：按 Network 交回，不置需要重新登录", err);
 
         // 4) 微软返回 invalid_grant：分类为 ReloginRequired，标记「需要重新登录」，切走再切回仍保留
         AuthManager::setEndpointOverridesForTest(mock.overrides(50, 50));
@@ -439,6 +477,49 @@ void runMicrosoftLoginTests() {
                   AccountStore::find(uuidA, &foundA) && !foundA.needsRelogin,
               "ZB6 重新刷新成功后清除「需要重新登录」状态", err);
         check(reloginChanges == 2, "ZB6 清掉标记再发一次 needsReloginChanged()", QString::number(reloginChanges));
+
+        // 6) XSTS 头一发被掐断：重试一次就成功（单发不重试的话整趟刷新就没了）
+        AuthManager::setEndpointOverridesForTest(mock.overrides(50, 50));
+        check(seedAccount(uuidA, QStringLiteral("Alice"), QStringLiteral("mc-retry"), 1800),
+              "ZB7 准备剩余 30 分钟的账号 Alice");
+        mock.setTokenScript({successBody("rt-new")}, {200});
+        mock.xstsHits = 0;
+        mock.xstsFailures = 1;
+        err.clear();
+        check(auth.loadSavedToken(&err) == QStringLiteral("mc-device") && mock.xstsHits == 2,
+              "ZB7 XSTS 头一发断连之后重试成功", err);
+        mock.xstsFailures = 0;
+
+        // 7) 微软那一步换新成功、链断在 XSTS：账号列表里那份 refresh_token 要跟着换成新的
+        check(seedAccount(uuidA, QStringLiteral("Alice"), QStringLiteral("mc-chain-fail"), 1800),
+              "ZB8 准备剩余 30 分钟的账号 Alice");
+        mock.setTokenScript({successBody("rt-rotated")}, {200});
+        mock.xstsFailures = 99;  // 链永远走不完
+        err.clear();
+        check(auth.loadSavedToken(&err) == QStringLiteral("mc-chain-fail") && !err.isEmpty() &&
+                  auth.usedExistingToken() &&
+                  auth.lastRefreshFailureKind() == AuthManager::RefreshFailureKind::Network,
+              "ZB8 链断在 XSTS：沿用现有令牌", err);
+        mock.xstsFailures = 0;
+        check(listedRefreshToken(uuidA) == QStringLiteral("rt-rotated"),
+              "ZB8 微软那份换新之后，账号列表里的 refresh_token 跟着更新",
+              listedRefreshToken(uuidA));
+
+        // 8) 切走再切回：活动槽里那张更新的 refresh_token 要先进列表，不能被旧的那张盖回去
+        check(seedAccount(uuidA, QStringLiteral("Alice"), QStringLiteral("mc-switch"), 86400),
+              "ZB9 准备账号 Alice");
+        check(TokenStore::writeJson(
+                  TokenStore::microsoftKey(),
+                  QJsonObject{{QStringLiteral("access_token"), QStringLiteral("ms-new")},
+                              {QStringLiteral("refresh_token"), QStringLiteral("rt-newer")}}),
+              "ZB9 活动槽换成一张更新的 refresh_token（刷新到一半失败的那种状态）");
+        check(AccountStore::activate(uuidB), "ZB9 切到 Bob");
+        check(AccountStore::activate(uuidA), "ZB9 切回 Alice");
+        check(listedRefreshToken(uuidA) == QStringLiteral("rt-newer") &&
+                  TokenStore::readJson(TokenStore::microsoftKey())
+                          .value(QStringLiteral("refresh_token"))
+                          .toString() == QStringLiteral("rt-newer"),
+              "ZB9 切回来之后活动槽与列表里都是那张新的", listedRefreshToken(uuidA));
 
         AuthManager::setEndpointOverridesForTest({});
         clearCachedCredentials();

@@ -1,6 +1,6 @@
 /**
  * @file AgentPageBuild.cpp
- * @brief 智能体页的构造分段：页头、对话流、胶囊行、输入岛、会话抽屉与接线（见 AgentPage.hpp）。
+ * @brief 智能体页的构造分段：页头、对话流、工作流状态行、输入岛、会话抽屉与接线（见 AgentPage.hpp）。
  *
  * 构造函数只按顺序调用这几个 build 函数；每段的父子关系、间距和先后与拆开前一致。
  */
@@ -11,6 +11,7 @@
 
 #include "AgentComposer.hpp"
 #include "AgentAttachmentStrip.hpp"
+#include "Animations.hpp"
 #include "ElidedLabel.hpp"
 #include "Popups.hpp"
 #include "Theme.hpp"
@@ -34,8 +35,52 @@
 
 using namespace AgentPageParts;
 
+namespace {
+
+/// 输入框底栏的下拉胶囊（权限档、思考档同一套）：当前值 + 随菜单翻面的箭头，整块是一颗按钮。
+QPushButton *composerCapsule(QWidget *parent, const QString &name, const QString &valueName,
+                             QLabel *&value, Popups::ChevronRotator *&rotator) {
+    auto *button = new QPushButton(parent);
+    button->setObjectName(name);
+    button->setFocusPolicy(Qt::StrongFocus);
+    button->setAutoDefault(false);
+    button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    styleCapsule(
+        button, 30, [] { return Theme::tokens().hover; },
+        [] { return Theme::tokens().subtle; }, [] { return Theme::tokens().text; });
+    auto *row = new QHBoxLayout(button);
+    row->setContentsMargins(12, 0, 10, 0);
+    row->setSpacing(6);
+    value = new QLabel(button);
+    value->setObjectName(valueName);
+    value->setAttribute(Qt::WA_TransparentForMouseEvents);
+    value->setFont(pxFont(value->font(), 13, QFont::Medium));
+    auto *chevron = new QLabel(button);
+    chevron->setAttribute(Qt::WA_TransparentForMouseEvents);
+    chevron->setFixedSize(12, 12);
+    chevron->setAlignment(Qt::AlignCenter);
+    const auto paintChevron = [chevron](qreal angle) {
+        chevron->setPixmap(VersionIcons::chevronRotated(angle, 11, Theme::tokens().secondary));
+    };
+    rotator = new Popups::ChevronRotator(button, paintChevron, button);
+    const auto tint = [value, chevron, rotator, paintChevron] {
+        const Theme::Tokens t = Theme::tokens();
+        value->setStyleSheet(
+            QStringLiteral("background: transparent; color: %1;").arg(t.text.name(QColor::HexArgb)));
+        chevron->setStyleSheet(QStringLiteral("background: transparent;"));
+        paintChevron(rotator->angle());
+    };
+    tint();
+    Theme::follow(button, tint);
+    row->addWidget(value);
+    row->addWidget(chevron);
+    return button;
+}
+
+}  // namespace
+
 void AgentPage::buildHeader(QWidget *chat, QVBoxLayout *chatLayout) {
-    // 顶上一行：会话列表 · 新建对话 · 标题 · 警示胶囊 · 实例 · ⋯ · ⚙（高 36）
+    // 顶上一行：会话列表 · 新建会话 · 标题 · 警示胶囊 · 实例 · ⋯ · ⚙（高 36）
     auto *header = new QWidget(chat);
     m_header = header;
     header->setObjectName(QStringLiteral("agentChatHeader"));
@@ -49,7 +94,7 @@ void AgentPage::buildHeader(QWidget *chat, QVBoxLayout *chatLayout) {
                                   QCoreApplication::translate("AgentPage", "会话列表"), 36, 18);
     headerLayout->addWidget(m_sessionsButton);
     m_newSession = iconButton(header, QStringLiteral("agentNewSessionButton"), QStringLiteral("plus"),
-                              QCoreApplication::translate("AgentPage", "新建对话"), 36, 18);
+                              QCoreApplication::translate("AgentPage", "新建会话"), 36, 18);
     headerLayout->addWidget(m_newSession);
     headerLayout->addSpacing(4);
     // 长标题装不下时收省略号，不让「实例」胶囊压住半个字。
@@ -228,6 +273,7 @@ void AgentPage::buildStream(QWidget *chat, QVBoxLayout *chatLayout) {
     m_loadEarlier = new QPushButton(QCoreApplication::translate("AgentPage", "显示更早的消息"), m_messageHost);
     m_loadEarlier->setObjectName(QStringLiteral("agentLoadEarlier"));
     m_loadEarlier->hide();
+    Theme::markButton(m_loadEarlier, Theme::ButtonKind::Accent);
     connect(m_loadEarlier, &QPushButton::clicked, this, &AgentPage::loadEarlier);
     m_messageLayout->addWidget(m_loadEarlier, 0, Qt::AlignHCenter);
 
@@ -267,36 +313,41 @@ void AgentPage::buildStream(QWidget *chat, QVBoxLayout *chatLayout) {
     m_scroll->viewport()->setFocusPolicy(Qt::StrongFocus);
     m_scroll->setAccessibleDescription(
         QCoreApplication::translate("AgentPage", "Ctrl+End 回到最新消息"));
-    m_scroll->installEventFilter(this);
-    m_scroll->viewport()->installEventFilter(this);
     {
+        // 先装滚轮缓动、再挂本页过滤器：Qt 按后装先调执行，确保用户向上拨轮时先解除贴底，
+        // 避免流式更新在缓动起步或 8 px 容差内把滚动条拽回底部并中止缓动。
+        Anim::installSmoothWheel(m_scroll);
         QScrollBar *bar = m_scroll->verticalScrollBar();
-        // 用户手动滚离底部 → 不再跟随；滚回底部（滚轮/拖动/键盘）→ 恢复跟随。
+        m_scroll->installEventFilter(this);
+        m_scroll->viewport()->installEventFilter(this);
+        bar->installEventFilter(this);
+        m_lastScrollValue = bar->value();
+        // 向上离开底部立刻脱粘（不因 8 px 容差留在贴底态）；只有向下滚到底部附近或内容未溢出时才恢复贴底。
         connect(bar, &QScrollBar::valueChanged, this, [this](int value) {
             if (m_scroll == nullptr) return;
             QScrollBar *scrollBar = m_scroll->verticalScrollBar();
-            m_stickyBottom = value >= scrollBar->maximum() - 8;
-        });
-        // 内容变高（流式正文、展开/折叠思考）时，只有本来就贴底才跟到新的底部。
-        connect(bar, &QScrollBar::rangeChanged, this, [this](int, int maximum) {
-            if (m_stickyBottom && m_scroll != nullptr) {
-                m_scroll->verticalScrollBar()->setValue(maximum);
+            const int prev = m_lastScrollValue;
+            m_lastScrollValue = value;
+            if (m_programmaticScroll) return;
+            const int max = scrollBar->maximum();
+            if (max <= 0) {
+                m_stickyBottom = true;
+            } else if (value < prev) {
+                if (value < max) m_stickyBottom = false;
+            } else if (value > prev) {
+                if (value >= max - 8) m_stickyBottom = true;
             }
+        });
+        // 内容变高（流式正文、展开/折叠思考）时，只有本来就贴底且未按住滑块才跟到新的底部。
+        connect(bar, &QScrollBar::rangeChanged, this, [this](int, int) {
+            if (m_stickyBottom) jumpScrollToBottom();
         });
     }
     chatLayout->addWidget(m_scroll, 1);
 }
 
-void AgentPage::buildChipBar(QWidget *chat, QVBoxLayout *chatLayout) {
-    // ---------- 胶囊行 ----------
-    // 右对齐的「思考：…」胶囊；不显示时整行收起（refreshChipBar）。
-    m_chipBar = new QWidget(chat);
-    m_chipBar->setObjectName(QStringLiteral("agentChipBar"));
-    m_chipBar->setMaximumWidth(kColumnMax);
-    auto *chipLayout = new QHBoxLayout(m_chipBar);
-    chipLayout->setContentsMargins(0, 0, 0, 6);
-    chipLayout->setSpacing(6);
-    chipLayout->addStretch(1);
+void AgentPage::buildWorkflowStatus(QWidget *chat, QVBoxLayout *chatLayout) {
+    // ---------- 工作流状态行 ----------
     m_workflowStatus = new QLabel(chat);
     m_workflowStatus->setObjectName(QStringLiteral("agentWorkflowStatus"));
     m_workflowStatus->setFont(pxFont(m_workflowStatus->font(), 12));
@@ -304,35 +355,10 @@ void AgentPage::buildChipBar(QWidget *chat, QVBoxLayout *chatLayout) {
     m_workflowStatus->setAlignment(Qt::AlignHCenter);
     m_workflowStatus->setMaximumWidth(kColumnMax);
     m_workflowStatus->hide();
-    // 思考强度：一颗循环胶囊（和 pi 的 /thinking 同一个手感）——点一下换下一档。
-    m_reasoningChip = new QPushButton(m_chipBar);
-    m_reasoningChip->setObjectName(QStringLiteral("agentReasoningChip"));
-    m_reasoningChip->setAccessibleName(QCoreApplication::translate("AgentPage", "思考强度"));
-    Theme::markButton(m_reasoningChip, Theme::ButtonKind::Ghost);
-    connect(m_reasoningChip, &QPushButton::clicked, this, [this] {
-        if (m_reasoningLevels.isEmpty()) return;
-        m_reasoningIndex = (m_reasoningIndex + 1) % m_reasoningLevels.size();
-        const auto &entry = m_reasoningLevels.at(m_reasoningIndex);
-        m_reasoningChip->setText(
-            QCoreApplication::translate("AgentPage", "思考：%1").arg(entry.second));
-        emit reasoningLevelChosen(entry.first);
-    });
-    m_reasoningChip->hide();
-    chipLayout->addWidget(m_reasoningChip);
-    m_chipBar->hide();
-    {
-        auto *skillLine = new QHBoxLayout;
-        skillLine->setContentsMargins(0, 0, Theme::scrollBarGutterInset(), 0);
-        auto *skillColumn = new QVBoxLayout;
-        skillColumn->setContentsMargins(0, 0, 0, 0);
-        skillColumn->setSpacing(2);
-        // 胶囊行和对话列同宽（最宽 kColumnMax、居中），行内右对齐。
-        m_chipBar->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        skillColumn->addWidget(m_chipBar);
-        skillColumn->addWidget(m_workflowStatus);
-        skillLine->addLayout(skillColumn);
-        chatLayout->addLayout(skillLine);
-    }
+    auto *statusLine = new QHBoxLayout;
+    statusLine->setContentsMargins(0, 0, Theme::scrollBarGutterInset(), 0);
+    statusLine->addWidget(m_workflowStatus);
+    chatLayout->addLayout(statusLine);
 }
 
 void AgentPage::buildComposer(QWidget *chat, QVBoxLayout *chatLayout) {
@@ -388,6 +414,7 @@ void AgentPage::buildComposer(QWidget *chat, QVBoxLayout *chatLayout) {
     composerLayout->addWidget(m_composer, 1);
 
     auto *composerBar = new QHBoxLayout;
+    m_composerBar = composerBar;
     composerBar->setContentsMargins(0, 0, 0, 0);
     composerBar->setSpacing(6);
 
@@ -403,46 +430,22 @@ void AgentPage::buildComposer(QWidget *chat, QVBoxLayout *chatLayout) {
     composerBar->addSpacing(4);
 
     // 权限档选择器（#317 E5）：输入框底栏左侧，与页头胶囊同一套尺寸和圆角。
-    m_permissionButton = new QPushButton(composerRow);
-    m_permissionButton->setObjectName(QStringLiteral("agentPermissionButton"));
-    m_permissionButton->setFocusPolicy(Qt::StrongFocus);
-    m_permissionButton->setAutoDefault(false);
-    m_permissionButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    styleCapsule(
-        m_permissionButton, 30, [] { return Theme::tokens().hover; },
-        [] { return Theme::tokens().subtle; }, [] { return Theme::tokens().text; });
-    {
-        auto *row = new QHBoxLayout(m_permissionButton);
-        row->setContentsMargins(12, 0, 10, 0);
-        row->setSpacing(6);
-        m_permissionValue = new QLabel(m_permissionButton);
-        m_permissionValue->setObjectName(QStringLiteral("agentPermissionValue"));
-        m_permissionValue->setAttribute(Qt::WA_TransparentForMouseEvents);
-        m_permissionValue->setFont(pxFont(m_permissionValue->font(), 13, QFont::Medium));
-        auto *chevron = new QLabel(m_permissionButton);
-        chevron->setAttribute(Qt::WA_TransparentForMouseEvents);
-        chevron->setFixedSize(12, 12);
-        chevron->setAlignment(Qt::AlignCenter);
-        const auto paintChevron = [chevron](qreal angle) {
-            chevron->setPixmap(VersionIcons::chevronRotated(angle, 11, Theme::tokens().secondary));
-        };
-        m_permissionChevron = new Popups::ChevronRotator(m_permissionButton, paintChevron, m_permissionButton);
-        const auto tint = [value = m_permissionValue, chevron, rotator = m_permissionChevron, paintChevron] {
-            const Theme::Tokens t = Theme::tokens();
-            value->setStyleSheet(
-                QStringLiteral("background: transparent; color: %1;").arg(t.text.name(QColor::HexArgb)));
-            chevron->setStyleSheet(QStringLiteral("background: transparent;"));
-            paintChevron(rotator->angle());
-        };
-        tint();
-        Theme::follow(m_permissionButton, tint);
-        row->addWidget(m_permissionValue);
-        row->addWidget(chevron);
-    }
+    m_permissionButton = composerCapsule(composerRow, QStringLiteral("agentPermissionButton"),
+                                         QStringLiteral("agentPermissionValue"), m_permissionValue,
+                                         m_permissionChevron);
     m_permissionButton->installEventFilter(this);
     setPermissionMode(QStringLiteral("auto"));
     composerBar->addWidget(m_permissionButton);
     composerBar->addSpacing(4);
+
+    // 思考档：紧挨权限档；模型不支持推理时整颗不显示（setReasoningLevels）。
+    m_reasoningChip = composerCapsule(composerRow, QStringLiteral("agentReasoningChip"),
+                                      QStringLiteral("agentReasoningValue"), m_reasoningValue,
+                                      m_reasoningChevron);
+    m_reasoningChip->installEventFilter(this);
+    m_reasoningChip->hide();
+    composerBar->addWidget(m_reasoningChip);
+    composerBar->addSpacing(0);  // 胶囊后的间距跟着胶囊一起出现（setReasoningLevels）
 
     // 严格外发开着时的一颗胶囊：它与权限档正交，自动审批 / 完全访问下仍把读取与平台查询
     // 锁成逐次确认。不亮出来的话，用户只会以为档位没生效（连切五次「完全访问」仍弹卡）。
@@ -486,6 +489,7 @@ void AgentPage::buildComposer(QWidget *chat, QVBoxLayout *chatLayout) {
     composerBar->addWidget(m_send);
     composerBar->addWidget(m_stop);
     composerLayout->addLayout(composerBar);
+    composerRow->installEventFilter(this);  // 宽度或底栏内容变了，重算按键提示放不放得下
     // 和消息列同一个摆法：横向一行里只放它，超过 760 时由横排居中（带对齐的格子只按 sizeHint 给宽）。
     auto *composerLine = new QHBoxLayout;
     composerLine->setContentsMargins(0, 0, Theme::scrollBarGutterInset(), 0);
@@ -568,6 +572,7 @@ void AgentPage::wire() {
     });
     connect(m_moreButton, &QPushButton::clicked, this, &AgentPage::openMoreMenu);
     connect(m_permissionButton, &QPushButton::clicked, this, &AgentPage::openPermissionMenu);
+    connect(m_reasoningChip, &QPushButton::clicked, this, &AgentPage::openReasoningMenu);
     connect(m_send, &QPushButton::clicked, this, [this] {
         if (!m_configured) return;
         scrollToLatest();

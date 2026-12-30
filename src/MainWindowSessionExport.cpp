@@ -327,8 +327,7 @@ void MainWindow::exportLaunchScript(const QString &versionId, const QString &pat
     // NOTE: 这里**不挑 Java、也不下运行时**（ensureJavaForVersion 那一整套）：用户点的是
     // "导出这个文件"，顺手在后台下几百 MB 的运行时不是他要的。路径空着就写裸 `java`，
     // 和 LauncherManager 那边"从 PATH 找"是同一个兜底。
-    const JavaSettingsOverride override =
-        javaOverrideFromJson(m_versionManager->versionMeta(versionId));
+    const JavaSettingsOverride override = javaOverrideForLaunch(versionId);
     // 全局包装器在 LauncherSettings 里，不在 GlobalJavaSettings 那份运行时设置里；
     // `resolveLaunchSettings()` 把它接进全局那一份再叠实例覆盖。
     EffectiveJavaSettings javaSettings = resolveLaunchSettings(

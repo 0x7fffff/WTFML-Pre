@@ -221,6 +221,18 @@ void line(const QString &text) {
     }
 }
 
+void logEffectiveProxy() {
+    if (!enabled()) return;
+    for (const char *urlText : {"https://launchermeta.mojang.com", "https://bmclapi2.bangbang93.com"}) {
+        const QUrl url(QString::fromLatin1(urlText));
+        QStringList parts;
+        for (const QNetworkProxy &proxy : QNetworkProxyFactory::proxyForQuery(QNetworkProxyQuery(url))) {
+            parts << proxyText(proxy);
+        }
+        line(QStringLiteral("proxy-effective[%1]: %2").arg(url.host(), parts.join(QStringLiteral("; "))));
+    }
+}
+
 void logEnvironment() {
     if (!enabled()) {
         return;
@@ -266,9 +278,14 @@ void logEnvironment() {
     line(QStringLiteral("proxy-env: http_proxy=%1 https_proxy=%2 all_proxy=%3 no_proxy=%4")
              .arg(envText("http_proxy"), envText("https_proxy"), envText("all_proxy"),
                   envText("no_proxy")));
-    line(QStringLiteral("proxy-application: %1").arg(proxyText(QNetworkProxy::applicationProxy())));
+    // 这里只写系统里配了什么；启动器实际怎么走要等设置读上来，见 `logEffectiveProxy()`。
     for (const char *urlText : {"https://launchermeta.mojang.com",
-                                "https://bmclapi2.bangbang93.com"}) {
+                                "https://bmclapi2.bangbang93.com",
+                                // 登录链那四台：刷新失败时最常卡住的就是它们（XSTS 那一步）。
+                                "https://login.microsoftonline.com",
+                                "https://user.auth.xboxlive.com",
+                                "https://xsts.auth.xboxlive.com",
+                                "https://api.minecraftservices.com"}) {
         const QUrl url(QString::fromLatin1(urlText));
         const QList<QNetworkProxy> proxies =
             QNetworkProxyFactory::systemProxyForQuery(QNetworkProxyQuery(url));

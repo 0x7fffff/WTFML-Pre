@@ -166,7 +166,7 @@ bool write(const QString &profileId, const QString &secret, Backend *backendOut,
             return true;
         }
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("AgentSecretStore", "加密凭据写入失败（%1）。").arg(fallback.fileName());
+            *problem = QCoreApplication::translate("AgentSecretStore", "DPAPI 后备凭据写入磁盘失败（%1）。").arg(fallback.fileName());
         }
         return false;
     }

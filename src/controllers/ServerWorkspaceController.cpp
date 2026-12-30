@@ -89,13 +89,20 @@ ServerInstall::Plan ServerWorkspaceController::launchPlan(const QString &serverI
         problem->clear();
     }
     const auto entry = ServerRegistry::describe(serverId);
-    if (!entry.installed || !entry.launchJar.isEmpty()) {
+    // 认得出来的启动脚本优先：它写着用户平时怎么起这台服务端（入口、程序参数、JVM 参数）。
+    if (entry.startScriptArgs.ok || !entry.installed || !entry.launchJar.isEmpty()) {
         const auto plan = ServerRegistry::jarLaunchPlan(entry);
         if (!plan.ok && problem != nullptr) *problem = plan.problem;
         return plan;
     }
     const ServerModel::Info info = ServerRegistry::readMeta(serverId);
     if (info.isEmpty()) {
+        // 没有安装记录、入口又是参数文件（Forge / NeoForge）：目录里那两张文件已经够拼出命令。
+        if (entry.installed && !entry.forgeArgsPath.isEmpty()) {
+            const auto plan = ServerRegistry::forgeArgsLaunchPlan(entry);
+            if (!plan.ok && problem != nullptr) *problem = plan.problem;
+            return plan;
+        }
         if (problem != nullptr) {
             *problem = QCoreApplication::translate("ServerWorkspaceController", "服务端安装记录缺失，无法确定启动参数。请检查启动文件，或通过启动器重新创建服务端。");
         }

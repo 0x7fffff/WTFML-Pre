@@ -1,4 +1,5 @@
 #pragma once
+#include <QCoreApplication>
 #include <QHash>
 #include <QObject>
 #include <QPixmap>
@@ -11,6 +12,7 @@ class QTreeWidgetItem;
 
 // Owns this workflow and its transient state; shared session caches stay with MainWindow.
 class ResourceSearchController final : public QObject {
+    Q_DECLARE_TR_FUNCTIONS(ResourceSearchController)
 public:
     explicit ResourceSearchController(MainWindow *owner);
     void startResourceSearch(ResourceCatalog::Kind kind);

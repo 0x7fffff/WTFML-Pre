@@ -58,6 +58,14 @@ int runLaunchScriptExportTests() {
     check(!offlineScript.contains(QStringLiteral("WTFML_MC_ACCESS_TOKEN")),
           "LX2 离线那一份不带正版前言（没有令牌可提供）");
 
+    auto paths = offline;
+    paths.args = {QStringLiteral("--folder"), QStringLiteral(R"(D:\Game Files\)"),
+                 QStringLiteral(R"(D:\Game Files\\)"), QStringLiteral(R"(D:\Game\)"),
+                 QStringLiteral("--last")};
+    check(LaunchScriptExport::composeBatch(paths).contains(
+              QStringLiteral(R"(--folder "D:\Game Files\\" "D:\Game Files\\\\" D:\Game\ --last)")),
+          "LX2 带空格的目录在闭引号前保留末尾反斜杠，后续游戏参数保持独立");
+
     // ---- LX3 程序名空着 ⇒ 裸 java ----
     LaunchScriptExport::Input noJava = offline;
     noJava.program = QString();
@@ -102,6 +110,9 @@ int runLaunchScriptExportTests() {
     LaunchScriptExport::Input shell;
     shell.dataDir = QDir::tempPath();
     shell.program = QStringLiteral("/usr/bin/printf");
+    shell.wrapperProgram = QStringLiteral("/bin/sh");
+    shell.wrapperArgs = {QStringLiteral("-c"), QStringLiteral("printf 'wrapped\\n'; exec \"$@\""),
+                         QStringLiteral("fixture-wrapper")};
     shell.token = token;
     const QString literal = QStringLiteral("a'b $HOME `literal` %");
     shell.args = {QStringLiteral("%s\n"), literal, QStringLiteral("token=") + token};
@@ -118,9 +129,9 @@ int runLaunchScriptExportTests() {
         process.closeWriteChannel();
     }
     check(process.waitForFinished(5000) && process.exitCode() == 0 &&
-              process.readAllStandardOutput() == (literal + QLatin1Char('\n') + QStringLiteral("token=") +
+              process.readAllStandardOutput() == (QStringLiteral("wrapped\n") + literal + QLatin1Char('\n') + QStringLiteral("token=") +
                                                      token + QLatin1Char('\n')).toUtf8(),
-          "LX6 shell 保留参数字面量，仅展开令牌变量", QString::fromUtf8(process.readAllStandardError()));
+          "LX6 shell 通过包装器启动并保留参数字面量", QString::fromUtf8(process.readAllStandardError()));
     check(LaunchScriptExport::compose(leaking).isEmpty(), "LX6 Linux 脚本拒绝写出已知凭据");
 #endif
     return 0;

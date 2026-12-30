@@ -14,6 +14,10 @@
 #include <QThread>
 #include <memory>
 
+#ifdef Q_OS_LINUX
+#include <sys/un.h>
+#endif
+
 /// 只在产品 main 中启用。持有到进程退出，避免切目录后仍在收尾的任务失去保护。
 namespace DirectorySessionLock {
 inline bool enabled = false;
@@ -72,6 +76,17 @@ inline QString keyFor(const QString &root) {
     return QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha256).toHex());
 }
 
+/// Qt 将相对端点名拼进临时目录。地址过长时使用短路径，锁文件位置照旧。
+inline QString socketEndpoint(const QString &name) {
+#ifdef Q_OS_LINUX
+    const QString address = QDir(QDir::tempPath()).filePath(name);
+    if (QFile::encodeName(address).size() >= static_cast<qsizetype>(sizeof(sockaddr_un::sun_path))) {
+        return QDir(QStringLiteral("/tmp")).filePath(name);
+    }
+#endif
+    return name;
+}
+
 /// 删掉某个数据目录对应的锁文件。只在用户确认“没有另一份启动器在跑”后调用；
 /// 删完再由调用方重新 acquire，不能在这里直接当成已拿到锁。
 inline bool removeLockFileFor(const QString &root) {
@@ -79,6 +94,16 @@ inline bool removeLockFileFor(const QString &root) {
     const QString path = lockFilePath(keyFor(root));
     if (!QFileInfo::exists(path)) return true;
     return QFile::remove(path);
+}
+
+/// 本进程现在是不是握着 @p root 那把锁。**只读地问一句**（不取锁、不碰盘上那一份）。
+///
+/// 用途只有一个：单实例通道只在握着锁的进程里起（见 `util/LauncherInstance.hpp`）——
+/// 没握锁却应答转交，等于替别人的锁做了主。
+inline bool holds(const QString &root) {
+    if (!enabled || root.trimmed().isEmpty()) return false;
+    QMutexLocker guard(&mutex);
+    return held.contains(keyFor(root));
 }
 
 inline bool acquire(const QString &root, QString *problem = nullptr) {

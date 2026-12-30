@@ -153,7 +153,7 @@ Windows 系统 DLL。
 | 智能体其它数据（artifacts / 备份 / MCP 配置） | `%LOCALAPPDATA%\WTFML\agent\{artifacts,backups,mcp}` |
 | 断点续传缓存（启动器级，不跟游戏文件夹） | `%LOCALAPPDATA%\WTFML\cache\range-downloads` |
 
-同一个游戏目录或同一个启动器目录同时只允许一个启动器窗口。第二个进程在写日志、开主窗口之前就会被拒绝并退出；
+同一个游戏目录或同一个启动器目录同时只允许一个启动器窗口。第二个进程在写日志、开主窗口之前，会请已打开的那个窗口显示出来，然后退出；对方没有应答时才提示启动器已在运行。
 边界细节见 [DIRECTORY_SESSION_LOCK.md](../features/DIRECTORY_SESSION_LOCK.md)。
 
 GUI 子系统下面**没人看得见 stdout / stderr**，那份日志文件就是“当时到底发生了什么”的

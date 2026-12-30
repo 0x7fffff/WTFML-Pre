@@ -795,6 +795,19 @@ bool AccountStore::activate(const QString &uuid, QString *errorOut) {
 #endif
     }
 
+    // 换人之前先把当前那份收进列表（和上面第三方那一支同一个理由）：活动槽里那份
+    // refresh_token 可能比列表里那份新 —— 刷新成功、或者刷新到一半失败（微软那一份已经换新、
+    // 链没走完），都只更新活动槽。直接盖掉的话，那张新令牌就再也找不回来了，切回来只能用
+    // 列表里那张已经被微软作废的旧令牌。
+    QString captureError;
+    if (activeCredentialWouldBeLost() && !captureActive(&captureError)) {
+        if (errorOut != nullptr) {
+            *errorOut = QCoreApplication::translate("AccountStore", "无法保存当前账号（%1），已取消切换。\n\n当前账号的登录凭据已保留。")
+                            .arg(captureError);
+        }
+        return false;
+    }
+
     // 顺序要紧：**先**写微软那份（刷新令牌的来路），再写 Minecraft 那份。反过来的话，
     // 万一第二步失败，盘上就是"新账号的启动令牌 + 旧账号的刷新令牌"—— 能启动一次，
     // 然后刷新出一个别人的令牌。宁可停在旧账号上。

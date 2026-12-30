@@ -49,6 +49,7 @@ using SettingsParts::ExpandSection;
 using SettingsParts::Placement;
 using SettingsParts::RowSpec;
 using SettingsParts::SettingsGroup;
+using SettingsParts::sliderWithValue;
 
 QWidget *MainWindowUI::setupSettingsTab() {
     QWidget *settingsTab = new ThemeBackground(Theme::Part::PageBackground, tabWidget);
@@ -122,26 +123,6 @@ SettingsParts::SettingsRow *addSwitch(SettingsGroup *group, QCheckBox *check, co
     Theme::markSwitch(check);
     check->setAccessibleDescription(help.isEmpty() ? tip : help);  // 给读屏与测试：这一项的按需说明
     return addRow(group, label, check, Placement::Natural, help, tip);
-}
-
-/// 「滑块 + 数值」：滑块吃剩余宽度，数值 44px 右对齐。
-QWidget *sliderWithValue(QSlider *slider, QLabel *value, QWidget *parent) {
-    auto *box = new QWidget(parent);
-    auto *layout = new QHBoxLayout(box);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(10);
-    slider->setMinimumWidth(0);
-    slider->setMaximumWidth(QWIDGETSIZE_MAX);
-    slider->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    layout->addWidget(slider, 1);
-    value->setFixedWidth(44);
-    value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    QFont font = value->font();
-    font.setPixelSize(Theme::textSize(Theme::TextRole::Caption));
-    value->setFont(font);
-    markTextRole(value, Theme::secondaryTextRoleValue());
-    layout->addWidget(value, 0);
-    return box;
 }
 
 /// 按行摆一串控件（无外边距横排）。
@@ -501,10 +482,28 @@ void MainWindowUI::setupSettingsLaunchPanel(QStackedWidget *stack) {
     SettingsGroup *data = addGroup(panel, QCoreApplication::translate("MainWindowSettingsPage", "启动器数据"));
     clearLauncherCacheButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "清除缓存…"), form);
     clearLauncherCacheButton->setObjectName(QStringLiteral("clearLauncherCacheButton"));
+    Theme::markButton(clearLauncherCacheButton, Theme::ButtonKind::Accent);
     addRow(data, QCoreApplication::translate("MainWindowSettingsPage", "本地缓存"), clearLauncherCacheButton,
            Placement::Natural, QCoreApplication::translate("MainWindowSettingsPage", "清除外观、图标和服务器状态的缓存。"));
+    clearGameDirCacheButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "清理缓存…"), form);
+    clearGameDirCacheButton->setObjectName(QStringLiteral("clearGameDirCacheButton"));
+    Theme::markButton(clearGameDirCacheButton, Theme::ButtonKind::Accent);
+    addRow(data, QCoreApplication::translate("MainWindowSettingsPage", "游戏目录缓存"), clearGameDirCacheButton,
+           Placement::Natural,
+           QCoreApplication::translate("MainWindowSettingsPage", "清理智能体工作区副本、过期暂存和旧报告；实例快照与智能体备份会单独询问。"));
+    {
+        // 「自动清理旧备份」（#519）：默认开。checked 状态由 MainWindow 灌（值在 LauncherSettings）。
+        auto *autoClean = new QCheckBox(
+            QCoreApplication::translate("MainWindowSettingsPage", "自动清理旧备份"), form);
+        autoClean->setObjectName(QStringLiteral("autoCleanProgramBackupsCheck"));
+        addSwitch(data, autoClean, QCoreApplication::translate("MainWindowSettingsPage", "自动清理旧备份"),
+                  QCoreApplication::translate("MainWindowSettingsPage",
+                                              "启动时删除程序自己创建且超过 7 天的备份（还原前、升级前和智能体操作前的那几份）。"));
+        autoCleanProgramBackupsCheck = autoClean;
+    }
     firstRunTestButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "打开测试窗口"), form);
     firstRunTestButton->setObjectName(QStringLiteral("firstRunTestButton"));
+    Theme::markButton(firstRunTestButton, Theme::ButtonKind::Accent);
     addRow(data, QCoreApplication::translate("MainWindowSettingsPage", "首次使用测试"), firstRunTestButton,
            Placement::Natural, QCoreApplication::translate("MainWindowSettingsPage", "在独立窗口中使用空白设置、账号和游戏目录。"));
     panel.layout->addStretch(1);
@@ -643,6 +642,7 @@ void MainWindowUI::setupSettingsLookPanel(QStackedWidget *stack) {
         widgets.partKey = key;
         widgets.choose = new QPushButton(themeImageChooseText(), form);
         widgets.choose->setObjectName(themeImageChooseName(key));
+        Theme::markButton(widgets.choose, Theme::ButtonKind::Accent);
         widgets.choose->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
         widgets.clear = new QPushButton(themeImageClearText(), form);
         widgets.clear->setObjectName(themeImageClearName(key));
@@ -672,7 +672,7 @@ void MainWindowUI::setupSettingsLookPanel(QStackedWidget *stack) {
             const auto fit = static_cast<Theme::ImageFit>(i);
             widgets.fit->addItem(Theme::imageFitName(fit), Theme::imageFitKey(fit));
         }
-        addRow(group, QCoreApplication::translate("MainWindowSettingsPage", "窗口布局"), widgets.fit);
+        addRow(group, QCoreApplication::translate("MainWindowSettingsPage", "显示方式"), widgets.fit);
         widgets.opacity = new QSlider(Qt::Horizontal, form);
         widgets.opacity->setObjectName(themeImageOpacityName(key));
         widgets.opacity->setRange(0, 100);
@@ -930,7 +930,7 @@ void MainWindowUI::setupSettingsDownloadPanel(QStackedWidget *stack) {
     warnMissingDependenciesCheck = new QCheckBox(warnMissingDependenciesCheckText(), form);
     warnMissingDependenciesCheck->setObjectName(warnMissingDependenciesCheckName());
     addSwitch(onDownload, warnMissingDependenciesCheck, warnMissingDependenciesRowText(),
-              QCoreApplication::translate("MainWindowSettingsPage", "关闭依赖检查后，安装的模组可能因缺少依赖而无法运行。"));
+              QCoreApplication::translate("MainWindowSettingsPage", "关闭前置检查后，安装的模组可能因缺少前置而无法运行。"));
     panel.layout->addStretch(1);
 }
 

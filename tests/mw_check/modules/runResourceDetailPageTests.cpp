@@ -28,6 +28,65 @@ void runResourceDetailPageTests() {
         check(tree->itemAt(QPoint(30, 2)) == tree->topLevelItem(0),
               "详情分组重建后不执行上一份列表的延迟定位");
     }
+    {
+        // 服务端包那一行：它紧跟在客户端那一行下面、方块不是渠道色、点它发的是**另一条信号**。
+        ResourceDetailPage page;
+        page.resize(800, 430);
+        page.show();
+        ResourceDetail::Group group;
+        group.title = QStringLiteral("Forge 1.20.1");
+        ResourceDetail::Row client;
+        client.key = QStringLiteral("8448903");
+        client.title = QStringLiteral("5.10.17");
+        client.channel = 0;
+        ResourceDetail::Row pack;
+        pack.key = client.key;
+        pack.title = QStringLiteral("服务端包");
+        pack.serverPack = true;
+        group.rows = {client, pack};
+        page.setGroups({group});
+        QTreeWidget *list = page.versionList();
+        check(list != nullptr && page.versionRowCount() == 2 && page.serverPackRowCount() == 1 &&
+                  !page.rowIsServerPack(0, 0) && page.rowIsServerPack(0, 1) &&
+                  !page.rowIsServerPack(0, 2),
+              "ZJ0b 服务端包那一行紧跟在客户端那一行下面（组里两条，只有一条是服务端包）",
+              QStringLiteral("%1 行 / %2 条服务端包")
+                  .arg(page.versionRowCount())
+                  .arg(page.serverPackRowCount()));
+        if (list != nullptr && list->topLevelItemCount() == 1 &&
+            list->topLevelItem(0)->childCount() == 2) {
+            const QPixmap clientBadge = list->topLevelItem(0)->child(0)
+                                            ->data(0, MainWindowUI::rowIconRole())
+                                            .value<QPixmap>();
+            const QPixmap packBadge = list->topLevelItem(0)->child(1)
+                                          ->data(0, MainWindowUI::rowIconRole())
+                                          .value<QPixmap>();
+            check(!clientBadge.isNull() && !packBadge.isNull() &&
+                      clientBadge.toImage() != packBadge.toImage() &&
+                      packBadge.size() == QSize(ResourceDetailMarks::badgeSize(),
+                                                ResourceDetailMarks::badgeSize()),
+                  "ZJ0b 两行的方块不一样（服务端包那一枚不是渠道色，大小照旧）");
+            QString clientKey;
+            QString packKey;
+            bool clientFired = false;
+            bool packFired = false;
+            QObject::connect(&page, &ResourceDetailPage::rowActivated, &page,
+                             [&](const QString &key) { clientFired = true; clientKey = key; });
+            QObject::connect(&page, &ResourceDetailPage::serverPackActivated, &page,
+                             [&](const QString &key) { packFired = true; packKey = key; });
+            QMetaObject::invokeMethod(list, "itemClicked", Qt::DirectConnection,
+                                      Q_ARG(QTreeWidgetItem *, list->topLevelItem(0)->child(0)),
+                                      Q_ARG(int, 0));
+            check(clientFired && clientKey == QStringLiteral("8448903") && !packFired,
+                  "ZJ0b 点客户端那一行发的是 rowActivated（钥匙是版本 id）", clientKey);
+            QMetaObject::invokeMethod(list, "itemClicked", Qt::DirectConnection,
+                                      Q_ARG(QTreeWidgetItem *, list->topLevelItem(0)->child(1)),
+                                      Q_ARG(int, 0));
+            check(packFired && packKey == QStringLiteral("8448903"),
+                  "ZJ0b 点服务端包那一行发的是 serverPackActivated（钥匙还是那一版的版本 id）",
+                  packKey);
+        }
+    }
     FakeResourceApi api;
     check(api.start(), "ZJ0 本地假接口起来了");
     // 两张资源：名字和游戏版本**都不一样** —— 第 ② 条要的就是"点第二行不会开成第一行"。

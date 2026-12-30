@@ -34,10 +34,11 @@ Ubuntu 24.04 x86-64 preview. Download the AppImage, mark it executable and run i
 - **Accounts** — Microsoft, offline, or third-party accounts from a Yggdrasil authentication server such as LittleSkin; keep several and switch freely. Microsoft accounts can also change skins and capes.
 - **Modpacks** — Import ZIP, mrpack, CurseForge or MultiMC / Prism instances; RAR and 7z too with 7-Zip.
 - **Instances** — Group and favorite; mods, resource packs, shaders, data packs, worlds and servers in one place. Update mods one by one, or copy or move them to another instance.
-- **Safe upgrades** — Move to a new game version as a copy, or in place behind a verified full snapshot you can roll back to.
-- **Fast downloads** — Concurrent, resumable, speed limit and proxy; existing files verified and reused.
-- **Java** — Finds installed Java or fetches one from Adoptium.
-- **Servers** — Console, `server.properties` editor, whitelist / ops / bans, importing or creating worlds, backups.
+- **Safe upgrades** — Mods and their dependencies are checked before you move to a new game version, as a copy or in place behind a verified full snapshot you can roll back to.
+- **Fast downloads** — Concurrent, resumable, speed limit and proxy; existing files verified and reused. Mods can also be found by their Chinese names.
+- **Java** — Finds installed Java and downloads missing versions from Temurin, Azul Zulu or GraalVM.
+- **Servers** — Console, `server.properties` editor, whitelist / ops / bans, importing or creating worlds, backups. A server can keep running after you close the launcher, and its console comes back when you reopen it. Server packs of CurseForge modpacks install as a new server.
+- **Multiplayer** — Create a room and share the invite code to play together; share a LAN world or a local server over a direct connection, with no port forwarding.
 - **Toolbox** — Enchanting order, coordinates, beacons, brewing, banners, colored text, server ping and more.
 - **Agent** — Connect an OpenAI-compatible model, local ones included, to read logs, diagnose crashes, and find and install mods. Every change is backed up first; three permission tiers, Ask every time, Auto-approve and Full access, decide which steps need your approval. You can paste or drop images and long text into the composer; the model service is your own.
 - **HUD** — A compact window that is just an input bar: pick an instance, launch, or ask the agent. One sentence is enough for the agent to install a game and start it.
@@ -54,16 +55,19 @@ Ubuntu 24.04 x86-64 preview. Download the AppImage, mark it executable and run i
     <td width="50%"><img src="assets/readme/shot-download-en.webp" alt="Download page"><br><sub>Download — game versions and loaders</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="assets/readme/shot-multiplayer-en.webp" alt="Multiplayer page"><br><sub>Multiplayer — room, invite code and members</sub></td>
     <td width="50%"><img src="assets/readme/shot-settings-en.webp" alt="Settings page"><br><sub>Settings — changes save as you go</sub></td>
-    <td width="50%"><img src="assets/readme/shot-toolbox-en.webp" alt="Toolbox"><br><sub>Toolbox — tools for play, plus game settings</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="assets/readme/shot-toolbox-en.webp" alt="Toolbox"><br><sub>Toolbox — tools for play, plus game settings</sub></td>
     <td width="50%"><img src="assets/readme/shot-agent-en.webp" alt="Agent page"><br><sub>Agent — chat about the current instance</sub></td>
-    <td width="50%"><img src="assets/readme/themes-en.webp" alt="The home page in all three themes"><br><sub>Themes — the same home page in all three</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="assets/readme/shot-hud-en.webp" alt="HUD: confirming an install by the agent"><br><sub>HUD — install and start a game in one sentence</sub></td>
     <td width="50%"><img src="assets/readme/shot-account-en.webp" alt="Accounts and skins page"><br><sub>Accounts — Microsoft, third-party and offline</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="assets/readme/themes-en.webp" alt="The home page in all three themes"><br><sub>Themes — the same home page in all three</sub></td>
   </tr>
 </table>
 
@@ -82,9 +86,13 @@ Game files stay in the game folder you selected (default: `~/.local/share/WTFML/
 
 `~/.local/share/WTFML/logs/wtfml.log`, rewritten on every start. The game's own output stays in the instance's `logs/` and a separate log window, not this file.
 
+**How do I clean up old backups and caches?**
+
+Settings → Game → Launcher data → Clean up cache lists the space used by category and asks before deleting each one. "Clean up old backups automatically" is on by default and removes backups the launcher made itself after 7 days. World backups are left alone.
+
 **Can I open two windows?**
 
-One launcher window per game folder at a time; a second one is refused before it opens. A different game folder works fine.
+One window per copy of the launcher and per game folder; opening the exe again brings up the window that is already open. To run two side by side, keep a second copy of the exe elsewhere and use a different game folder.
 
 **Where are agent conversations stored?**
 

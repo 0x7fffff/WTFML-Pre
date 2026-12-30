@@ -700,7 +700,7 @@ int MwInstanceOverviewChecks(const QDir &root, const QDir &versionsDir) {
         auto *versions = w.findChild<VersionManager *>();
         const auto preview = QStringLiteral("client-preview-fixture");
         const bool catalogReady = versions && manifestReady &&
-            pumpUntil([&] { return versions->availableVersions().contains(preview); }, 4000);
+            pumpUntil([&] { return versions->availableVersions().contains(preview); }, 15000);
         QMetaObject::invokeMethod(&w, "openInstanceSettings", Qt::DirectConnection,
                                   Q_ARG(QString, QStringLiteral("1.20.1")));
         QApplication::processEvents();

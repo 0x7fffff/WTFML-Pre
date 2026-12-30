@@ -138,8 +138,9 @@ void ServerRunController::start(const QString &serverId, bool automatic) {
     const QString configuredJava = info.javaPath.isEmpty() ? m_owner.m_javaSettings->javaPath() : info.javaPath;
     QString javaReason;
     QString java;
-    if (QDir(entry.dirPath) != QDir(AppPaths::serverDir(serverId)) || !QFileInfo(entry.dirPath).isDir() ||
-        m_fileBusy.contains(serverId)) {
+    const bool directoryBlocked = QDir(entry.dirPath) != QDir(AppPaths::serverDir(serverId)) ||
+        !QFileInfo(entry.dirPath).isDir() || m_fileBusy.contains(serverId);
+    if (directoryBlocked) {
         javaReason = MainWindow::tr("服务端目录已变化或有文件操作在进行。请稍后重新启动。");
     } else if (autoJava && requiredJavaMajor == 0) {
         javaReason = runtime.gameVersion.isEmpty()
@@ -148,6 +149,21 @@ void ServerRunController::start(const QString &serverId, bool automatic) {
                 .arg(runtime.gameVersion);
     } else {
         m_owner.m_javaSettings->serverJavaFor(requiredJavaMajor, configuredJava, autoJava, &java, &javaReason);
+    }
+    // 启动器自己挑不出 Java、而启动脚本里点名的那一份就在盘上：按脚本走。这一份**不写进**
+    // 记录 —— 用户在启动设置里另选的那一份优先，下次照样按他的选。
+    if (!directoryBlocked && java.isEmpty() && info.javaPath.isEmpty()
+        && !entry.startScriptArgs.java.isEmpty()) {
+        const QString candidate = QFileInfo(entry.startScriptArgs.java).isAbsolute()
+            ? entry.startScriptArgs.java
+            : QDir(entry.dirPath).filePath(entry.startScriptArgs.java);
+        const QFileInfo candidateInfo(candidate);
+        if (candidateInfo.isFile() && candidateInfo.isExecutable()) {
+            java = candidateInfo.absoluteFilePath();
+            javaReason.clear();
+            m_owner.appendLog(MainWindow::tr("按启动脚本 %1 使用 Java：%2")
+                                  .arg(entry.startScript, QDir::toNativeSeparators(java)));
+        }
     }
     const bool nativeConsole = info.nativeConsole ||
         m_owner.m_settings->serverConsoleStyle() == ServerConsoleStyle::SystemNative;
@@ -282,6 +298,9 @@ void ServerRunController::onExited(const QString &serverId, int exitCode) {
     m_owner.updateServerRow(serverId);
     m_owner.updateServerConsole();
     m_owner.m_serverSettings->refreshRunStateIfShowing(serverId);
+    // 退出帧到的时候状态多半已经翻成"已停止"了（`setStatus` 同值早退、不发信号），
+    // 底栏那份进程数不能指望那次状态变化去重算 —— 这里补一发。
+    m_owner.updateBottomBarRunState();
     if (exitCode == 0 && !zeroStartupFailure) {
         m_owner.appendLog(MainWindow::tr("%1 已退出。").arg(shown));
         return;
@@ -307,11 +326,13 @@ void ServerRunController::onExited(const QString &serverId, int exitCode) {
     const ServerRestart::Decision decision = ServerRestart::decide(policy, why, used);
     if (decision.restart) {
         m_restartAttempts.insert(serverId, used + 1);
+        m_restartPending.insert(serverId);
         m_owner.appendLog(MainWindow::tr("%1：%2").arg(shown, decision.note));
         // 这一步**不弹**那张阻塞的预警卡：用户多半不在跟前，弹了他不点，重启就一直等着
         // 那层嵌套事件循环（"自动重启"变成"等用户回来才重启"）。日志里有原话，控制台里
         // 也有它退出前最后那几行。
         QTimer::singleShot(decision.delaySeconds * 1000, this, [this, serverId, shown] {
+            m_restartPending.remove(serverId);
             const ServerRun::ServerProcess *fresh = m_owner.m_serverWorkspace->process(serverId);
             if (fresh != nullptr && fresh->isRunning()) {
                 return;  // 用户在这几秒里自己又起来了

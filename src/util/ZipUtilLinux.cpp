@@ -24,6 +24,7 @@
 #include <cstring>
 #include <functional>
 #include <memory>
+#include <utility>
 
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -37,12 +38,16 @@ using Cancelled = std::function<bool()>;
 using Archive = std::unique_ptr<zip_t, decltype(&zip_discard)>;
 constexpr qint64 MiB = 1024 * 1024;
 constexpr qint64 kMaxEntryBytes = 2048 * MiB;
-constexpr qint64 kMaxTotalBytes = 16384 * MiB;
 constexpr auto kMaxEntries = 250000;
 
 bool fail(QString *error, const QString &reason) {
     if (error) *error = reason;
     return false;
+}
+
+bool failWrite(QString *error, const QString &text, ExtractFailure *failure, int code) {
+    if (failure && (code == ENOSPC || code == EDQUOT)) *failure = ExtractFailure::NoSpace;
+    return fail(error, text);
 }
 
 QString fileError() { return QString::fromLocal8Bit(std::strerror(errno)); }
@@ -80,7 +85,7 @@ bool regular(zip_t *zip, zip_uint64_t index) {
 }
 
 bool transfer(zip_t *zip, const zip_stat_t &entry, QIODevice &output, qint64 limit,
-              QString *error, const Cancelled &cancelled = {}) {
+              QString *error, const Cancelled &cancelled = {}, ExtractFailure *failure = nullptr) {
     if (limit > 0 && entry.size > zip_uint64_t(limit)) {
         return fail(error, QCoreApplication::translate("ZipUtil", "条目超过读取上限：%1").arg(QString::fromUtf8(entry.name)));
     }
@@ -97,7 +102,11 @@ bool transfer(zip_t *zip, const zip_stat_t &entry, QIODevice &output, qint64 lim
         if (!size || written > entry.size || (limit > 0 && written > zip_uint64_t(limit))) {
             return fail(error, QCoreApplication::translate("ZipUtil", "条目解压后的大小与声明不符。"));
         }
-        if (output.write(buffer.constData(), size) != size) return fail(error, output.errorString());
+        errno = 0;
+        if (output.write(buffer.constData(), size) != size) {
+            const int code = errno;
+            return failWrite(error, output.errorString(), failure, code);
+        }
     }
 }
 
@@ -173,13 +182,16 @@ QByteArray readLanguageFiles(zip_t *zip, zip_int64_t count, const Cancelled &sto
 }
 
 bool writeAt(zip_t *zip, const zip_stat_t &entry, int root, const QString &path, QString *error,
-             const Cancelled &cancelled) {
+             qint64 limit, const Cancelled &cancelled, ExtractFailure *failure) {
     int parent = ::dup(root);
     const auto closeParent = qScopeGuard([&] { if (parent >= 0) ::close(parent); });
     const auto components = path.split(QLatin1Char('/'));
     for (qsizetype i = 0; i + 1 < components.size() && parent >= 0; ++i) {
         const auto name = QFile::encodeName(components.at(i));
-        if (::mkdirat(parent, name.constData(), 0755) < 0 && errno != EEXIST) return fail(error, fileError());
+        if (::mkdirat(parent, name.constData(), 0755) < 0 && errno != EEXIST) {
+            const int code = errno;
+            return failWrite(error, fileError(), failure, code);
+        }
         const int next = ::openat(parent, name.constData(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
         const int savedError = errno;
         ::close(parent);
@@ -189,19 +201,48 @@ bool writeAt(zip_t *zip, const zip_stat_t &entry, int root, const QString &path,
     if (parent < 0) return fail(error, fileError());
     // 跟随打开的目录描述符逐级写入，归档不能通过符号链接把落点移动到目录外。
     QTemporaryFile temporary(QStringLiteral("/proc/self/fd/%1/.wtfml-unzip-XXXXXX").arg(parent));
-    if (!temporary.open()) return fail(error, temporary.errorString());
-    if (!transfer(zip, entry, temporary, kMaxEntryBytes, error, cancelled)) return false;
-    if (!temporary.flush()) return fail(error, temporary.errorString());
+    errno = 0;
+    if (!temporary.open()) {
+        const int code = errno;
+        return failWrite(error, temporary.errorString(), failure, code);
+    }
+    if (!transfer(zip, entry, temporary, limit, error, cancelled, failure)) return false;
+    errno = 0;
+    if (!temporary.flush()) {
+        const int code = errno;
+        return failWrite(error, temporary.errorString(), failure, code);
+    }
     const auto source = QFile::encodeName(QFileInfo(temporary.fileName()).fileName());
     const auto destination = QFile::encodeName(components.last());
-    if (::renameat(parent, source.constData(), parent, destination.constData()) != 0) return fail(error, fileError());
+    if (::renameat(parent, source.constData(), parent, destination.constData()) != 0) {
+        const int code = errno;
+        return failWrite(error, fileError(), failure, code);
+    }
     temporary.setAutoRemove(false);
     return true;
 }
 
+QString limitViolation(const zip_stat_t &entry, const QString &name, qint64 remaining,
+                       const ExtractLimits &limits) {
+    if (entry.size > zip_uint64_t(qMax<qint64>(0, limits.maxEntryBytes))) {
+        return QCoreApplication::translate("ZipUtil", "「%1」解压后超过 %2 上限，已停止解压。")
+            .arg(name, QCoreApplication::translate("ZipUtil", "%1 字节").arg(limits.maxEntryBytes));
+    }
+    if (entry.size > MiB && double(entry.size) / qMax<zip_uint64_t>(1, entry.comp_size) > limits.maxRatio) {
+        return QCoreApplication::translate("ZipUtil", "「%1」的压缩比超过 %2，已停止解压。")
+            .arg(name, QString::number(limits.maxRatio, 'f', 0));
+    }
+    if (entry.size > zip_uint64_t(remaining)) {
+        return QCoreApplication::translate("ZipUtil", "压缩包解压后的总大小超过 %1 上限，已停止解压。")
+            .arg(QCoreApplication::translate("ZipUtil", "%1 字节").arg(limits.maxTotalBytes));
+    }
+    return {};
+}
+
 bool extract(const QStringList &archives, const QString &target, const QStringList &roots,
-             const QStringList &excludes, bool subtrees, int *extracted, QString *error,
-             const Cancelled &cancelled, const std::function<void(int, int)> &progress = {}) {
+             bool subtrees, const ExtractOptions &options, int *extracted, QString *error,
+             ExtractFailure *failure = nullptr) {
+    if (failure) *failure = ExtractFailure::Other;
     if (error) error->clear();
     if (extracted) *extracted = 0;
     if (archives.isEmpty() || roots.isEmpty() || target.isEmpty() || !QDir().mkpath(target)) {
@@ -210,10 +251,19 @@ bool extract(const QStringList &archives, const QString &target, const QStringLi
     const int root = ::open(QFile::encodeName(target).constData(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (root < 0) return fail(error, fileError());
     const auto closeRoot = qScopeGuard([root] { ::close(root); });
-    qint64 total = 0;
+    QElapsedTimer timer;
+    timer.start();
+    const auto cancelled = [&] {
+        return (options.cancelled && options.cancelled()) ||
+               (options.timeoutMs > 0 && timer.hasExpired(options.timeoutMs));
+    };
+    const auto &limits = options.limits;
+    const auto &excludes = options.excludePrefixes;
+    qint64 remaining = qMax<qint64>(0, limits.maxTotalBytes);
     int files = 0;
     int done = 0;
     for (const auto &path : archives) {
+        if (cancelled()) return fail(error, QCoreApplication::translate("ZipUtil", "解压已取消或超时。"));
         const auto zip = openZip(path);
         const auto count = zip ? zip_get_num_entries(zip.get(), 0) : -1;
         if (count < 0 || count > kMaxEntries) {
@@ -221,7 +271,7 @@ bool extract(const QStringList &archives, const QString &target, const QStringLi
         }
         for (const auto &prefix : roots) {
             for (zip_int64_t i = 0; i < count; ++i) {
-                if (cancelled && cancelled()) return fail(error, QCoreApplication::translate("ZipUtil", "解压已取消或超时。"));
+                if (cancelled()) return fail(error, QCoreApplication::translate("ZipUtil", "解压已取消或超时。"));
                 zip_stat_t entry{};
                 if (zip_stat_index(zip.get(), i, 0, &entry) != 0) return fail(error, zipError(zip.get()));
                 const auto name = QString::fromUtf8(entry.name).replace(QLatin1Char('\\'), QLatin1Char('/'));
@@ -235,18 +285,23 @@ bool extract(const QStringList &archives, const QString &target, const QStringLi
                         (value.endsWith(QLatin1Char('/')) && relative.startsWith(value, Qt::CaseInsensitive));
                 });
                 if (skip) continue;
-                if (entry.size > zip_uint64_t(kMaxEntryBytes) || entry.size > zip_uint64_t(kMaxTotalBytes - total) ||
-                    (entry.size > MiB && double(entry.size) / qMax<zip_uint64_t>(1, entry.comp_size) > 10000)) {
-                    return fail(error, QCoreApplication::translate("ZipUtil", "压缩包解压大小或压缩比超过上限：%1").arg(relative));
+                if (!options.trustedSource) {
+                    const auto violation = limitViolation(entry, name, remaining, limits);
+                    if (!violation.isEmpty()) {
+                        if (failure) *failure = ExtractFailure::Limit;
+                        return fail(error, violation);
+                    }
                 }
-                if (!writeAt(zip.get(), entry, root, relative, error, cancelled)) return false;
-                total += qint64(entry.size);
+                if (!writeAt(zip.get(), entry, root, relative, error,
+                             options.trustedSource ? 0 : limits.maxEntryBytes, cancelled, failure)) return false;
+                if (!options.trustedSource) remaining -= qint64(entry.size);
                 ++files;
             }
         }
-        if (progress) progress(++done, int(archives.size()));
+        if (options.progress) options.progress(++done, int(archives.size()));
     }
     if (extracted) *extracted = files;
+    if (failure) *failure = ExtractFailure::None;
     return true;
 }
 
@@ -280,6 +335,41 @@ EntryStatus listEntries(const QString &path, QStringList *out, QString *error, c
         result.append(QString::fromUtf8(name));
     }
     if (out) *out = std::move(result);
+    return EntryStatus::Ok;
+}
+
+EntryStatus listEntryInfos(const QString &path, QList<EntryInfo> *out, QString *error,
+                           const QString &what, int maxEntries) {
+    if (out) out->clear();
+    if (error) error->clear();
+    int code = 0;
+    const auto zip = openZip(path, ZIP_RDONLY, &code);
+    if (!zip) return openFailure(code, error);
+    const auto count = zip_get_num_entries(zip.get(), 0);
+    if (count < 0) {
+        fail(error, zipError(zip.get()));
+        return EntryStatus::Failed;
+    }
+    if (maxEntries > 0 && count > maxEntries) {
+        fail(error, QCoreApplication::translate("ZipUtil", "%1：条目数超过 %2 上限，未列出条目。")
+                        .arg(what).arg(maxEntries));
+        return EntryStatus::Failed;
+    }
+    QList<EntryInfo> entries;
+    for (zip_int64_t i = 0; i < count; ++i) {
+        zip_stat_t entry{};
+        if (zip_stat_index(zip.get(), i, 0, &entry) != 0) {
+            fail(error, zipError(zip.get()));
+            return EntryStatus::Failed;
+        }
+        const auto name = QString::fromUtf8(entry.name);
+        if (!std::in_range<qint64>(entry.size) || !std::in_range<qint64>(entry.comp_size)) {
+            fail(error, QCoreApplication::translate("ZipUtil", "条目超过读取上限：%1").arg(name));
+            return EntryStatus::Failed;
+        }
+        entries.append({name, qint64(entry.size), qint64(entry.comp_size), name.endsWith(QLatin1Char('/'))});
+    }
+    if (out) *out = std::move(entries);
     return EntryStatus::Ok;
 }
 
@@ -387,6 +477,30 @@ QStringList declaredNestedJars(const QJsonObject &json) {
     return names;
 }
 
+QJsonObject dependencyMap(const QJsonValue &value) {
+    if (value.isObject()) return value.toObject();
+    QJsonObject map;
+    for (const auto &item : value.toArray()) {
+        const auto entry = item.toObject();
+        const auto id = entry.value(QStringLiteral("id")).toString();
+        if (!id.isEmpty()) {
+            map.insert(id, entry.contains(QStringLiteral("versions")) ? entry.value(QStringLiteral("versions"))
+                                                           : QJsonValue(QStringLiteral("*")));
+        }
+    }
+    return map;
+}
+
+QString rangeText(const QJsonValue &value) {
+    if (value.isString()) return value.toString().trimmed();
+    QStringList parts;
+    for (const auto &item : value.toArray()) {
+        const auto range = item.toString().trimmed();
+        if (!range.isEmpty()) parts.append(range);
+    }
+    return parts.join(QStringLiteral(" || "));
+}
+
 /// 把一份声明里的 id / provides / 版本号收进结果（去重，保持读到的顺序）。
 void collectDeclaration(const QJsonObject &json, NestedModIds *row) {
     const QJsonObject quilt = json.value(QStringLiteral("quilt_loader")).toObject();
@@ -399,6 +513,29 @@ void collectDeclaration(const QJsonObject &json, NestedModIds *row) {
     if (!id.isEmpty()) {
         if (!row->ids.contains(id)) row->ids.append(id);
         if (!version.isEmpty()) row->versions.insert(id, version);
+        static const QSet<QString> loaders{
+            QStringLiteral("fabricloader"), QStringLiteral("fabric-loader"), QStringLiteral("fabric"),
+            QStringLiteral("quilt_loader"), QStringLiteral("quilt-loader"), QStringLiteral("quilt"),
+            QStringLiteral("forge"), QStringLiteral("neoforge"), QStringLiteral("java")};
+        const auto &source = quilt.isEmpty() ? json : quilt;
+        NestedModDeclaration declaration;
+        declaration.id = id;
+        declaration.version = version;
+        const auto depends = dependencyMap(source.value(QStringLiteral("depends")));
+        for (auto it = depends.constBegin(); it != depends.constEnd(); ++it) {
+            const auto key = it.key().trimmed().toLower();
+            if (key == QLatin1String("minecraft")) {
+                declaration.game = it.value();
+            } else if (!key.isEmpty() && !loaders.contains(key)) {
+                declaration.depends.insert(key, rangeText(it.value()));
+            }
+        }
+        const auto breaks = dependencyMap(source.value(QStringLiteral("breaks")));
+        for (auto it = breaks.constBegin(); it != breaks.constEnd(); ++it) {
+            const auto key = it.key().trimmed().toLower();
+            if (!key.isEmpty()) declaration.breaks.insert(key, rangeText(it.value()));
+        }
+        row->declarations.append(std::move(declaration));
     }
     QJsonValue provides = json.value(QStringLiteral("provides"));
     if (provides.isUndefined()) provides = quilt.value(QStringLiteral("provides"));
@@ -426,14 +563,46 @@ Archive openMemoryArchive(const QByteArray &bytes, zip_error_t *error) {
 }
 
 /// 读一个嵌套条目的全部字节（有上限，超过就不读）。
-QByteArray readNestedEntry(zip_t *zip, const QString &name, qint64 limit) {
+QByteArray readNestedEntry(zip_t *zip, const QString &name, qint64 limit,
+                           const Cancelled &cancelled = {}) {
     zip_stat_t entry{};
     if (!findEntry(zip, name, entry) || !regular(zip, entry.index)) return {};
     if (entry.size > zip_uint64_t(limit)) return {};
     QBuffer buffer;
     buffer.open(QIODevice::WriteOnly);
-    if (!transfer(zip, entry, buffer, limit, nullptr)) return {};
+    if (!transfer(zip, entry, buffer, limit, nullptr, cancelled)) return {};
     return buffer.data();
+}
+
+QStringList jarJarPaths(zip_t *zip, const Cancelled &cancelled) {
+    const auto metadata = QJsonDocument::fromJson(readNestedEntry(
+        zip, QStringLiteral("META-INF/jarjar/metadata.json"), MiB, cancelled)).object();
+    QStringList paths;
+    for (const auto &jar : metadata.value(QStringLiteral("jars")).toArray()) {
+        const auto name = jar.toObject().value(QStringLiteral("path")).toString();
+        if (!name.isEmpty()) paths.append(name);
+    }
+    return paths;
+}
+
+void collectTomlIds(zip_t *zip, NestedModIds *row, const Cancelled &cancelled) {
+    static const QRegularExpression blocks(
+        QStringLiteral(R"((?ms)^[ \t]*\[\[mods\]\][ \t]*(.*?)(?=^[ \t]*\[\[|\z))"));
+    static const QRegularExpression idField(QStringLiteral(R"((?m)^\s*modId\s*=\s*["']([^"']+)["'])"));
+    static const QRegularExpression versionField(
+        QStringLiteral(R"((?m)^\s*version\s*=\s*["']([^"']*)["'])"));
+    for (const auto &name : {QStringLiteral("META-INF/neoforge.mods.toml"), QStringLiteral("META-INF/mods.toml")}) {
+        const QString text = QString::fromUtf8(readNestedEntry(zip, name, MiB, cancelled));
+        auto matches = blocks.globalMatch(text);
+        while (matches.hasNext() && !cancelled()) {
+            const auto block = matches.next().captured(1);
+            const auto id = idField.match(block).captured(1).trimmed();
+            if (id.isEmpty()) continue;
+            if (!row->ids.contains(id)) row->ids.append(id);
+            const auto version = versionField.match(block).captured(1).trimmed();
+            if (!version.isEmpty()) row->versions.insert(id, version);
+        }
+    }
 }
 
 }  // namespace
@@ -455,6 +624,7 @@ QHash<QString, NestedModIds> readNestedModIdsBatch(const QStringList &archives, 
     for (const QString &path : archives) {
         if (cancelled && cancelled()) break;
         NestedModIds row;
+        const auto stopped = [&] { return (cancelled && cancelled()) || watch.hasExpired(55000); };
         int code = 0;
         Archive zip = openZip(path, ZIP_RDONLY, &code);
         if (!zip) {
@@ -473,7 +643,7 @@ QHash<QString, NestedModIds> readNestedModIdsBatch(const QStringList &archives, 
         // 「同步递归、不开队列」那一条同因：嵌套归档析构后再读会读不到）。
         std::function<void(zip_t *, int, const QString &, int)> walk;
         walk = [&](zip_t *parent, int parentId, const QString &entryName, int depth) {
-            if (depth > 2 || row.truncated) return;
+            if (depth > 2 || row.truncated || (cancelled && cancelled())) return;
             if (read >= maxJars) {
                 row.truncated = true;
                 return;
@@ -487,7 +657,7 @@ QHash<QString, NestedModIds> readNestedModIdsBatch(const QStringList &archives, 
             // 是两份不同的库，不能把第二个当成同一个路径跳过。
             const QString seenKey = QStringLiteral("%1|%2|%3").arg(parentId).arg(depth).arg(entryName);
             if (seen.contains(seenKey)) return;
-            const QByteArray bytes = readNestedEntry(parent, entryName, maxEntryBytes);
+            const QByteArray bytes = readNestedEntry(parent, entryName, maxEntryBytes, stopped);
             if (bytes.isEmpty()) return;
             seen.insert(seenKey);
             zip_error_t error;
@@ -498,17 +668,19 @@ QHash<QString, NestedModIds> readNestedModIdsBatch(const QStringList &archives, 
             const int nestedId = ++nextArchiveId;
             ++read;
             const QJsonObject json = readDeclarationJson(nested.get());
-            if (json.isEmpty()) return;
             collectDeclaration(json, &row);
+            collectTomlIds(nested.get(), &row, stopped);
             if (depth < 2) {
-                for (const QString &deeper : declaredNestedJars(json)) {
+                const auto nestedPaths = declaredNestedJars(json) + jarJarPaths(nested.get(), stopped);
+                for (const QString &deeper : nestedPaths) {
                     walk(nested.get(), nestedId, deeper, depth + 1);
                     if (row.truncated) break;
                 }
             }
         };
         const QJsonObject outerJson = readDeclarationJson(zip.get());
-        for (const QString &name : declaredNestedJars(outerJson)) {
+        const auto nestedPaths = declaredNestedJars(outerJson) + jarJarPaths(zip.get(), stopped);
+        for (const QString &name : nestedPaths) {
             walk(zip.get(), 0, name, 1);
             if (row.truncated) break;
         }
@@ -516,6 +688,70 @@ QHash<QString, NestedModIds> readNestedModIdsBatch(const QStringList &archives, 
             row.truncated) {
             result.insert(path, row);
         }
+    }
+    return result;
+}
+
+QHash<QString, QList<NestedArchiveMetadata>> readNestedMetadataBatch(
+    const QStringList &archives, const QStringList &entryNames, int maxJars, qint64 maxEntryBytes,
+    QString *problem, const Cancelled &cancelled) {
+    QHash<QString, QList<NestedArchiveMetadata>> result;
+    if (problem) problem->clear();
+    if (archives.isEmpty() || entryNames.isEmpty()) return result;
+    if (archives.size() > 10000 || entryNames.size() > 16 || maxJars <= 0 || maxEntryBytes <= 0) {
+        fail(problem, QCoreApplication::translate("ZipUtil", "嵌套声明批次过大，未读取。"));
+        return result;
+    }
+    QElapsedTimer timer;
+    timer.start();
+    const auto stopped = [&] { return (cancelled && cancelled()) || timer.hasExpired(55000); };
+    qint64 remaining = 32 * MiB;
+    for (const auto &path : archives) {
+        if (stopped() || remaining <= 0) break;
+        const auto outer = openZip(path);
+        if (!outer) continue;
+        const auto count = zip_get_num_entries(outer.get(), 0);
+        if (count < 0 || count > kMaxEntries) continue;
+        QStringList candidates;
+        for (const auto &name : {QStringLiteral("fabric.mod.json"), QStringLiteral("quilt.mod.json")}) {
+            candidates += declaredNestedJars(QJsonDocument::fromJson(
+                readNestedEntry(outer.get(), name, MiB, stopped)).object());
+        }
+        candidates += jarJarPaths(outer.get(), stopped);
+        for (zip_int64_t i = 0; i < count && !stopped(); ++i) {
+            const auto name = QString::fromUtf8(zip_get_name(outer.get(), i, 0));
+            if (name.startsWith(QLatin1String("META-INF/jars/"), Qt::CaseInsensitive) &&
+                name.endsWith(QLatin1String(".jar"), Qt::CaseInsensitive)) candidates.append(name);
+        }
+        candidates.removeDuplicates();
+        QList<NestedArchiveMetadata> rows;
+        int read = 0;
+        for (const auto &name : candidates) {
+            if (stopped() || read == maxJars || remaining <= 0) break;
+            const auto bytes = readNestedEntry(outer.get(), name, maxEntryBytes, stopped);
+            if (bytes.isEmpty()) continue;
+            zip_error_t detail;
+            zip_error_init(&detail);
+            const auto nested = openMemoryArchive(bytes, &detail);
+            zip_error_fini(&detail);
+            if (!nested) continue;
+            ++read;
+            NestedArchiveMetadata row;
+            row.entryName = name;
+            for (const auto &wanted : entryNames) {
+                if (stopped() || remaining <= 0) break;
+                const auto entry = readNestedEntry(nested.get(), wanted, qMin(MiB, remaining), stopped);
+                if (!entry.isEmpty() && !row.entries.contains(wanted)) {
+                    remaining -= entry.size();
+                    row.entries.insert(wanted, entry);
+                }
+            }
+            if (!row.entries.isEmpty()) rows.append(std::move(row));
+        }
+        if (!rows.isEmpty()) result.insert(path, std::move(rows));
+    }
+    if (timer.hasExpired(55000) || remaining <= 0) {
+        fail(problem, QCoreApplication::translate("ZipUtil", "未读完：本轮读取预算已用完"));
     }
     return result;
 }
@@ -533,7 +769,15 @@ QHash<QString, QByteArray> readIconsBatch(const QStringList &paths, const Cancel
 
 bool extractArchives(const QStringList &paths, const QString &target, const QStringList &excludes,
                      QString *error, const std::function<void(int, int)> &progress) {
-    return extract(paths, target, {QString()}, excludes, false, nullptr, error, {}, progress);
+    ExtractOptions options;
+    options.excludePrefixes = excludes;
+    options.progress = progress;
+    return extractArchivesWithOptions(paths, target, options, error);
+}
+
+bool extractArchivesWithOptions(const QStringList &paths, const QString &target,
+                                const ExtractOptions &options, QString *error, ExtractFailure *failure) {
+    return extract(paths, target, {QString()}, false, options, nullptr, error, failure);
 }
 
 bool extractSubtrees(const QStringList &paths, const QString &target, const QStringList &roots,
@@ -543,7 +787,10 @@ bool extractSubtrees(const QStringList &paths, const QString &target, const QStr
     else for (const auto &root : roots) {
         prefixes.append(root.endsWith(QLatin1Char('/')) ? root : root + QLatin1Char('/'));
     }
-    return extract(paths, target, prefixes, excludes, true, extracted, error, cancelled);
+    ExtractOptions options;
+    options.excludePrefixes = excludes;
+    options.cancelled = cancelled;
+    return extract(paths, target, prefixes, true, options, extracted, error);
 }
 
 bool createZip(const QString &target, const QList<ZipSource> &entries, QString *error,

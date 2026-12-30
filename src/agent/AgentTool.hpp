@@ -13,6 +13,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QMap>
 #include <QString>
 #include <QStringList>
 
@@ -71,6 +72,11 @@ struct AgentToolSpec {
     QString description;
     AgentRisk risk = AgentRisk::ExternalMcp;
     QJsonObject schema;
+    /// 模型常写错的参数别名 → 正名（`lines` → `lineCount`）。
+    /// 只读/联网读工具直接接受（改回正名并记进结果的 `data.argumentNotes`），写类工具照旧拒绝；
+    /// 见 `AgentToolRegistry::canonicalArguments()`。带默认成员初始化：`AgentToolSpec` 是聚合类型，
+    /// 几十处按位置初始化时不能因为多一个成员触发 `-Wmissing-field-initializers`。
+    QMap<QString, QString> argAliases{};
 };
 
 struct AgentToolResult {
@@ -114,6 +120,11 @@ public:
     /// 复合引擎的技能/阶段闸要不要先于这个引擎判。只回固定「不提供」的引擎可以关掉：
     /// 否则同一个工具名会先被阶段闸改写成 `missing_required_context`，模型看到两种答复。
     virtual bool passesWorkflowGate() const { return true; }
+    /// 这一发能不能和同批里还在跑的只读调用并发（#499 第 2 项）。
+    /// 引擎内部只有单槽在飞状态（写任务、二分、暂存目录）时必须回 false —— 第二个并发调用
+    /// 要么被当场拒成 `transaction_conflict`，要么把前一个的回调顶掉。按 call.id 记账的
+    /// 异步引擎回 true。默认 false：没显式声明的引擎一律串行。
+    virtual bool allowsConcurrentRead(const Agent::ToolCall &) const { return false; }
     /// 只有会回 `Pending` 的引擎需要接这条线；同步引擎忽略。
     virtual void setCompletionSink(AgentToolSink sink) { Q_UNUSED(sink); }
     virtual bool allowsResultReuse(const Agent::ToolCall &) const { return true; }
@@ -153,11 +164,27 @@ public:
     /// JSON Schema 子集：type/required/properties/enum/maxLength/maximum/additionalProperties。
     static bool validateArguments(const QJsonObject &schema, const QJsonObject &arguments,
                                   QString *problem);
+    /// 同上，但知道是哪个工具：未知字段的报错额外点名「这个字段其实是哪个工具的」，
+    /// 以及本工具登记的别名（写类工具不接受别名，报错里直说正名）。
+    static bool validateArguments(const AgentToolSpec &spec, const QJsonObject &arguments,
+                                  QString *problem);
+    /// 把 `AgentToolSpec::argAliases` 里登记的别名改回正名。只有只读/联网读工具接受别名，
+    /// 写类工具原样返回（照旧由校验拒绝）。被改写的字段记进 @p notes（给模型的
+    /// `data.argumentNotes`），已经给了正名时别名丢弃并记一条。
+    static QJsonObject canonicalArguments(const AgentToolSpec &spec, const QJsonObject &arguments,
+                                          QJsonArray *notes = nullptr);
+    /// 递归剥离非必填、且 schema 认识（或允许额外字段）的 `null` 字段：模型常对不用的可选参数
+    /// 传 `null`，剥离后与省略等效；必填字段的 `null` 保留，交由校验拒绝。
+    static QJsonObject stripNullOptionals(const QJsonObject &schema, const QJsonObject &arguments);
+    /// 安全的入参归一化（例如 `settings.set` 的布尔/整数 `value` 转为字符串）。
+    static QJsonObject normalizeToolArguments(const QString &internalName,
+                                              const QJsonObject &arguments);
 
     /// 发给模型的那一份 schema（#317 工具定义压缩）：去掉只用于本地校验的长度与下限约束
-    /// （`maxLength` / `minLength`、值为 0 或 1 的 `minimum`、值为 1 的 `minItems`）。
-    /// 长度上限的数字改写进该字段的 `description`（≤ 2000 的才写）：本地校验照旧按完整 schema
-    /// 拒收，模型看不到上限就只能盲撞，撞上才知道。
+    /// （`maxLength` / `minLength`、值为 0 或 1 的 `minimum`、值为 1 的 `minItems`），以及
+    /// 对模型没有信息量的 `additionalProperties: false` 与空 `required: []`（#502-4）。
+    /// 长度上限的数字用最短的括号短语补进该字段的 `description`（≤ 2000 的才写）：本地校验照旧按
+    /// 完整 schema 拒收，模型看不到上限就只能盲撞，撞上才知道。
     /// 本地校验一律用完整 schema（`validateArguments`），不受这里影响。
     static QJsonObject modelSchema(const QJsonObject &schema);
 };
