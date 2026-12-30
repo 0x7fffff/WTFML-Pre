@@ -137,7 +137,7 @@ AgentApprovalCard::AgentApprovalCard(QWidget *parent) : QWidget(parent) {
     // 计划卡的步骤：按 `plan.steps` 一步一行画，不再把预览文字整段摊开。
     m_steps = new QWidget(this);
     m_steps->setObjectName(QStringLiteral("agentApprovalSteps"));
-    auto *stepsLayout = new QVBoxLayout(m_steps);
+    new QVBoxLayout(m_steps);
     m_steps->hide();
     layout->addWidget(m_steps);
     m_preview = new PreviewEdit(this);

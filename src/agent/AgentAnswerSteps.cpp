@@ -300,12 +300,12 @@ AgentAnswer AgentAnswerSteps::split(const QString &markdown, bool finished) {
         // 代码块里的 `###`、`[[recipe:…]]` 与 `[[image:…]]` 都不是标记：围栏行自己也不算。
         if (!inCode && !fence) {
             if (isHeading(trimmed)) {
-                pieces.append(Piece{kHeading, trimmed.mid(3).trimmed(), {}});
+                pieces.append(Piece{kHeading, trimmed.mid(3).trimmed(), {}, {}});
                 continue;
             }
             QString recipeId;
             if (parseRecipeMarker(trimmed, &recipeId)) {
-                pieces.append(Piece{kRecipe, {}, recipeId});
+                pieces.append(Piece{kRecipe, {}, recipeId, {}});
                 continue;
             }
             QString imageId;
@@ -314,7 +314,7 @@ AgentAnswer AgentAnswerSteps::split(const QString &markdown, bool finished) {
                 continue;
             }
         }
-        pieces.append(Piece{kText, line, {}});
+        pieces.append(Piece{kText, line, {}, {}});
     }
 
     // 最后一段是来源：从末尾往前跳过空行和**只有链接的行**，碰到 `来源：` / `Source:` 那一行

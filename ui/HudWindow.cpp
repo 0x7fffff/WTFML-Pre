@@ -56,11 +56,6 @@ constexpr int kNoticeFadeMs = 200;
 bool keyboardReason(Qt::FocusReason reason) {
     return reason == Qt::TabFocusReason || reason == Qt::BacktabFocusReason;
 }
-
-QFont pixelFont(QFont font, int px) {
-    font.setPixelSize(px);
-    return font;
-}
 }  // namespace
 
 /// 圆形小按钮的公共部分：悬停 / 按下重画、键盘焦点才画焦点圈。
