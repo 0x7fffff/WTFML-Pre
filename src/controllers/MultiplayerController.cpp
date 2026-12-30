@@ -639,6 +639,7 @@ void MultiplayerController::openDetail() {
     if (auto *body = box->findChild<QWidget *>(InlineMessageBox::textScrollName())) body->hide();  // 没有正文，不留空行
     m_detail = new MultiplayerNetworkDetail(box);
     syncDetail();
+    box->setCloseButtonSide(36);  // 默认的 28 在这张宽浮层上太小
     box->setContent(m_detail, 640);
     connect(m_detail, &MultiplayerNetworkDetail::copyRequested, this,
             [this] { QApplication::clipboard()->setText(m_session->diagnosticsSummary()); });
