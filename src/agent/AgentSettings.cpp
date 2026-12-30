@@ -39,6 +39,7 @@ QJsonObject AgentProviderProfile::toJson() const {
         {QStringLiteral("imageInput"), imageInput},
         {QStringLiteral("imageEgressAcknowledged"), imageEgressAcknowledged},
         {QStringLiteral("storageBackend"), storageBackend},
+        {QStringLiteral("endpointBoundSecret"), endpointBoundSecret},
     };
 }
 
@@ -82,6 +83,7 @@ AgentProviderProfile AgentProviderProfile::fromJson(const QJsonObject &object) {
         object.value(QStringLiteral("imageEgressAcknowledged")).toBool(false);
     profile.storageBackend =
         object.value(QStringLiteral("storageBackend")).toString(QStringLiteral("credential-manager"));
+    profile.endpointBoundSecret = object.value(QStringLiteral("endpointBoundSecret")).toBool(false);
     return profile;
 }
 

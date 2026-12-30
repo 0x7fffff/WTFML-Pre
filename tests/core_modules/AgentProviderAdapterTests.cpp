@@ -12,6 +12,20 @@
 #include <QJsonDocument>
 
 void runAgentProviderAdapterTests() {
+    AgentProviderProfile first;
+    first.baseUrl = QStringLiteral("https://API.example.com:443/V1/");
+    auto second = first;
+    second.baseUrl = QStringLiteral("https://api.example.com/V1");
+    using AgentProviderAdapters::modelSecretId;
+    check(!modelSecretId(first).isEmpty() && modelSecretId(first) == modelSecretId(second),
+          "模型密钥：标准端口、主机大小写与末尾斜杠等价");
+    for (const QString &changed : {QStringLiteral("https://api.example.com/v1"),
+                                   QStringLiteral("https://api.example.com:444/V1"),
+                                   QStringLiteral("https://other.example.com/V1")}) {
+        second.baseUrl = changed;
+        check(!AgentProviderAdapters::sameEndpoint(first.baseUrl, changed) &&
+                  modelSecretId(first) != modelSecretId(second), "模型密钥：地址变化后不复用");
+    }
     QString problem;
     bool localOrLan = false;
     check(!AgentProviderAdapters::validateBaseUrl("http://api.example.com/v1", &localOrLan, &problem) &&
@@ -244,6 +258,9 @@ void runAgentProviderAdapterTests() {
           "#207 「不支持流式用量」随配置落盘并读回");
     check(roundTrip.modelLimitsManual, "模型上限：手动配置标记随 profile 保存");
     QJsonObject legacy = profile.toJson();
+    legacy.remove(QStringLiteral("endpointBoundSecret"));
+    check(roundTrip.endpointBoundSecret && !AgentProviderProfile::fromJson(legacy).endpointBoundSecret,
+          "模型密钥：已绑定接口的新配置不再迁移旧凭据");
     legacy.remove(QStringLiteral("modelLimitsManual"));
     legacy.insert(QStringLiteral("contextWindow"), 65536);
     legacy.insert(QStringLiteral("maxOutput"), 4098);

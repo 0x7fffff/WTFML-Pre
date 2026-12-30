@@ -219,6 +219,10 @@ ReadResult read(const QString &profileId) {
 }
 
 bool clear(const QString &profileId, QString *problem) {
+    if (profileId.isEmpty()) {
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentSecretStore", "配置 id 为空。");
+        return false;
+    }
     bool ok = true;
     QString firstProblem;
 #if defined(Q_OS_WIN)

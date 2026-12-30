@@ -523,7 +523,11 @@ AgentSettingsPage::AgentSettingsPage(QWidget *parent) : QDialog(parent) {
     footerRow->addStretch(1);
     root->addLayout(footerRow);
 
-    connect(m_baseUrl, &QLineEdit::textChanged, this, [this] { updateUrlPreview(); });
+    connect(m_baseUrl, &QLineEdit::textChanged, this, [this] {
+        // 切换服务会自动刷新模型列表，不能把前一个地址下手填的密钥带过去。
+        if (!m_secret->text().isEmpty()) m_secret->clear();
+        updateUrlPreview();
+    });
     connect(m_strict, &QAbstractButton::toggled, this, [this] { updatePrivacyText(); });
     // 厂商 / 模型联动：换厂商就填地址、换清单；换模型就照目录填上下文与输出上限。
     connect(m_provider, &QComboBox::currentIndexChanged, this, [this](int) {
