@@ -1289,15 +1289,13 @@ bool AuthManager::storeMinecraftTokenData(const QString &mcToken, int expiresIn,
     tokenData.insert(QStringLiteral("name"), name);
     tokenData.insert(QStringLiteral("uuid"), uuid);
 
-    if (!applyMinecraftTokenData(tokenData)) {
-        return false;
-    }
-
+    if (mcToken.isEmpty() || name.isEmpty() || uuid.isEmpty()) return false;
     QString failure;
     if (!TokenStore::writeJson(TokenStore::minecraftKey(), tokenData, &failure)) {
         qWarning().noquote() << "Minecraft 令牌写盘失败：" << failure;
         return false;
     }
+    if (!applyMinecraftTokenData(tokenData)) return false;
     m_needsRelogin = false;
     m_lastRefreshFailureKind = RefreshFailureKind::None;
     m_usedExistingToken = false;

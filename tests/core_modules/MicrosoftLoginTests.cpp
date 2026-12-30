@@ -664,11 +664,12 @@ void runMicrosoftLoginTests() {
             check(TokenStore::writeRaw(TokenStore::minecraftKey(), original), "恢复第三方角色凭据");
             {
                 const RegionScope mainland(u"CN");
-                check(AccountStore::addAuthlib(thirdPartyFor(shared)) && AccountStore::isAuthlib(shared),
-                      "大陆地区仍可按原规则切换到同 UUID 的第三方账号");
+                check(!AccountStore::addAuthlib(thirdPartyFor(shared)) && !AccountStore::isAuthlib(shared) &&
+                          AccountStore::activeUuid() == uuidA && listedRefreshToken(shared) == QStringLiteral("rt-renewed"),
+                      "大陆地区同样保留同 UUID 的微软账号");
             }
-            check(!AccountStore::offlineRestriction().isEmpty() && AccountStore::remove(shared),
-                  "第三方角色未继承原微软账号的离线资格");
+            check(AccountStore::offlineRestriction().isEmpty() && AccountStore::remove(shared) &&
+                      !AccountStore::offlineRestriction().isEmpty(), "移除已验证微软账号后第三方账号不具有离线资格");
         }
         AuthManager::setEndpointOverridesForTest({});
         clearCachedCredentials();
