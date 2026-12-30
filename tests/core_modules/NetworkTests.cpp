@@ -759,6 +759,11 @@ QList<std::pair<quint8, QByteArray>> terracotta(quint16 port, const QList<QByteA
 
 void testInfoServer() {
     using Network::GuestAccess;
+    const QString sameRoom = ScaffoldingProtocol::localMachineId(QStringLiteral("room-a"));
+    check(sameRoom.size() == 64 && sameRoom == ScaffoldingProtocol::localMachineId(QStringLiteral("room-a")) &&
+              sameRoom != ScaffoldingProtocol::localMachineId(QStringLiteral("room-b")) &&
+              ScaffoldingProtocol::localMachineId({}) != ScaffoldingProtocol::localMachineId({}),
+          "#521 同房重连标识稳定，换房或缺少房间身份时不复用");
     section("N34. 信息服务：认人、满员、踢出、拉黑与陶瓦兼容");
     QString problem;
     ScaffoldingInfoServer server;
@@ -880,6 +885,9 @@ void testInfoServer() {
           "N34 陶瓦房客走标准流程，不认识的请求回 255", QString::number(frames.size()));
     check(frames.size() == 6 && frames.at(4).second.contains("Terra") && frames.at(4).second.contains("Alex"),
           "N34 标准成员表带所有人");
+    check(frames.size() == 6 && !frames.at(4).second.contains("\"m-a\"") &&
+              !frames.at(4).second.contains("\"t1\"") && frames.at(4).second.contains("machine_id"),
+          "#521 标准成员表不转发客户端上报的原始标识");
     waitFor([&] { return server.members().size() == 1; }, 2000);
     server.setRequireApproval(true);
     QStringList requests;
@@ -1086,6 +1094,8 @@ void testMultiplayerConfig() {
     MultiplayerConfigStore store;
     store.load();
     MultiplayerConfig config;
+    check(!config.broadcastWorldName, "#521 默认不广播真实世界名");
+    config.broadcastWorldName = true;
     config.defaultAccessMode = QStringLiteral("approval");
     config.defaultMaxPlayers = 12;
     config.autoCloseOnGameExit = false;
@@ -1099,6 +1109,7 @@ void testMultiplayerConfig() {
     check(reloaded.config().defaultAccessMode == QStringLiteral("approval"), "N21 访问方式往返");
     check(reloaded.config().defaultMaxPlayers == 12, "N21 人数往返");
     check(!reloaded.config().autoCloseOnGameExit, "N21 自动关房往返");
+    check(reloaded.config().broadcastWorldName, "#521 广播世界名设置往返");
     check(reloaded.config().discoveryNode == QStringLiteral("https://node.example/1"), "N21 发现节点往返");
     check(reloaded.config().localMapPortRange == QStringLiteral("25600-25700"), "N21 端口范围往返");
     check(reloaded.config().localPortRange() == std::pair<quint16, quint16>(25600, 25700), "N21 端口范围拆成首尾");
@@ -1311,9 +1322,15 @@ void testSessionController() {
     check(controller.members().first().natType == QStringLiteral("FullCone"), "N24 自己的 NAT 类型");
 
     check(controller.diagnosticsSummary().contains(QStringLiteral("role=host")), "N24 诊断带角色");
-    const QString exportDir = f.dir.filePath("logs");
-    check(controller.exportLogs(exportDir, &problem), "N24 导出日志", problem);
-    check(QFileInfo::exists(QDir(exportDir).filePath(QStringLiteral("multiplayer.log"))), "N24 日志落盘");
+    const QString exportPath = f.dir.filePath("multiplayer-share.txt");
+    const QString share = controller.diagnosticsSummary();
+    check(!share.contains(QStringLiteral("10.144.")) && !share.contains(QStringLiteral("周末房间")) &&
+              !share.contains(QStringLiteral("FullCone")) && share.contains(QStringLiteral("error=")),
+          "#521 分享副本不带地址、房名或 NAT 详情");
+    check(controller.diagnosticDetails().contains(QStringLiteral("FullCone")), "#521 本地诊断保留 NAT 详情");
+    check(controller.writeDiagnosticLog(exportPath, share, &problem), "N24 导出日志", problem);
+    QFile exported(exportPath);
+    check(exported.open(QIODevice::ReadOnly) && exported.readAll() == share.toUtf8(), "N24 日志落盘与预览一致");
 
     controller.resetToIdle();
     check(controller.state() == SessionState::HostActive, "N24 运行中不能直接回空闲");
@@ -1458,6 +1475,8 @@ struct Pair {
 /// 经房客的本机地址连房主的「游戏」，收发 size 字节；连不上或对不上时返回 false。
 bool playThrough(const QString &localAddress, int size, const QHostAddress &via = QHostAddress::LocalHost) {
     QTcpSocket client;
+    // 这里只模拟游戏直连本机映射端口。电脑的 HTTP 代理不一定支持访问本机网卡地址。
+    client.setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
     client.connectToHost(via, localAddress.section(QLatin1Char(':'), 1).toUShort());
     if (!waitFor([&] { return client.state() == QAbstractSocket::ConnectedState; }, 1000)) return false;
     const QByteArray payload = QByteArray("0123456789abcdef").repeated(size / 16);
@@ -1549,6 +1568,12 @@ void testTwoSides() {
     check(waitFor([&] { return guest.roomInfo().lanAnnounced; }, 1000) &&
               guest.roomInfo().worldName == QStringLiteral("新世界"),
           "N25 房主换世界：世界名更新，恢复广播", guest.roomInfo().worldName);
+    const auto *beacon = guest.findChild<Network::LanWorldBeacon *>();
+    check(beacon && beacon->motd() == QStringLiteral("WTFML 联机房间"), "#521 局域网只看到通用房间名");
+    guest.setBroadcastWorldName(true);
+    check(beacon && beacon->motd() == guest.roomInfo().worldName, "#521 启用后广播真实世界名");
+    guest.setBroadcastWorldName(false);
+    check(beacon && beacon->motd() == QStringLiteral("WTFML 联机房间"), "#521 关闭后立即恢复通用名");
 
     // 房主引擎崩溃：房主重启引擎，信息服务与端口不变，房客自动接上。
     const quint16 center = pair.host.fake->config().centerPort;
@@ -1674,6 +1699,7 @@ void testGamePort() {
     check(!Network::LocalGamePort::isFree(port), "N40 在房间里时端口由启动器占着");
 
     QTcpSocket playing;
+    playing.setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
     playing.connectToHost(adapter, port);
     playing.write("hi");
     check(waitFor([&] { return playing.bytesAvailable() == 2; }, 2000), "N40 游戏连接已通");

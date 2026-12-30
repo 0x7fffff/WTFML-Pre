@@ -14,6 +14,8 @@
 #include <QStringList>
 #include <QUrl>
 
+#include <optional>
+
 #include "AuthlibClient.hpp"
 
 class QTimer;
@@ -81,7 +83,7 @@ public:
      */
     void cancelLogin();
 
-    /// 空串表示已配置；只检查构建配置，不连接网络、不打开浏览器。
+    /// 空串表示已配置；缺少配置时按本机离线资格提示，不连接网络、不打开浏览器。
     static QString loginConfigurationError();
 
     /// 当前账号是哪一种。
@@ -387,7 +389,7 @@ private:
     bool prepareAuthlibAgent(const AuthlibServer &server, QString *errorMessage,
                              AuthlibClient::Failure *failure = nullptr);
     bool storeMinecraftTokenData(const QString &mcToken, int expiresIn, const QString &name,
-                                 const QString &uuid);
+                                 const QString &uuid, std::optional<bool> ownsJava);
     QJsonObject loadMicrosoftTokenData() const;
     QJsonObject loadMinecraftTokenData() const;
     /// 把盘上那份 Minecraft 令牌应用到成员上（含档案名）。**不碰网络** ——

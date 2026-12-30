@@ -2124,6 +2124,7 @@ private:
      * 一种表现。
      */
     void exportGameLog(int sessionId);
+    void exportLauncherLog();
     void exportGameErrorReport(int sessionId);
 
     void onApplyExtraJvmArgsClicked();

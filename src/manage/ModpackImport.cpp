@@ -7,6 +7,7 @@
  * 读接口的答复 —— 中间那一发网络请求在 VersionManager 里（见 resolveCurseForgeFiles）。
  */
 #include "ModpackImport.hpp"
+#include "util/RegionPolicy.hpp"
 #include <QCoreApplication>
 #include <QMutex>
 #include <QElapsedTimer>
@@ -1987,6 +1988,8 @@ bool curseForgeEndpointCoolingDown(bool official) {
 }
 
 QString curseForgeApiBase(const QString &apiKey, const QString &override) {
+    // 未填密钥、官方接口冷却及旧的地址覆盖都不能切回社区镜像。
+    if (RegionPolicy::restricted()) return QStringLiteral("https://api.curseforge.com/v1");
     // 验证工程的口子（`Launcher/CurseForgeApiBase`）：产品**从不写这个键**，
     // 但填了它就得最优先 —— 那是"把接口指到本机的假服务器上"的唯一办法。
     QString base = override.trimmed();
@@ -2022,6 +2025,9 @@ QString curseForgeApiBase(const QString &apiKey, const QString &override) {
 QString curseForgeKeyHint(bool hasKey) {
     if (hasKey) {
         return QObject::tr("CurseForge API 密钥无效或已失效。请在下载设置中检查密钥。");
+    }
+    if (RegionPolicy::restricted()) {
+        return QObject::tr("请在「设置 → 下载」中填写 CurseForge API 密钥以使用官方接口。");
     }
     return QObject::tr("社区镜像请求失败。请稍后重试，或在「设置 → 下载」中填写自己的 CurseForge API 密钥以使用官方接口。");
 }

@@ -18,6 +18,8 @@ Ubuntu 24.04 x86-64 preview. Download the AppImage, mark it executable and run i
   <a href="https://discord.gg/FUWDcnDGVp"><img src="https://img.shields.io/badge/Discord-5865F2?logo=discord&amp;logoColor=white" alt="Discord"></a>
   <a href="https://x.com/WTFML_mc"><img src="https://img.shields.io/badge/@WTFML__mc-000000?logo=x&amp;logoColor=white" alt="X: @WTFML_mc"></a>
   <a href="https://www.youtube.com/@WTFML-mc"><img src="https://img.shields.io/badge/YouTube-FF0000?logo=youtube&amp;logoColor=white" alt="YouTube"></a>
+  </br>
+  QQ group: 249962555
 </p>
 
 <br>
@@ -84,7 +86,9 @@ Game files stay in the game folder you selected (default: `~/.local/share/WTFML/
 
 **Where is the log?**
 
-`~/.local/share/WTFML/logs/wtfml.log`, rewritten on every start. The game's own output stays in the instance's `logs/` and a separate log window, not this file.
+On Linux the log is at `~/.local/share/WTFML/logs/wtfml.log`.
+
+On Windows, `WTFML/logs/wtfml.log` sits next to the launcher. Each start rotates the log and keeps up to 10 previous files. The log records game error categories and exit codes and may include instance names, paths and addresses. See the game log window and the instance’s `logs/` folder for game output.
 
 **How do I clean up old backups and caches?**
 
@@ -98,11 +102,13 @@ One window per copy of the launcher and per game folder; opening the exe again b
 
 On Linux, agent data is under `WTFML/agent` in the XDG data directory. Conversation text can be encrypted with a key protected by the system keyring.
 
+On Windows, `%LOCALAPPDATA%\WTFML\agent` is independent of the game folder. Enabling storage encryption uses Windows DPAPI for the current conversation body and new attachments. Titles and timestamps remain in plain text. Use **Storage and migration** to encrypt earlier attachments and recovery snapshots and optionally delete old logs.
+
 </details>
 
 ## <img src="assets/readme/h-contributing-en.svg" alt="Contributing" height="40">
 
-Issues and pull requests are welcome. When reporting a problem, attaching `WTFML/logs/wtfml.log` saves a lot of back-and-forth. The developer docs are written in Chinese.
+Issues and pull requests are welcome. To report a problem, open **Settings → Launcher data → Launcher log → Preview and export** and review the share copy before attaching it to an issue. Game logs and crash reports also offer a share copy. Keep full logs private because they can contain personal information. The developer docs are written in Chinese.
 
 - Building, running and source layout: [docs/dev/BUILDING.md](docs/dev/BUILDING.md)
 - Running the tests: [docs/dev/TESTING.md](docs/dev/TESTING.md)

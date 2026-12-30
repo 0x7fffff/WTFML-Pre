@@ -666,7 +666,7 @@ void AgentSettingsPage::updatePrivacyText() {
     // 边界照 docs/features/AGENT.md §5.6.2（D11）：标准模式自动读脱敏日志 / 最新崩溃报告 / 关联实例的版本信息，
     // 其余文件逐次确认；严格模式把自动那一列也改成逐次确认。凭据两种模式都不发。
     const QString what = m_strict->isChecked()
-        ? QCoreApplication::translate("AgentSettingsPage", "仅发送输入的文字。读取日志、崩溃报告或文件前，须逐次确认。发送前会显示内容。")
+        ? QCoreApplication::translate("AgentSettingsPage", "首条消息不自动附加实例概况。可在实例菜单预览并加入输入框。读取日志、崩溃报告或文件前须逐次确认。")
         : QCoreApplication::translate("AgentSettingsPage", "发送输入的文字，以及关联实例的日志末尾、最新崩溃报告和版本信息。发送前移除账号信息。读取配置及其他文件前须确认。");
     m_privacy->setText(what + QLatin1Char('\n') +
                        QCoreApplication::translate("AgentSettingsPage", "账号令牌、API 密钥等凭据永远不会发"

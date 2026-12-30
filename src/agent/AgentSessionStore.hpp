@@ -35,6 +35,9 @@ public:
     bool save(const AgentSession &session, bool snapshot, QString *problem = nullptr,
               bool keepUpdatedAt = false);
 
+    /// 仅对已加密会话执行。逐个转换并验证附件和恢复快照，失败可重试。
+    bool encryptHistory(const QString &sessionId, bool clearLogs, QString *problem = nullptr) const;
+
     bool list(QList<AgentSessionMeta> *metas, QString *problem = nullptr);
 
     bool rename(const QString &sessionId, const QString &title, QString *problem = nullptr);

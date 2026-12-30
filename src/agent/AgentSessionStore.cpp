@@ -8,6 +8,7 @@
 #include "AgentLoaderInstall.hpp"
 #include "AgentLoaderTransaction.hpp"
 #include "AgentPaths.hpp"
+#include "AgentAttachmentStore.hpp"
 #include "AgentRepairState.hpp"
 #include "AgentRepairTransaction.hpp"
 #include "AgentSessionCrypto.hpp"
@@ -402,16 +403,25 @@ bool AgentSessionStore::save(const AgentSession &session, bool snapshot, QString
     }
     meta.bodySha256 = sha256Hex(finalBytes);
 
-    if (!writeAtomic(bodyPath(meta), finalBytes, problem)) {
-        return false;
-    }
-    // 切换加密状态后，另一种格式的旧正文必须删掉；删不掉不算保存成功（否则明文还在）。
+    // 切换存储方式要保留一对可读的正文和元数据。元数据提交前不能移除旧正文。
+    const QString target = bodyPath(meta);
     const QString stale = meta.encrypted ? plainBodyPath(meta.id) : encryptedBodyPath(meta.id);
-    if (QFileInfo::exists(stale) && !QFile::remove(stale)) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentSessionStore", "无法删除旧正文：%1").arg(stale);
+    const bool hasStale = QFileInfo::exists(stale);
+    const bool newTarget = hasStale && !QFileInfo::exists(target);
+    QByteArray previousMeta;
+    if (hasStale) {
+        QFile file(metaPath(meta.id));
+        if (file.open(QIODevice::ReadOnly)) previousMeta = file.readAll();
+    }
+    if (!writeAtomic(target, finalBytes, problem)) return false;
+    if (!writeMeta(meta, problem)) {
+        if (newTarget) QFile::remove(target);
         return false;
     }
-    if (!writeMeta(meta, problem)) {
+    if (hasStale && !QFile::remove(stale)) {
+        if (newTarget && !previousMeta.isEmpty() && writeAtomic(metaPath(meta.id), previousMeta, nullptr))
+            QFile::remove(target);
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentSessionStore", "无法删除旧正文：%1").arg(stale);
         return false;
     }
     if (snapshot) {
@@ -419,6 +429,103 @@ bool AgentSessionStore::save(const AgentSession &session, bool snapshot, QString
     }
     return true;
 }
+
+bool AgentSessionStore::encryptHistory(const QString &id, bool clearLogs, QString *problem) const {
+    const auto fail = [problem](const QString &message) {
+        if (problem) *problem = message;
+        return false;
+    };
+    const auto linked = [](const QString &path) {
+        const QFileInfo info(path);
+        return info.isSymLink() || info.isJunction();
+    };
+    const auto readBytes = [&linked](const QString &path, qint64 limit) {
+        QFile file(path);
+        if (linked(path) || !file.open(QIODevice::ReadOnly) || file.size() <= 0 || file.size() > limit)
+            return QByteArray();
+        const QByteArray bytes = file.read(file.size());
+        return bytes.size() == file.size() && bytes.size() <= limit ? bytes : QByteArray();
+    };
+    const auto verifiedEncryption = [](const QByteArray &bytes) {
+        const QByteArray encrypted = AgentSessionCrypto::encrypt(bytes);
+        return !encrypted.isEmpty() && AgentSessionCrypto::decrypt(encrypted) == bytes
+                   ? encrypted : QByteArray();
+    };
+
+    // 先核对当前正文。迁移范围只包括本会话的 .img 和快照目录，不遍历工作区或外部链接。
+    AgentSessionMeta current;
+    if (!safeChildName(id) || linked(sessionsDir()) || linked(metaPath(id)) ||
+        !readMeta(metaPath(id), &current, nullptr) || current.id != id || !current.encrypted) {
+        return fail(QCoreApplication::translate("AgentSessionStore", "请先开启当前会话的加密存储。"));
+    }
+    const qint64 bodyLimit = maxBodyBytes() + kEncryptedBodyOverheadBytes;
+    const QByteArray body = readBytes(encryptedBodyPath(id), bodyLimit);
+    if (body.isEmpty() || sha256Hex(body) != current.bodySha256 || AgentSessionCrypto::decrypt(body).isEmpty())
+        return fail(QCoreApplication::translate("AgentSessionStore", "当前密文校验失败，未迁移历史数据。"));
+
+    const QDir attachments(attachmentDir(id));
+    const QDir recovery(recoveryDir(id));
+    if (linked(attachments.absolutePath()) || linked(m_root + QStringLiteral("/attachments")) ||
+        linked(recovery.absolutePath()) || linked(sessionsDir() + QStringLiteral("/.recovery")) ||
+        (attachments.exists() && !attachments.isReadable()) || (recovery.exists() && !recovery.isReadable()))
+        return fail(QCoreApplication::translate("AgentSessionStore", "无法安全读取历史目录，已停止迁移。"));
+
+    const auto files = attachments.entryInfoList({QStringLiteral("*.img")}, QDir::Files | QDir::Hidden | QDir::System);
+    for (const QFileInfo &info : files) {
+        const QString path = info.absoluteFilePath();
+        const QByteArray bytes = readBytes(path, AgentAttachmentStore::defaultSessionQuotaBytes() + kEncryptedBodyOverheadBytes);
+        if (AgentSessionCrypto::isEncryptedBody(bytes)) {
+            if (!AgentSessionCrypto::decrypt(bytes).isEmpty()) continue;
+        } else if (!bytes.isEmpty()) {
+            const QByteArray encrypted = verifiedEncryption(bytes);
+            if (!encrypted.isEmpty() && writeAtomic(path, encrypted, nullptr)) continue;
+        }
+        return fail(QCoreApplication::translate("AgentSessionStore", "附件迁移未完成。已保留未转换的文件，可重试。"));
+    }
+
+    const auto snapshotFailure = [] {
+        return QCoreApplication::translate("AgentSessionStore", "恢复快照迁移未完成。请检查快照后重试，未清理日志。");
+    };
+    const auto snapshots = recovery.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+    for (const QFileInfo &info : snapshots) {
+        const QDir dir(info.absoluteFilePath());
+        const QString metaFile = dir.filePath(QStringLiteral("meta.json"));
+        const QString plainFile = dir.filePath(id + QStringLiteral(".json"));
+        const QString encFile = dir.filePath(id + QStringLiteral(".enc"));
+        QJsonObject object;
+        if (linked(info.absoluteFilePath()) || linked(metaFile) || linked(plainFile) || linked(encFile) ||
+            !readJsonObject(metaFile, &object)) return fail(snapshotFailure());
+        const AgentSessionMeta meta = AgentSessionMeta::fromJson(object);
+        if (meta.id != id || meta.schema > 1) return fail(snapshotFailure());
+
+        // 先生成可解密的正文，再原子切换元数据，最后才移除内容一致的旧明文。
+        // 上次若中断在最后一步，重试时先比对两份内容，避免误删。
+        const QByteArray bytes = readBytes(meta.encrypted ? encFile : plainFile, bodyLimit);
+        if (bytes.isEmpty() || sha256Hex(bytes) != meta.bodySha256) return fail(snapshotFailure());
+        if (meta.encrypted) {
+            const QByteArray plain = AgentSessionCrypto::decrypt(bytes);
+            if (plain.isEmpty()) return fail(snapshotFailure());
+            if (!QFileInfo::exists(plainFile)) continue;
+            if (readBytes(plainFile, bodyLimit) != plain) return fail(snapshotFailure());
+        } else {
+            // 元数据写入前中断时可能已有新文件，校验一致才可继续。
+            const bool pending = QFileInfo::exists(encFile);
+            const QByteArray encrypted = pending ? readBytes(encFile, bodyLimit) : verifiedEncryption(bytes);
+            if (encrypted.isEmpty() || (pending && AgentSessionCrypto::decrypt(encrypted) != bytes) ||
+                (!pending && !writeAtomic(encFile, encrypted, nullptr))) return fail(snapshotFailure());
+            object.insert(QStringLiteral("encrypted"), true);
+            object.insert(QStringLiteral("bodySha256"), sha256Hex(encrypted));
+            if (!writeAtomic(metaFile, QJsonDocument(object).toJson(QJsonDocument::Indented), nullptr))
+                return fail(snapshotFailure());
+        }
+        if (!QFile::remove(plainFile)) return fail(snapshotFailure());
+    }
+
+    if (clearLogs && !AgentSessionLog::clearFiles(logsDir(), id))
+        return fail(QCoreApplication::translate("AgentSessionStore", "历史数据已加密，旧日志未能全部清除。"));
+    return true;
+}
+
 
 bool AgentSessionStore::load(const QString &sessionId, AgentSession *session, QString *problem) {
     if (session == nullptr || sessionId.isEmpty()) {
@@ -1022,14 +1129,17 @@ void AgentSessionStore::snapshotAfterSave(const QString &id, QString *problem) c
     const QString metaSource = metaPath(id);
     if (!QFile::copy(metaSource, directory + QStringLiteral("/meta.json"))) {
         if (problem != nullptr) *problem = QCoreApplication::translate("AgentSessionStore", "恢复快照复制元数据失败。");
+        return;
     }
     QString bodySource = plainBodyPath(id);
     if (!QFileInfo::exists(bodySource)) {
         bodySource = encryptedBodyPath(id);
     }
-    if (QFileInfo::exists(bodySource) &&
-        !QFile::copy(bodySource, directory + QLatin1Char('/') + QFileInfo(bodySource).fileName())) {
+    if (!QFile::copy(bodySource, directory + QLatin1Char('/') + QFileInfo(bodySource).fileName())) {
+        QFile::remove(directory + QStringLiteral("/meta.json"));
+        QDir().rmdir(directory);
         if (problem != nullptr) *problem = QCoreApplication::translate("AgentSessionStore", "恢复快照复制正文失败。");
+        return;
     }
 
     QDir root(recoveryDir(id));

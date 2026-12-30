@@ -63,7 +63,7 @@ void AgentController::applySkillToLoop() {
             m_attachmentReadNotified = true;
             if (m_page != nullptr) {
                 m_page->showNotice(QCoreApplication::translate(
-                    "AgentController", "部分附件无法读取，本轮未发送给模型。"));
+                    "AgentController", "无法读取附件「%1」，本轮没有发送该附件。").arg(attachment.fileName));
             }
         }
         return ok;

@@ -182,6 +182,11 @@ int MwHudChecks(QApplication &app) {
         seed.setHudAnchor(QPoint(-99999, -99999));
     }
 
+    // MainWindow 构造时会获取游戏版本清单。给测试窗口接上本机接口，关闭每日一言。
+    FakeNetwork startupNetwork;
+    if (!startupNetwork.start()) return 2;
+    installFakeNetworkSettings(startupNetwork);
+    QSettings().setValue(QStringLiteral("Launcher/DailyQuote"), false);
     // 离屏平台的屏幕只有 800×800：按 2560×1440 算大小，HUD 才是原尺寸。
     HudScale::setScreensForTest({{QRect(0, 0, 2560, 1440), QGuiApplication::primaryScreen()->availableGeometry()}});
     MainWindow window;
@@ -1239,5 +1244,7 @@ int MwHudChecks(QApplication &app) {
 
     window.expandToFull();
     settle();
+    check(startupNetwork.hits.value(QStringLiteral("/version_manifest_v2.json")) > 0,
+          "#521 窗口启动时从本机模拟服务获取版本列表");
     return 0;
 }

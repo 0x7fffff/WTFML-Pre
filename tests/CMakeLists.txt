@@ -372,6 +372,7 @@ set(PROJECT_SOURCES
     # （普通构建 enabled() 是编译期 false，一个字段都不多写）。不放进来源表就是链接期
     # 一片 undefined reference。
     ${REPO_ROOT}/src/util/DownloadDiagnostics.cpp
+    ${REPO_ROOT}/tests/support/RegionScope.cpp
     ${REPO_ROOT}/src/util/DownloadDiagnostics.hpp
     # 「设置 → 关于 → 用户协议」的正文（运行时资源）。
     ${REPO_ROOT}/src/util/UserAgreement.cpp

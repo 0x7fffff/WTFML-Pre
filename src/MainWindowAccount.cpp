@@ -85,6 +85,7 @@ void MainWindow::onAccountSkinButtonClicked() {
                                                  OfflineSkin::hasSkin(AccountStore::activeUuid()));
         // 这一版微软登录用不了（没配应用 ID）时，「添加账号」菜单里「微软账号」置灰并带上原因。
         m_accountSkinDialog->setOnlineLoginUnavailable(AuthManager::loginConfigurationError());
+        m_accountSkinDialog->setOfflineLoginUnavailable(AccountStore::offlineRestriction());
         if (!overlay->showPage(m_accountSkinDialog, AccountSkinDialog::windowTitle())) {
             appendLog(tr("无法打开账号与皮肤页：界面已被另一页占用。"));
             return;
@@ -211,6 +212,8 @@ void MainWindow::refreshAccountRows() {
         row.face = accountFacePixmap(account, 64).toImage();
         rows.append(row);
     }
+    m_accountSkinDialog->setOnlineLoginUnavailable(AuthManager::loginConfigurationError());
+    m_accountSkinDialog->setOfflineLoginUnavailable(AccountStore::offlineRestriction());
     m_accountSkinDialog->setAccounts(rows);
 #ifdef Q_OS_LINUX
     m_accountSkinDialog->setSavedAccountsLocked(AccountStore::hasAccountsToUnlock());
@@ -274,6 +277,8 @@ void MainWindow::refreshAccountSkin(bool forceCapeRefresh) {
         if (AccountStore::activeUuid() != uuid || m_authManager->loginInFlight()) {
             return;
         }
+        // 续期可能完成首次权益校验，也可能撤销上次结果。
+        refreshAccountRows();
         if (token.isEmpty()) {
             m_accountSkinDialog->setCapeLoading({});
             // 按失败分类给话：网络问题说「检查网络或代理后重试」，凭据失效说「重新登录」。
@@ -574,13 +579,24 @@ void MainWindow::onAccountRemoveRequested(const QString &uuid) {
     const QString name = AccountStore::nameOf(uuid);
     // 删掉的正好是**当前**账号时，活动槽也一起清空（等于退出登录）—— 这件事必须在确认框
     // 里说清楚，用户点下去才知道自己会退出登录（见 AccountStore.hpp 文件头）。
-    const bool wasCurrent = AccountStore::activeUuid() == uuid;
+    const QString previousAccount = AccountStore::activeUuid();
+    const bool wasCurrent = previousAccount == uuid;
     const QString question =
         wasCurrent ? tr("确定删除当前账号「%1」？本地登录凭证将一并清除。")
                          .arg(name)
                    : tr("确定删除账号「%1」？本地登录凭证将一并清除。").arg(name);
-    if (!InlineMessage::question(m_ui->overlay(), tr("删除账号"), question, tr("删除"), tr("取消"), true,
-                                            /*destructive=*/true)) {
+    const bool hasLocalSkin = AccountStore::isOffline(uuid) &&
+                              (OfflineSkin::hasSkin(uuid) || QFile::exists(OfflineSkin::modelPathFor(uuid)));
+    bool removeSkin = false;
+    if (hasLocalSkin) {
+        const int choice = InlineMessage::ask(
+            m_ui->overlay(), MessageKind::Question, tr("删除账号"), question,
+            {tr("删除"), tr("取消")}, 1, 0, false,
+            tr("默认保留手动皮肤和模型设置。同名离线账号会继续使用它们。"),
+            tr("同时删除本地皮肤副本和模型设置，保留原图"), &removeSkin);
+        if (choice != 0) return;
+    } else if (!InlineMessage::question(m_ui->overlay(), tr("删除账号"), question, tr("删除"), tr("取消"),
+                                        true, /*destructive=*/true)) {
         return;
     }
     QString removeError;
@@ -592,9 +608,13 @@ void MainWindow::onAccountRemoveRequested(const QString &uuid) {
                                                    : removeError);
         return;
     }
-    if (wasCurrent) {
+    if (wasCurrent || previousAccount != AccountStore::activeUuid()) {
         m_authManager->reloadStoredAccount();
         updateBottomBar();
+    }
+    if (hasLocalSkin && removeSkin && !OfflineSkin::clear(uuid)) {
+        InlineMessage::warning(m_ui->overlay(), tr("账号已删除"),
+                               tr("未能完全删除本地皮肤副本和模型设置，请检查文件是否被占用。"));
     }
     m_skinApi->discardCapes(uuid);
     appendLog(tr("已删除账号「%1」。").arg(name));

@@ -18,6 +18,7 @@
  */
 
 #include "MainWindow.hpp"
+#include "util/RegionPolicy.hpp"
 #include "controllers/DailyQuoteController.hpp"
 
 // Linux 移植：相邻头文件引用使用 Windows 路径分隔符，Linux 编译需改用正斜杠。
@@ -139,6 +140,7 @@ void MainWindow::applySettingsToUi() {
     const QSignalBlocker blockConsoleStyle(m_ui->getServerConsoleStyleCombo());
     const QSignalBlocker blockConsoleBehavior(m_ui->getServerConsoleBehaviorCombo());
     const QSignalBlocker blockDailyQuote(m_ui->getDailyQuoteCheck());
+    const QSignalBlocker blockIcons(m_ui->getLocalInstanceIconsCheck());
     const QSignalBlocker blockWarnDuplicate(m_ui->getWarnDuplicateLaunchCheck());
     const QSignalBlocker blockWarnWorldLoss(m_ui->getWarnWorldLossCheck());
     const QSignalBlocker blockDownloadInto(
@@ -251,6 +253,7 @@ void MainWindow::applySettingsToUi() {
         selectByEnumData(behaviorCombo, m_settings->serverConsoleBehavior());
     }
     m_ui->getDailyQuoteCheck()->setChecked(m_settings->dailyQuote());
+    m_ui->getLocalInstanceIconsCheck()->setChecked(m_settings->localInstanceIconsOnly());
     // 两条启动提醒（上面那两个 blocker 已经挡上了）。这里**不能**顺手把值抄成
     // "界面 = 盘上"以外的任何默认：默认开这件事只有 LauncherSettings 一处出处。
     m_ui->getWarnDuplicateLaunchCheck()->setChecked(m_settings->warnDuplicateLaunch());
@@ -286,8 +289,13 @@ void MainWindow::applySettingsToUi() {
 
     // ---------- 下载源 ----------
     QComboBox *sourceCombo = m_ui->getDownloadSourceCombo();
-    sourceCombo->addItem(tr("优先官方源"), int(DownloadSource::Official));
-    sourceCombo->addItem(tr("优先国内源"), int(DownloadSource::Mirror));
+    if (RegionPolicy::restricted()) {
+        sourceCombo->addItem(tr("仅官方源"), int(DownloadSource::Official));
+        sourceCombo->setEnabled(false);
+    } else {
+        sourceCombo->addItem(tr("优先官方源"), int(DownloadSource::Official));
+        sourceCombo->addItem(tr("优先国内源"), int(DownloadSource::Mirror));
+    }
     selectByEnumData(sourceCombo, m_settings->downloadSource());
 
     // ---------- 「同时最多下几个」 ----------

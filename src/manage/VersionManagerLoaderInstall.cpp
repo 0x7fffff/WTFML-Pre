@@ -27,6 +27,7 @@
  */
 
 #include "net/ControlGet.hpp"
+#include "util/RegionPolicy.hpp"
 #include <QCoreApplication>
 #include "launcher/ProcessPathLimit.hpp"
 #include "VersionManager.hpp"
@@ -215,16 +216,20 @@ void VersionManager::requestLoaderVersions(const QString &gameVersion, LoaderKin
                          : LoaderMeta::optifineDownloadsPageUrl();
         break;
     }
-    const QString alternateUrl = kind == LoaderKind::OptiFine
-        ? (fromMirror ? LoaderMeta::optifineDownloadsPageUrl()
-                      : LoaderMeta::optifineMirrorListUrl(wanted))
-        : loaderVersionsMirrorFallback(kind, url);
+    QString alternateUrl;
+    if (!RegionPolicy::restricted()) {
+        alternateUrl = kind == LoaderKind::OptiFine
+            ? (fromMirror ? LoaderMeta::optifineDownloadsPageUrl()
+                          : LoaderMeta::optifineMirrorListUrl(wanted))
+            : loaderVersionsMirrorFallback(kind, url);
+    }
     slot.pending = alternateUrl.isEmpty() ? 1 : 2;
     fetchLoaderVersions(kind, url, fromMirror);
     if (!alternateUrl.isEmpty()) fetchLoaderVersions(kind, alternateUrl, !fromMirror);
 }
 
 bool VersionManager::loaderVersionListWantsMirror(LoaderKind kind, bool mirrorPreferred) {
+    if (RegionPolicy::restricted()) return false;
     // NeoForge 无条件：官方 host 在国内直连不上，镜像那份与官方同一份。
     if (kind == LoaderKind::NeoForge) return true;
     // Forge：官方 maven 直连时好时坏（实测某一个 IPv6 边缘会卡死在 128 KiB / 192 KiB 处），
@@ -1010,7 +1015,7 @@ QStringList VersionManager::installerArgumentsWithClasspath(
 
 bool VersionManager::switchInstallerSource() {
     // 老安装器没有 --mirror，换根没有意义；已经切过一次也不再绕圈。
-    if (m_installerSourceSwitched || !m_installerOptions.supportsMirror ||
+    if (RegionPolicy::restricted() || m_installerSourceSwitched || !m_installerOptions.supportsMirror ||
         m_loaderInstall.kind == LoaderKind::OptiFine) {
         return false;
     }
@@ -1239,7 +1244,7 @@ bool VersionManager::prefetchNeoForgeInstallerLibraries() {
         // 再退回原官方地址；两条都带 SHA-1 和大小，谁成功都要过校验。
         QString preferred = library.url;
         const QUrl officialUrl(library.url);
-        if (officialUrl.host() == QLatin1String("maven.neoforged.net") &&
+        if (!RegionPolicy::restricted() && officialUrl.host() == QLatin1String("maven.neoforged.net") &&
             officialUrl.path().startsWith(QLatin1String("/releases/"))) {
             preferred = QStringLiteral("https://maven.creeperhost.net/") +
                         officialUrl.path().mid(10);
@@ -1796,7 +1801,7 @@ void VersionManager::onInstallerFinished(int exitCode, bool crashed) {
 // * 它的版本目录名**我们算不出来**（安装器按自己那份 jar 里的版本号拼的）→ 装完去盘上认。
 
 void VersionManager::fetchOptifineVersionList() {
-    requestOptifineVersionList(downloadManager->mirrorPreferred(), true);
+    requestOptifineVersionList(downloadManager->mirrorPreferred(), !RegionPolicy::restricted());
 }
 
 void VersionManager::requestOptifineVersionList(bool fromMirror, bool canRetry) {
@@ -1966,7 +1971,7 @@ void VersionManager::onOptifineDownloadTokenReply(QNetworkReply *reply, const QS
     if (reply == nullptr || reply->error() != QNetworkReply::NoError) {
         const QString edition = m_loaderInstall.loaderVersion;
         const auto mirrorPath = LoaderMeta::optifineMirrorPathFromEdition(edition);
-        if (mirrorPath.ok()) {
+        if (mirrorPath.ok() && !RegionPolicy::restricted()) {
             m_loaderInstall.phase = LoaderInstall::Phase::FetchingInstallerList;
             adoptOptifineEdition(edition, mirrorPath, true);
             return;
@@ -1981,9 +1986,11 @@ void VersionManager::onOptifineDownloadTokenReply(QNetworkReply *reply, const QS
                                                              m_loaderInstall.installerFileName);
     if (url.isEmpty()) {
         // 抠不出来就**不猜**：宁可报"拿不到下载地址"，也不给用户下一个不知道是什么的文件。
-        failLoaderInstall(tr("未能在 %1 的广告页中识别出 %2 的下载地址，未安装。请稍后重试；若持续失败，"
-                             "请尝试在设置中切换下载源。")
-                              .arg(m_loaderInstall.loaderName, m_loaderInstall.installerFileName));
+        const QString reason = RegionPolicy::restricted()
+            ? tr("未能在 %1 官网找到 %2 的下载地址，请稍后重试。")
+            : tr("未能在 %1 的广告页中识别出 %2 的下载地址，未安装。请稍后重试；若持续失败，"
+                 "请尝试在设置中切换下载源。");
+        failLoaderInstall(reason.arg(m_loaderInstall.loaderName, m_loaderInstall.installerFileName));
         return;
     }
 

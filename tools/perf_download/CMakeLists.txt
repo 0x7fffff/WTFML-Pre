@@ -20,15 +20,19 @@ add_library(wtfml_perf_download_core STATIC
     # InstanceFiles 里。和 tools/network_diag 一样把这两块带上，否则链接期就断在
     # `TokenStore::protect` / `InstanceFiles::validatePathSegment`。
     ../../src/auth/TokenStore.cpp
+    ../../src/util/SecretProtector.cpp ../../src/util/SecretProtector.hpp
     ../../src/manage/InstanceFiles.cpp
+    ../../src/util/ImageDecode.cpp ../../src/util/ImageDecode.hpp
     ../../src/launcher/VersionInheritance.cpp
     ${WTFML_ZIP_SOURCE}
+    ../../src/util/RegionPolicy.cpp
     ../../src/util/DownloadDiagnostics.cpp)
 target_include_directories(wtfml_perf_download_core PUBLIC ../../src)
 target_link_libraries(wtfml_perf_download_core PUBLIC Qt6::Core Qt6::Network Qt6::Gui)
 # Linux 移植：此构建分支选择 Windows 平台或相应工具链的参数。
 if(WIN32)
-    target_link_libraries(wtfml_perf_download_core PRIVATE crypt32)
+    # 与网络诊断工具一致，凭据使用 DPAPI，实例封面解码使用 WIC。
+    target_link_libraries(wtfml_perf_download_core PRIVATE crypt32 ole32 shlwapi windowscodecs)
 endif()
 set_target_properties(wtfml_perf_download_core PROPERTIES AUTOMOC ON)
 

@@ -5,6 +5,7 @@
  */
 
 #include "LauncherSettings.hpp"
+#include "util/RegionPolicy.hpp"
 #include "../ui/HomeQuickLimit.hpp"
 #include "../ui/UiLanguage.hpp"
 #include "util/ServerPing.hpp"
@@ -60,6 +61,7 @@ static constexpr const char kServerConsoleBehavior[] = "Launcher/ServerConsoleBe
 // 主页「每日一言」的开关（默认开）。和 ShowGameLog 同一个前缀：都是「启动器自己的一次
 // 动作要不要做」，不是某个游戏实例的属性。
 static constexpr const char kDailyQuote[] = "Launcher/DailyQuote";
+static constexpr const char kLocalInstanceIconsOnly[] = "Launcher/LocalInstanceIconsOnly";
 // 上次打开启动器的本地日期（ISO 串，主页问候判「首次 / 好久不见」用）。
 static constexpr const char kLastOpenedDate[] = "Launcher/LastOpenedDate";
 static constexpr const char kGameWindowWidth[] = "Launcher/WindowWidth";
@@ -279,6 +281,11 @@ void LauncherSettings::setGameAskTile(const QPointF &ratio) {
     save();
 }
 
+DownloadSource LauncherSettings::downloadSource() const {
+    // 只覆盖生效值，保存别的设置时保留玩家在大陆选择的来源。
+    return RegionPolicy::restricted() ? DownloadSource::Official : m_downloadSource;
+}
+
 void LauncherSettings::setGameAskScale(int percent) {
     percent = GameHudPercent::normalize(percent);
     if (m_gameAskScale == percent) {
@@ -289,6 +296,7 @@ void LauncherSettings::setGameAskScale(int percent) {
 }
 
 void LauncherSettings::setDownloadSource(DownloadSource source) {
+    if (RegionPolicy::restricted()) return;
     if (m_downloadSource == source) {
         return;
     }
@@ -394,6 +402,12 @@ void LauncherSettings::setServerConsoleBehavior(ServerConsoleBehavior behavior) 
         return;
     }
     m_serverConsoleBehavior = behavior;
+    save();
+}
+
+void LauncherSettings::setLocalInstanceIconsOnly(bool enabled) {
+    if (m_localInstanceIconsOnly == enabled) return;
+    m_localInstanceIconsOnly = enabled;
     save();
 }
 
@@ -709,6 +723,7 @@ void LauncherSettings::load() {
     // 默认值取当前成员（构造时是 true）：盘上认不出来的值给 false = 关掉那一行，
     // 方向安全 —— 关着就没有任何外发请求。
     m_dailyQuote = settings.value(kDailyQuote, m_dailyQuote).toBool();
+    m_localInstanceIconsOnly = settings.value(kLocalInstanceIconsOnly, true).toBool();
     // 认不出来的串读成无效日期 = 没记录，最坏是多说一次「欢迎」。
     m_lastOpenedDate = QDate::fromString(settings.value(kLastOpenedDate).toString(), Qt::ISODate);
     // 宽高**读回来就钳位**：这两个数会原样进游戏命令行，盘上那份不能当成可信的。
@@ -753,6 +768,12 @@ void LauncherSettings::load() {
         settings.value(kModrinthApiBase, m_modrinthApiBaseOverride).toString().trimmed();
     m_versionManifestUrlOverride =
         settings.value(kVersionManifestUrl, m_versionManifestUrlOverride).toString().trimmed();
+    if (RegionPolicy::restricted()) {
+        // 这几项只用于验证工程。受限时，旧设置也不能改变正式下载和元数据源。
+        m_curseForgeApiBaseOverride.clear();
+        m_modrinthApiBaseOverride.clear();
+        m_versionManifestUrlOverride.clear();
+    }
     m_sessionServerBaseOverride =
         settings.value(kSessionServerBase, m_sessionServerBaseOverride).toString().trimmed();
     m_textureBaseOverride =
@@ -818,6 +839,7 @@ QVariantMap LauncherSettings::persistedValues() const {
     values.insert(QString::fromLatin1(kServerConsoleBehavior),
                   serverConsoleBehaviorKey(m_serverConsoleBehavior));
     values.insert(QString::fromLatin1(kDailyQuote), QVariant(m_dailyQuote));
+    values.insert(QString::fromLatin1(kLocalInstanceIconsOnly), QVariant(m_localInstanceIconsOnly));
     values.insert(QString::fromLatin1(kLastOpenedDate),
                   m_lastOpenedDate.isValid() ? m_lastOpenedDate.toString(Qt::ISODate) : QString());
     values.insert(QString::fromLatin1(kGameWindowWidth), QVariant(clampWindowWidth(m_gameWindowWidth)));

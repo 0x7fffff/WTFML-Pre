@@ -312,7 +312,8 @@ void AgentController::proceedSend(const QString &trimmed, const QList<EncodedAtt
     }
     // 首轮带上锁定实例的概况（#499 第 4 项）：非崩溃提问的第一轮必跑一次 `instance.context`
     // 才能拿到 MC 版本与加载器。只在本会话的第一条用户消息上给一次，读不到实例事实就不给。
-    if (m_session.messages.isEmpty()) {
+    // 严格模式只接受用户在实例菜单中预览并加入输入框的文字，包括从 HUD 发起的会话。
+    if (m_session.messages.isEmpty() && !AgentSettings::strictEgress()) {
         const QString summary = lockedInstanceSummary();
         if (!summary.isEmpty()) {
             user.modelContext += QLatin1Char('\n') + summary;

@@ -40,7 +40,9 @@
 #include "controllers/AgentLauncherHostImpl.hpp"
 #include "controllers/AgentPlayHostImpl.hpp"
 #include "controllers/AgentRepairRunner.hpp"
+#include "controllers/AgentTestLaunchRunner.hpp"
 #include "controllers/CrashReportController.hpp"
+#include "support/RegionScope.hpp"
 #include "agent/AgentLauncherTools.hpp"
 #include "controllers/TaskDetailController.hpp"
 #include "agent/AgentBackupIndex.hpp"
@@ -253,6 +255,11 @@ int MwAgentChecks(QApplication &app) {
     startupProfile.maxOutput = 4098;
     check(AgentSettings::saveProfile(startupProfile), "模型上限：旧配置写入测试目录");
     AgentSettings::setActiveProfileId(startupProfile.id);
+    // MainWindow 构造时会获取游戏版本清单。给测试窗口接上本机接口，关闭每日一言。
+    FakeNetwork startupNetwork;
+    if (!startupNetwork.start()) return 2;
+    installFakeNetworkSettings(startupNetwork);
+    QSettings().setValue(QStringLiteral("Launcher/DailyQuote"), false);
     MainWindow window;
     const auto migrated = AgentSettings::profile(startupProfile.id);
     check(migrated.contextWindow == 1048576 && migrated.maxOutput == 384000,
@@ -2100,6 +2107,20 @@ int MwAgentChecks(QApplication &app) {
         QDir(gameRoot).removeRecursively();
     }
 
+    // 实例目录故意不存在，地区限制应先于实例检查返回，避免进入工作区复制与启动流程。
+    {
+        const RegionScope region(u"US");
+        const QString restriction = AccountStore::offlineRestriction();
+        const QString missingInstance = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QString launchProblem;
+        bool completed = false;
+        AgentTestLaunchRunner runner(&window);
+        const bool started = runner.start(missingInstance, {}, {},
+                                          [&](const AgentTestLaunchSummary &) { completed = true; }, &launchProblem);
+        check(!restriction.isEmpty() && !started && !completed && launchProblem == restriction,
+              "未验证微软账号时，隔离离线试启动在检查实例前同步拒绝", launchProblem);
+    }
+
     // ---- #446 返工②：启动失败的原因只认「这次启动」建出来的任务 ----
     //
     // 造法：先给这个实例留一条上次启动失败的任务，再让它这一次启动不建任务
@@ -2283,6 +2304,45 @@ int MwAgentChecks(QApplication &app) {
         });
         controller->setInstanceContextProvider([home] { return home; });
         AgentRepairState::Store states;
+
+        {
+            controller->setStrictEgressForTest(true);
+            emit page->newSessionRequested();
+            emit page->instanceChosen(QStringLiteral("client:") + home.id);
+            const QString draft = QStringLiteral("仅发送这句");
+            page->composer()->setPlainText(draft);
+            {
+                PromptAnswerer cancel({1});
+                cancel.start();
+                emit page->instanceSummaryRequested();
+                check(cancel.answered.size() == 1 && cancel.answered.first().text.contains("minecraft=") &&
+                          cancel.answered.first().text.contains("mods=") && page->composer()->toPlainText() == draft,
+                      "#521 严格模式预览字段和值，取消保留原稿");
+            }
+            controller->sendForTest(page->composer()->toPlainText());
+            check(waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }) &&
+                      !fake.lastRequest.messages.isEmpty() && fake.lastRequest.messages.constLast().content == draft &&
+                      !fake.lastRequest.messages.constLast().modelContext.contains("Locked instance:"),
+                  "#521 严格模式取消预览后仍能发送，未自动加入实例概况");
+            {
+                PromptAnswerer accept({0});
+                accept.start();
+                emit page->instanceSummaryRequested();
+                check(accept.answered.size() == 1 && !accept.answered.first().text.isEmpty() &&
+                          page->composer()->toPlainText().contains(accept.answered.first().text),
+                      "#521 仅将用户预览过的字段放进可编辑草稿");
+            }
+            page->composer()->clear();
+            controller->setStrictEgressForTest(false);
+            emit page->newSessionRequested();
+            emit page->instanceChosen(QStringLiteral("client:") + home.id);
+            controller->sendForTest(draft);
+            check(waitFor([&] { return controller->loop()->state() == AgentLoop::State::Completed; }) &&
+                      !fake.lastRequest.messages.isEmpty() &&
+                      fake.lastRequest.messages.constLast().modelContext.contains("Locked instance:"),
+                  "#521 对照：同一实例在标准模式的首轮包含概况");
+        }
+
 
         const auto approvePlan = [&](const QString &goal) {
             AgentPlanStep open;
@@ -4371,5 +4431,7 @@ int MwAgentChecks(QApplication &app) {
     check(controller->loop()->state() == AgentLoop::State::Cancelled ||
               !controller->loop()->busy(),
           "真窗口：shutdown 后不再 busy");
+    check(startupNetwork.hits.value(QStringLiteral("/version_manifest_v2.json")) > 0,
+          "#521 窗口启动时从本机模拟服务获取版本列表");
     return 0;
 }

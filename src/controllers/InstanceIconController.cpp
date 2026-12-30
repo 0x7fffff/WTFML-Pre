@@ -117,10 +117,12 @@ void InstanceIconController::startInstanceFileIconLookup() {
     }
 
     // 还没问过的那些：会话缓存里两样都没有的。
+    const bool cacheOnly = m_settings == nullptr || m_settings->localInstanceIconsOnly();
     QStringList missing;
     for (const QString &path : m_instanceIcons.paths) {
         const QString key = instanceIconCacheKey(path);
-        if (m_instanceFileIcons.contains(key) || m_instanceIconMissing.contains(key)) {
+        if (m_instanceIconMissing.contains(key) ||
+            (m_instanceFileIcons.contains(key) && (cacheOnly || m_fileResources.contains(key)))) {
             continue;
         }
         missing.append(path);
@@ -131,9 +133,12 @@ void InstanceIconController::startInstanceFileIconLookup() {
     }
 
     InstanceIconLookup::Options options;
-    options.curseForgeApiKey = m_settings->curseForgeApiKey();
-    options.modrinthApiBaseOverride = m_settings->modrinthApiBaseOverride();
-    options.curseForgeApiBaseOverride = m_settings->curseForgeApiBaseOverride();
+    options.cacheOnly = cacheOnly;
+    if (!cacheOnly) {
+        options.curseForgeApiKey = m_settings->curseForgeApiKey();
+        options.modrinthApiBaseOverride = m_settings->modrinthApiBaseOverride();
+        options.curseForgeApiBaseOverride = m_settings->curseForgeApiBaseOverride();
+    }
     // （要求：「模组图标做本地缓存功能，不要每次都拉取」）：这一趟的结果
     // 留一份在这个实例名下（见 InstanceIconLookup 的 .hpp 里【结果留一份在盘上】那段）——
     // 第二次进这一页就**只读那一份 JSON**，几十兆 jar 不重读、接口一个都不问。
@@ -181,7 +186,9 @@ void InstanceIconController::startInstanceFileIconLookup() {
         }
         const InstanceIconLookup::Result result = InstanceIconLookup::lookup(missing, options);
         QMetaObject::invokeMethod(
-            this, [this, result]() { onInstanceIconLookupFinished(result); }, Qt::QueuedConnection);
+            this, [this, result, cacheOnly = options.cacheOnly]() {
+                onInstanceIconLookupFinished(result, cacheOnly);
+            }, Qt::QueuedConnection);
     });
     m_instanceIconThread->setParent(this);
     // 自己收自己；清指针排在删除之前（waitForLookup() 里那句 wait() 在析构时跑，
@@ -195,7 +202,7 @@ void InstanceIconController::startInstanceFileIconLookup() {
     m_instanceIconThread->start();
 }
 
-void InstanceIconController::onInstanceIconLookupFinished(const InstanceIconLookup::Result &result) {
+void InstanceIconController::onInstanceIconLookupFinished(const InstanceIconLookup::Result &result, bool cacheOnly) {
     m_instanceIcons.active = false;
     const QStringList runPaths = m_instanceIconRunPaths;
     const QString runVersionId = m_instanceIconRunVersionId;
@@ -290,13 +297,14 @@ void InstanceIconController::onInstanceIconLookupFinished(const InstanceIconLook
         auto *batch = new QTimer(this);
         batch->setInterval(4);
         connect(batch, &QTimer::timeout, this,
-                [batch = QPointer<QTimer>(batch), store = QPointer<ResourceStore>(m_resourceStore),
+                [this, cacheOnly, batch = QPointer<QTimer>(batch), store = QPointer<ResourceStore>(m_resourceStore),
                  requests = std::move(iconRequests), next = qsizetype(0)]() mutable {
             if (!batch) return;
             QElapsedTimer budget;
             budget.start();
             while (store && next < requests.size()) {
-                store->requestIcon(requests.at(next++));
+                store->requestIcon(requests.at(next++),
+                                   cacheOnly || !m_settings || m_settings->localInstanceIconsOnly());
                 if (!batch) return;
                 if (budget.elapsed() >= 6) break;
             }
@@ -318,7 +326,8 @@ void InstanceIconController::onInstanceIconLookupFinished(const InstanceIconLook
         if (foundPaths.contains(path)) {
             continue;
         }
-        if (complete) {
+        // 只查缓存时的未命中，不能挡住用户以后主动开启的联网识别。
+        if (complete && !cacheOnly) {
             m_instanceIconMissing.insert(instanceIconCacheKey(path));
         }
         // 记不上也要摆：这一条现在还是一张占位图（见 InstanceFilesPage::iconForPath），

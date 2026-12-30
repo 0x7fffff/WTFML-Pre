@@ -9,6 +9,7 @@
 #include "SignalWiring.hpp"
 
 #include "InlineMessage.hpp"
+#include "DiagnosticExport.hpp"
 #include "MultiplayerPage.hpp"
 #include "MultiplayerSettingsPage.hpp"
 #include "OverlayHost.hpp"
@@ -24,6 +25,8 @@
 #include "util/ZipUtil.hpp"
 
 #include <QClipboard>
+#include <QDialogButtonBox>
+#include <QPlainTextEdit>
 #include <QCryptographicHash>
 #include <QLineEdit>
 
@@ -132,10 +135,44 @@ void writeServer(const QString &id, const QString &name, int port) {
 int MwMultiplayerCheck(QApplication &) {
     Fixture f;
     writeServer(QStringLiteral("mp-server"), QStringLiteral("生存服"), 25571);
+    // MainWindow 构造时会获取游戏版本清单。给测试窗口接上本机接口，关闭每日一言。
+    FakeNetwork startupNetwork;
+    if (!startupNetwork.start()) return 2;
+    installFakeNetworkSettings(startupNetwork);
+    QSettings().setValue(QStringLiteral("Launcher/DailyQuote"), false);
     MainWindow window;
     window.resize(1280, 800);
     window.show();
     settle();
+
+    {
+        const QString summary = QStringLiteral("state=active role=guest");
+        const QString local = QStringLiteral("local diagnostic details");
+        QTimer::singleShot(0, &window, [&] {
+            auto *dialog = window.findChild<QDialog *>(QStringLiteral("diagnosticExportPreview"));
+            if (!dialog) return;
+            auto *box = dialog->findChild<QCheckBox *>(QStringLiteral("diagnosticFullCheck"));
+            auto *text = dialog->findChild<QPlainTextEdit *>(QStringLiteral("diagnosticPreviewText"));
+            check(box && !box->isChecked() && text && text->isReadOnly() && text->toPlainText() == summary,
+                  "#521 导出默认只预览分享字段");
+            if (box && text) {
+                box->setChecked(true);
+                check(text->toPlainText() == local, "#521 明确选择完整诊断后才显示正文");
+                box->setChecked(false);
+                check(text->toPlainText() == summary, "#521 切回分享版移除正文");
+            }
+            dialog->accept();
+        });
+        check(DiagnosticExport::preview(&window, summary, local) == DiagnosticExport::Choice::Share,
+              "#521 预览结果与选择一致");
+        QTimer::singleShot(0, &window, [&] {
+            if (auto *dialog = window.findChild<QDialog *>(QStringLiteral("diagnosticExportPreview")))
+                dialog->reject();
+        });
+        check(DiagnosticExport::preview(&window, summary, local) == DiagnosticExport::Choice::Cancel,
+              "#521 取消预览不保存");
+    }
+
 
     auto *controller = window.findChild<MultiplayerController *>();
     auto *page = window.findChild<MultiplayerPage *>();
@@ -350,5 +387,7 @@ int MwMultiplayerCheck(QApplication &) {
     check(session()->state() == SessionState::HostActive, "关窗前房间在运行");
     controller->shutdown();
     check(session()->state() == SessionState::Ended && !controller->roomOpen(), "退出收尾：房间已关闭");
+    check(startupNetwork.hits.value(QStringLiteral("/version_manifest_v2.json")) > 0,
+          "#521 窗口启动时从本机模拟服务获取版本列表");
     return 0;
 }

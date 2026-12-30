@@ -3,6 +3,7 @@
 // 输入失焦或回车即存，右上淡出「已保存」；折叠行用于「高级」和关于页的详细信息。
 // 部件在 SettingsPageParts.*；这里只摆控件。
 #include "MainWindowUI.hpp"
+#include "util/RegionPolicy.hpp"
 #include "HomeQuickLimit.hpp"
 #include <QCoreApplication>
 #include "InputSizing.hpp"
@@ -480,6 +481,12 @@ void MainWindowUI::setupSettingsLaunchPanel(QStackedWidget *stack) {
                                        "在 Java 命令前插入。含空格的路径要加双引号，留空表示不包装。"));
 
     SettingsGroup *data = addGroup(panel, QCoreApplication::translate("MainWindowSettingsPage", "启动器数据"));
+    exportLauncherLogButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "预览并导出…"), form);
+    exportLauncherLogButton->setObjectName(QStringLiteral("exportLauncherLogButton"));
+    Theme::markButton(exportLauncherLogButton, Theme::ButtonKind::Accent);
+    addRow(data, QCoreApplication::translate("MainWindowSettingsPage", "启动器日志"), exportLauncherLogButton,
+           Placement::Natural, QCoreApplication::translate("MainWindowSettingsPage",
+               "反馈问题时请先检查分享副本。完整日志可能包含个人信息。"));
     clearLauncherCacheButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "清除缓存…"), form);
     clearLauncherCacheButton->setObjectName(QStringLiteral("clearLauncherCacheButton"));
     Theme::markButton(clearLauncherCacheButton, Theme::ButtonKind::Accent);
@@ -743,6 +750,15 @@ void MainWindowUI::setupSettingsLookPanel(QStackedWidget *stack) {
                                                                         "不附带个人信息；关闭后不发起请求。"));
         dailyQuoteCheck = quote;
     }
+    {
+        const QString label = QCoreApplication::translate("MainWindowSettingsPage", "仅使用本地图标与缓存");
+        localInstanceIconsCheck = new QCheckBox(label, form);
+        localInstanceIconsCheck->setObjectName(QStringLiteral("localInstanceIconsCheck"));
+        localInstanceIconsCheck->setChecked(true);
+        addSwitch(look, localInstanceIconsCheck, label,
+                  QCoreApplication::translate("MainWindowSettingsPage",
+                      "关闭后，打开实例设置时可向 Modrinth 发送文件 SHA-1，向 CurseForge 或其镜像发送文件指纹，并联网下载图标。"));
+    }
 
     // NOTE: 「版本名格式」那一组（自定义名 / 版本名 / 加载器名 / 加载器版本四个开关）在
     // UI 问题 #14 里撤掉了：显示名固定按出厂那一份拼（见 manage/VersionDisplay.hpp）。
@@ -848,8 +864,11 @@ void MainWindowUI::setupSettingsDownloadPanel(QStackedWidget *stack) {
     downloadSourceCombo->setObjectName(downloadSourceComboName());
     WheelGuard::install(downloadSourceCombo);
     addRow(source, QCoreApplication::translate("MainWindowSettingsPage", "来源"), downloadSourceCombo, Placement::Column,
-           QCoreApplication::translate("MainWindowSettingsPage", "优先源速度缓慢时，自动改用另一个源。"),
-           QCoreApplication::translate("MainWindowSettingsPage", "镜像服务由 BMCLAPI 提供。"));
+           RegionPolicy::restricted()
+               ? QCoreApplication::translate("MainWindowSettingsPage", "根据 Windows 的国家或地区设置，仅使用官方源。")
+               : QCoreApplication::translate("MainWindowSettingsPage", "优先源速度缓慢时，自动改用另一个源。"),
+           RegionPolicy::restricted() ? QString()
+               : QCoreApplication::translate("MainWindowSettingsPage", "镜像服务由 BMCLAPI 提供。"));
     downloadConcurrencyCombo = new QComboBox(form);
     downloadConcurrencyCombo->setObjectName(downloadConcurrencyComboName());
     WheelGuard::install(downloadConcurrencyCombo);
@@ -881,7 +900,9 @@ void MainWindowUI::setupSettingsDownloadPanel(QStackedWidget *stack) {
     curseForgeApiKeyEdit = new QLineEdit(form);
     curseForgeApiKeyEdit->setObjectName(curseForgeApiKeyEditName());
     InputSizing::longValue(curseForgeApiKeyEdit, QStringLiteral("API 密钥：约 60 个字符，明文显示便于核对"));  // i18n-ignore
-    curseForgeApiKeyEdit->setPlaceholderText(curseForgeApiKeyPlaceholder());
+    curseForgeApiKeyEdit->setPlaceholderText(RegionPolicy::restricted()
+        ? QCoreApplication::translate("MainWindowSettingsPage", "使用 CurseForge 官方接口需要 API 密钥")
+        : curseForgeApiKeyPlaceholder());
     addRow(source, curseForgeApiKeyRowText(), curseForgeApiKeyEdit);
 
     // ---------- 下载的文件 ----------
@@ -1015,8 +1036,13 @@ void MainWindowUI::setupSettingsAboutPanel(QStackedWidget *stack) {
     addRow(runtime, QCoreApplication::translate("MainWindowSettingsPage", "许可证"),
            linkButton(viewLicense, aboutLicenseButtonName(), aboutLicenseUrl()), Placement::Natural,
            QCoreApplication::translate("MainWindowSettingsPage", "以 GNU GPL v3 发布。"));
-    auto *encyclopedia = linkButton(QCoreApplication::translate("MainWindowSettingsPage", "MC 百科"),
-        QStringLiteral("aboutModNameSource"), QStringLiteral("https://www.mcmod.cn/"));
+    const QString credit = QCoreApplication::translate("MainWindowSettingsPage", "MC 百科");
+    QWidget *encyclopedia = nullptr;
+    if (RegionPolicy::restricted()) {
+        encyclopedia = new QLabel(credit, form);
+    } else {
+        encyclopedia = linkButton(credit, QStringLiteral("aboutModNameSource"), QStringLiteral("https://www.mcmod.cn/"));
+    }
     auto *nameLicense = linkButton(QStringLiteral("CC BY-NC-SA 3.0"),
         QStringLiteral("aboutModNameLicense"), QStringLiteral("https://creativecommons.org/licenses/by-nc-sa/3.0/"));
     addRow(runtime, QCoreApplication::translate("MainWindowSettingsPage", "模组名称"),

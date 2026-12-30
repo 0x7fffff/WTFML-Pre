@@ -952,6 +952,8 @@ set(SOURCE_FILES
     src/util/ServerPing.cpp
     src/util/ErrorReport.cpp
     src/util/DownloadDiagnostics.cpp
+    src/util/RegionPolicy.cpp
+    src/util/RegionPolicy.hpp
     # 「设置 → 关于 → 用户协议」的正文（运行时资源，见 src/util/UserAgreement.hpp）。
     src/util/UserAgreement.cpp
     # 本地搜索的拼音兼容：见 src/util/SearchText.hpp。SearchTextData.cpp 是生成文件
@@ -970,6 +972,7 @@ set(SOURCE_FILES
     ui/AccountSkinDialog.cpp
     ui/AuthlibLoginPrompt.cpp
     ui/GameLogWindow.cpp
+    ui/DiagnosticExport.cpp
     # 运行输出共用模型：上面那一窗和 ServerConsolePage 都直接用它。
     ui/RuntimeOutputModel.cpp
     ui/MainWindowUI.cpp

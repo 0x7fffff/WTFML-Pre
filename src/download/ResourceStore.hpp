@@ -267,7 +267,8 @@ public:
      * `<sourceKey>-<projectId>`），`iconReady` 带回去的也是它 —— 界面按 cacheId 认那一行
      * （见 MainWindow 的 resourceIconIdRole）。
      */
-    void requestIcon(const ResourceCatalog::Hit &hit);
+    /// cacheOnly 为真时只发布已有图标，缓存未命中不发请求，命中也不向远端重新校验。
+    void requestIcon(const ResourceCatalog::Hit &hit, bool cacheOnly = false);
 
     // ---------- 图标缓存（纯函数，离线能钉住）----------
 
