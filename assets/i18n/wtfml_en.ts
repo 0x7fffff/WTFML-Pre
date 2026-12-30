@@ -28293,6 +28293,10 @@ How to complete: Open the project page above, find the file matching the game ve
             <translation>Can't listen for LAN broadcasts: %1</translation>
         </message>
         <message>
+            <source>无法发送局域网广播：%1</source>
+            <translation>Can't send LAN broadcasts: %1</translation>
+        </message>
+        <message>
             <source>本机映射端口无效</source>
             <translation>The local mapped port is invalid</translation>
         </message>

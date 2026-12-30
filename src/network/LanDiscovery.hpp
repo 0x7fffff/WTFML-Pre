@@ -11,6 +11,8 @@
 #pragma once
 
 #include <QDateTime>
+#include <QList>
+#include <QNetworkInterface>
 #include <QObject>
 #include <QString>
 
@@ -33,6 +35,9 @@ public:
     static quint16 multicastPort();
     /// 是回环地址或本机某张网卡的地址，即这台电脑自己发来的。
     static bool isFromThisMachine(const QHostAddress &address);
+    /// 广播要走的网卡：已启用、不是回环、带 IPv4 地址。系统默认挑中的常是虚拟网卡
+    /// （WSL、Hyper-V、Docker），游戏加入多播组的网卡与它不是同一块时一个包都收不到。
+    static QList<QNetworkInterface> broadcastInterfaces();
 
     /// 组包：`[MOTD]<motd>[/MOTD][AD]<port>[/AD]`。
     /// fromBeacon：末尾加一段游戏会忽略的标记，表示这是房客侧广播的联机房间。
@@ -76,6 +81,7 @@ public:
     explicit LanWorldBeacon(QObject *parent = nullptr);
     ~LanWorldBeacon() override;
 
+    /// 第一次广播发不出去（绑不上套接字，或一块网卡都没写成功）时返回 false，原因写进 problem。
     bool start(quint16 port, const QString &motd, QString *problem = nullptr);
     void stop();
     bool isActive() const;
@@ -83,7 +89,8 @@ public:
     QString motd() const { return m_motd; }
 
 private:
-    void announce();
+    /// 按网卡逐块发一遍，返回有没有真的写出去。
+    bool announce();
 
     QUdpSocket *m_socket = nullptr;
     QTimer *m_timer = nullptr;

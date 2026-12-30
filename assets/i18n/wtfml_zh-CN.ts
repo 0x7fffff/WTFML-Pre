@@ -27760,6 +27760,10 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>无法发送局域网广播：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>本机映射端口无效</source>
             <translation type="unfinished"></translation>
         </message>
