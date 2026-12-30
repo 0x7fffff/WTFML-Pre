@@ -127,10 +127,8 @@ void runResourceSourceTests() {
         store.search(key, ResourceCatalog::Kind::Mod, ResourceCatalog::Source::CurseForge,
                      QString(), QString(), QString(), QString());
         check(waitForSearch(store, key, &found), "ZH2 填了 key 的那一发回来了");
-        check(api.apiKeys.size() == 1 &&
-                  api.apiKeys.first() == QStringLiteral("一份自己填的 key"),
-              "ZH2 填了 key 就带上（两头的空白去掉，和 VersionManager 那边同一个规矩）",
-              api.apiKeys.join(QStringLiteral("|")));
+        check(api.apiKeys.size() == 1 && api.apiKeys.first().isEmpty(),
+              "ZH2 自定义地址不带用户密钥");
         check(!api.lastRequest().contains(QStringLiteral("key")),
               "ZH2 key 只走请求头，**地址里一个字都不许出现**（地址会进日志、进历史）",
               api.lastRequest());

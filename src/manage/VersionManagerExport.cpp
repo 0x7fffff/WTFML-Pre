@@ -19,6 +19,7 @@
  */
 
 #include "VersionManager.hpp"
+#include "net/CurseForgeAuth.hpp"
 #include "VersionManagerInternals.hpp"
 
 #include <QByteArray>
@@ -956,7 +957,7 @@ QString VersionManager::lookupCurseForgeFingerprints(
     // 官方那台），空串走那台不要 key 的社区镜像。base 自带 `/v1`（见 curseForgeApiBase）。
     const QString base =
         ModpackImport::curseForgeApiBase(m_curseForgeApiKey, m_curseForgeApiBaseOverride);
-    const bool hasKey = !m_curseForgeApiKey.isEmpty();
+    const bool hasKey = !m_curseForgeApiKey.isEmpty() && CurseForgeAuth::allowsKey(QUrl(base));
     QList<QPair<QByteArray, QByteArray>> headers;
     if (hasKey) {
         headers.append({QByteArrayLiteral("x-api-key"), m_curseForgeApiKey.toUtf8()});

@@ -305,7 +305,14 @@ void LauncherPreferencesController::syncCatalogCredentials() {
 }
 
 void LauncherPreferencesController::curseForgeApiKeyEdited() {
-    m_settings->setCurseForgeApiKey(m_ui->getCurseForgeApiKeyEdit()->text());
+    auto *edit = m_ui->getCurseForgeApiKeyEdit();
+    if (!m_settings->setCurseForgeApiKey(edit->text())) {
+        const QSignalBlocker blocker(edit);
+        edit->setText(m_settings->curseForgeApiKey());
+        InlineMessage::warning(m_ui->overlay(), tr("无法保存密钥"),
+                               tr("无法安全保存 CurseForge 密钥，已保留原设置。"));
+        return;
+    }
     syncCatalogCredentials();
 }
 

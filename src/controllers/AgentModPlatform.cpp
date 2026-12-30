@@ -4,6 +4,7 @@
  */
 
 #include "AgentModPlatform.hpp"
+#include "net/CurseForgeAuth.hpp"
 
 #include "manage/ModpackExport.hpp"
 #include "manage/ModpackImport.hpp"
@@ -112,11 +113,12 @@ QString apiBaseFor(const QString &override, ResourceCatalog::Source source, cons
     return apiRoot(override);
 }
 
-QList<QPair<QByteArray, QByteArray>> headersFor(ResourceCatalog::Source source,
+QList<QPair<QByteArray, QByteArray>> headersFor(const QString &root, ResourceCatalog::Source source,
                                                const QString &apiKey) {
     QList<QPair<QByteArray, QByteArray>> headers{
         {QByteArrayLiteral("User-Agent"), userAgent()}};
-    if (source == ResourceCatalog::Source::CurseForge && !apiKey.trimmed().isEmpty()) {
+    if (source == ResourceCatalog::Source::CurseForge && !apiKey.trimmed().isEmpty() &&
+        CurseForgeAuth::allowsKey(QUrl(root))) {
         headers.append({QByteArrayLiteral("x-api-key"), apiKey.trimmed().toUtf8()});
     }
     return headers;
@@ -251,7 +253,7 @@ ProjectListResult lookupProjects(const ProjectQuery &query) {
     if (ids.isEmpty()) return result;
     QNetworkAccessManager network;
     const QString root = apiBaseFor(query.apiBase, source, query.apiKey);
-    const QList<QPair<QByteArray, QByteArray>> headers = headersFor(source, query.apiKey);
+    const QList<QPair<QByteArray, QByteArray>> headers = headersFor(root, source, query.apiKey);
     const bool hasKey = !query.apiKey.trimmed().isEmpty();
     QElapsedTimer clock;
     clock.start();
@@ -338,7 +340,7 @@ LookupResult lookupCurseForgeFingerprints(const CurseForgeFingerprintQuery &quer
     QNetworkAccessManager network;
     const QString root = apiBaseFor(query.apiBase, ResourceCatalog::Source::CurseForge, query.apiKey);
     const QList<QPair<QByteArray, QByteArray>> headers =
-        headersFor(ResourceCatalog::Source::CurseForge, query.apiKey);
+        headersFor(root, ResourceCatalog::Source::CurseForge, query.apiKey);
     const bool hasKey = !query.apiKey.trimmed().isEmpty();
     const QList<quint32> unique = ModpackExport::uniqueFingerprints(query.fingerprints);
     const QByteArray body = ModpackExport::curseForgeFingerprintsRequestBody(unique);
@@ -383,7 +385,7 @@ VersionListResult listVersions(const VersionQuery &query) {
     result.source = ResourceCatalog::sourceKey(source);
     QNetworkAccessManager network;
     const QString root = apiBaseFor(query.apiBase, source, query.apiKey);
-    const QList<QPair<QByteArray, QByteArray>> headers = headersFor(source, query.apiKey);
+    const QList<QPair<QByteArray, QByteArray>> headers = headersFor(root, source, query.apiKey);
     const bool hasKey = !query.apiKey.trimmed().isEmpty();
     const QUrl url(ResourceCatalog::versionsUrl(query.projectId, query.gameVersion, query.loader,
                                                 source, root));
@@ -423,7 +425,7 @@ TargetResult resolveTarget(const TargetQuery &query) {
     }
     QNetworkAccessManager network;
     const QString root = apiBaseFor(query.apiBase, source, query.apiKey);
-    const QList<QPair<QByteArray, QByteArray>> headers = headersFor(source, query.apiKey);
+    const QList<QPair<QByteArray, QByteArray>> headers = headersFor(root, source, query.apiKey);
     const bool hasKey = !query.apiKey.trimmed().isEmpty();
     QList<ResourceCatalog::VersionEntry> versions;
     if (source == ResourceCatalog::Source::CurseForge &&

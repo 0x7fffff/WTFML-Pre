@@ -325,8 +325,8 @@ public:
     /// 用户自己填的 CurseForge API key。**空 = 走那台不要 key 的社区镜像**。
     QString curseForgeApiKey() const { return m_curseForgeApiKey; }
 
-    /// 设置 CurseForge 的 key 并立刻落盘。传空串 = 回到默认那条路（社区镜像）。
-    void setCurseForgeApiKey(const QString &apiKey);
+    /// 用当前用户的 DPAPI 单独保存密钥；空串清除。失败时保留内存里的旧值。
+    bool setCurseForgeApiKey(const QString &apiKey);
 
     /// 把 CurseForge 的接口指到别的地址上（如 `http://127.0.0.1:8080/v1`）。
     ///

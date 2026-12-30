@@ -3,6 +3,7 @@
  * @brief ResourceStore 的实现。发请求、认钥匙、把正文交给 ResourceCatalog 那一层去读。
  */
 #include "ResourceStore.hpp"
+#include "net/CurseForgeAuth.hpp"
 #include "DownloadRetryPolicy.hpp"
 #include <QCoreApplication>
 
@@ -125,6 +126,8 @@ QNetworkRequest ResourceStore::resourceRequest(const QString &url,
         request.setHeader(QNetworkRequest::ContentTypeHeader, contentType);
     }
     for (const QPair<QByteArray, QByteArray> &header : headers) {
+        if (header.first.compare("x-api-key", Qt::CaseInsensitive) == 0 &&
+            !CurseForgeAuth::allowsKey(request.url())) continue;
         request.setRawHeader(header.first, header.second);
     }
     // 这条 transferTimeout 现在**由作业再写一次**（`ControlGet` 拿"整项剩余时间"盖上去，
