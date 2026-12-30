@@ -24,6 +24,7 @@
 #include <QJsonValue>
 #include <QNetworkReply>
 #include <QSaveFile>
+#include <QTimer>
 #include "util/PowerShell.hpp"
 #include <QProcess>
 #include <QRegularExpression>
@@ -229,6 +230,11 @@ bool runVersionProbeWithDeadline(const GlobalJavaSettings::JavaVersionVerify &ve
     return answered;
 }
 
+QString javaExecutablePath(const QString &path) {
+    if (path.isEmpty() || !QFileInfo(path).isDir()) return path;
+    return QDir(path).absoluteFilePath(QStringLiteral("bin/java.exe"));
+}
+
 bool verifyJavaExecutable(const QString &path, QString *versionOut = nullptr,
                           int timeoutMs = 5000,
                           const GlobalJavaSettings::JavaVersionVerify &verify = {}) {
@@ -236,11 +242,7 @@ bool verifyJavaExecutable(const QString &path, QString *versionOut = nullptr,
         return false;
     }
 
-    QString execPath = path;
-    QFileInfo info(execPath);
-    if (info.isDir()) {
-        execPath = QDir(execPath).absoluteFilePath("bin/java.exe");
-    }
+    const QString execPath = javaExecutablePath(path);
 
     if (!QFileInfo(execPath).exists()) {
         return false;
@@ -402,6 +404,28 @@ QStringList javaPathsInRuntimeDir(const QString &root) {
         paths.append(dir.absoluteFilePath(subdir + QStringLiteral("/bin/java.exe")));
     }
     return paths;
+}
+
+// 旧版目录来自游戏文件夹。只读取运行时随附的 release，不为识别版本执行目录中的程序。
+template <typename Visitor>
+void visitLegacyJava(Visitor visit) {
+    constexpr qint64 limit = 256 * 1024;
+    for (const auto &dir : AppPaths::legacyJavaDirs()) {
+        if (!QFileInfo(dir).isDir() || !AppPaths::ordinaryMigrationPath(dir)) continue;
+        for (const auto &path : javaPathsInRuntimeDir(dir)) {
+            const QFileInfo java(path);
+            if (!java.isFile() || !AppPaths::ordinaryMigrationPath(path)) continue;
+            QDir root = java.absoluteDir();
+            if (!root.cdUp()) continue;
+            QFile release(root.filePath(QStringLiteral("release")));
+            if (!QFileInfo(release).isFile() || !AppPaths::ordinaryMigrationPath(release.fileName()) ||
+                !release.open(QIODevice::ReadOnly) || release.size() > limit) continue;
+            const auto bytes = release.read(limit + 1);
+            if (bytes.size() > limit || release.error() != QFile::NoError) continue;
+            const int major = GlobalJavaSettings::majorVersionFromReleaseFile(QString::fromUtf8(bytes));
+            if (major > 0) visit(path, major);
+        }
+    }
 }
 
 /// 盘上配置的额外扫描目录。直接读 QSettings：静态扫描函数不能拆一个 GlobalJavaSettings
@@ -662,7 +686,14 @@ bool downloadFileToLocal(const QUrl &url, const QString &destinationPath,
         }
     });
     QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    loop.exec();
+    QTimer cancelCheck;
+    if (cancel != nullptr) {
+        QObject::connect(&cancelCheck, &QTimer::timeout, &loop, [&] {
+            if (cancelRequested(cancel) && !reply->isFinished()) reply->abort();
+        });
+        cancelCheck.start(100);
+    }
+    if (!reply->isFinished()) loop.exec();
 
     // 取消只查一次这一位：`abort()` 之后 finished 会带着 OperationCanceledError 回来，
     // 下面那条 `reply->error() != NoError` 分不出"用户取消"和"网络断了" —— 账本那边
@@ -671,7 +702,7 @@ bool downloadFileToLocal(const QUrl &url, const QString &destinationPath,
 
     // finished 前通常已经发过最后一次 readyRead；仍然把尾部读尽，避免依赖信号时序。
     // 已取消的那一份不再往盘上写（尾部也属于"半截文件"）。
-    if (!cancelled) {
+    if (!cancelled && reply->error() == QNetworkReply::NoError) {
         const QByteArray tail = reply->readAll();
         if (!tail.isEmpty() && file.write(tail) != tail.size()) {
             writeFailed = true;
@@ -1812,7 +1843,11 @@ int GlobalJavaSettings::majorVersionFromReleaseFile(const QString &releaseText) 
 }
 
 QMap<int, QString> GlobalJavaSettings::scanLocalJavaVersions() {
-    return scanLocalJavaVersions(AppPaths::javaDir());
+    auto versions = scanLocalJavaVersions(AppPaths::javaDir());
+    visitLegacyJava([&](const QString &path, int major) {
+        if (!versions.contains(major)) versions.insert(major, path);
+    });
+    return versions;
 }
 
 QMap<int, QString> GlobalJavaSettings::scanLocalJavaVersions(const QString &javaDir) {
@@ -1932,6 +1967,7 @@ QMap<int, QStringList> GlobalJavaSettings::scanAvailableJavaPaths(const QString 
     // 先收录用户登记的路径，避免它被同一文件的别名盖掉而无法移除。
     for (const QString &path : addedJavaPaths()) add(path);
     for (const QString &path : javaPathsInRuntimeDir(javaDir)) add(path);
+    if (javaDir == AppPaths::javaDir()) visitLegacyJava(add);
     const auto vanilla = scanVanillaRuntimeComponents();
     for (const VanillaRuntime &runtime : vanilla) add(runtime.exe, runtime.majorVersion);
     for (const QString &path : javaExecutablesInRoots(externalJavaScanRoots())) add(path);
@@ -1961,9 +1997,10 @@ QString GlobalJavaSettings::pickMinimalJavaAtLeast(int requiredMajor,
 bool GlobalJavaSettings::installerJavaFor(int requiredMajor, const QString &configuredPath,
                                           QString *javaPathOut, QString *reasonOut) {
     const int minimumMajor = qMax(1, requiredMajor);
-    const int configuredMajor = probeJavaMajorVersion(configuredPath);
+    const QString configuredExecutable = javaExecutablePath(configuredPath);
+    const int configuredMajor = probeJavaMajorVersion(configuredExecutable);
     if (configuredMajor >= minimumMajor) {
-        if (javaPathOut != nullptr) *javaPathOut = configuredPath;
+        if (javaPathOut != nullptr) *javaPathOut = configuredExecutable;
         return true;
     }
 
@@ -2093,8 +2130,16 @@ bool GlobalJavaSettings::downloadJavaFromMojang(
                 }
                 loop.quit();
             });
-        loop.exec();
+        QTimer cancelCheck;
+        if (cancel != nullptr) {
+            QObject::connect(&cancelCheck, &QTimer::timeout, &loop, [&] {
+                if (cancelRequested(cancel)) loop.quit();
+            });
+            cancelCheck.start(100);
+        }
+        if (!cancelRequested(cancel)) loop.exec();
     }
+    if (cancelRequested(cancel)) return false;
 
     if (!problem.isEmpty()) {
         qDebug() << "Network error fetching from Adoptium API:" << problem;
@@ -2250,6 +2295,7 @@ bool GlobalJavaSettings::ensureJavaForVersion(
 
     qDebug() << "Ensuring Java for version:" << majorVersion << "component:" << component;
 
+    io.javaPath = javaExecutablePath(io.javaPath);
     // First, check if we already have the correct version configured
     if (!io.javaPath.isEmpty()) {
         // 用户在「Java 版本不符」那个框里点了「仍使用此 Java 启动」：他要的就是这条路径。
