@@ -27265,6 +27265,10 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>在游戏的「直接连接」中填这个地址，房主的虚拟 IP 连不上。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>共享世界</source>
             <translation type="unfinished"></translation>
         </message>

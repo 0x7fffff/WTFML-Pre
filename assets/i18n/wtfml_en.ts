@@ -27798,6 +27798,10 @@ How to complete: Open the project page above, find the file matching the game ve
             <translation>Couldn't add it to the LAN list. In the game, use Direct Connection with the address on the right.</translation>
         </message>
         <message>
+            <source>在游戏的「直接连接」中填这个地址，房主的虚拟 IP 连不上。</source>
+            <translation>Enter this address in the game's Direct Connection. The host's virtual IP can't be reached.</translation>
+        </message>
+        <message>
             <source>共享世界</source>
             <translation>Shared world</translation>
         </message>

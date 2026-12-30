@@ -288,6 +288,7 @@ private:
     QWidget *m_addressDot = nullptr;
     QLabel *m_addressText = nullptr;
     QLabel *m_address = nullptr;
+    QLabel *m_addressHint = nullptr;
     QPushButton *m_copyAddress = nullptr;
     QWidget *m_factsRow = nullptr;
     QLabel *m_factCaption = nullptr;
