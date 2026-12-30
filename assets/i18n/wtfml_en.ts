@@ -28600,6 +28600,10 @@ How to complete: Open the project page above, find the file matching the game ve
             <translation>The host was found, but the two networks can't connect directly</translation>
         </message>
         <message>
+            <source>30 秒内未连上任何发现节点</source>
+            <translation>No discovery node was reached within 30 seconds</translation>
+        </message>
+        <message>
             <source>30 秒内未找到房主</source>
             <translation>The host wasn't found within 30 seconds</translation>
         </message>
