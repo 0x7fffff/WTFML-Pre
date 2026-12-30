@@ -39758,6 +39758,10 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>脚本启用了延迟展开（!变量!），无法按原样还原这条命令。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>脚本里的双引号没有成对出现。</source>
             <translation type="unfinished"></translation>
         </message>

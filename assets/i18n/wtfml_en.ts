@@ -40377,6 +40377,10 @@ Close the app using the port, or change the port in General.</translation>
             <translation>The script uses pipes, redirection or delayed expansion, so the arguments of this command cannot be determined.</translation>
         </message>
         <message>
+            <source>脚本启用了延迟展开（!变量!），无法按原样还原这条命令。</source>
+            <translation>The script turns on delayed expansion (!variable!), so this command cannot be reproduced as written.</translation>
+        </message>
+        <message>
             <source>脚本里的双引号没有成对出现。</source>
             <translation>Double quotes in the script are not paired.</translation>
         </message>

@@ -26,9 +26,11 @@
  *
  * 【不认什么（认不出一律给原因，不猜）】
  *
- * 多于一条 java 行；`call` / `start` / `for` / `if` / `goto` 与标签行；管道、重定向、`!` 延迟
- * 展开、括号分组；`%*`、`%1`、`%~dp0`、未定义的 `%NAME%`；入口文件（`-jar` 的 jar、`@参数文件`）
- * 不在服务端目录内（带盘符、绝对路径、`..` 一律不认）；引号不配对；没有入口的 java 行。
+ * 多于一条 java 行；`call` / `start` / `for` / `if` / `goto` 与标签行；管道、重定向、括号分组；`!` 延迟
+ * 展开（`setlocal enabledelayedexpansion` 打开之后 java 那一行里的 `!` 一律不认 —— 那时候连双引号里
+ * 的 `!NAME!` 也会被 cmd 展开、落单的 `!` 会被吃掉）；`%*`、`%1`、`%~dp0`、未定义的 `%NAME%`；入口文件
+ * （`-jar` 的 jar、`@参数文件`）不在服务端目录内（带盘符、绝对路径、`..` 一律不认）；引号不配对；
+ * 没有入口的 java 行。
  *
  * 【`@参数文件` 怎么归类】
  *
@@ -489,6 +491,9 @@ inline Parsed parse(const QString &text, const ArgFileReader &readArgFile) {
     QHash<QString, QString> variables;
     QString javaLine;
     int javaLines = 0;
+    // `setlocal enabledelayedexpansion` 之后 `!NAME!` 连双引号里也会展开、落单的 `!` 会被 cmd 吃掉
+    // —— 这时候 java 那一行只要带 `!` 我们就还原不出原样（见下面 javaLines == 0 之后那道闸）。
+    bool delayedExpansion = false;
 
     for (const QString &rawLine : lines) {
         // 只摘**行首**的空白：行尾的空白要原样留着 —— `set X=1 ` 在 cmd 里值是带那个空格的，
@@ -533,6 +538,13 @@ inline Parsed parse(const QString &text, const ArgFileReader &readArgFile) {
         const QString command = word.toLower();
 
         if (command == QLatin1String("rem")) {
+            continue;
+        }
+        if (command == QLatin1String("setlocal") || command == QLatin1String("endlocal")) {
+            // 这两行本身不影响那条命令，只是记下延迟展开开没开：参数里出现 `delayedexpansion` 就当它
+            // 开着（`disabledelayedexpansion` 也算 —— 认不准就不猜），`endlocal` 关掉。
+            delayedExpansion = command == QLatin1String("setlocal")
+                               && rest.contains(QLatin1String("delayedexpansion"), Qt::CaseInsensitive);
             continue;
         }
         if (skippedCommands().contains(command)) {
@@ -599,6 +611,10 @@ inline Parsed parse(const QString &text, const ArgFileReader &readArgFile) {
 
     if (javaLines == 0) {
         return refused(QCoreApplication::translate("ServerStartScript", "脚本里没有 java 命令。"));
+    }
+    if (delayedExpansion && javaLine.contains(QLatin1Char('!'))) {
+        return refused(QCoreApplication::translate("ServerStartScript",
+                                                  "脚本启用了延迟展开（!变量!），无法按原样还原这条命令。"));
     }
 
     QString expanded;

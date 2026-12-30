@@ -196,6 +196,8 @@ void runServerStartScriptTests() {
             {QStringLiteral("未定义的变量"), QStringLiteral("java -Xmx%RAM% -jar s.jar nogui\n")},
             {QStringLiteral("%*"), QStringLiteral("java -jar s.jar %*\n")},
             {QStringLiteral("延迟展开"), QStringLiteral("java -Xmx!RAM! -jar s.jar nogui\n")},
+            {QStringLiteral("延迟展开（双引号里）"),
+             QStringLiteral("setlocal enabledelayedexpansion\njava -jar s.jar \"!ARGS!\"\n")},
             {QStringLiteral("start"), QStringLiteral("start \"\" java -jar s.jar nogui\n")},
             {QStringLiteral("call"), QStringLiteral("call start2.bat\n")},
             {QStringLiteral("重定向"), QStringLiteral("java -jar s.jar nogui > log.txt\n")},
@@ -232,5 +234,16 @@ void runServerStartScriptTests() {
         const ServerStartScript::Parsed parsed = ServerStartScript::parse(script, noArgFiles());
         check(parsed.ok && parsed.programArgs.isEmpty(),
               "★ ZS10 回到脚本自己那一格的 cd 照常跳过", parsed.problem);
+        // 开了延迟展开、但 java 那一行里一个 `!` 都没有：照常认（那种写法我们还原得出来）。
+        const ServerStartScript::Parsed delayed = ServerStartScript::parse(
+            QStringLiteral("setlocal enabledelayedexpansion\r\njava -jar server.jar nogui\r\n"), noArgFiles());
+        check(delayed.ok && delayed.programArgs == QStringList{QStringLiteral("nogui")},
+              "★ ZS10 开了延迟展开但 java 行里没有 ! 照常认", delayed.problem);
+        // `endlocal` 之后延迟展开关掉，那一行里的 `!` 又是字面量了。
+        const ServerStartScript::Parsed closed = ServerStartScript::parse(
+            QStringLiteral("setlocal enabledelayedexpansion\r\nendlocal\r\njava -jar server.jar \"a!b\"\r\n"),
+            noArgFiles());
+        check(closed.ok && closed.programArgs == QStringList{QStringLiteral("a!b")},
+              "★ ZS10 endlocal 之后双引号里的 ! 是字面量", closed.problem);
     }
 }
