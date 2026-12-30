@@ -37,6 +37,7 @@
 
 #include <limits>  // tokenSecondsLeft() 那个夹取（int 的上界）
 #include "util/SecretRedactor.hpp"
+#include "util/RegionPolicy.hpp"
 
 namespace {
 // 正版登录只使用构建时明确配置的项目应用 ID；未配置时在本地提示，禁止发起授权。
@@ -139,6 +140,29 @@ QString effectiveMinecraftProfileUrl() {
 /// 是为了让下面那几十处调用点一个都不用动 —— 搬家的改动越小越不容易搬出 bug。
 using HttpResult = HttpClient::Reply;
 
+// 档案只能确认玩家身份。用同一 Minecraft 会话向档案服务同源查询 Java 版权益。
+// 非大陆登录额外发一次请求，查询失败不阻止在线登录，也不授予新的离线资格。
+std::optional<bool> checkJavaEntitlement(QNetworkAccessManager *manager, const QString &mcToken) {
+    if (!RegionPolicy::restricted()) return std::nullopt;
+    const QUrl url = QUrl(effectiveMinecraftProfileUrl()).resolved(
+        QUrl(QStringLiteral("/entitlements/mcstore")));
+    const auto reply = HttpClient::send(manager, url, HttpClient::Verb::Get, {}, {},
+                                        mcToken.toUtf8(), 5000);
+    const auto items = reply.json.value(QStringLiteral("items"));
+    if (!reply.ok() || reply.status != 200 || reply.json.contains(QStringLiteral("error")) ||
+        !items.isArray()) return std::nullopt;
+    // 整份列表都能识别时才更新资格。空列表明确表示无权益，损坏的条目则保留上次结果。
+    bool ownsJava = false;
+    for (const auto &item : items.toArray()) {
+        const QString name = item.toObject().value(QStringLiteral("name")).toString();
+        if (name.isEmpty() || name != name.trimmed()) return std::nullopt;
+        if (name == QLatin1String("game_minecraft") || name == QLatin1String("product_minecraft")) {
+            ownsJava = true;
+        }
+    }
+    return ownsJava;
+}
+
 /// 发一个 JSON 请求并同步等结果（登录链用的都是 GET/POST，所以这里就这一个开关）。
 /// @param post true 发 POST（body 就是请求体），false 发 GET。
 /// @param contentType 空则不加 Content-Type 头（GET 不需要）。
@@ -231,10 +255,13 @@ AuthManager::AuthManager(QObject *parent)
 // 写给玩家：账号页「添加账号」菜单里「微软账号」置灰时悬停的就是它，刷新正版账号失败时也弹它。
 QString AuthManager::loginConfigurationError() {
     // 设备代码流程只需要一个客户端 ID：不要回调地址、不要 PKCE、不要本机监听。
-    // 所以"配置有误"这一档只剩"没有客户端 ID"（空 = 离线专用构建）。
+    // 所以"配置有误"这一档只剩"没有客户端 ID"。
     // 问的是**最终会用到的那个**（effectiveClientId，测试把它指到假服务端时也算配好了）：
     // 判据和真正发请求那一句取同一个值，不会出现"说配好了、发出去的是空 ID"。
     if (effectiveClientId().trimmed().isEmpty()) {
+        if (!AccountStore::offlineRestriction().isEmpty()) {
+            return tr("此版本未配置微软登录，请使用支持微软登录的版本验证账号。");
+        }
         return tr("此版本未配置微软登录。已保存的账号仍会保留，可使用离线账号进入游戏。");
     }
     return {};
@@ -1067,13 +1094,14 @@ bool AuthManager::runMinecraftChain(const QString &microsoftAccessToken, QString
     if (!fetchPlayerProfile(mcToken, &name, &uuid, errorMessage, failureKind)) {
         return false;
     }
+    const auto ownsJava = checkJavaEntitlement(m_networkManager, mcToken);
 
     if (!expectedActiveUuid.isEmpty() && AccountStore::activeUuid() != expectedActiveUuid) {
         *errorMessage = tr("刷新期间切换了账号，已取消刷新，原有登录信息已保留。");
         if (failureKind) *failureKind = RefreshFailureKind::Other;
         return false;
     }
-    if (!storeMinecraftTokenData(mcToken, expiresIn, name, uuid)) {
+    if (!storeMinecraftTokenData(mcToken, expiresIn, name, uuid, ownsJava)) {
         *errorMessage = tr("无法写入启动器设置，登录信息未保存。");
         if (failureKind) *failureKind = RefreshFailureKind::Other;
         return false;
@@ -1253,8 +1281,10 @@ bool AuthManager::storeMicrosoftTokenData(const QJsonObject &tokenData) {
 }
 
 bool AuthManager::storeMinecraftTokenData(const QString &mcToken, int expiresIn,
-                                          const QString &name, const QString &uuid) {
+                                          const QString &name, const QString &uuid,
+                                          std::optional<bool> ownsJava) {
     QJsonObject tokenData;
+    if (ownsJava.has_value()) tokenData.insert(AccountStore::javaEntitlementField, *ownsJava);
     tokenData.insert(QStringLiteral("access_token"), mcToken);
     // 盘上存**到期时刻**而不是 expires_in：下次开窗要判"还能不能用"，存秒数还得自己
     // 记住是什么时候存的。
@@ -1466,16 +1496,29 @@ bool AuthManager::refreshAuthlibSession(QString *errorMessage) {
             }
             return fail(error);
         }
+        // 刷新期间若用户另选账号，迟到的第三方响应不能覆盖新账号的凭据。
+        const bool restricted = RegionPolicy::restricted();
+        if (restricted && loadMinecraftTokenData() != payload) {
+            m_lastRefreshFailureKind = RefreshFailureKind::Other;
+            return fail(tr("刷新期间切换了账号，已取消刷新，原有登录信息已保留。"));
+        }
+        // 服务端可能在刷新时换角色。新 UUID 也要经过添加账号时的冲突检查，再改活动槽。
+        const bool changedProfile = restricted && next.uuid != session.uuid;
         session = next;
         SecretRedactor::remember(session.accessToken);
         const QJsonObject updated = AuthlibClient::payload(server, session);
-        if (!TokenStore::writeJson(TokenStore::minecraftKey(), updated, &error)) {
+        if (changedProfile) {
+            if (!AccountStore::addAuthlib(updated, &error)) {
+                m_lastRefreshFailureKind = RefreshFailureKind::Other;
+                return fail(error);
+            }
+        } else if (!TokenStore::writeJson(TokenStore::minecraftKey(), updated, &error)) {
             m_lastRefreshFailureKind = RefreshFailureKind::Other;
             return fail(tr("新令牌未能写入本地（%1）。").arg(error));
         }
         // 列表里那份副本跟着换（切走再切回来用的是它）。写不进去只记一行：活动槽是好的，
         // 游戏照常能启动，为"备份没更新"拦住启动不值得。
-        if (AccountStore::activeUuid() == session.uuid) {
+        if (!changedProfile && AccountStore::activeUuid() == session.uuid) {
             QString captureError;
             if (!AccountStore::captureActive(&captureError)) {
                 qWarning().noquote() << "第三方令牌已刷新，但没能写回账号列表：" << captureError;  // i18n-ignore

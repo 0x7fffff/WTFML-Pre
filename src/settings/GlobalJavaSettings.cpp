@@ -4,6 +4,8 @@
  * @note 持久化键和内存自动分配规则见 .hpp。
  */
 #include "GlobalJavaSettings.hpp"
+#include "net/DownloadRequest.hpp"
+#include "util/RegionPolicy.hpp"
 #include <QCoreApplication>
 
 #include <QMutex>
@@ -593,7 +595,7 @@ bool cancelRequested(const std::atomic_bool *cancel) {
 bool downloadFileToLocal(const QUrl &url, const QString &destinationPath,
                          const std::function<void(qint64 done, qint64 total)> &progress = {},
                          const std::atomic_bool *cancel = nullptr) {
-    if (cancelRequested(cancel)) {
+    if (cancelRequested(cancel) || RegionPolicy::blocksMirror(url)) {
         return false;
     }
     QString lockProblem;
@@ -617,7 +619,7 @@ bool downloadFileToLocal(const QUrl &url, const QString &destinationPath,
     if (progress) {
         progress(0, 0);
     }
-    QNetworkReply *reply = manager.get(request);
+    QNetworkReply *reply = DownloadRequest::send(&manager, request);
     QEventLoop loop;
     bool writeFailed = false;
     // 用户在任务中心按了「取消」：**合作式**停在下一个数据块上。这一步不会强杀线程
@@ -862,11 +864,12 @@ bool installZipRuntime(const QUrl &url, const QString &dir, int expectMajor, QSt
 
 /// 拉一小段文本（目录列表那种几十 KB 的 HTML）。失败返回空。
 QByteArray fetchSmallText(const QUrl &url) {
+    if (RegionPolicy::blocksMirror(url)) return {};
     QNetworkAccessManager manager;
     QNetworkRequest request(url);
     request.setHeader(QNetworkRequest::UserAgentHeader, userAgent());
     request.setTransferTimeout(20000);
-    QNetworkReply *reply = manager.get(request);
+    QNetworkReply *reply = DownloadRequest::send(&manager, request);
     QEventLoop loop;
     QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
     loop.exec();
@@ -878,6 +881,7 @@ QByteArray fetchSmallText(const QUrl &url) {
 /// 清华 TUNA 的 Adoptium 镜像：列目录挑最新那个 `OpenJDK<major>U-jdk_x64_windows_hotspot_*.zip`。
 /// 国内网络通常只有镜像能通（Adoptium API 和 GitHub release 都可能被掐）。
 QUrl tunaJdkUrl(int major) {
+    if (RegionPolicy::restricted()) return {};
     const QString base = QStringLiteral("https://mirrors.tuna.tsinghua.edu.cn/Adoptium/%1/jdk/x64/windows/").arg(major);
     const QByteArray html = fetchSmallText(QUrl(base));
     if (html.isEmpty()) return {};

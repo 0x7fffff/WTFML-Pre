@@ -1,5 +1,6 @@
 #include "Support.hpp"
 #include "manage/ModpackInstallReport.hpp"
+#include "support/RegionScope.hpp"
 
 void runCurseForgeTests() {
     {
@@ -726,6 +727,16 @@ void runCurseForgeTests() {
         // 只有空白的 key 等于没填（从网页上复制很容易带一个尾随空格）。
         check(ModpackImport::curseForgeApiBase(QStringLiteral("   ")) == noKeyBase,
               "ZG5 只有空白的 key 当没填（带空格的 key 会一路变成 403）");
+
+        const RegionScope region(u"US");
+        const QString official = QStringLiteral("https://api.curseforge.com/v1");
+        check(ModpackImport::curseForgeApiBase({}) == official &&
+                  ModpackImport::curseForgeApiBase(QStringLiteral("   "), noKeyBase) == official &&
+                  ModpackImport::curseForgeApiBase(QStringLiteral("abc"), noKeyBase) == official,
+              "ZG5 非大陆地区缺少密钥或留有镜像覆盖地址时仍使用 CurseForge 官方接口");
+        const QString hint = ModpackImport::curseForgeKeyHint(false);
+        check(hint.contains(QStringLiteral("密钥")) && !hint.contains(QStringLiteral("镜像")),
+              "ZG5 非大陆地区缺少密钥时提示填写密钥", hint);
     }
 
     // --- ZG6. 「这个格式还没支持」那句话里不许再有 CurseForge -----------------

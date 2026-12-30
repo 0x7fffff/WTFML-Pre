@@ -5,6 +5,7 @@
  */
 
 #include "LauncherSettings.hpp"
+#include "util/RegionPolicy.hpp"
 #include "../ui/HomeQuickLimit.hpp"
 #include "../ui/UiLanguage.hpp"
 #include "util/ServerPing.hpp"
@@ -280,6 +281,11 @@ void LauncherSettings::setGameAskTile(const QPointF &ratio) {
     save();
 }
 
+DownloadSource LauncherSettings::downloadSource() const {
+    // 只覆盖生效值，保存别的设置时保留玩家在大陆选择的来源。
+    return RegionPolicy::restricted() ? DownloadSource::Official : m_downloadSource;
+}
+
 void LauncherSettings::setGameAskScale(int percent) {
     percent = GameHudPercent::normalize(percent);
     if (m_gameAskScale == percent) {
@@ -290,6 +296,7 @@ void LauncherSettings::setGameAskScale(int percent) {
 }
 
 void LauncherSettings::setDownloadSource(DownloadSource source) {
+    if (RegionPolicy::restricted()) return;
     if (m_downloadSource == source) {
         return;
     }
@@ -761,6 +768,12 @@ void LauncherSettings::load() {
         settings.value(kModrinthApiBase, m_modrinthApiBaseOverride).toString().trimmed();
     m_versionManifestUrlOverride =
         settings.value(kVersionManifestUrl, m_versionManifestUrlOverride).toString().trimmed();
+    if (RegionPolicy::restricted()) {
+        // 这几项只用于验证工程。受限时，旧设置也不能改变正式下载和元数据源。
+        m_curseForgeApiBaseOverride.clear();
+        m_modrinthApiBaseOverride.clear();
+        m_versionManifestUrlOverride.clear();
+    }
     m_sessionServerBaseOverride =
         settings.value(kSessionServerBase, m_sessionServerBaseOverride).toString().trimmed();
     m_textureBaseOverride =

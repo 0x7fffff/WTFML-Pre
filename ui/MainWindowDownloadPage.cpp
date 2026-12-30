@@ -1,5 +1,6 @@
 // Download page construction, filtering and header visibility.
 #include "MainWindowUI.hpp"
+#include "util/RegionPolicy.hpp"
 #include "InputSizing.hpp"
 
 #include "Animations.hpp"  // 换页 / 展开折叠 / 上拉面板那几段动效
@@ -102,17 +103,21 @@ QWidget *MainWindowUI::setupDownloadPage() {
             // 选项不另存一份：点开时现读设置页那只下拉框，选中就改它（持久化、生效都走它原来那条路）。
             auto *source = new QPushButton(download.right.header);
             source->setObjectName(downloadSourceButtonName());
-            source->setProperty("wtfmlComboTrigger", true);
+            source->setProperty("wtfmlComboTrigger", !RegionPolicy::restricted());
+            source->setEnabled(!RegionPolicy::restricted());
             Theme::markButton(source, Theme::ButtonKind::Ghost);
             const auto sync = [this, source] {
                 const QString name = downloadSourceCombo != nullptr ? downloadSourceCombo->currentText() : QString();
                 source->setText(name.isEmpty() ? QCoreApplication::translate("MainWindowUI", "下载源")
                                                : QCoreApplication::translate("MainWindowUI", "下载源 · %1").arg(name));
-                source->setToolTip(QCoreApplication::translate("MainWindowUI", "优先源速度缓慢时，自动改用另一个源。"));
+                source->setToolTip(RegionPolicy::restricted()
+                    ? QCoreApplication::translate("MainWindowSettingsPage", "根据 Windows 的国家或地区设置，仅使用官方源。")
+                    : QCoreApplication::translate("MainWindowUI", "优先源速度缓慢时，自动改用另一个源。"));
             };
             sync();
             QObject::connect(source, &QPushButton::clicked, source, [this, source, sync] {
-                if (downloadSourceCombo == nullptr || downloadSourceCombo->count() == 0) return;
+                if (RegionPolicy::restricted() || downloadSourceCombo == nullptr ||
+                    downloadSourceCombo->count() == 0) return;
                 QMenu menu(source);
                 Popups::suppressAnchorReplay(&menu, source);
                 for (int i = 0; i < downloadSourceCombo->count(); ++i) {

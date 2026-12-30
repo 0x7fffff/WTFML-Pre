@@ -65,6 +65,12 @@ public:
     /// 列表里所有账号（按收进来的先后）。读不到/解不开一律当空列表，不抛。
     static QList<SavedAccount> accounts();
 
+    /// 随加密的 Minecraft 凭据保存，只由微软登录链上的 Java 版权益查询写入。
+    static constexpr QLatin1StringView javaEntitlementField{"java_entitlement_verified"};
+
+    /// 为空时可使用离线账号。每次按本机保留的账号重新判断，断网也可用。
+    static QString offlineRestriction();
+
     /// 有没有这个账号。
     static bool contains(const QString &uuid);
 

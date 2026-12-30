@@ -152,6 +152,10 @@
             <translation>Signed in %1</translation>
         </message>
         <message>
+            <source>离线账号（需先验证微软账号）</source>
+            <translation>Offline account (verify a Microsoft account first)</translation>
+        </message>
+        <message>
             <source>选择皮肤图片</source>
             <translation>Select skin image</translation>
         </message>
@@ -194,6 +198,14 @@
     </context>
     <context>
         <name>AccountStore</name>
+        <message>
+            <source>此角色的 UUID 与已验证的微软账号相同。原账号已保留，请选择其他角色。</source>
+            <translation>This profile has the same UUID as a verified Microsoft account. The original account has been kept. Choose a different profile.</translation>
+        </message>
+        <message>
+            <source>请先登录拥有 Minecraft Java 版的微软账号，完成验证后将该账号保留在本机，即可使用离线账号。</source>
+            <translation>To use offline accounts, sign in with a Microsoft account that owns Minecraft: Java Edition. Keep the verified account saved on this device.</translation>
+        </message>
         <message>
             <source>无法解密已保存的账号列表。为保留原有账号，本次未写入。请在原设备上使用保存列表时的 Windows 账户重试。</source>
             <translation>Can't decrypt the saved account list. Nothing was overwritten so your accounts stay safe. Try again on the original device under the Windows account that saved the list.</translation>
@@ -9790,6 +9802,10 @@ Have the app administrator submit the application (client) ID at https://aka.ms/
         <message>
             <source>账号切换未完成。已清除本次登录获取的微软令牌，请重新登录。</source>
             <translation>Account switch didn't finish. Cleared the Microsoft token from this sign-in attempt; sign in again.</translation>
+        </message>
+        <message>
+            <source>此版本未配置微软登录，请使用支持微软登录的版本验证账号。</source>
+            <translation>Microsoft sign-in is unavailable in this build. Verify your account with a build that supports Microsoft sign-in.</translation>
         </message>
         <message>
             <source>获取微软登录代码失败</source>
@@ -20669,6 +20685,10 @@ Re-import the modpack with the same instance name to resume downloading.</transl
             <translation>Play offline</translation>
         </message>
         <message>
+            <source>需要登录</source>
+            <translation>Sign-in required</translation>
+        </message>
+        <message>
             <source>需要重新登录</source>
             <translation>Sign in again</translation>
         </message>
@@ -24523,6 +24543,10 @@ Export as a standard instance (Prism / MultiMC) or continue with CurseForge form
             <translation>Fullscreen</translation>
         </message>
         <message>
+            <source>仅官方源</source>
+            <translation>Official only</translation>
+        </message>
+        <message>
             <source>优先官方源</source>
             <translation>Official first</translation>
         </message>
@@ -25484,6 +25508,10 @@ Exit details: %4
             <translation>Applies to new requests.</translation>
         </message>
         <message>
+            <source>使用 CurseForge 官方接口需要 API 密钥</source>
+            <translation>An API key is required for the official CurseForge API</translation>
+        </message>
+        <message>
             <source>下载的文件</source>
             <translation>Downloaded files</translation>
         </message>
@@ -25638,6 +25666,10 @@ Exit details: %4
         <message>
             <source>服务端控制台</source>
             <translation>Server console</translation>
+        </message>
+        <message>
+            <source>根据 Windows 的国家或地区设置，仅使用官方源。</source>
+            <translation>Your Windows country or region setting limits downloads to official sources.</translation>
         </message>
     </context>
     <context>
@@ -37619,6 +37651,10 @@ Paths must stay inside the instance folder and not end with a dot or space. Impo
             <translation>CurseForge API key is invalid or expired. Check your key in Download settings.</translation>
         </message>
         <message>
+            <source>请在「设置 → 下载」中填写 CurseForge API 密钥以使用官方接口。</source>
+            <translation>Enter your CurseForge API key in Settings → Download to use the official API.</translation>
+        </message>
+        <message>
             <source>社区镜像请求失败。请稍后重试，或在「设置 → 下载」中填写自己的 CurseForge API 密钥以使用官方接口。</source>
             <translation>Community mirror request failed. Try again later, or add your own CurseForge API key in Settings → Download to use the official API.</translation>
         </message>
@@ -37852,6 +37888,13 @@ Wait a minute or two and retry.</translation>
         <message>
             <source>检查记录未能归档，原日志和两份目录均保留。</source>
             <translation>Couldn't archive review record; original log and both folders were kept.</translation>
+        </message>
+    </context>
+    <context>
+        <name>RegionPolicy</name>
+        <message>
+            <source>当前地区不使用镜像源，请改用官方地址。</source>
+            <translation>Mirrors are unavailable in this region. Use the official download URL.</translation>
         </message>
     </context>
     <context>
@@ -44531,6 +44574,10 @@ Its last output:
         <message>
             <source>正在获取 %1 %2 下载地址…</source>
             <translation>Fetching %1 %2 download URL…</translation>
+        </message>
+        <message>
+            <source>未能在 %1 官网找到 %2 的下载地址，请稍后重试。</source>
+            <translation>Could not find a download link for %2 on the official %1 website. Try again later.</translation>
         </message>
         <message>
             <source>%1 %2 的安装器生成了「%3」，不符合「%4…」的命名格式，未将其识别为已安装版本。</source>
