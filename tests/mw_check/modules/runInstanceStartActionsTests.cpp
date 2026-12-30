@@ -2,6 +2,7 @@
 #include "TextMarks.hpp"
 #include "controllers/ActivityCenterController.hpp"
 #include "controllers/LaunchController.hpp"
+#include "launcher/QuickPlay.hpp"
 #include "util/SecretRedactor.hpp"
 void runInstanceStartActionsTests() {
     const QString originalDir = AppPaths::minecraftDir();
@@ -125,9 +126,12 @@ void runInstanceStartActionsTests() {
                     QJsonDocument(versionJsonFor(id)).toJson(QJsonDocument::Compact));
         writeFileAt(dir.filePath(id + QStringLiteral(".jar")), bogusBytes());
         // 自定义名（wtfml.meta 的 "name"）：⑤ 那条断言靠它分辨"收尾那句说的是谁"。
-        writeFileAt(dir.filePath(QStringLiteral("wtfml.meta")),
-                    QJsonDocument(QJsonObject{{QStringLiteral("name"), customName}})
-                        .toJson(QJsonDocument::Compact));
+        QJsonObject meta{{QStringLiteral("name"), customName}};
+        if (id == idA) {
+            meta.insert(QStringLiteral("gameArgs"),
+                        QJsonArray{QStringLiteral("--disableChat"), QStringLiteral("--example.name A B")});
+        }
+        writeFileAt(dir.filePath(QStringLiteral("wtfml.meta")), QJsonDocument(meta).toJson(QJsonDocument::Compact));
     };
     installFake(idA, nameA);
     installFake(idB, nameB);
@@ -382,6 +386,25 @@ void runInstanceStartActionsTests() {
                 auto *activity = w.findChild<ActivityCenterController *>();
                 check(launcher && activity, "T19 启动控制器与任务账本就绪");
                 if (launcher && activity) {
+                    EffectiveJavaSettings settings;
+                    settings.xmx = 2048;
+                    settings.xms = 512;
+                    const auto argsFor = [&](const QString &id) {
+                        return launcher->launchArguments(id, versionJsonFor(id), settings, QString(),
+                                                         true, QuickPlay::Target{});
+                    };
+                    const auto argsA = argsFor(idA);
+                    const auto argsB = argsFor(idB);
+                    const QString mainClass = QStringLiteral("net.minecraft.client.main.Main");
+                    const QString chat = QStringLiteral("--disableChat");
+                    check(argsA.contains(mainClass) && argsA.indexOf(chat) > argsA.indexOf(mainClass) &&
+                              argsA.count(chat) == 1 && argsA.mid(argsA.size() - 2) ==
+                                  QStringList{QStringLiteral("--example.name"), QStringLiteral("A B")},
+                          "T19 启动参数出现在游戏主类之后，含空格的值仍是一项");
+                    check(argsB.contains(mainClass) && !argsB.contains(chat) &&
+                              !argsB.contains(QStringLiteral("--example.name")),
+                          "T19 另一个实例不会继承刚才的游戏参数");
+
                     auto *tasks = activity->tasks();
                     const int selected = combo->findData(idA);
                     combo->setCurrentIndex(selected);
@@ -526,6 +549,11 @@ void runInstanceStartActionsTests() {
             check(scriptText.contains(QStringLiteral("-cp")) &&
                       scriptText.contains(QStringLiteral("net.minecraft.client.main.Main")),
                   "T19.10 classpath 与主类都在（和启动器真正启动那一次同源）");
+            check(scriptText.count(QStringLiteral("--disableChat")) == 1 &&
+                      scriptText.indexOf(QStringLiteral("--disableChat")) >
+                          scriptText.indexOf(QStringLiteral("net.minecraft.client.main.Main")) &&
+                      scriptText.contains(QStringLiteral("--example.name \"A B\"")),
+                  "T19.10 游戏参数只在主类后出现一次，导出时带空格的值仍是一项");
             check(scriptText.count(QStringLiteral("\r\n")) == 4,
                   "T19.10 整份脚本就 4 行：@echo off / rem / cd / 命令行一条（都在一行上）",
                   QString::number(scriptText.count(QStringLiteral("\r\n"))));
@@ -594,6 +622,7 @@ void runInstanceStartActionsTests() {
                 check(selectedId(combo) == idA, "T19.14 前提：主页选中的是 idA",
                       selectedId(combo));
                 const QString ownText = exportC();
+                check(!ownText.contains(QStringLiteral("--disableChat")), "T19.14 导出另一个实例时不带入额外游戏参数");
                 check(ownText.contains(QStringLiteral("-Xmx%1m").arg(pinnedXmx)) &&
                           ownText.contains(QStringLiteral("-Xms%1m").arg(pinnedXms)),
                       "★ T19.14 没被主页选中的实例：导出的是它自己钉的那一对 xmx/xms",

@@ -14,7 +14,7 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
-#include <QDirIterator>
+#include <QDirListing>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -125,7 +125,10 @@ QString nativesDirectory(const QString &versionId) {
  * @return 若目录存在且至少含一个 .dll 则返回 true.
  */
 bool hasNativeLibraries(const QString &dir) {
-    return !QDir(dir).entryList(QStringList() << QStringLiteral("*.dll"), QDir::Files).isEmpty();
+    // 只问有没有。找到第一个匹配文件就停，不收集或排序整个目录，也不跨启动缓存。
+    using Flag = QDirListing::IteratorFlag;
+    const QDirListing dlls(dir, {QStringLiteral("*.dll")}, Flag::FilesOnly | Flag::ResolveSymlinks);
+    return dlls.begin() != dlls.end();
 }
 
 /// "这一份 natives 是**整套**解出来的"那个标记文件（写在 natives 目录里）。

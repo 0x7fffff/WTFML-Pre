@@ -18107,7 +18107,23 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>追加参数</source>
+            <source>追加 JVM 参数</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>追加游戏参数</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>第 %1 行由启动器管理。请移除该行，原有设置仍生效。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>第 %1 行格式有误。每行写 --选项 或 --选项 值，原有设置仍生效。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>每行写 --选项 或 --选项 值，值可含空格。离开输入框或按 Ctrl+Enter 保存，清空可恢复默认。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

@@ -118,6 +118,7 @@ public:
         /// 是一份**有值**的覆盖，意思是"这个实例不要包装器"（全局配了它也不要）。
         /// 用户要回到"跟随全局"，走的是那一格旁边的档位下拉框（选「跟随全局」）。
         std::optional<QString> launchWrapper;
+        QStringList gameArgs;  ///< 玩家追加的游戏选项，和 JVM 参数分开。
     };
 
     /// 「窗口模式」那个下拉框里的一项：显示的字 + 存进 meta 的代号。
@@ -1028,6 +1029,9 @@ public:
     static QString windowSizeTimesName() { return QStringLiteral("instanceWindowSizeTimes"); }
     static QString extraJvmArgsEditName() {
         return QStringLiteral("instanceExtraJvmArgsEdit");
+    }
+    static QString gameArgsEditName() {
+        return QStringLiteral("instanceGameArgsEdit");
     }
     static QString appendJvmArgsEditName() {
         return QStringLiteral("instanceAppendJvmArgsEdit");
@@ -2564,6 +2568,9 @@ private:
     /// 用单行输入就得在"读出来拼成一行"和"存回去切成数组"之间来回切，而那个来回是
     /// **有损**的：`-Dfoo=bar baz` 会被切成两条。一条一行则原样进原样出。
     QPlainTextEdit *m_appendJvmArgsEdit = nullptr;
+    QPlainTextEdit *m_gameArgsEdit = nullptr;
+    QLabel *m_gameArgsHint = nullptr;
+    void updateGameArgs(bool save);
     QCheckBox *m_warnJavaMismatchCheck = nullptr;
     QPushButton *m_advancedToggle = nullptr;
     QWidget *m_advancedBox = nullptr;
