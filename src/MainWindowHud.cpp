@@ -28,6 +28,7 @@
 
 #include "..\ui\GlassPopover.hpp"
 #include "..\ui\HudConversation.hpp"
+#include "..\ui\HudScale.hpp"
 #include "..\ui\HudWindow.hpp"
 #include "..\ui\MainWindowUI.hpp"
 #include "..\ui\OverlayHost.hpp"
@@ -61,8 +62,7 @@ namespace {
 
 /// 存下的位置还落在某块屏幕的可用区里吗（拔掉副屏、改分辨率之后可能不在了）。
 bool anchorOnSomeScreen(const QPoint &anchor) {
-    const QRect capsule(anchor.x() - HudWindow::kWidth / 2, anchor.y() - HudWindow::kHeight,
-                        HudWindow::kWidth, HudWindow::kHeight);
+    const QRect capsule = HudWindow::capsuleAt(anchor);
     for (const QScreen *screen : QGuiApplication::screens()) {
         if (screen->availableGeometry().contains(capsule)) return true;
     }
@@ -261,6 +261,9 @@ void MainWindow::setupGameAsk() {
                 m_gameAsk->showProblem(sessionId, reason);
             });
 
+    // 游戏里的 HUD 画多大：设置页的滑条和游戏里的 Ctrl + 滚轮都改 HudScale 那一个值，这里读盘、存盘。
+    HudScale::setGamePercent(m_settings->gameAskScale());
+    connect(HudScale::watch(), &HudScale::Watch::gamePercentChanged, m_settings, &LauncherSettings::setGameAskScale);
     m_gameAsk = std::make_unique<GameAskController>(m_agentController, bridge, m_hud, m_settings, [this] {
         if (activeSurface() == m_hud && !m_hud->isVisible()) showHud();
     });
@@ -269,10 +272,24 @@ void MainWindow::setupGameAsk() {
         ItemIcons::load(ItemIcons::jarsFor(m_gameAsk->frontInstanceId()), itemIds, GameAskOverlay::kIconSize, this,
                         std::move(done));
     });
+    // 分步卡片的教程图片：模型只写编号，由智能体的挑图器下载（只放内存，不落盘）。
+    m_gameAsk->setPictureLoader([this](const QString &id, std::function<void(const QImage &, const QString &)> done) {
+        m_agentController->loadWebPicture(id, std::move(done));
+    });
     connect(m_launcherManager, &LauncherManager::gameStarted, this, [this](int sessionId) {
         const LauncherManager::GameSession game = m_launcherManager->session(sessionId);
         m_gameAsk->gameStarted(sessionId, game.processId, game.versionId);
     });
+    // 这一局在游戏里问的是哪条对话：记进会话账（`agentConversation` 一栏，明文），重开启动器
+    // 接回这一局之后接着用同一条。一次游戏里换过对话也照样记最新的那一条。
+    connect(m_agentController, &AgentController::gameSessionMapped, this,
+            [this](const QString &gameSessionKey, const QString &conversationId) {
+                bool ok = false;
+                const int sessionId = gameSessionKey.toInt(&ok);
+                if (ok && sessionId > 0) {
+                    m_launcherManager->rememberAgentConversation(sessionId, conversationId);
+                }
+            });
     // 重开启动器后接回来的会话（#510）：切游戏目录时再接的那几份也走这一条。
     connect(m_launcherManager, &LauncherManager::adoptedSessionRestored, this,
             [this](int sessionId) { restoreGameAsk(sessionId); });
@@ -296,6 +313,12 @@ void MainWindow::restoreGameAsk(int sessionId) {
     // 恢复成功：这一局和刚启动的那一局走同一条路（小方、步骤卡片、翻页、`/wtf` 照常）。
     const LauncherManager::GameSession game = m_launcherManager->session(sessionId);
     m_gameAsk->gameStarted(sessionId, game.processId, game.versionId);
+    // 这一局上次问的是哪条对话也在账上（`agentConversation`）：还给智能体，接着问就落在同一条里。
+    // 那条对话已经删了、归档了、打不开时不用在这里判 —— 下一次提问自己另起一条并记回来。
+    if (m_agentController != nullptr) {
+        m_agentController->rememberGameSession(GameBridge::sessionKey(sessionId),
+                                               m_launcherManager->adoptedAgentConversation(sessionId));
+    }
 }
 
 void MainWindow::showHud() {

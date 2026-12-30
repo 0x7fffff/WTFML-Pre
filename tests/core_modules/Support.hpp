@@ -173,6 +173,8 @@
 // 服务端"跑起来 / 停下来"那条路的判据层：
 // 纯头，见下面 ZZ 一节。真起进程的那一半（`ServerProcess`）归 mw_check 的 T41。
 #include "server/ServerRun.hpp"
+// 已有服务端目录里那份启动脚本（`.bat`）怎么读成一条 java 命令：纯函数，见 ZS 一节。
+#include "server/ServerStartScript.hpp"
 // 「服务端设置」那一页底下那两层判据：常用字段那张表 + 值域
 // （`ServerPropertiesForm`）、体检（`ServerCheck`）、以及"这个端口有人占着吗"那一次真监听
 // （`ServerPortCheck`）。见下面 ZV 一节。
@@ -2191,6 +2193,15 @@ void runServerInstallRunTests();
 void runServerRunTests();
 
 // ---------------------------------------------------------------------------
+// ZS. 已有服务端目录里那份启动脚本（`.bat`）怎么读成一条 java 命令
+//
+// 这一节全是**纯函数**（文本进、结构出）：一个目录都不必存在。盯的是「认得出来的那一部分
+// 怎么变成启动参数、认不出来的那一部分怎么如实报原因」—— 脚本只当数据读，绝不执行。
+// 真正扫盘、按脚本裁决入口的那一半在 `ServerRegistry`（ZX10 那几节）。
+// ---------------------------------------------------------------------------
+void runServerStartScriptTests();
+
+// ---------------------------------------------------------------------------
 // ZV. 「服务端设置」那两层判据
 //
 // 这一页上有四样东西，其中三样背后各有一层**纯判据**：
@@ -2513,7 +2524,7 @@ void runLogFileReaderTests();
 void runHudInstanceOrderTests();
 
 /// #204：启动时自动带上游戏内提问的模组 jar（挑资源、拼参数、释放到 Maven 目录）。
-void runCompanionModTests();
+void runBridgeModTests();
 
 void runStartupDiagnosisTests();
 

@@ -7,6 +7,7 @@
 #include "NetworkSecurityPolicy.hpp"
 
 #include <QHostAddress>
+#include <QNetworkProxy>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSet>
@@ -98,6 +99,11 @@ quint16 NetworkSecurityPolicy::pickLoopbackPort(QString *problem) {
 
 quint16 NetworkSecurityPolicy::pickUdpPort(QString *problem) {
     QUdpSocket socket;
+    // 进程级代理（设置 → 下载 → 代理）填的是 HTTP 代理时，QUdpSocket 建不出套接字：UDP 只认带
+    // UdpTunnelingCapability 的代理，HTTP 代理被跳过，代理类型退回 DefaultProxy，引擎创建直接失败，
+    // bind() 报「Operation on socket is not supported」。这里只借一个空闲端口号、不收发数据，
+    // 指定 NoProxy 走原生套接字。
+    socket.setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
     if (!socket.bind(QHostAddress::AnyIPv4, 0)) {
         if (problem) *problem = QCoreApplication::translate("Network", "本机没有可用的 UDP 端口：%1").arg(socket.errorString());
         return 0;

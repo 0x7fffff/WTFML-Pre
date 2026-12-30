@@ -266,7 +266,7 @@
 | 搜索服务 | Search service | 智能体设置「联网」组的下拉框与密钥 |
 | 游戏内提问 | In-game questions | 智能体设置「游戏中」组的开关名、启动日志（#204） |
 | 小方 | cube | HUD 与游戏画面上那只小方块：Back to cube、Click the cube；不另起专名 |
-| 辅助模组 | companion mod | 启动游戏时附带、承接 `/wtf` 的模组 |
+| WTFML Bridge 模组 | WTFML Bridge mod | 启动游戏时按需下载并附带、承接 `/wtf` 的模组（步 148） |
 | 按键绑定 | Key Binds | 指游戏内「按键绑定」菜单时按官方大小写并加引号；启动器设置里的标题写 Key binds |
 | 测试启动 | Test launch | 智能体隔离测试启动工具名 |
 | artifact | artifact | 智能体脱敏附件，保持英文不译 |

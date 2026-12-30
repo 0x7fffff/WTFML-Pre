@@ -1,7 +1,0 @@
-{
-	"required": false,
-	"package": "wtfml.companion.mixin",
-	"compatibilityLevel": "JAVA_${java}",
-	"client": ["ClientLanguageMixin", "ClientPacketListenerMixin", "MinecraftMixin", "OptionsMixin", "${versionMixin}"],
-	"injectors": { "defaultRequire": 0 }
-}

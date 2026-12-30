@@ -6842,8 +6842,8 @@ Start a new chat for each separate problem.</translation>
             <translation>In-game questions</translation>
         </message>
         <message>
-            <source>启动游戏时附带辅助模组，在游戏中输入 /wtf 或按「`」键提问。按键可在游戏的「按键绑定」中修改。</source>
-            <translation>Adds a companion mod when the game launches. In game, type /wtf or press the ` key to ask. Change the key under "Key Binds" in the game.</translation>
+            <source>启动游戏时自动下载并附带 WTFML Bridge 模组，在游戏中输入 /wtf 或按「`」键提问。按键可在游戏的「按键绑定」中修改。</source>
+            <translation>Downloads the WTFML Bridge mod and adds it when the game launches. In game, type /wtf or press the ` key to ask. Change the key under "Key Binds" in the game.</translation>
         </message>
         <message>
             <source>支持 Fabric 1.20.1、1.21.1、26.2，Forge 1.20.1，NeoForge 1.21.1。</source>
@@ -7028,6 +7028,14 @@ Start a new chat for each separate problem.</translation>
         <message>
             <source>「自动」会向接口确认该模型是否支持图片（依据模型列表中的声明，或发送一张小图检测一次）；也可以在此直接指定。</source>
             <translation>"Automatic" asks the endpoint whether this model accepts images (either declared in the model list, or tested once with a small image); you can also set it here directly.</translation>
+        </message>
+        <message>
+            <source>游戏内 HUD 大小</source>
+            <translation>In-game HUD size</translation>
+        </message>
+        <message>
+            <source>在游戏中将鼠标移到 HUD 上，按住 Ctrl 滚动滚轮也可调节。</source>
+            <translation>You can also hold Ctrl and scroll while the pointer is over the HUD in game.</translation>
         </message>
         <message>
             <source>允许诊断命令</source>
@@ -7969,6 +7977,10 @@ Start a new chat for each separate problem.</translation>
         <message>
             <source>由本机直接访问网页。</source>
             <translation>This computer accesses the web pages directly.</translation>
+        </message>
+        <message>
+            <source>网址将发送至 %1，并由本机直接访问以获取图片。</source>
+            <translation>URLs will be sent to %1, and this computer accesses them directly to get the pictures.</translation>
         </message>
         <message>
             <source>网址将发送至 %1；读取失败时由本机直接访问。</source>
@@ -11571,6 +11583,29 @@ Pre-restore snapshot saved at:
         </message>
     </context>
     <context>
+        <name>BridgeMod</name>
+        <message>
+            <source>连接超时</source>
+            <translation>the connection timed out</translation>
+        </message>
+        <message>
+            <source>服务器返回 %1</source>
+            <translation>the server returned %1</translation>
+        </message>
+        <message>
+            <source>网络连接失败</source>
+            <translation>the network connection failed</translation>
+        </message>
+        <message>
+            <source>文件校验未通过</source>
+            <translation>the file check failed</translation>
+        </message>
+        <message>
+            <source>无法写入磁盘</source>
+            <translation>couldn't write to disk</translation>
+        </message>
+    </context>
+    <context>
         <name>ChromeDialog</name>
         <message>
             <source>最小化</source>
@@ -11587,37 +11622,6 @@ Pre-restore snapshot saved at:
         <message>
             <source>还原</source>
             <translation>Restore</translation>
-        </message>
-    </context>
-    <context>
-        <name>CompanionMod</name>
-        <message>
-            <source>没有要释放的模组 jar。</source>
-            <translation>No mod JAR to extract.</translation>
-        </message>
-        <message>
-            <source>无法读取模组 jar：%1</source>
-            <translation>Can't read mod JAR: %1</translation>
-        </message>
-        <message>
-            <source>模组 jar 是空的。</source>
-            <translation>The mod JAR is empty.</translation>
-        </message>
-        <message>
-            <source>模组文件名不是 .jar：%1</source>
-            <translation>Mod file name doesn't end in .jar: %1</translation>
-        </message>
-        <message>
-            <source>无法创建模组目录：%1</source>
-            <translation>Can't create mod folder: %1</translation>
-        </message>
-        <message>
-            <source>无法写入模组 jar：%1</source>
-            <translation>Can't write mod JAR: %1</translation>
-        </message>
-        <message>
-            <source>写入模组 jar 失败：%1</source>
-            <translation>Couldn't write mod JAR: %1</translation>
         </message>
     </context>
     <context>
@@ -13347,6 +13351,10 @@ Files already moved can be restored from the Recycle Bin.</translation>
     </context>
     <context>
         <name>GameAskOverlay</name>
+        <message>
+            <source>图片来源：%1</source>
+            <translation>Image source: %1</translation>
+        </message>
         <message>
             <source>来源：%1</source>
             <translation>Source: %1</translation>
@@ -18600,7 +18608,7 @@ In-place upgrade keeps all user files.</translation>
         </message>
         <message>
             <source>回滚最近一次更新…</source>
-            <translation>Roll back last upgrade…</translation>
+            <translation>Roll back upgrade…</translation>
         </message>
         <message>
             <source>请选择目标版本</source>
@@ -19097,7 +19105,7 @@ Disabling existing mods is recommended (files will be kept with a .disabled suff
 请保存设置后再升级。确认继续？</source>
             <translation>Replace the core of "%1" with %2 / %3.
 
-World saves, screenshots, configs, and other user files are preserved. A full snapshot is created and verified beforehand; the original folder can be restored via "Roll back last upgrade…".
+World saves, screenshots, configs, and other user files are preserved. A full snapshot is created and verified beforehand; the original folder can be restored via "Roll back upgrade…".
 
 Save settings before upgrading. Continue?</translation>
         </message>
@@ -20614,6 +20622,14 @@ Re-import the modpack with the same instance name to resume downloading.</transl
             <translation>Low available memory</translation>
         </message>
         <message>
+            <source>正在下载游戏内提问模组…</source>
+            <translation>Downloading the in-game questions mod…</translation>
+        </message>
+        <message>
+            <source>无法下载游戏内提问模组（%1），本次将照常启动游戏。</source>
+            <translation>Couldn't download the in-game questions mod (%1). The game will launch without it.</translation>
+        </message>
+        <message>
             <source>已开始启动游戏，正在执行 JVM 参数...</source>
             <translation>Started launching the game; applying JVM arguments…</translation>
         </message>
@@ -20782,10 +20798,6 @@ Change its Java path in Instance settings or switch to Global.</translation>
         <message>
             <source>准备 Java 时账号已切换</source>
             <translation>Account switched while preparing Java</translation>
-        </message>
-        <message>
-            <source>无法释放游戏内提问模组（%1），将照常启动游戏。</source>
-            <translation>Couldn't extract the in-game questions mod (%1). The game will launch without it.</translation>
         </message>
         <message>
             <source>游戏进程未启动</source>
@@ -21526,6 +21538,10 @@ Change its Java path in Instance settings or switch to Global.</translation>
         <message>
             <source>正在处理服务端文件。</source>
             <translation>A server file operation is in progress.</translation>
+        </message>
+        <message>
+            <source>启动脚本</source>
+            <translation>Start script</translation>
         </message>
         <message>
             <source>未知</source>
@@ -22796,6 +22812,10 @@ Delete it?</translation>
         <message>
             <source>无法启动此服务端</source>
             <translation>Can't start this server</translation>
+        </message>
+        <message>
+            <source>按启动脚本 %1 使用 Java：%2</source>
+            <translation>Using Java from start script %1: %2</translation>
         </message>
         <message>
             <source>无法获取启动此服务端所需的 Java：%1</source>
@@ -25081,10 +25101,6 @@ Exit details: %4
             <translation>Copied to the launcher data directory.</translation>
         </message>
         <message>
-            <source>窗口布局</source>
-            <translation>Image fit</translation>
-        </message>
-        <message>
             <source>不透明度</source>
             <translation>Opacity</translation>
         </message>
@@ -25163,6 +25179,10 @@ Exit details: %4
         <message>
             <source>启动时删除程序自己创建且超过 7 天的备份（还原前、升级前和智能体操作前的那几份）。</source>
             <translation>At startup, delete backups the launcher created itself more than 7 days ago (the ones made before a restore, an upgrade or an Agent action).</translation>
+        </message>
+        <message>
+            <source>显示方式</source>
+            <translation>Image fit</translation>
         </message>
         <message>
             <source>对新日志窗口生效。</source>
@@ -38921,8 +38941,8 @@ Close the app using the port, or change the port in General.</translation>
     <context>
         <name>ServerConsolePage</name>
         <message>
-            <source>只筛选当前显示的行；「导出日志…」仍导出完整日志。</source>
-            <translation>Filters displayed lines only; "Export log…" still exports the full log.</translation>
+            <source>只筛选当前显示的行；「导出日志…」仍导出完整日志。不区分大小写。</source>
+            <translation>Filters displayed lines only; "Export log…" still exports the full log. Case-insensitive.</translation>
         </message>
         <message>
             <source>仅影响显示，日志本身不会减少。</source>
@@ -38935,10 +38955,6 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>保存存档、完成收尾后退出（推荐）。</source>
             <translation>Saves world data and exits cleanly (recommended).</translation>
-        </message>
-        <message>
-            <source>在此控制台中搜索…（不区分大小写）</source>
-            <translation>Search console… (case-insensitive)</translation>
         </message>
         <message>
             <source>导出日志…</source>
@@ -38963,6 +38979,10 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>%1 · 服务端控制台</source>
             <translation>%1 · Server Console</translation>
+        </message>
+        <message>
+            <source>搜索日志</source>
+            <translation>Search logs…</translation>
         </message>
         <message>
             <source>此窗口显示本次运行的服务端日志。关闭窗口后，服务端会继续运行。</source>
@@ -39858,6 +39878,38 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Can't parse server record (%1). Reinstall or fix the record file and retry.</translation>
         </message>
         <message>
+            <source>无法读取，或体积超过 %1 个字符</source>
+            <translation>Unreadable, or larger than %1 characters</translation>
+        </message>
+        <message>
+            <source>脚本引用的入口文件不存在：%1</source>
+            <translation>The entry file referenced by the script does not exist: %1</translation>
+        </message>
+        <message>
+            <source>%1（%2）</source>
+            <translation>%1 (%2)</translation>
+        </message>
+        <message>
+            <source>根目录有多个可识别的启动脚本（%1），请只保留一个。</source>
+            <translation>Several recognized start scripts in the root folder (%1). Keep only one.</translation>
+        </message>
+        <message>
+            <source>启动脚本未识别：%1</source>
+            <translation>Start script not recognized: %1</translation>
+        </message>
+        <message>
+            <source>启动参数取自 %1</source>
+            <translation>Launch arguments taken from %1</translation>
+        </message>
+        <message>
+            <source>缺少 Forge / NeoForge 的参数文件，无法生成启动命令。</source>
+            <translation>The Forge / NeoForge argument file is missing, so the launch command cannot be built.</translation>
+        </message>
+        <message>
+            <source>没有安装记录，启动参数按目录中的参数文件生成。</source>
+            <translation>No install record; launch arguments are built from the argument files in the folder.</translation>
+        </message>
+        <message>
             <source>无法保存 %1：%2</source>
             <translation>Can't save %1: %2</translation>
         </message>
@@ -40320,6 +40372,133 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>启动后在 Windows 命令行窗口查看输出、输入命令和停止服务端。</source>
             <translation>View output, enter commands, and stop the server from its Windows console.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ServerStartScript</name>
+        <message>
+            <source>脚本行尾的 ^ 后面没有内容。</source>
+            <translation>Nothing follows the ^ at the end of a script line.</translation>
+        </message>
+        <message>
+            <source>脚本里有控制字符，无法按原样还原这条命令。</source>
+            <translation>The script contains control characters, so this command cannot be reproduced.</translation>
+        </message>
+        <message>
+            <source>脚本使用了管道、重定向或延迟展开，无法确定这条命令的参数。</source>
+            <translation>The script uses pipes, redirection or delayed expansion, so the arguments of this command cannot be determined.</translation>
+        </message>
+        <message>
+            <source>脚本启用了延迟展开（!变量!），无法按原样还原这条命令。</source>
+            <translation>The script turns on delayed expansion (!variable!), so this command cannot be reproduced as written.</translation>
+        </message>
+        <message>
+            <source>脚本里的双引号没有成对出现。</source>
+            <translation>Double quotes in the script are not paired.</translation>
+        </message>
+        <message>
+            <source>脚本里的这条命令参数过多，无法识别。</source>
+            <translation>This command in the script has too many arguments to recognize.</translation>
+        </message>
+        <message>
+            <source>脚本里的这条命令含有无法识别的参数。</source>
+            <translation>This command in the script contains arguments that cannot be recognized.</translation>
+        </message>
+        <message>
+            <source>脚本里的 % 没有成对出现。</source>
+            <translation>The % characters in the script are not paired.</translation>
+        </message>
+        <message>
+            <source>脚本使用了不支持的变量写法：%1</source>
+            <translation>The script uses an unsupported variable form: %1</translation>
+        </message>
+        <message>
+            <source>脚本引用了未定义的变量 %1。</source>
+            <translation>The script references the undefined variable %1.</translation>
+        </message>
+        <message>
+            <source>启动脚本过大（超过 %1 个字符），未读取。</source>
+            <translation>The start script is too large (more than %1 characters) and was not read.</translation>
+        </message>
+        <message>
+            <source>启动脚本行数过多（超过 %1 行），未读取。</source>
+            <translation>The start script has too many lines (more than %1) and was not read.</translation>
+        </message>
+        <message>
+            <source>脚本里有标签行，无法确定它会跳到哪里。</source>
+            <translation>The script contains a label line, so its jump target cannot be determined.</translation>
+        </message>
+        <message>
+            <source>脚本会切换工作目录（%1），无法按原样启动。</source>
+            <translation>The script changes the working directory (%1), so it cannot start as written.</translation>
+        </message>
+        <message>
+            <source>脚本用了 set /a 或 set /p，无法确定变量的值。</source>
+            <translation>The script uses set /a or set /p, so the variable value cannot be determined.</translation>
+        </message>
+        <message>
+            <source>脚本里的变量名不合法：%1</source>
+            <translation>Invalid variable name in the script: %1</translation>
+        </message>
+        <message>
+            <source>脚本里变量 %1 的值含有无法按原样还原的写法。</source>
+            <translation>The value of variable %1 in the script uses a form that cannot be reproduced.</translation>
+        </message>
+        <message>
+            <source>脚本里有无法识别的命令：%1</source>
+            <translation>The script contains an unrecognized command: %1</translation>
+        </message>
+        <message>
+            <source>脚本里有 %1 条 java 命令，无法确定启动哪一条。</source>
+            <translation>The script contains %1 java commands, so the one to start cannot be determined.</translation>
+        </message>
+        <message>
+            <source>脚本里没有 java 命令。</source>
+            <translation>The script contains no java command.</translation>
+        </message>
+        <message>
+            <source>脚本里的 java 路径不在服务端目录内：%1</source>
+            <translation>The java path in the script is outside the server folder: %1</translation>
+        </message>
+        <message>
+            <source>脚本里的 @ 后面没有参数文件名。</source>
+            <translation>No argument file name follows the @ in the script.</translation>
+        </message>
+        <message>
+            <source>脚本引用的参数文件不在服务端目录内：%1</source>
+            <translation>An argument file referenced by the script is outside the server folder: %1</translation>
+        </message>
+        <message>
+            <source>脚本引用的参数文件无法读取：%1</source>
+            <translation>An argument file referenced by the script cannot be read: %1</translation>
+        </message>
+        <message>
+            <source>脚本里的 -jar 后面没有入口文件。</source>
+            <translation>No entry file follows -jar in the script.</translation>
+        </message>
+        <message>
+            <source>脚本里的入口文件不在服务端目录内：%1</source>
+            <translation>The entry file in the script is outside the server folder: %1</translation>
+        </message>
+        <message>
+            <source>脚本用了不支持的启动选项：%1</source>
+            <translation>The script uses an unsupported launch option: %1</translation>
+        </message>
+        <message>
+            <source>脚本里的 %1 后面没有参数。</source>
+            <translation>The option %1 in the script has no argument after it.</translation>
+        </message>
+        <message>
+            <source>脚本里的类路径不在服务端目录内：%1</source>
+            <translation>The class path in the script is outside the server folder: %1</translation>
+        </message>
+        <message>
+            <source>脚本里的主类名不合法：%1</source>
+            <translation>Invalid main class name in the script: %1</translation>
+        </message>
+        <message>
+            <source>脚本里的 java 命令没有启动入口。</source>
+            <translation>The java command in the script has no launch entry.</translation>
         </message>
     </context>
     <context>
@@ -41626,10 +41805,6 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Result of step %1 (%2)</translation>
         </message>
         <message>
-            <source>第 %1 步：左槽 %2 + 右槽 %3 → %4（代价 %5 级</source>
-            <translation>Step %1: Left %2 + Right %3 → %4 (%5 levels</translation>
-        </message>
-        <message>
             <source>，其中先前工作惩罚 %1</source>
             <translation>, prior work penalty %1</translation>
         </message>
@@ -41638,8 +41813,20 @@ Close the app using the port, or change the port in General.</translation>
             <translation>, incompatible +%1</translation>
         </message>
         <message>
+            <source>）</source>
+            <translation>)</translation>
+        </message>
+        <message>
             <source>材料组合较多，当前结果为近似最优。减少材料数量可计算精确最优解。</source>
             <translation>Too many combinations to search exhaustively; this plan is approximate. Reduce the number of items for an exact optimum.</translation>
+        </message>
+        <message>
+            <source>合并前先单独重命名主物品，费用 %1 级。</source>
+            <translation>Rename the base separately before combining for %1 levels.</translation>
+        </message>
+        <message>
+            <source>仅使用铁砧</source>
+            <translation>Anvil only</translation>
         </message>
         <message>
             <source>附魔顺序助手：%1 件，合计 %2 级%3</source>
@@ -41660,6 +41847,14 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>%1：%2</source>
             <translation>%1: %2</translation>
+        </message>
+        <message>
+            <source>%1坐标：%2</source>
+            <translation>Coordinates in %1: %2</translation>
+        </message>
+        <message>
+            <source>%1：不进行比例换算（末地与其他维度之间没有 8:1 的对应关系）。</source>
+            <translation>%1: no scaling (the End has no 8:1 ratio with other dimensions).</translation>
         </message>
         <message>
             <source>区块：(x %1, z %2)（x %3、z %4）</source>
@@ -41728,14 +41923,6 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Unresolved components: %1. They require an in-game server or language files and weren't guessed.</translation>
         </message>
         <message>
-            <source>%1 中的坐标：%2</source>
-            <translation>Coordinates in %1: %2</translation>
-        </message>
-        <message>
-            <source>%1：末地不进行比例换算（两侧坐标之间无 8:1 的对应关系）。</source>
-            <translation>%1: The End has no coordinate scaling (no 8:1 ratio).</translation>
-        </message>
-        <message>
             <source>（命令中未指定维度）</source>
             <translation> (no dimension specified)</translation>
         </message>
@@ -41762,6 +41949,10 @@ Close the app using the port, or change the port in General.</translation>
             <translation> · Too expensive</translation>
         </message>
         <message>
+            <source>第 %1 步：左槽 %2 + 右槽 %3 → %4（费用 %5 级</source>
+            <translation>Step %1: Left: %2 + Right: %3 → %4 (%5 levels</translation>
+        </message>
+        <message>
             <source>第 %1 步因互斥跳过了 %2。</source>
             <translation>Step %1 skips the incompatible enchantment %2.</translation>
         </message>
@@ -41784,10 +41975,6 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>第 %1 步同时重命名，费用额外加 1 级。</source>
             <translation>Rename during step %1 for 1 extra level.</translation>
-        </message>
-        <message>
-            <source>合并前先单独重命名成品的底子，费用 %1 级。</source>
-            <translation>Rename the base separately before combining for %1 levels.</translation>
         </message>
         <message>
             <source>请先添加物品或附魔书。</source>
@@ -41820,10 +42007,6 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>先用砂轮处理物品 %1，移除 %2，保留诅咒。</source>
             <translation>Use a grindstone on item %1 to remove %2. Curses remain.</translation>
-        </message>
-        <message>
-            <source>直接用铁砧</source>
-            <translation>Anvil only</translation>
         </message>
         <message>
             <source>%1 · %2</source>
@@ -42001,6 +42184,10 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Enchantment</translation>
         </message>
         <message>
+            <source>叠加图案，生成旗帜指令</source>
+            <translation>Layer patterns and get the command</translation>
+        </message>
+        <message>
             <source>等级</source>
             <translation>Level</translation>
         </message>
@@ -42017,8 +42204,20 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Switch tool</translation>
         </message>
         <message>
+            <source>第一件物品作为主物品。合并两件物品时须同种同材质，按满耐久计算。</source>
+            <translation>The first item is the base. Combine identical item types and materials. Costs assume full durability.</translation>
+        </message>
+        <message>
+            <source>选择成品至少要达到的附魔和等级。铁砧会跳过不适用于主物品的附魔。</source>
+            <translation>Choose the minimum enchantment levels for the result. The anvil skips enchantments that cannot be applied.</translation>
+        </message>
+        <message>
             <source>计算</source>
             <translation>Calculate</translation>
+        </message>
+        <message>
+            <source>物品 %1（主物品）</source>
+            <translation>Item %1 (base)</translation>
         </message>
         <message>
             <source>需 1.16 起。</source>
@@ -42213,10 +42412,6 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>从水瓶起的配方与效果</source>
             <translation>Recipes and effects from a Water Bottle</translation>
-        </message>
-        <message>
-            <source>叠加图案，计算织布机步骤</source>
-            <translation>Layer patterns and get loom steps</translation>
         </message>
         <message>
             <source>复制结果到剪贴板</source>
@@ -42480,10 +42675,6 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Item %1</translation>
         </message>
         <message>
-            <source>物品 %1（底子）</source>
-            <translation>Item %1 (base)</translation>
-        </message>
-        <message>
             <source>计算中…</source>
             <translation>Calculating…</translation>
         </message>
@@ -42494,14 +42685,6 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>选择物品类型</source>
             <translation>Select item type</translation>
-        </message>
-        <message>
-            <source>第一件物品作为底子。合并两件物品时须同种同材质，按满耐久计算。</source>
-            <translation>The first item is the base. Combine identical item types and materials. Costs assume full durability.</translation>
-        </message>
-        <message>
-            <source>选择成品至少要达到的附魔和等级。铁砧会跳过不适用于底子的附魔。</source>
-            <translation>Choose the minimum enchantment levels for the result. The anvil skips enchantments that cannot be applied.</translation>
         </message>
         <message>
             <source>纹样</source>

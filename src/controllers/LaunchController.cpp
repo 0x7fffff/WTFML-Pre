@@ -14,7 +14,8 @@
 #include "controllers/ImportController.hpp"
 #include "controllers/InstancePagesController.hpp"
 #include "launcher/AsciiPathAlias.hpp"
-#include "launcher/CompanionMod.hpp"
+#include "launcher/BridgeMod.hpp"
+#include "launcher/BridgeModFetcher.hpp"
 #include "launcher/InstanceGameArguments.hpp"
 #include "launcher/LauncherManager.hpp"
 #include "launcher/LaunchWrapper.hpp"
@@ -29,6 +30,7 @@
 #include "util/MemoryBudget.hpp"
 #include <QCheckBox>
 #include <QComboBox>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QGuiApplication>
 #include <QMetaObject>
@@ -278,6 +280,10 @@ void LaunchController::abortStart(StartCancelSource source) {
     // `finishAbortedStart()` 按它决定记「已取消」还是失败。
     m_cancelSource = source;
     m_abortRequested = true;
+    // 正在嵌套事件循环里等模组下载的那一处接这个信号提前跳出循环（其余各处照旧在出了
+    // 循环之后按 `shouldStop()` 收尾）。放在这里、在改完旗子之后：接的一方按 `shouldStop()`
+    // 判结果，旗子必须先立起来。
+    emit startAborted();
     // 正在下 Java 运行时的（换令牌与 natives 之后那一大段）也一起停：那一段在工作线程上，
     // 它只认这个合作式取消位（见 `ensureJavaForVersion()` 里的 `cancel` 参数）。
     m_abortWork.store(true, std::memory_order_relaxed);
@@ -1132,11 +1138,22 @@ void LaunchController::onStartButtonClicked() {
     }
     const QStringList jvmArgs =
         launchArguments(versionId, versionJson, javaSettings, token, offlineMode, quickPlay);
-    // 游戏内提问（#204）：开关打开、模型接口可用、资源里有这个加载器与 Minecraft 版本的模组 jar
-    // —— 三条都满足才把模组带上这一趟。参数只加在这里：`launchArguments()` 与「导出启动脚本」
-    // 都不受影响，隔离测试启动也不带。释放失败只记日志、照常启动，不弹窗。
+    // 游戏内提问（#204，步 148）：开关打开、模型接口可用，才往下走。WTFML Bridge 模组不再编进
+    // 程序，按需从 GitHub Release 下（见 BridgeMod.hpp / BridgeModFetcher.hpp）：
+    // - 实例的 mods 里有启用的 `wtfml-bridge-*.jar`（玩家自己装的那一份）：不附带，
+    //   端口与令牌照传；
+    // - 盘上没有清单（刚打开开关就启动）：当场取一次；
+    // - 清单拿到了、里面没有这个加载器与 Minecraft 版本：和「没有对应 jar」一样，什么都不做；
+    // - 清单没拿到（没网、服务器不对、校验不过）：算「下不动」—— 先用同一个键的旧版，
+    //   没有就照常启动并给一条不打断的提示；
+    // - 清单里那份已在盘上：直接用，不联网；
+    // - 不在盘上：当场下，清单加 jar 合计最多等 8 秒，期间取消得出循环；
+    // - 下不动：盘上有同一个键的旧版就用旧版，没有就照常启动并给一条不打断的提示。
+    // 参数只加在这一处：`launchArguments()` 与「导出启动脚本」都不受影响，隔离测试启动也不带。
     QStringList launchArgs = jvmArgs;
-    bool companionAttached = false;
+    // 这一趟要不要把桥接的端口与令牌交给游戏进程（见下面 `GameBridge::beginLaunch()`）：
+    // 带上了模组、或者玩家自己装了一份的那一趟要，其余一概不要。
+    bool bridgeModActive = false;
     if (m_owner->m_agentController != nullptr) {
         QString instanceLoaderKey;
         m_owner->m_versionManager->instanceLoaderInfo(versionId, &instanceLoaderKey, nullptr);
@@ -1145,23 +1162,119 @@ void LaunchController::onStartButtonClicked() {
         const bool gameAskEnabled = AgentSettings::gameAskEnabled();
         const QString configurationProblem =
             m_owner->m_agentController->configurationProblem();
-        const QString jarResource = CompanionMod::chooseJar(
-            instanceLoaderKey, instanceGameVersion, gameAskEnabled, configurationProblem);
-        if (jarResource.isEmpty()) {
+        const QString key = BridgeMod::manifestKey(instanceLoaderKey, instanceGameVersion);
+        const QString artifact = BridgeMod::artifactName(instanceLoaderKey, instanceGameVersion);
+        if (gameAskEnabled && configurationProblem.isEmpty() && !key.isEmpty() &&
+            BridgeMod::installedInMods(AppPaths::versionDir(versionId) + QStringLiteral("/mods"))) {
+            // 玩家自己装了一份：不附带，端口与令牌照常传（模组连得上桥才用得上）。
+            bridgeModActive = true;
+            qInfo() << "Bridge mod not attached: the instance has one in mods";
+        } else if (!gameAskEnabled || !configurationProblem.isEmpty() || key.isEmpty()) {
             // 没带模组时游戏里就点不出小方框。三条原因里是哪一条把模组挡下的，日志要说
             // 得清；模型那一项只记有没有问题 —— 那句文案里可能有接口地址。
-            qInfo() << "Companion mod not attached: loader" << instanceLoaderKey << "minecraft"
+            qInfo() << "Bridge mod not attached: loader" << instanceLoaderKey << "minecraft"
                     << instanceGameVersion << "gameAsk" << (gameAskEnabled ? "on" : "off")
                     << "model config" << (configurationProblem.isEmpty() ? "ok" : "problem");
         } else {
-            QString companionProblem;
-            const QString jarPath = CompanionMod::releaseJar(jarResource, &companionProblem);
-            if (jarPath.isEmpty()) {
-                m_owner->appendLog(
-                    tr("无法释放游戏内提问模组（%1），将照常启动游戏。").arg(companionProblem));
+            // 清单加 jar 合计最多等这么久（等的时候底栏写「正在下载游戏内提问模组…」）。
+            constexpr int kBridgeModBudgetMs = 8000;
+            QElapsedTimer budget;
+            budget.start();
+            bool waiting = false;
+            const auto beginWait = [this, &waiting] {
+                if (waiting) return;
+                waiting = true;
+                m_owner->enterSyncWait(tr("正在下载游戏内提问模组…"));
+            };
+            const auto endWait = qScopeGuard([this, &waiting] {
+                if (waiting) m_owner->leaveSyncWait();
+            });
+            // 等一发异步完成：照 `verifyStartupFiles()` 那处的 QEventLoop，取消启动
+            // （任务中心 / 关窗）时立刻退出循环，由下面那几个 `shouldStop()` 收尾。
+            const auto waitFor = [this, &budget, kBridgeModBudgetMs](const auto &start) {
+                // 预算用完照样走这一趟：`ControlGet` 拿到 1 ms 就按超时收场，失败原因由
+                // `BridgeMod::Fetcher` 统一给成「连接超时」—— 这里不自己少一条提示出来。
+                const int remaining = qMax(1, kBridgeModBudgetMs - int(budget.elapsed()));
+                QEventLoop loop;
+                bool finished = false;
+                const QMetaObject::Connection abortConnection =
+                    connect(this, &LaunchController::startAborted, &loop, &QEventLoop::quit);
+                // 这一发回来（不论成不成）就退出循环：成不成由调用的那一方自己记着。
+                start(remaining, [&loop, &finished] {
+                    finished = true;
+                    loop.quit();
+                });
+                if (!finished) loop.exec();
+                disconnect(abortConnection);
+            };
+            auto *downloads = m_owner->m_versionManager->downloads();
+            BridgeMod::Fetcher fetcher(downloads != nullptr ? downloads->networkAccess() : nullptr, this);
+            QString jarPath;
+            // 非空 = 这一趟没拿到那份 jar（写日志、给提示用）；空 = 还有一条路可走或者压根没这一份。
+            QString bridgeModProblem;
+            BridgeMod::Manifest manifest = BridgeMod::loadManifest();
+            if (!manifest.isValid()) {
+                waitFor([&](int timeoutMs, const std::function<void()> &finish) {
+                    beginWait();
+                    fetcher.fetchManifest(
+                        timeoutMs, [&manifest, &bridgeModProblem, finish](
+                                       const BridgeMod::Manifest &fetched, const QString &problem) {
+                            if (problem.isEmpty()) {
+                                manifest = fetched;
+                            } else {
+                                bridgeModProblem = problem;
+                            }
+                            finish();
+                        });
+                });
+            }
+            if (shouldStop()) {
+                logCancelledStart();
+                return;
+            }
+            const BridgeMod::File file = manifest.fileFor(key);
+            if (manifest.isValid() && file.isValid()) {
+                jarPath = BridgeMod::installedJar(artifact, file);
+                if (jarPath.isEmpty()) {
+                    waitFor([&](int timeoutMs, const std::function<void()> &finish) {
+                        beginWait();
+                        fetcher.downloadJar(
+                            manifest.version, file, artifact, timeoutMs,
+                            [&jarPath, &bridgeModProblem, finish](const QString &path,
+                                                                  const QString &problem) {
+                                jarPath = path;
+                                bridgeModProblem = problem;
+                                finish();
+                            });
+                    });
+                    if (shouldStop()) {
+                        logCancelledStart();
+                        return;
+                    }
+                    // 下不动（或者没网）时拿盘上同一个键的旧版兜底：有就用它，照常启动。
+                    if (jarPath.isEmpty()) jarPath = BridgeMod::latestJar(artifact);
+                }
+            } else if (manifest.isValid()) {
+                // 清单拿到了、里面没有这一份：与「没有对应 jar」一样，什么都不做（不提示）。
+                qInfo() << "Bridge mod not attached: the manifest has no entry for" << key << "version"
+                        << manifest.version;
             } else {
-                launchArgs = CompanionMod::applyArguments(launchArgs, instanceLoaderKey, jarPath);
-                companionAttached = true;
+                // 清单没拿到：算「下不动」，同一个键的旧版有就用它，没有就照样提示。
+                jarPath = BridgeMod::latestJar(artifact);
+                qInfo() << "Bridge mod: no usable manifest" << (jarPath.isEmpty() ? "(no old jar)" : "(old jar)");
+            }
+            if (!jarPath.isEmpty()) {
+                launchArgs = BridgeMod::applyArguments(launchArgs, instanceLoaderKey, jarPath);
+                bridgeModActive = true;
+            } else if (!bridgeModProblem.isEmpty()) {
+                // 下不动又没有旧版：照常启动，写日志并给一条不打断的提示。
+                qInfo() << "Bridge mod not attached:" << bridgeModProblem;
+                const QString notice =
+                    tr("无法下载游戏内提问模组（%1），本次将照常启动游戏。").arg(bridgeModProblem);
+                m_owner->appendLog(notice);
+                m_owner->showStartNotice(notice);
+            } else {
+                qInfo() << "Bridge mod not attached: no jar for" << key;
             }
         }
     }
@@ -1216,11 +1329,12 @@ void LaunchController::onStartButtonClicked() {
     }
 
     QString startFailure;
-    // 游戏内提问（#204）：这一趟要加进游戏进程环境的那两条（端口 + 令牌）。带上了模组才有 ——
-    // 开关关着、接口没配好、没有这个版本的 jar 或者没接上桥都是空表，环境变量一个字都不动。
+    // 游戏内提问（#204）：这一趟要加进游戏进程环境的那两条（端口 + 令牌）。带上了模组、或者
+    // 玩家自己往 mods 里装了一份才有 —— 开关关着、接口没配好、没有这个版本对应的 jar 或者
+    // 没接上桥都是空表，环境变量一个字都不动。
     // 「测试启动」那条路（AgentTestLaunchRunner）不带这个，走的是默认空表。
     QMap<QString, QString> launchEnvironment;
-    if (companionAttached) {
+    if (bridgeModActive) {
         if (GameBridge *bridge = m_owner->gameBridge()) launchEnvironment = bridge->beginLaunch();
     }
     const QMetaObject::Connection startErrorConnection =

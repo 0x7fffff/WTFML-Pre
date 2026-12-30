@@ -616,7 +616,8 @@ ServerSettingsPage::ServerSettingsPage(QWidget *parent) : QDialog(parent) {
         m_playerTree->setSelectionMode(QAbstractItemView::SingleSelection);
         m_playerTree->setEditTriggers(QAbstractItemView::NoEditTriggers);
         m_playerTree->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-        m_playerTree->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+        // 身份那一列要装下整条 UUID：不给它拉伸份额，免得英文界面里被截成「…」。
+        m_playerTree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
         m_playerTree->header()->setSectionResizeMode(2, QHeaderView::Stretch);
         connect(m_playerTree, &QTreeWidget::currentItemChanged, this,
                 [this](QTreeWidgetItem *, QTreeWidgetItem *) { refreshPlayerActions(); });

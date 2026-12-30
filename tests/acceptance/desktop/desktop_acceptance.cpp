@@ -61,7 +61,7 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; ++i) railRunShots |= qstrcmp(argv[i], "--rail-run-shots") == 0;
     for (int i = 1; i < argc; ++i) hudShots |= qstrcmp(argv[i], "--hud-shots") == 0;
     for (int i = 1; i < argc; ++i) agentShots |= qstrcmp(argv[i], "--agent-shots") == 0;
-    for (int i = 1; i < argc; ++i) gameAskShots |= qstrcmp(argv[i], "--game-ask-shots") == 0;
+    for (int i = 1; i < argc; ++i) gameAskShots |= qstrncmp(argv[i], "--game-ask-", 11) == 0 && qstrcmp(argv[i], "--game-ask-check") != 0;
     for (int i = 1; i < argc; ++i) multiplayerShots |= qstrcmp(argv[i], "--multiplayer-shots") == 0;
     for (int i = 1; i < argc; ++i) multiplayerLive |= qstrcmp(argv[i], "--multiplayer-live") == 0;
     for (int i = 1; i < argc; ++i) designShots |= qstrcmp(argv[i], "--design-shots") == 0 || pageShots || launchCardShots || homeStripShots || railRunShots || hudShots || agentShots || gameAskShots || webShots || multiplayerShots || multiplayerLive;
@@ -74,6 +74,15 @@ int main(int argc, char **argv) {
     if (designShots && offscreenPlatform && qEnvironmentVariableIsEmpty("QT_QPA_FONTDIR"))
         qputenv("QT_QPA_FONTDIR", (qgetenv("WINDIR").isEmpty() ? QByteArray("C:\\Windows") : qgetenv("WINDIR")) + "\\Fonts");
     QApplication app(argc, argv);
+    // 游戏内提问的样张用真 Windows 平台渲染（字形和玩家看到的一样），但一扇窗都不上屏：不弹窗、不抢前台。
+    struct KeepOffScreen final : QObject {
+        bool eventFilter(QObject *watched, QEvent *event) override {
+            auto *widget = event->type() == QEvent::Polish ? qobject_cast<QWidget *>(watched) : nullptr;
+            if (widget != nullptr && widget->isWindow()) widget->setAttribute(Qt::WA_DontShowOnScreen);
+            return false;
+        }
+    } keepOffScreen;
+    if (gameAskShots && !offscreenPlatform) app.installEventFilter(&keepOffScreen);
     app.setProperty("wtfml.testLegacyLauncherPaths", true);
     if (designShots && offscreenPlatform) {
         QFont font = app.font();
@@ -100,6 +109,8 @@ int main(int argc, char **argv) {
     parser.addOption({"agent-shots", "Agent page (#280): empty / rescue with Auto-safe / crash prompt / plan card / restore picker"});
     parser.addOption({"hud-shots", "HUD window (#432): collapsed / dropdown above and below / empty / unconfigured / login card / failed"});
     parser.addOption({"game-ask-shots", "In-game ask (#204): tile, step card and dialog composed over game screenshots", "backgrounds"});
+    parser.addOption({"game-ask-review", "In-game ask (#204): the same cards and dialog at four window sizes, frame strips and pixel close-ups", "backgrounds"});
+    parser.addOption({"game-ask-pictures", "In-game ask (#204): tutorial pictures in the card, enlarged, and frame strips; pictures from WTFML_ASK_PICTURES", "backgrounds"});
     parser.addOption({"web-shots", "Agent web search (#204): settings group, web card, links, approvals and status lines", "backgrounds"});
     parser.addOption({"game-ask-check", "In-game ask (#204): real mouse against a fake game window, about 25 seconds"});
     parser.addOption({"multiplayer-shots", "Multiplayer page: every session state, dialogs and settings"});
@@ -181,7 +192,12 @@ int main(int argc, char **argv) {
         if (gameAskShots) {
             Anim::setEnabled(true);  // 小方思考时的 W 要停在流墨途中
             QTimer::singleShot(0, &app, [&] {
-                GameAskAcceptance::runShots(app, window, parser.value("game-ask-shots"), root + "/ingame-ui");
+                if (parser.isSet("game-ask-review"))
+                    GameAskAcceptance::runReview(app, window, parser.value("game-ask-review"), root + "/ingame-ui");
+                else if (parser.isSet("game-ask-pictures"))
+                    GameAskAcceptance::runPictures(app, window, parser.value("game-ask-pictures"), root + "/ingame-ui");
+                else
+                    GameAskAcceptance::runShots(app, window, parser.value("game-ask-shots"), root + "/ingame-ui");
             });
         } else if (webShots) {
             QTimer::singleShot(0, &app, [&] {

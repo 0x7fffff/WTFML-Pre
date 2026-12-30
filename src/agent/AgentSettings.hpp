@@ -102,8 +102,9 @@ public:
     /// P2 修复病例库，**默认关闭**：关着的时候既不落盘也不参与排序。
     static bool repairCasesEnabled();
     static void setRepairCasesEnabled(bool enabled);
-    /// 游戏内提问（#204），**默认打开**：开着时启动游戏带桥接的端口与令牌、下发 `game.*`
-    /// 三个只读工具；关着时一个都不带、也不下发。设置页的开关由界面那一层读写这一项。
+    /// 游戏内提问（#204），**默认关闭**：开着时启动游戏会带上桥接的端口与令牌、下发 `game.*`
+    /// 三个只读工具，并按需下载配套的模组 jar；关着时一个都不带、也不下发、也不下载。
+    /// 设置页的开关由界面那一层读写这一项。
     static bool gameAskEnabled();
     static void setGameAskEnabled(bool enabled);
 

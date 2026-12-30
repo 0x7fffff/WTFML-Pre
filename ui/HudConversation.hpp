@@ -27,6 +27,7 @@ class ElidedLabel;
 
 class AgentApprovalCard;
 class QLabel;
+class QHBoxLayout;
 class QPushButton;
 class QScrollArea;
 class QTimer;
@@ -87,6 +88,9 @@ public:
     /// ▷ 位的「停止」被点了：模型这一轮停下后算 Cancelled。
     void markStopRequested();
 
+    /// 尺寸和字号按 @p scale 换算（`HudScale`）。
+    void setScale(qreal scale);
+
     /// 按 @p width 排版，整块（进度条 + 滚动区）不超过 @p maxHeight；返回整块的高。
     int fitHeight(int width, int maxHeight);
 
@@ -140,8 +144,10 @@ private:
     QWidget *m_messages = nullptr;
     QVBoxLayout *m_messagesLayout = nullptr;
     QHash<QString, QLabel *> m_bubbles;
+    qreal m_scale = 1.0;
     QWidget *m_status = nullptr;  ///< 指示器（文件内的 ThinkingIndicator）
     ElidedLabel *m_statusLine = nullptr;
+    QHBoxLayout *m_statusRow = nullptr;
     QString m_spelledOut;  ///< 最近一句要写出来的状态；屏上轮到它时才显示
     QTimer *m_statusHold = nullptr;
     QElapsedTimer m_statusClock;   ///< 当前这句上屏多久了

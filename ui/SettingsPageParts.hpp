@@ -15,6 +15,7 @@
 #include <functional>
 
 class QLabel;
+class QSlider;
 class QVBoxLayout;
 class QGridLayout;
 class QHBoxLayout;
@@ -218,6 +219,9 @@ private:
     QTimer *m_hold = nullptr;
     QVariantAnimation *m_anim = nullptr;
 };
+
+/// 「滑块 + 数值」：滑块吃剩余宽度，数值 44px 右对齐。
+QWidget *sliderWithValue(QSlider *slider, QLabel *value, QWidget *parent);
 
 /// 多行文本失焦（或 Ctrl+Enter）时发 committed()：JVM 参数那一格「失焦即存」。
 class CommitOnFocusOut : public QObject {

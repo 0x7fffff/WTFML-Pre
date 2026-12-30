@@ -82,6 +82,9 @@ class AgentPlayHostImpl;
 class AgentGameHostImpl;
 class GameAskController;
 class GameBridge;
+namespace BridgeMod {
+class Fetcher;
+}
 class PlayAfterInstall;
 class ServerSettingsController;
 class ServerManagementActions;
@@ -1178,7 +1181,10 @@ private slots:
     void onGameFinished(int sessionId, int exitCode, QProcess::ExitStatus exitStatus);
     /// 重开启动器后接回来的那份会话结束了（进程自己退了，或者被用户从运行面板停掉）。
     /// @param displayName 那一份的实例显示名（发信号时它已经从会话表里摘掉了）。
-    void onAdoptedSessionFinished(int sessionId, const QString &displayName, int exitCode);
+    /// @param exitCode 进程退出码（崩的时候是负数，见 `adoptedSessionFinished`）。
+    /// @param startedAtMs 当初启动的时刻（也是从会话表里摘掉之前抄下来的）。
+    void onAdoptedSessionFinished(int sessionId, const QString &displayName, int exitCode,
+                                  qint64 startedAtMs);
     /// 停掉**一份**会话（**现在只有底栏左面板里那行电源走它**）：先问、再停 ——
     /// @param sessionId 那一行是谁（面板弹出来时抄下来的会话号，见 PanelRow::key）。
     ///
@@ -2141,6 +2147,9 @@ private:
     void appendLog(const QString &text);
     /// 「已开始 / 已排队」的轻提示（#168）：内容区底部居中淡入，不挡操作。
     void showStartNotice(const QString &text);
+    /// 后台取一次游戏内提问模组的清单（步 148）：开关开着时启动器启动后取一次，设置页把开关
+    /// 由关改开并保存时再取一次。取不到就用盘上那份，不提示（见 `AgentSettings::gameAskEnabled()`）。
+    void refreshBridgeModManifest();
     /// 刷新底部状态条那三格（头像/用户名、**任务摘要**、实例运行状态）。
     /// 显示规则见 .cpp；界面那边只负责把控件搭出来。
     void updateBottomBar();
@@ -2920,6 +2929,8 @@ private:
     ConnectionsController *m_connectionsController = nullptr;
     /// 主页「每日一言」：取句、当天缓存与句子池（见 controllers/DailyQuoteController.hpp）。
     DailyQuoteController *m_dailyQuote = nullptr;
+    /// 游戏内提问模组的后台请求（清单）：`refreshBridgeModManifest()` 第一次用的时候才建。
+    BridgeMod::Fetcher *m_bridgeFetch = nullptr;
     /// 这次启动之前记下的「上次打开日期」（启动时读出旧值再写入今天），以及启动那一刻有没有实例。
     /// 两样都只在启动时定一次：第一次打开的那一整趟都说「欢迎」，不因中途装了实例改口。
     QDate m_greetingLastOpened;

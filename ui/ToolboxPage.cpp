@@ -72,7 +72,7 @@ const ToolInfo kToolInfos[] = {
     {ToolboxPage::Tool::Beacon, "beacon", QT_TRANSLATE_NOOP("ToolboxPage", "信标计算"), QT_TRANSLATE_NOOP("ToolboxPage", "底座方块与效果范围")},
     {ToolboxPage::Tool::Brewing, "brewing", QT_TRANSLATE_NOOP("ToolboxPage", "酿造助手"), QT_TRANSLATE_NOOP("ToolboxPage", "从水瓶起的配方与效果")},
     {ToolboxPage::Tool::Text, "text", QT_TRANSLATE_NOOP("ToolboxPage", "彩色文本"), QT_TRANSLATE_NOOP("ToolboxPage", "§ 文本与 JSON 互转")},
-    {ToolboxPage::Tool::Banner, "banner", QT_TRANSLATE_NOOP("ToolboxPage", "旗帜设计"), QT_TRANSLATE_NOOP("ToolboxPage", "叠加图案，计算织布机步骤")},
+    {ToolboxPage::Tool::Banner, "banner", QT_TRANSLATE_NOOP("ToolboxPage", "旗帜设计"), QT_TRANSLATE_NOOP("ToolboxPage", "叠加图案，生成旗帜指令")},
     {ToolboxPage::Tool::Trim, "trim", QT_TRANSLATE_NOOP("ToolboxPage", "纹饰搭配"), QT_TRANSLATE_NOOP("ToolboxPage", "盔甲纹饰与材料搭配")},
     {ToolboxPage::Tool::Download, "download", QT_TRANSLATE_NOOP("ToolboxPage", "高速下载"), QT_TRANSLATE_NOOP("ToolboxPage", "直链下载，可断点续传")},
     {ToolboxPage::Tool::Server, "server", QT_TRANSLATE_NOOP("ToolboxPage", "延迟测试"), QT_TRANSLATE_NOOP("ToolboxPage", "服务器状态与延迟")},
@@ -1601,7 +1601,7 @@ QWidget *ToolboxPage::buildAnvilPanel() {
     form->setSpacing(8);
     form->addWidget(new QLabel(tr("材料"), m_anvilForm));
     auto *hint = makeMutedLabel(m_anvilForm);
-    hint->setText(tr("第一件物品作为底子。合并两件物品时须同种同材质，按满耐久计算。"));
+    hint->setText(tr("第一件物品作为主物品。合并两件物品时须同种同材质，按满耐久计算。"));
     form->addWidget(hint);
 
     m_anvilMaterialsHost = new QWidget(m_anvilForm);
@@ -1622,7 +1622,7 @@ QWidget *ToolboxPage::buildAnvilPanel() {
     form->addSpacing(8);
     form->addWidget(new QLabel(tr("目标附魔"), m_anvilForm));
     auto *goalHint = makeMutedLabel(m_anvilForm);
-    goalHint->setText(tr("选择成品至少要达到的附魔和等级。铁砧会跳过不适用于底子的附魔。"));
+    goalHint->setText(tr("选择成品至少要达到的附魔和等级。铁砧会跳过不适用于主物品的附魔。"));
     form->addWidget(goalHint);
     m_anvilGoalHost = new QWidget(m_anvilForm);
     m_anvilGoalHost->setObjectName(QStringLiteral("anvilGoal"));
@@ -1722,7 +1722,7 @@ void ToolboxPage::refreshAnvilMaterials() {
         auto *card = static_cast<AnvilMaterialWidget *>(widget);
         ++index;
         card->title->setText(card->isBook ? tr("附魔书 %1").arg(index)
-                            : hasBase ? tr("物品 %1").arg(index) : tr("物品 %1（底子）").arg(index));
+                            : hasBase ? tr("物品 %1").arg(index) : tr("物品 %1（主物品）").arg(index));
         hasBase |= !card->isBook;
     }
     const bool room = m_anvilMaterialWidgets.size() < 10;
