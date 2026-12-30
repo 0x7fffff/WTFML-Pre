@@ -131,6 +131,22 @@ int MwAccountAppearanceChecks() {
                 check(accountType->text() == MainWindowUI::accountTypeNotLoggedInText(),
                       "Z1 把当前那个离线账号删掉 → 回到「未登录」（上面那条不是恒真）",
                       accountType->text());
+                const QString player = QStringLiteral("SkinTest");
+                const QString id = AccountStore::offlineUuidFor(player);
+                QImage manual(64, 64, QImage::Format_ARGB32);
+                manual.fill(Qt::red);
+                check(OfflineSkin::save(id, manual, QStringLiteral("slim")), "#521 保存测试皮肤");
+                for (const bool removeCopy : {false, true}) {
+                    QMetaObject::invokeMethod(&w9, "onOfflineAccountRequested", Q_ARG(QString, player));
+                    PromptAnswerer answer({0}, {removeCopy});
+                    answer.start();
+                    QMetaObject::invokeMethod(&w9, "onAccountRemoveRequested", Q_ARG(QString, id));
+                    check(answer.answered.size() == 1 && answer.answered.first().hasCheckBox &&
+                              answer.answered.first().note.contains(QStringLiteral("默认保留")) &&
+                              OfflineSkin::hasSkin(id) == !removeCopy &&
+                              QFile::exists(OfflineSkin::modelPathFor(id)) == !removeCopy,
+                          "#521 删除离线账号默认保留手动皮肤，用户可勾选清除副本和模型");
+                }
             }
         }
 

@@ -203,17 +203,18 @@ bool ScaffoldingProtocol::decodeRoom(const QByteArray &body, GuestAccess *access
     return true;
 }
 
-QString ScaffoldingProtocol::localMachineId() {
-    static const QString id = [] {
+QString ScaffoldingProtocol::localMachineId(const QString &roomScope) {
+    static const QByteArray installation = [] {
         QByteArray seed = QSysInfo::machineUniqueId();
         // shortcut: 拿不到硬件标识时每次启动换一个，同一台机器重开启动器会被当成新成员；目前没见过取不到的机器。
         if (seed.isEmpty()) seed = QUuid::createUuid().toByteArray();
         seed += QCoreApplication::applicationDirPath().toUtf8();
-        return QString::fromLatin1(
-            QCryptographicHash::hash(QByteArrayLiteral("wtfml-scaffolding:") + seed, QCryptographicHash::Sha256)
-                .toHex());
+        return QCryptographicHash::hash(QByteArrayLiteral("wtfml-scaffolding:") + seed,
+                                        QCryptographicHash::Sha256);
     }();
-    return id;
+    // 缺少房间身份时也不回退为全局标识。
+    const QByteArray scope = roomScope.isEmpty() ? QUuid::createUuid().toRfc4122() : roomScope.toUtf8();
+    return QString::fromLatin1(QCryptographicHash::hash(scope + installation, QCryptographicHash::Sha256).toHex());
 }
 
 // ---------------------------------------------------------------------------
@@ -256,6 +257,7 @@ bool ScaffoldingInfoServer::start(const QString &bindAddress, QString *problem) 
         m_info->close();
         return false;
     }
+    m_profileSalt = QUuid::createUuid().toRfc4122();
     m_housekeeping->start();
     return true;
 }
@@ -699,16 +701,19 @@ void ScaffoldingInfoServer::handleRequest(quint64 id, const ScaffoldingRequest &
         body[1] = static_cast<char>(port & 0xFF);
         respond(session, ScaffoldingProtocol::kStatusOk, body);
     } else if (request.type == QByteArrayLiteral("c:player_profiles_list")) {
-        const auto profile = [](const QString &name, const QString &machineId, const QString &vendor,
-                                const QString &kind) {
+        const auto profile = [this](const QString &name, const QString &machineId, const QString &vendor,
+                                    const QString &kind) {
+            // 兼容客户端可能仍提供跨房间固定值。只在内部准入表使用它，向成员另发房间别名。
+            const QByteArray scoped = QCryptographicHash::hash(
+                kind.toUtf8() + machineId.toUtf8() + m_profileSalt, QCryptographicHash::Sha256).toHex();
             return QJsonObject{{QStringLiteral("name"), name},
-                               {QStringLiteral("machine_id"), machineId},
+                               {QStringLiteral("machine_id"), QString::fromLatin1(scoped)},
                                {QStringLiteral("vendor"), vendor},
                                {QStringLiteral("kind"), kind}};
         };
         QJsonArray players;
         if (member) {
-            players.append(profile(m_room.hostName, ScaffoldingProtocol::localMachineId(), QLatin1String(kVendor),
+            players.append(profile(m_room.hostName, QString(), QLatin1String(kVendor),
                                    QStringLiteral("HOST")));
             QSet<QString> listed;  // 协议要求按 machine_id 去重
             for (const Session &other : std::as_const(m_sessions)) {

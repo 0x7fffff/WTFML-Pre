@@ -14,6 +14,7 @@ namespace {
 constexpr auto kAccessMode = "Multiplayer/DefaultAccessMode";
 constexpr auto kMaxPlayers = "Multiplayer/DefaultMaxPlayers";
 constexpr auto kAutoClose = "Multiplayer/AutoCloseOnGameExit";
+constexpr auto kBroadcastWorldName = "Multiplayer/BroadcastWorldName";
 constexpr auto kPortRange = "Multiplayer/LocalMapPortRange";
 constexpr auto kDiscoveryNode = "Multiplayer/DiscoveryNode";
 
@@ -53,6 +54,7 @@ void MultiplayerConfigStore::load() {
         settings.value(QString::fromLatin1(kAccessMode), m_config.defaultAccessMode).toString();
     m_config.defaultMaxPlayers =
         settings.value(QString::fromLatin1(kMaxPlayers), m_config.defaultMaxPlayers).toInt();
+    m_config.broadcastWorldName = settings.value(QString::fromLatin1(kBroadcastWorldName), false).toBool();
     m_config.autoCloseOnGameExit =
         settings.value(QString::fromLatin1(kAutoClose), m_config.autoCloseOnGameExit).toBool();
     m_config.localMapPortRange =
@@ -66,6 +68,7 @@ void MultiplayerConfigStore::save() const {
     QSettings settings;
     settings.setValue(QString::fromLatin1(kAccessMode), m_config.defaultAccessMode);
     settings.setValue(QString::fromLatin1(kMaxPlayers), m_config.defaultMaxPlayers);
+    settings.setValue(QString::fromLatin1(kBroadcastWorldName), m_config.broadcastWorldName);
     settings.setValue(QString::fromLatin1(kAutoClose), m_config.autoCloseOnGameExit);
     settings.setValue(QString::fromLatin1(kPortRange), m_config.localMapPortRange);
     settings.setValue(QString::fromLatin1(kDiscoveryNode), m_config.discoveryNode);

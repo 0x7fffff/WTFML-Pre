@@ -195,7 +195,9 @@ void AgentPage::buildHeader(QWidget *chat, QVBoxLayout *chatLayout) {
             h->addWidget(m_encryptCheck);
         }
         connect(encryptRow, &QPushButton::clicked, m_encryptCheck, &QCheckBox::toggle);
-        auto *encryptNote = new QLabel(QCoreApplication::translate("AgentPage", "标题和时间仍为明文。"), menu);
+        auto *encryptNote = new QLabel(QCoreApplication::translate("AgentPage",
+            "开关控制当前正文和新附件。标题和时间仍为明文，历史附件、快照和日志保持原样。"), menu);
+        encryptNote->setWordWrap(true);
         encryptNote->setObjectName(QStringLiteral("agentEncryptNote"));
         encryptNote->setFont(pxFont(encryptNote->font(), 12.5));
         // 和上面那行的字左缘对齐：行内边距 12 + 图标 18 + Qt 图标与字之间的 4。
@@ -203,6 +205,8 @@ void AgentPage::buildHeader(QWidget *chat, QVBoxLayout *chatLayout) {
         setInk(encryptNote, Theme::tokens().secondary);
         Theme::follow(encryptNote, [encryptNote] { setInk(encryptNote, Theme::tokens().secondary); });
         menu->layout()->addWidget(encryptNote);
+        auto *storage = menu->addRow(QStringLiteral("agentStorageHistory"), QStringLiteral("lock"),
+                                     QCoreApplication::translate("AgentPage", "存储范围与迁移…"));
         m_exportAction = menu->addRow(QStringLiteral("agentExportAction"), QStringLiteral("export"), QCoreApplication::translate("AgentPage", "导出…"));
         menu->addDivider();
         m_deleteAction = menu->addRow(QStringLiteral("agentDeleteAction"), QStringLiteral("trash"),
@@ -218,6 +222,8 @@ void AgentPage::buildHeader(QWidget *chat, QVBoxLayout *chatLayout) {
         connect(m_pinAction, &QPushButton::clicked, this, closeThen([this] {
                     emit sessionPinRequested(m_currentSessionId, !m_metaById.value(m_currentSessionId).pinned);
                 }));
+        connect(storage, &QPushButton::clicked, this,
+                closeThen([this] { emit storageHistoryRequested(); }));
         connect(m_exportAction, &QPushButton::clicked, this,
                 closeThen([this] { emit sessionExportRequested(m_currentSessionId); }));
         connect(m_deleteAction, &QPushButton::clicked, this,

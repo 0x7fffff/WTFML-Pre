@@ -187,6 +187,7 @@ private:
     SharedRoom m_sharedRoom;
     NetworkSnapshot m_snapshot;
     QString m_activeRoomId;
+    QString m_roomScope;
     QString m_runtimeVersion;
     QString m_hostVirtualAddress;
     quint16 m_serverPort = 0;

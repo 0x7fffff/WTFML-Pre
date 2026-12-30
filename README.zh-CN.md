@@ -84,7 +84,7 @@
 
 **日志在哪里**
 
-`WTFML/logs/wtfml.log`（在 exe 旁），每次启动重写一份。游戏自己的输出在实例的 `logs/` 和单独的日志窗口里，不进这份文件。
+`WTFML/logs/wtfml.log` 在启动器旁边，每次启动时轮转，保留最近 10 份旧档。主日志记录游戏错误类别和退出码，也可能包含实例名、路径和地址。完整游戏输出可在实例的 `logs/` 和游戏日志窗口查看。
 
 **旧备份和缓存怎么清理**
 
@@ -96,13 +96,13 @@
 
 **智能体的对话存在哪里**
 
-`%LOCALAPPDATA%\WTFML\agent`，不跟着游戏文件夹走。每个会话可以单独选择用 DPAPI 加密存储。
+`%LOCALAPPDATA%\WTFML\agent` 独立于游戏文件夹。会话菜单中的「加密存储」用 DPAPI 加密当前正文和新附件。标题和时间仍为明文。可在「存储范围与迁移」中加密旧附件和恢复快照，并选择是否清除旧日志。
 
 </details>
 
 ## <img src="assets/readme/h-contributing.svg" alt="参与开发" height="40">
 
-欢迎提 issue 和 PR。遇到问题时附上 `WTFML/logs/wtfml.log`，能省很多来回。
+欢迎提 Issue 和 PR。反馈问题时，打开设置中的「启动器数据 → 启动器日志 → 预览并导出」，检查分享副本后再附到 Issue。游戏日志窗口和崩溃报告也提供分享副本。完整日志可能含个人信息，请留在本机排障。
 
 - 构建、运行与目录结构：[docs/dev/BUILDING.md](docs/dev/BUILDING.md)
 - 测试怎么跑：[docs/dev/TESTING.md](docs/dev/TESTING.md)

@@ -920,6 +920,8 @@ void ConnectionsController::setup() {
     // 「语言」：落盘 + 提示重启（见 MainWindow::onLanguageChanged）。
     connect(m_owner->m_ui->getLanguageCombo(), &QComboBox::currentIndexChanged, m_owner,
             &MainWindow::onLanguageChanged);
+    connect(m_owner->m_ui->getExportLauncherLogButton(), &QPushButton::clicked, m_owner,
+            &MainWindow::exportLauncherLog);
     connect(m_owner->m_ui->getClearLauncherCacheButton(), &QPushButton::clicked, m_owner,
             &MainWindow::onClearLauncherCache);
     connect(m_owner->m_ui->getClearGameDirCacheButton(), &QPushButton::clicked, m_owner,
@@ -958,6 +960,8 @@ void ConnectionsController::setup() {
     connect(m_owner->m_ui->getServerConsoleBehaviorCombo(), &QComboBox::currentIndexChanged,
             m_owner, &MainWindow::onServerConsoleBehaviorChanged);
     // 「每日一言」（设置 → 个性化 → 外观）：关掉立刻不显示也不请求，打开立刻取。
+    connect(m_owner->m_ui->getLocalInstanceIconsCheck(), &QCheckBox::toggled, m_owner,
+            [owner = m_owner](bool enabled) { owner->m_settings->setLocalInstanceIconsOnly(enabled); });
     connect(m_owner->m_ui->getDailyQuoteCheck(), &QCheckBox::toggled, m_owner,
             &MainWindow::onDailyQuoteChanged);
     connect(m_owner->m_ui->getProcessPriorityCombo(), &QComboBox::currentIndexChanged, m_owner,

@@ -133,6 +133,14 @@ void AgentPage::showInstanceMenu(const QList<AgentView::InstanceOption> &instanc
     QPushButton *follow = menu->addRow(QStringLiteral("agentInstanceFollowHome"), QStringLiteral("home"),
                                        QCoreApplication::translate("AgentPage", "跟随主页"), lockedId.isEmpty());
     connect(follow, &QPushButton::clicked, this, pick(QString()));
+    if (m_strictEgress && lockedId.startsWith(QLatin1String("client:"))) {
+        auto *preview = menu->addRow(QStringLiteral("agentInstanceSummary"), QStringLiteral("edit"),
+                                     QCoreApplication::translate("AgentPage", "预览实例概况…"));
+        connect(preview, &QPushButton::clicked, this, [this, menu] {
+            menu->close();
+            emit instanceSummaryRequested();
+        });
+    }
     auto *search = MainWindowPageLayout::makeSearchEdit(menu, QStringLiteral("agentInstanceSearch"),
         QCoreApplication::translate("AgentPage", "搜索客户端或服务端"));
     menu->layout()->addWidget(search);

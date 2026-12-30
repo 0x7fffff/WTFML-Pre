@@ -48,6 +48,7 @@ private:
     QList<QPushButton *> m_access;
     QSpinBox *m_maxPlayers = nullptr;
     ToggleSwitch *m_autoClose = nullptr;
+    ToggleSwitch *m_broadcastWorldName = nullptr;
     SettingsParts::ExpandSection *m_advanced = nullptr;
     QLineEdit *m_node = nullptr;
     QLabel *m_nodeProblem = nullptr;

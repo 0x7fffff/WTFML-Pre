@@ -7,6 +7,11 @@
 
 #include "agent/AgentSessionCrypto.hpp"
 #include "agent/AgentSessionStore.hpp"
+#include "agent/AgentAttachmentStore.hpp"
+
+#include <QCryptographicHash>
+#include <QDir>
+#include <QJsonDocument>
 
 #include <QDateTime>
 #include <QFile>
@@ -16,6 +21,98 @@
 void runAgentSessionCryptoTests() {
     QTemporaryDir fixture;
     AgentSessionStore store(fixture.path());
+    {
+        QTemporaryDir data;
+        AgentSessionStore history(data.path());
+        AgentAttachmentStore attachments(data.filePath("attachments"));
+        AgentSession original;
+        QString error;
+        check(history.create(&original, &error), "#521 新建历史迁移会话", error);
+        const QString id = original.meta.id;
+        const auto put = [](const QString &path, const QByteArray &bytes) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+        };
+        const auto get = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        EncodedAttachment item;
+        AgentAttachmentStore::encodeText(QStringLiteral("local note"), QStringLiteral("notes.txt"), &item);
+        Agent::Attachment attachment;
+        check(attachments.put(id, false, item, &attachment, &error), "#521 保存明文附件", error);
+        Agent::Message message;
+        message.id = QStringLiteral("first");
+        message.role = Agent::Role::User;
+        message.content = QStringLiteral("snapshot text");
+        message.attachments.append(attachment);
+        original.messages.append(message);
+        check(history.save(original, true, &error), "#521 保存明文恢复点", error);
+        const QDir recovery(data.filePath("sessions/.recovery/" + id));
+        const QStringList stamps = recovery.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+        check(!stamps.isEmpty(), "#521 已有恢复点");
+        const QDir checkpoint(recovery.filePath(stamps.value(stamps.size() - 1)));
+        const QString snapPlain = checkpoint.filePath(id + ".json");
+        const QByteArray saved = get(snapPlain);
+        const QString image = attachments.sessionDir(id) + "/" + attachment.id + ".img";
+        const QString log = data.filePath("logs/" + id + ".log");
+        const QString other = data.filePath("logs/other.log");
+        QDir().mkpath(data.filePath("logs"));
+        check(put(log, "latest") && put(log + ".1", "previous") && put(other, "keep"), "#521 生成轮转日志");
+        check(!history.encryptHistory(id, true, &error) && get(log) == "latest",
+              "#521 正文未加密时不能迁移或清日志");
+        original.meta.encrypted = true;
+        check(history.save(original, false, &error) && get(image) == item.bytes && get(snapPlain) == saved,
+              "#521 单独切换开关不改历史数据", error);
+        check(history.encryptHistory(id, false, &error), "#521 迁移旧附件和快照", error);
+        QByteArray decoded;
+        check(AgentSessionCrypto::isEncryptedBody(get(image)) &&
+                  attachments.read(id, attachment, &decoded, &error) && decoded == item.bytes,
+              "#521 旧附件切换为密文后仍可读取", error);
+        const QByteArray encrypted = get(checkpoint.filePath(id + ".enc"));
+        const auto meta = QJsonDocument::fromJson(get(checkpoint.filePath("meta.json"))).object();
+        check(!saved.isEmpty() && AgentSessionCrypto::decrypt(encrypted) == saved &&
+                  !QFileInfo::exists(snapPlain) && meta.value("encrypted").toBool() &&
+                  meta.value("bodySha256").toString().toLatin1() ==
+                      QCryptographicHash::hash(encrypted, QCryptographicHash::Sha256).toHex(),
+              "#521 恢复点原文与新元数据校验一致");
+        check(get(log) == "latest" && get(log + ".1") == "previous", "#521 未勾选时保留日志");
+        const QString bad = recovery.filePath("incomplete");
+        QDir().mkpath(bad);
+        check(!history.encryptHistory(id, true, &error) && get(log) == "latest" &&
+                  get(log + ".1") == "previous", "#521 快照不完整时保留日志");
+        QDir().rmdir(bad);
+        check(history.encryptHistory(id, true, &error) && !QFileInfo::exists(log) &&
+                  !QFileInfo::exists(log + ".1") && get(other) == "keep" &&
+                  get(checkpoint.filePath(id + ".enc")) == encrypted,
+              "#521 重试不重复加密，仅清理本会话日志", error);
+        AgentSession reloaded;
+        check(history.load(id, &reloaded, &error) && reloaded.messages.size() == 1,
+              "#521 迁移后会话仍能加载", error);
+    }
+
+    {
+        QTemporaryDir data;
+        AgentSessionStore interrupted(data.path());
+        AgentSession switching;
+        QString error;
+        check(interrupted.create(&switching, &error), "#521 创建切换中断夹具", error);
+        const QString base = data.filePath("sessions/" + switching.meta.id);
+        const QString meta = base + ".meta.json";
+        const QString saved = meta + ".saved";
+        // 用临时目录模拟元数据写入失败，确认原正文仍在。
+        if (QFile::rename(meta, saved) && QDir().mkdir(meta)) {
+            switching.meta.encrypted = true;
+            check(!interrupted.save(switching, false, &error) && QFileInfo::exists(base + ".json") &&
+                      !QFileInfo::exists(base + ".enc"), "#521 元数据无法提交时保留原正文");
+            QDir().rmdir(meta);
+            check(QFile::rename(saved, meta) && interrupted.load(switching.meta.id, &switching, &error),
+                  "#521 元数据恢复后可继续使用原会话", error);
+        } else {
+            check(false, "#521 生成元数据写入失败夹具");
+        }
+    }
+
     AgentSession session;
     QString problem;
     check(store.create(&session, &problem), "会话加密：新建", problem);

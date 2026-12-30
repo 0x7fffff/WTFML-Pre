@@ -382,7 +382,7 @@ void NetworkManager::connectGuestInfo(const QString &hostIp, quint16 localPort) 
         emit guestHostResolved(hostIp, port);
     });
     m_infoClient->connectTo(QStringLiteral("127.0.0.1"), localPort, m_playerName,
-                            ScaffoldingProtocol::localMachineId());
+                            ScaffoldingProtocol::localMachineId(m_roomScope));
 }
 
 void NetworkManager::retryGuestInfo() {
@@ -485,6 +485,7 @@ bool NetworkManager::start(const QString &roomId, QString *problem) {
     m_backend = std::move(backend);
     m_runtimeVersion = runtime.version;
     m_activeRoomId = room.roomId;
+    m_roomScope = room.networkName + QLatin1Char('/') + room.roomId;
     m_guest = room.guest;
     m_accessMode = room.accessMode.isEmpty() ? m_accessMode : room.accessMode;
     // 先 setServerPort() 再 start() 的调用方（服务端联动、测试）已经把端口给了，

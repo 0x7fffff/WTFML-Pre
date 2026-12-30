@@ -20,6 +20,7 @@ namespace Network {
 struct MultiplayerConfig {
     QString defaultAccessMode = QStringLiteral("code");  ///< code / approval；界面用来预填建房选项
     int defaultMaxPlayers = 8;                           ///< 2–32；界面用来预填建房选项
+    bool broadcastWorldName = false;  ///< 房客所在局域网默认只看到通用房间名。
     bool autoCloseOnGameExit = true;  ///< 共享的局域网世界关闭后自动关房；来源是端口时不起作用
     QString discoveryNode = QStringLiteral("auto");  ///< auto（内置公共节点）或一个 http(s) 地址
     QString localMapPortRange = QStringLiteral("25565-25665");  ///< 房客本机地址的端口从这里挑

@@ -16,11 +16,12 @@
 
 | 路径 | 内容 |
 | --- | --- |
-| `logs/wtfml.log` | 启动器本次启动日志，每次启动重写 |
+| `logs/wtfml.log` | 启动器本次启动日志，保留游戏错误类别和退出码。原文件可能含个人路径等信息，公开反馈时用设置页生成的分享副本 |
 | `logs/wtfml-YYYYMMDD-HHmmss.log` | 上一次启动日志轮转存档，保留最近 10 份 |
 | `logs/wtfml-download.log` | 下载诊断明细（`WTFML_DIAG_DOWNLOAD` 构建或 `WTFML_DOWNLOAD_DEBUG=1` 时启用，每次启动截断） |
 | `java/<主版本>/` | 启动器下载或管理的 Java 运行时 |
 | `skins/` | 玩家皮肤与披风缓存：`profile-<uuid>.json`、`<url sha1>.png`、`default-<uuid>-<版本>-<贴图>.png` |
+| `skins/manual-<账号键>.png`、`skins/manual-<账号键>.txt` | 离线账号的手动皮肤副本和模型设置。删除账号默认保留，可勾选同时移除 |
 | `wtfml.tasks` | 任务中心任务历史账本（最近 50 条已完成任务） |
 | `wtfml.download-recovery` | 直链下载暂停/恢复执行记录（DPAPI 密文，最多 64 条） |
 | `wtfml.folders` | 实例分组与收藏（组、归属、展开/置顶/愚人节迁移标记）；跨游戏文件夹共用 |
@@ -99,7 +100,8 @@
 
 | 路径 | 内容 |
 | --- | --- |
-| `agent/sessions/` | 智能体会话元数据与正文（`<id>.meta.json`、`<id>.json` 或 `<id>.enc`），恢复快照在 `.recovery/` |
+| `agent/sessions/` | `<id>.meta.json` 保存元数据，正文为 `<id>.json` 或 `<id>.enc`。`.recovery/<id>/<时间戳>/` 内含 `meta.json` 和对应正文，保留最近 3 份 |
+| `agent/attachments/<会话 id>/<附件 id>.img` | 图片及文本共用此扩展名。按写入时的开关存明文或 DPAPI 密文，读取时识别文件内容 |
 | `agent/artifacts/<会话 id>/` | 智能体工具产物（`<id>.meta.json`、`<id>.enc`） |
 | `agent/backups/maintenance/` | 旧版智能体维护备份（只读兼容） |
 | `agent/workspaces/<工作区 id>.json`、`<工作区 id>/logs/` | 智能体工作区登记与测试启动日志 |
@@ -107,8 +109,8 @@
 | `agent/repair-cases/` | 本地修复病例库（默认关闭；`<id>.json`） |
 | `agent/staging/` | 模组下载与二分的暂存区 |
 | `agent/mcp/` | MCP 服务器配置与信任记录（`servers.json`、`confirmations.json`） |
-| `agent/logs/<会话 id>.log`（及 `.log.1`） | 智能体会话过程日志，超过 8 MB 轮转一份旧档 |
-| `agent/cache/nested/` | 嵌套 JAR 扫描缓存 |
+| `agent/logs/<会话 id>.log` 和 `.log.1` | 会话过程日志，超过 8 MB 轮转一份旧档。加密会话的新消息正文只记摘要，日志本身是明文 |
+| `agent/cache/<会话 id>/nested/<sha1>.json` | 嵌套 JAR 扫描缓存，按会话隔离 |
 | `authlib-injector/authlib-injector-<版本>.jar` | 第三方认证启动器 Agent 固定版本 |
 | `bridge-mod/index.json` | WTFML Bridge 模组的清单，从 GitHub Release 取来、校验通过才写（`QSaveFile`） |
 | `bridge-mod/wtfml/<制品>/<哈希前 8 位>/<制品>-<哈希>.jar` | WTFML Bridge 模组的 jar，按清单从 GitHub Release 下载后摆成 Maven 目录（启动时自动带上） |

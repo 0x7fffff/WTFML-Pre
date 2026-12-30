@@ -540,12 +540,14 @@ void AgentController::wirePage() {
     connect(m_page, &AgentPage::sessionPinRequested, this, &AgentController::onPin);
     connect(m_page, &AgentPage::sessionDeleteRequested, this, &AgentController::onDelete);
     connect(m_page, &AgentPage::encryptToggled, this, &AgentController::onEncryptToggled);
+    connect(m_page, &AgentPage::storageHistoryRequested, this, &AgentController::onStorageHistoryRequested);
     connect(m_page, &AgentPage::approvalAllowed, this, [this](const QString &) { onApproval(true); });
     connect(m_page, &AgentPage::approvalDenied, this, [this](const QString &) { onApproval(false); });
     connect(m_page, &AgentPage::approvalSessionAllowed, this, [this](const QString &) {
         onSessionApproval();
     });
     connect(m_page, &AgentPage::instanceChipRequested, this, &AgentController::onInstanceMenuRequested);
+    connect(m_page, &AgentPage::instanceSummaryRequested, this, &AgentController::onInstanceSummaryRequested);
     connect(m_page, &AgentPage::instanceChosen, this, &AgentController::onInstanceChosen);
     connect(m_page, &AgentPage::sessionExportRequested, this, &AgentController::onExport);
     connect(m_page, &AgentPage::permissionModeChosen, this, [this](const QString &modeKey) {
