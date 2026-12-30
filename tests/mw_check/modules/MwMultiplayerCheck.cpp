@@ -203,6 +203,16 @@ int MwMultiplayerCheck(QApplication &) {
               "剪贴板：夹在句子里、不完整、空的和很长的都不提示");
         check(offer(code, false).isEmpty() && offer(code, true, {code}).isEmpty(), "剪贴板：输入框有字或处理过的码不提示");
 
+        using Reason = Network::EndReason;
+        check(!MultiplayerController::showsEndedPage(Reason::HostClosedBySelf) &&
+                  !MultiplayerController::showsEndedPage(Reason::LeftBySelf) &&
+                  !MultiplayerController::showsEndedPage(Reason::GameExited) &&
+                  MultiplayerController::showsEndedPage(Reason::HostClosed) &&
+                  MultiplayerController::showsEndedPage(Reason::InviteReset) &&
+                  MultiplayerController::showsEndedPage(Reason::Kicked) &&
+                  MultiplayerController::showsEndedPage(Reason::Banned),
+              "结束页：自己结束的不摆，别人结束的才摆出来说明原因");
+
         auto *box = page->findChild<QWidget *>(QStringLiteral("multiplayerClipboardOffer"));
         clipboard = code;
         settle();
@@ -277,7 +287,6 @@ int MwMultiplayerCheck(QApplication &) {
             check(pushed > 0 && session()->roomInfo().game.instanceName == home->itemText(rowA),
                   "实例：再选同一个实例也把房间信息推给房客", QString::number(pushed));
             click("multiplayerLeave");
-            click("multiplayerEndedBack");
             check(session()->state() == SessionState::Idle && page->currentPane() == MultiplayerPage::IdlePane,
                   "实例：收尾回到空闲");
         }
@@ -377,13 +386,9 @@ int MwMultiplayerCheck(QApplication &) {
     check(session()->state() == SessionState::HostActive, "服务端停止：别的服务端不影响房间");
     emit workspace->exited(QStringLiteral("mp-server"), 0);
     settle();
-    check(session()->state() == SessionState::Ended && page->currentPane() == MultiplayerPage::EndedPane &&
-              page->findChild<QLabel *>(QStringLiteral("multiplayerEndedTitle"))->text() == QStringLiteral("本地服务端已停止") &&
+    check(session()->state() == SessionState::Idle && page->currentPane() == MultiplayerPage::IdlePane &&
               nav->navDot() == Dot::None,
-          "服务端停止：开着自动关房时关闭房间，结束页写明原因",
-          page->findChild<QLabel *>(QStringLiteral("multiplayerEndedTitle"))->text());
-    click("multiplayerEndedBack");
-    check(session()->state() == SessionState::Idle && page->currentPane() == MultiplayerPage::IdlePane, "结束页返回空闲");
+          "服务端停止：开着自动关房时关闭房间，直接回空闲页，不摆结束页");
 
     // ---- 准备阶段取消不问；没有其他人时关闭不问 ----
     host(2);
@@ -395,9 +400,10 @@ int MwMultiplayerCheck(QApplication &) {
     f.ready();
     {
         const auto asked = answered(0, [&] { click("multiplayerLeave"); });
-        check(asked.isEmpty() && session()->state() == SessionState::Ended, "关闭房间：只有自己时不确认");
+        check(asked.isEmpty() && session()->state() == SessionState::Idle &&
+                  page->currentPane() == MultiplayerPage::IdlePane,
+              "关闭房间：只有自己时不确认，关房后直接回空闲页");
     }
-    click("multiplayerEndedBack");
 
     // ---- 设置子页：改动存盘并回填建房默认值 ----
     {
@@ -427,6 +433,6 @@ int MwMultiplayerCheck(QApplication &) {
     f.ready();
     check(session()->state() == SessionState::HostActive, "关窗前房间在运行");
     controller->shutdown();
-    check(session()->state() == SessionState::Ended && !controller->roomOpen(), "退出收尾：房间已关闭");
+    check(session()->state() == SessionState::Idle && !controller->roomOpen(), "退出收尾：房间已关闭");
     return 0;
 }

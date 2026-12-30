@@ -477,6 +477,8 @@ inline QString heightException(QWidget *widget) {
         {QStringLiteral("agentAttachButton"), QStringLiteral("智能体输入岛底栏的添加图片圆钮，和发送 / 停止同尺寸")},
         {QStringLiteral("agentInstanceLockChip"), QStringLiteral("智能体输入岛上的实例胶囊，自有外形")},
         {QStringLiteral("agentApiWarnChip"), QStringLiteral("智能体顶行的未配置提示胶囊，自有外形")},
+        {QStringLiteral("inlineMessageClose"),
+         QStringLiteral("宽内容弹窗右上角的「×」：默认 28，联机「网络详情」按 36 摆（InlineMessageBox::setCloseButtonSide）")},
     };
     const QString name = widget->objectName();
     for (const auto &[key, reason] : reasons) {
