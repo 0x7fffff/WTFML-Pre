@@ -4,11 +4,13 @@
 #include "Animations.hpp"
 #include "Glass.hpp"
 #include "HudMascot.hpp"
+#include "HudScale.hpp"
 #include "HudWindow.hpp"
 #include "Theme.hpp"
 
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
+#include <QCursor>
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QPainter>
@@ -24,20 +26,32 @@
 
 #include <algorithm>
 #include <cmath>
-#include <vector>
 
 namespace {
 
-constexpr qreal kBaseHeight = 1440.0;  // 尺寸按这个画面高度给
-constexpr qreal kBodyPx = 19.0;
-constexpr qreal kBodyMinPx = 13.0;
+// 尺寸都是系数为 1 时的（2560×1440 的屏幕、玩家没调过）。
+constexpr qreal kMinPx = HudScale::kMinTextPx;
+constexpr qreal kBodyPx = 16.0;
+constexpr qreal kBodyLine = 1.22;
+constexpr qreal kSummaryPx = 15.0;
+constexpr qreal kTitlePx = 20.0;
+constexpr qreal kSmallPx = 13.0;       // 页码、来源、工作站、按钮
+constexpr qreal kLinePx = 15.0;        // 小方旁那一行
 constexpr qreal kTile = 48.0;
-constexpr qreal kOutline = 0.45;       // 小方身体外的深色细边（未放大时的宽度），在天空、草地前都分得出
-constexpr qreal kHalo = 6.0;           // 小方窗口四周的余量，留给跳起、影子和角标
-constexpr qreal kCardWidth = 420.0;
+constexpr qreal kHalo = 6.0;           // 小方窗口四周的余量，留给跳起和角标
+constexpr qreal kCardWidth = 500.0;
+constexpr qreal kMinCardWidth = 260.0;  // 收窄到这里还放不下，就换一侧或摆到小方上下
 constexpr qreal kMaxWidthShare = 0.45;
 constexpr qreal kMaxBottomShare = 0.62;
-constexpr qreal kIdleOpacity = 0.75;
+constexpr qreal kIdleOpacity = 0.90;
+constexpr QColor kSummaryInk(228, 223, 255);  // 比主题的强调字浅一档：没有底，亮云前要和正文一样看得清
+constexpr qreal kPictureHeight = 300.0;       // 教程图片最高多少；宽占满正文
+constexpr qreal kPictureLeast = 0.70;         // 为了不挪动上面的字、不用滚，图最多缩到原定大小的几成
+constexpr qreal kPictureRadius = 8.0;
+constexpr qreal kZoomShare = 0.70;            // 大图最多占画面的几成
+constexpr qreal kZoomWorth = 1.25;            // 放大后至少是小图的几倍才能点
+constexpr int kZoomWatchMs = 100;
+constexpr QColor kPlate(28, 30, 40);    // 格子和键帽的底：没有边线，纯黑在夜里看不出格子在哪
 // 卡片和那一行的底。平时看不见，但不能写 0：分层窗口上全透明的像素鼠标会穿过去，悬停在字缝里抖、按钮要点中笔画。
 constexpr qreal kCardBack = 2.0 / 255;
 constexpr qreal kCardBackHover = 0.60;  // 鼠标在上面时
@@ -69,7 +83,7 @@ QColor alpha(QColor color, qreal a) {
     return color;
 }
 
-/// 卡片内容底下那两层黑投影（往下 1、模糊 2、90%；不偏移、模糊 6、55%），照 @p ink 的透明度整张生成。
+/// 卡片内容底下的黑投影：一层宽的，两层贴着字的（其中一层往下 1）。没有描边，亮云、雪地上全靠它。照 @p ink 的透明度整张生成。
 /// 按逻辑像素 @p size 算：放大到 150%、200% 的屏幕上不多花时间。
 QImage shadowOf(const QImage &ink, const QSize &size) {
     QImage mask = ink.convertToFormat(QImage::Format_Alpha8);
@@ -85,43 +99,33 @@ QImage shadowOf(const QImage &ink, const QSize &size) {
         p.setOpacity(strength);
         p.drawImage(0, dy, black);
     };
-    layer(3, 0, 0.55);
+    layer(3, 0, 0.80);
+    layer(1, 0, 0.60);
     layer(1, 1, 0.90);
     p.end();  // 画笔还指着 out：先收笔再交出去
     return out;
 }
 
-/// 内容外面那一圈黑边（75%），压在投影上面：每个像素取 @p radius 个物理像素以内最大的透明度。
-/// 取最大值、不叠画：40% 的不可用按钮带的边也同样淡。写字中反复重算，直接走扫描线。
-QImage outlineOf(const QImage &ink, int radius) {
-    const int w = ink.width(), h = ink.height();
-    std::vector<uchar> across(size_t(w) * h);  // 先横着取最大，再竖着取
-    for (int y = 0; y < h; ++y) {
-        const auto *from = reinterpret_cast<const QRgb *>(ink.constScanLine(y));
-        uchar *to = across.data() + size_t(y) * w;
-        for (int x = 0; x < w; ++x) {
-            const auto a = uchar((qAlpha(from[x]) * 191 + 127) / 255);  // 191 = 75%
-            if (a == 0) continue;
-            for (int i = std::max(0, x - radius); i <= std::min(w - 1, x + radius); ++i) to[i] = std::max(to[i], a);
-        }
-    }
-    QImage out(ink.size(), QImage::Format_ARGB32_Premultiplied);
-    out.setDevicePixelRatio(ink.devicePixelRatio());
-    out.fill(Qt::transparent);
-    for (int y = 0; y < h; ++y) {
-        const uchar *from = across.data() + size_t(y) * w;
-        for (int j = std::max(0, y - radius); j <= std::min(h - 1, y + radius); ++j) {
-            auto *to = reinterpret_cast<QRgb *>(out.scanLine(j));
-            for (int x = 0; x < w; ++x) to[x] = std::max(to[x], QRgb(from[x]) << 24);  // 预乘的黑只有透明度那一位
-        }
-    }
-    return out;
+qreal ratioAt(const QPoint &at) {
+    const QScreen *screen = QGuiApplication::screenAt(at);
+    return screen != nullptr ? screen->devicePixelRatio() : qGuiApp->devicePixelRatio();
 }
 
-/// 小方在游戏里放大几倍：身体约占那块方形的 0.83，跳起来与影子落在窗口余量里。
-qreal mascotScale(qreal tile) { return tile / 18.0; }
-/// 32 × 20 的框摆在哪：身体对准 @p tile 的正中。
-QPointF mascotAt(const QRectF &tile) { return tile.center() - HudMascot::bodyRect().center() * mascotScale(tile.width()); }
+/// 缩到 @p pixels 个物理像素、切好圆角的图。透明的地方垫白：网页上的图多是照白底画的。
+QImage rounded(const QImage &picture, const QSize &pixels, qreal radius) {
+    QImage flat(pixels, QImage::Format_RGB32);
+    flat.fill(Qt::white);
+    QPainter(&flat).drawImage(flat.rect(), picture.scaled(pixels, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+    QImage out(pixels, QImage::Format_ARGB32_Premultiplied);
+    out.fill(Qt::transparent);
+    QPainter p(&out);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QBrush(flat));
+    p.drawRoundedRect(out.rect(), radius, radius);
+    p.end();
+    return out;
+}
 
 }  // namespace
 
@@ -210,19 +214,17 @@ protected:
         const qreal halo = qRound(kHalo * m_unit);
         const QRectF r = QRectF(rect()).adjusted(halo, halo, -halo, -halo);
         p.fillRect(r, QColor(0, 0, 0, 1));  // 整块方形都点得中：全透明的像素会漏给游戏
-        const qreal scale = mascotScale(r.width());
         const bool failed = m_mood == Mood::Failed, confirm = m_mood == Mood::Confirm;
-        HudMascot::paint(p, mascotAt(r), scale, m_mood == Mood::Thinking || m_settling ? m_think.currentValue().toReal() : 0.0,
-                         failed    ? HudMascot::Face::Sad
-                         : confirm ? HudMascot::Face::Alert
-                                   : HudMascot::Face::Plain,
-                         kOutline);
+        HudMascot::paintInGame(p, r, m_mood == Mood::Thinking || m_settling ? m_think.currentValue().toReal() : 0.0,
+                               failed    ? HudMascot::Face::Sad
+                               : confirm ? HudMascot::Face::Alert
+                                         : HudMascot::Face::Plain);
         if (!failed && !confirm) return;
         // 角标：等确认时一胀一缩
         const Theme::Tokens t = Theme::tokens(QStringLiteral("dark"));
         const qreal dot = std::max(4.0, 5.5 * m_unit) * (confirm ? 1.0 + 0.22 * m_pulse.currentValue().toReal() : 1.0);
-        const QRectF body(HudMascot::bodyRect().topLeft() * scale + mascotAt(r), HudMascot::bodyRect().size() * scale);
-        p.setPen(QPen(t.page, std::max(1.2, 1.8 * m_unit)));
+        const QRectF body = HudMascot::inGameBody(r, devicePixelRatioF());
+        p.setPen(Qt::NoPen);
         p.setBrush(failed ? t.danger : t.warn);
         p.drawEllipse(body.topRight() + QPointF(-1.0, 1.0) * m_unit, dot, dot);
     }
@@ -236,6 +238,9 @@ protected:
     }
     void enterEvent(QEnterEvent *) override { syncOpacity(true); }
     void leaveEvent(QEvent *) override { syncOpacity(true); }
+    void wheelEvent(QWheelEvent *event) override {
+        if (!HudScale::zoomGame(event)) event->ignore();
+    }
     void mousePressEvent(QMouseEvent *event) override {
         if (event->button() != Qt::LeftButton) return;
         m_pressed = true;
@@ -301,6 +306,66 @@ private:
 };
 
 // ---------------------------------------------------------------------------
+// 点开的大图
+// ---------------------------------------------------------------------------
+
+class GameAskPicture final : public QWidget {
+public:
+    GameAskPicture() {
+        setObjectName(QStringLiteral("gameAskPicture"));
+        makePassive(this);
+        setWindowFlag(Qt::WindowTransparentForInput);  // 盖在小图上时鼠标也不算离开小图
+        m_fade.setTargetObject(this);
+        m_fade.setPropertyName("windowOpacity");
+        m_fade.setDuration(kHoverMs);
+        connect(&m_fade, &QPropertyAnimation::finished, this, [this] {
+            if (!m_open) vanish();
+        });
+    }
+    bool isOpen() const { return m_open; }
+    void open(const QRect &at, const QImage &shot) {
+        m_open = true;
+        m_shot = shot;
+        setGeometry(at);
+        update();
+        if (!isVisible()) {
+            setWindowOpacity(0.0);
+            show();
+        }
+        fade(1.0);
+    }
+    void dismiss(bool animated) {
+        const bool closing = !std::exchange(m_open, false);
+        if (!animated || !Anim::enabled()) vanish();
+        else if (!closing) fade(0.0);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override { QPainter(this).drawImage(QPointF(), m_shot); }
+
+private:
+    void fade(qreal to) {
+        m_fade.stop();
+        if (!Anim::enabled()) {
+            setWindowOpacity(to);
+            return;
+        }
+        m_fade.setStartValue(windowOpacity());
+        m_fade.setEndValue(to);
+        m_fade.start();
+    }
+    void vanish() {
+        m_fade.stop();
+        hide();
+        m_shot = QImage();
+    }
+
+    QPropertyAnimation m_fade;
+    QImage m_shot;
+    bool m_open = false;
+};
+
+// ---------------------------------------------------------------------------
 // 卡片（和收成的一行）
 // ---------------------------------------------------------------------------
 
@@ -312,6 +377,7 @@ public:
         setObjectName(QStringLiteral("gameAskCard"));
         makePassive(this);
         setMouseTracking(true);
+        m_flip.setObjectName(QStringLiteral("gameAskFlip"));
         m_flip.setStartValue(0.0);
         m_flip.setEndValue(1.0);
         connect(&m_flip, &QVariantAnimation::valueChanged, this, [this] { update(); });
@@ -326,6 +392,14 @@ public:
             ++m_choice;
             repaintInk();
         });
+        m_watch.setObjectName(QStringLiteral("gameAskPictureWatch"));
+        m_watch.setInterval(kZoomWatchMs);
+        connect(&m_watch, &QTimer::timeout, this, [this] {
+            if (m_owner->m_picture->isOpen() && HudScale::mouseVisible() &&
+                hit(Button::Picture).contains(mapFromGlobal(QPointF(QCursor::pos())))) return;
+            m_watch.stop();
+            m_owner->zoom(false);
+        });
     }
 
     /// 按现在的 view 与画面重排。@p animated 为假（刚出现在游戏上、窗口挪动）直接到位。
@@ -339,6 +413,7 @@ public:
         if (turned) {
             m_scroll = 0;
             m_choice = 0;
+            m_owner->zoom(false);
         }
         const std::pair<int, int> place(view.answer, view.page);
         const int direction = view.card && m_place > place ? -1 : 1;
@@ -346,11 +421,13 @@ public:
         m_key = key;
 
         const QRectF shownNow = isVisible() && !m_to.isEmpty() ? face() : QRectF();
+        const QPointF inkNow = inkAt();
         if (!wanted) {
             m_choices.stop();
             m_hits.clear();
             if (!isVisible()) return;
             m_oldInk = m_ink;
+            m_oldAt = inkNow;
             m_ink = QPixmap();
             m_from = shownNow;
             m_to = QRectF();
@@ -378,28 +455,42 @@ public:
             m_appearing = true;
         } else {
             m_from = shownNow;
-            m_oldInk = turned ? previous : QPixmap();
+            // 同一步里内容变多（合成表到了、写完了）原地淡过去；一个字一个字写的时候不淡，免得字跟着闪。
+            m_oldInk = turned || (to != m_to && !view.writing) ? previous : QPixmap();
+            m_oldAt = inkNow;
             m_appearing = false;
         }
         const bool moved = to != m_to;
         m_to = to;
         m_shift = turned && !m_appearing ? direction * 14 * unit() : 0;
+        // 同一步里下面多了东西、整张得往上让：字跟着滑过去，不在两处各画一遍。
+        m_slide = m_appearing ? m_from.topLeft() - to.topLeft() : turned ? QPointF(m_shift, 0) : inkNow - to.topLeft();
         if (!rotates()) m_choices.stop();
         else if (!m_choices.isActive()) m_choices.start();
         if (!isVisible()) show();
         if (turned || moved || m_appearing) run(animated, kFlipMs);
         else update();
+        if (m_hot == Button::Picture && hit(Button::Picture).isEmpty()) setHot(Button::None);  // 图没了，手形收回
     }
 
+    /// 滚到离 @p delta 最近的一行开头，至少挪一行；已经到头回 false。
     bool scrollBy(qreal delta) {
-        const qreal to = std::clamp(m_scroll + delta, 0.0, std::max(0.0, m_flowHeight - m_viewHeight));
-        if (qAbs(to - m_scroll) < 1.0) return false;
-        m_scroll = to;
+        const auto after = std::upper_bound(m_stops.cbegin(), m_stops.cend(), m_scroll);
+        if (delta > 0) {
+            if (after == m_stops.cend()) return false;
+            const auto past = std::upper_bound(after, m_stops.cend(), m_scroll + delta);
+            m_scroll = past == after ? *after : *std::prev(past);
+        } else {
+            if (std::prev(after) == m_stops.cbegin()) return false;
+            m_scroll = *std::lower_bound(m_stops.cbegin(), std::prev(after, 2), m_scroll + delta);
+        }
+        m_owner->zoom(false);
         repaintInk();
         return true;
     }
+    /// 翻一屏：留三行和上一屏接得上。
+    bool scrollPage(int direction) { return scrollBy(direction * std::max(1.0, m_viewHeight - 3 * bodyLine())); }
     const QHash<QString, QImage> &icons() const { return m_icons; }
-    qreal viewHeight() const { return m_viewHeight; }
     QRectF target() const { return m_to; }
     QRectF hit(Button button) const {
         for (const Hit &h : m_hits) {
@@ -425,14 +516,15 @@ protected:
         shape.addRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
         p.setOpacity(shown);
         p.fillPath(shape, alpha(QColor(12, 14, 18), backing()));
-        p.setClipPath(shape);
+        // 平时没有底，看不见边：字不跟着面一起裁，只淡入淡出、挪一小段。
+        const bool still = m_shift == 0;  // 原地淡过去：一边退多少另一边就进多少，没变的字看不出动
         if (!m_oldInk.isNull()) {
-            p.setOpacity(leaving ? shown : std::clamp(1.0 - 2.4 * t, 0.0, 1.0));
-            p.drawPixmap(r.topLeft() - QPointF(m_shift * t, 0), m_oldInk);
+            p.setOpacity(leaving ? shown : std::clamp(still ? 1.0 - t : 1.0 - 2.4 * t, 0.0, 1.0));
+            p.drawPixmap(still && !leaving ? inkAt() : m_oldAt - QPointF(m_shift * t, 0), m_oldInk);
         }
         if (!m_ink.isNull()) {
-            p.setOpacity(m_oldInk.isNull() ? shown : std::clamp((t - 0.25) / 0.6, 0.0, 1.0));
-            p.drawPixmap(r.topLeft() + QPointF(m_shift * (1 - t), 0), m_ink);
+            p.setOpacity(m_oldInk.isNull() ? shown : std::clamp(still ? t : (t - 0.25) / 0.6, 0.0, 1.0));
+            p.drawPixmap(inkAt(), m_ink);
         }
     }
     void mouseMoveEvent(QMouseEvent *event) override { setHot(buttonAt(event->position())); }
@@ -451,10 +543,17 @@ protected:
     }
     void mouseReleaseEvent(QMouseEvent *event) override {
         const Button down = std::exchange(m_down, Button::None);
-        if (down != Button::None && down == buttonAt(event->position())) emit m_owner->buttonClicked(down);
+        if (down == Button::None || down != buttonAt(event->position())) return;
+        if (down != Button::Picture) {
+            emit m_owner->buttonClicked(down);
+            return;
+        }
+        m_owner->zoom(!m_owner->m_picture->isOpen());
+        m_watch.start();
     }
     void wheelEvent(QWheelEvent *event) override {
-        scrollBy(-event->angleDelta().y() / 120.0 * 48 * unit());
+        if (HudScale::zoomGame(event)) return;
+        scrollBy(-event->angleDelta().y() / 120.0 * 2 * bodyLine());
         event->accept();
     }
 
@@ -464,11 +563,16 @@ private:
         QRectF box;
     };
 
-    qreal unit() const { return m_owner->unit(); }
+    qreal unit() const { return m_owner->scale(); }
+    qreal bodyLine() const { return QFontMetricsF(font(kBodyPx)).height() * kBodyLine; }
     qreal progress() const {
-        return m_flip.state() == QAbstractAnimation::Running ? eased(m_flip.currentValue().toReal()) : 1.0;
+        return m_flip.state() == QAbstractAnimation::Stopped ? 1.0 : eased(m_flip.currentValue().toReal());
     }
     QRectF face() const { return m_to.isEmpty() ? m_from : mix(m_from, m_to, progress()); }
+    /// 字现在画在哪：一开始就在落点上，只差那一小段位移。
+    QPointF inkAt() const {
+        return m_to.topLeft() + m_slide * (1 - progress());
+    }
     qreal backing() const {
         if (m_back.state() == QAbstractAnimation::Running) return m_back.currentValue().toReal();
         return m_over ? kCardBackHover : kCardBack;
@@ -485,14 +589,34 @@ private:
         update();
     }
     /// 格子、悬停高亮这类底片画在投影下面那一层（`m_under`），自己不投影。变换和裁剪照 @p p。
-    void plate(const QPainter &p, const QRectF &box, qreal radius, const QColor &fill, const QPen &edge = Qt::NoPen) {
-        m_under->save();
-        m_under->setTransform(p.transform());
-        if (p.hasClipping()) m_under->setClipRect(p.clipBoundingRect());
-        m_under->setPen(edge);
+    void plate(const QPainter &p, const QRectF &box, qreal radius, const QColor &fill) {
+        beginUnder(p);
+        m_under->setPen(Qt::NoPen);
         m_under->setBrush(fill);
         m_under->drawRoundedRect(box, radius, radius);
         m_under->restore();
+    }
+    void beginUnder(const QPainter &p) {
+        m_under->save();
+        m_under->setTransform(p.transform());
+        if (p.hasClipping()) m_under->setClipRect(p.clipBoundingRect());
+    }
+    /// 教程图片也在那一层。缩一次存着，换图、换大小才重缩。
+    void picture(const QPainter &p, const QRectF &box) {
+        const QImage &from = m_owner->m_view.picture;
+        const QSize pixels = (box.size() * m_dpr).toSize();
+        if (m_fittedFrom != from.cacheKey() || m_fitted.size() != pixels) {
+            m_fittedFrom = from.cacheKey();
+            m_fitted = rounded(from, pixels, kPictureRadius * unit() * m_dpr);
+            m_fitted.setDevicePixelRatio(m_dpr);
+        }
+        beginUnder(p);
+        const QTransform device = m_under->deviceTransform();
+        m_under->drawImage(device.inverted().map(QPointF(device.map(box.topLeft()).toPoint())), m_fitted);
+        m_under->restore();
+        const QRectF seen = box & p.clipBoundingRect();
+        if (!seen.isEmpty() && m_owner->zoomSize().width() >= kZoomWorth * box.width())
+            m_hits.append({Button::Picture, p.transform().mapRect(seen)});
     }
     void run(bool animated, int ms) {
         m_flip.stop();
@@ -513,6 +637,7 @@ private:
     }
     void setHot(Button button) {
         if (m_hot == button) return;
+        if (m_hot == Button::Picture) m_owner->zoom(false);
         m_hot = button;
         setCursor(button == Button::None ? Qt::ArrowCursor : Qt::PointingHandCursor);
         repaintInk();
@@ -523,42 +648,44 @@ private:
         update();
     }
 
-    /// 卡片可以占的那一条：小方朝画面中间的一侧优先，放不下（会盖住正中）换另一侧，
-    /// 再不行就贴同侧窗口边、摆在小方上方或下方。底边不过画面的 62%。
+    /// 卡片可以占的那一条：小方朝画面中间的一侧优先，放不下（会盖住正中）换另一侧，两侧都放不下就收窄；
+    /// 收到头还不行就贴同侧窗口边、摆在小方上方或下方。底边不过画面的 62%。
+    /// 小方放在游戏画面外面时按它所在的屏幕排，正中和 62% 两条不管。
     QRect lane() {
+        const qreal u = unit();
         const QRect game = m_owner->m_bounds;
         const QRect tile = m_owner->tileRect();
-        const int margin = qRound(20 * unit());
-        const int gap = qRound(10 * unit());
-        const int width = cardWidth();
-        int top = game.top() + qRound(12 * unit());
-        int bottom = game.top() + qRound(game.height() * kMaxBottomShare);
-        const int middle = game.center().x();
-        const auto fits = [&](int x) {
-            const bool overMiddle = x - margin < middle && x + width + margin > middle;
-            return x >= game.left() + margin && x + width <= game.right() - margin && !overMiddle;
-        };
+        const QRect screen = HudScale::roomFor(tile, game);
+        const bool inside = game.contains(tile);
+        const QRect area = inside ? game & screen : screen;
+        const int margin = qRound(20 * u);
+        const int gap = qRound(8 * u);
+        const int wish = qRound(std::min(kCardWidth * u, area.width() * kMaxWidthShare));
+        const int least = std::min(wish, qRound(kMinCardWidth * u));
+        int top = area.top() + qRound(12 * u);
+        int bottom = area.bottom() - qRound(12 * u);
+        if (inside) bottom = std::min(bottom, game.top() + qRound(game.height() * kMaxBottomShare));
+        const int middle = inside ? game.center().x() : area.center().x();
         const bool preferRight = tile.center().x() <= middle;
-        const int right = tile.right() + 1 + gap, left = tile.left() - gap - width;
+        // 那一侧最多多宽。小方在画面里时，朝中间的那一侧到正中为止。
+        const auto space = [&](bool right) {
+            const int limit = right ? (inside && preferRight ? middle : area.right()) - margin - tile.right() - gap
+                                    : tile.left() - gap - (inside && !preferRight ? middle : area.left()) - margin;
+            return std::min(limit, wish);
+        };
+        const int near = space(preferRight), far = space(!preferRight);
+        if (std::max(near, far) >= least) {
+            m_right = near >= wish || near >= far ? preferRight : !preferRight;
+            const int width = m_right == preferRight ? near : far;
+            return QRect(m_right ? tile.right() + 1 + gap : tile.left() - gap - width, top, width, std::max(1, bottom - top));
+        }
         m_right = preferRight;
-        int x = preferRight ? right : left;
-        if (!fits(x)) {
-            m_right = !preferRight;
-            x = preferRight ? left : right;
-        }
-        if (!fits(x)) {
-            m_right = preferRight;
-            x = preferRight ? game.left() + margin : game.right() - margin - width;
-            if (tile.top() - top > bottom - tile.bottom()) bottom = std::min(bottom, tile.top() - gap);
-            else top = tile.bottom() + gap;
-        }
-        return QRect(x, top, width, std::max(1, bottom - top));
-    }
-    int cardWidth() const {
-        return qRound(std::min(kCardWidth * unit(), m_owner->m_bounds.width() * kMaxWidthShare));
+        if (tile.top() - top > bottom - tile.bottom()) bottom = std::min(bottom, tile.top() - gap);
+        else top = tile.bottom() + gap;
+        return QRect(preferRight ? area.left() + margin : area.right() - margin - wish, top, wish, std::max(1, bottom - top));
     }
 
-    QFont font(qreal px, bool bold = false, qreal least = 11) const {
+    QFont font(qreal px, bool bold = false, qreal least = kMinPx) const {
         QFont f = QApplication::font();
         f.setPixelSize(qRound(std::max(least, px * unit())));
         if (bold) f.setWeight(QFont::DemiBold);
@@ -624,13 +751,13 @@ private:
         } else {
             // 没有图标：写物品名，字号从大往小试，到最小一档还放不下就省略。
             const QRectF room = box.adjusted(3, 2, -3, -2);
-            int px = qRound(std::max(11.0, 16 * unit()));
+            int px = qRound(std::max(kMinPx, 14 * unit()));
             const auto lineCount = [&](const QFont &f) { return int(room.height() / (QFontMetricsF(f).height() * 1.02)); };
             QFont f = font(1);
             for (;; --px) {
                 f.setPixelSize(px);
                 const qreal h = text(nullptr, item.name, f, {}, {}, room.width(), 0, 1.02);
-                if (h <= room.height() || px <= 10) break;
+                if (h <= room.height() || px <= kMinPx) break;
             }
             const int lines = std::max(1, lineCount(f));
             const qreal h = text(nullptr, item.name, f, {}, {}, room.width(), lines, 1.02);
@@ -640,14 +767,16 @@ private:
                  QPointF(room.center().x() - widest / 2, room.center().y() - h / 2), room.width(), lines, 1.02);
         }
         if (item.count > 1) {
-            const QFont f = font(16, true, 12);
+            const QFont f = font(14, true);
             const QString n = QString::number(item.count);
             const QFontMetricsF fm(f);
-            const QPointF at(box.right() - fm.horizontalAdvance(n) - 3, box.bottom() - fm.descent() - 1);
-            QPainterPath digits;
-            digits.addText(at, f, n);
-            p.strokePath(digits, QPen(QColor(18, 20, 30, 230), 3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-            p.fillPath(digits, Qt::white);
+            const QPointF at(box.right() - fm.horizontalAdvance(n) - 2, box.bottom() - fm.descent());
+            // 数字压在图标上，整张内容的投影垫不到它下面：照游戏里的样子自己带一个。
+            p.setFont(f);
+            p.setPen(QColor(0, 0, 0, 200));
+            p.drawText(at + QPointF(1, 1), n);
+            p.setPen(Qt::white);
+            p.drawText(at, n);
         }
     }
 
@@ -658,17 +787,17 @@ private:
         const bool pictured = std::any_of(r.cells.cbegin(), r.cells.cend(), [this](const QList<GameAskItem> &cell) {
             return !cell.isEmpty() && !m_icons.value(cell.constFirst().id).isNull();
         });
-        const qreal gap = 4 * u, arrow = 44 * u;
-        const qreal wish = pictured ? 50 * u : 62 * std::max(u, 0.72);
+        const qreal gap = 3 * u, arrow = 37 * u;
+        const qreal wish = (pictured ? 42 : 54) * u;
         const qreal room = width - arrow - (columns - 1) * gap;
         const qreal slot = std::floor(std::min(wish, room / (columns + 1.2)));
         const qreal out = std::floor(slot * 1.2);
-        const QFont small = font(15);
+        const QFont small = font(kSmallPx);
         const qreal caption = QFontMetricsF(small).height();
         const qreal gridHeight = rows * slot + (rows - 1) * gap;
-        const qreal outHeight = out + 6 * u + caption;
+        const qreal outHeight = out + 4 * u + caption;
         const qreal inner = std::max(gridHeight, outHeight);
-        const qreal top = r.station.isEmpty() ? 0 : caption + 6 * u;
+        const qreal top = r.station.isEmpty() ? 0 : caption + 4 * u;
         const qreal height = top + inner;
         if (p == nullptr) return height;
 
@@ -679,28 +808,25 @@ private:
             p->setPen(m_t.text);
             p->drawText(QRectF(0, 0, width, caption), Qt::AlignLeft | Qt::AlignVCenter, r.station);
         }
-        const auto well = [&](const QRectF &box, bool filled, bool strong) {
-            plate(*p, box.adjusted(0.5, 0.5, -0.5, -0.5), 6 * u, alpha(Qt::black, 0.35),
-                  QPen(strong ? alpha(m_t.primary, 0.55) : alpha(Qt::white, filled ? 0.16 : 0.07), 1));
-        };
+        const auto well = [&](const QRectF &box) { plate(*p, box, 5 * u, alpha(kPlate, 0.50)); };
         const qreal gridWidth = columns * slot + (columns - 1) * gap;
         const qreal left = std::floor((width - gridWidth - arrow - out) / 2);
         const qreal gridTop = top + std::floor((inner - gridHeight) / 2);
         for (int i = 0; i < r.cells.size(); ++i) {
             const QList<GameAskItem> &cell = r.cells.at(i);
             const QRectF box(left + (i % columns) * (slot + gap), gridTop + (i / columns) * (slot + gap), slot, slot);
-            well(box, !cell.isEmpty(), false);
+            well(box);
             if (!cell.isEmpty()) paintItem(*p, box, cell.at(m_choice % cell.size()));
         }
         const qreal mid = gridTop + gridHeight / 2;
         const qreal ax = left + gridWidth + arrow / 2;
-        QPen pen(m_t.text, std::max(1.6, 2.2 * u), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        QPen pen(m_t.text, std::max(1.6, 1.9 * u), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
         p->setPen(pen);
-        p->drawLine(QPointF(ax - 11 * u, mid), QPointF(ax + 11 * u, mid));
-        p->drawPolyline(QPolygonF{QPointF(ax + 4 * u, mid - 7 * u), QPointF(ax + 11 * u, mid),
-                                  QPointF(ax + 4 * u, mid + 7 * u)});
+        p->drawLine(QPointF(ax - 9 * u, mid), QPointF(ax + 9 * u, mid));
+        p->drawPolyline(QPolygonF{QPointF(ax + 3 * u, mid - 6 * u), QPointF(ax + 9 * u, mid),
+                                  QPointF(ax + 3 * u, mid + 6 * u)});
         const QRectF result(left + gridWidth + arrow, mid - out / 2, out, out);
-        well(result, true, true);
+        well(result);
         paintItem(*p, result, r.result);
         if (!m_icons.value(r.result.id).isNull()) {
             const QFontMetricsF fm(small);
@@ -708,43 +834,57 @@ private:
             const qreal w = std::min(out + 1.7 * arrow, 2 * (width - 6 * u - result.center().x()));
             p->setFont(small);
             p->setPen(m_t.text);
-            p->drawText(QRectF(result.center().x() - w / 2, result.bottom() + 6 * u, w, caption),
+            p->drawText(QRectF(result.center().x() - w / 2, result.bottom() + 4 * u, w, caption),
                         Qt::AlignHCenter | Qt::AlignVCenter, fm.elidedText(r.result.name, Qt::ElideRight, w));
         }
         p->restore();
         return height;
     }
 
-    /// 页码与按钮之间那一段：结论、标题、正文、合成表、来源。@p p 为空只量高。
+    /// 页码与按钮之间那一段：结论、标题、正文、合成表、图片、来源。@p p 为空只量高，并记下每一行在哪（`m_rows`）：
+    /// 放不下时按行滚、按行收尾。一张合成表、一张图片各算一行。
     qreal flow(QPainter *p, qreal width) {
         const GameAskView &view = m_owner->m_view;
         const qreal u = unit();
         qreal y = 0;
+        if (p == nullptr) m_rows.clear();
+        const auto row = [&](qreal top, qreal height) {
+            if (p == nullptr && height > 0) m_rows.append({top, top + height});
+        };
+        const auto lines = [&](const QString &content, const QFont &f, const QColor &color, int limit, qreal spacing) {
+            const qreal h = text(p, content, f, color, QPointF(0, y), width, limit, spacing);
+            const int count = qRound(h / (QFontMetricsF(f).height() * spacing));
+            for (int i = 0; i < count; ++i) row(y + h * i / count, h / count);
+            y += h;
+        };
         if (!view.summary.isEmpty()) {
-            const QFont f = font(18, false, 13);
             // 结论和来源不限行：放不下时整段能滚。QTextLayout 只认 U+2028 换行。
             const QString summary = QString(view.summary).replace(QLatin1Char('\n'), QChar(QChar::LineSeparator));
-            y += text(p, summary, f, m_t.accentInk, QPointF(0, y), width) + 10 * u;
+            lines(summary, font(kSummaryPx), kSummaryInk, 0, 1.2);
+            y += 8 * u;
         }
         if (!view.title.isEmpty()) {
-            QFont f = Theme::handFont(font(25, false, 17), Theme::HandFont::Kai);
+            QFont f = Theme::handFont(font(kTitlePx, false, 15), Theme::HandFont::Kai);
             f.setLetterSpacing(QFont::PercentageSpacing, 103);
-            y += text(p, view.title, f, m_t.text, QPointF(0, y), width, 2, 1.25) + 6 * u;
+            lines(view.title, f, m_t.text, 2, 1.2);
+            y += 4 * u;
         }
         if (!view.body.trimmed().isEmpty()) {
             QTextDocument doc;
             doc.setDocumentMargin(0);
-            doc.setDefaultFont(font(kBodyPx, false, kBodyMinPx));
+            doc.setDefaultFont(font(kBodyPx));
             // 圆点和编号画在正文左边：缩进要放得下两位数的编号。
             doc.setIndentWidth(QFontMetricsF(doc.defaultFont()).horizontalAdvance(QStringLiteral("00. ")));
-            doc.setDefaultStyleSheet(QStringLiteral("a{color:%1;text-decoration:none} p{margin:0 0 6px 0} "
-                                                    "ol,ul{margin:0 0 4px 0;-qt-list-indent:1} li{margin:0 0 4px 0}")
-                                         .arg(m_t.accentInk.name()));
+            doc.setDefaultStyleSheet(QStringLiteral("a{color:%1;text-decoration:none} p{margin:0 0 %2px 0} "
+                                                    "ol,ul{margin:0 0 %3px 0;-qt-list-indent:1} li{margin:0 0 %3px 0}")
+                                         .arg(m_t.accentInk.name())
+                                         .arg(qRound(4 * u))
+                                         .arg(qRound(3 * u)));
             doc.setHtml(AgentMarkdown::toHtml(view.body));
             for (QTextBlock block = doc.begin(); block.isValid(); block = block.next()) {
                 QTextCursor cursor(block);
                 QTextBlockFormat format;
-                format.setLineHeight(138, QTextBlockFormat::ProportionalHeight);
+                format.setLineHeight(kBodyLine * 100, QTextBlockFormat::ProportionalHeight);
                 cursor.mergeBlockFormat(format);
             }
             doc.setTextWidth(width);
@@ -756,48 +896,109 @@ private:
                 doc.documentLayout()->draw(p, context);
                 p->restore();
             }
-            y += doc.size().height() + 4 * u;
+            const qreal height = doc.size().height();  // 先让它排完
+            for (QTextBlock block = doc.begin(); p == nullptr && block.isValid(); block = block.next()) {
+                const qreal top = y + doc.documentLayout()->blockBoundingRect(block).top();
+                for (int i = 0; i < block.layout()->lineCount(); ++i) {
+                    const QTextLine line = block.layout()->lineAt(i);
+                    row(top + line.y(), line.height());
+                }
+            }
+            y += height + 3 * u;
         }
         for (const GameAskRecipe &r : view.recipes) {
-            y += 8 * u;
-            y += recipe(p, r, QPointF(0, y), width) + 4 * u;
+            y += 7 * u;
+            const qreal h = recipe(p, r, QPointF(0, y), width);
+            row(y, h);
+            y += h + 3 * u;
+        }
+        if (!view.picture.isNull()) {
+            y += 7 * u;
+            row(y, m_pictureSize.height());
+            if (p != nullptr) picture(*p, QRectF(QPointF(0, y), m_pictureSize));
+            y += m_pictureSize.height() + 3 * u;
+            if (!view.pictureSite.isEmpty())
+                lines(QCoreApplication::translate("GameAskOverlay", "图片来源：%1").arg(view.pictureSite), font(kSmallPx),
+                      m_t.text, 1, 1.25);
+            y += 3 * u;
         }
         if (!view.source.isEmpty()) {
-            y += 6 * u;
-            y += text(p, QCoreApplication::translate("GameAskOverlay", "来源：%1").arg(view.source), font(15), m_t.text,
-                      QPointF(0, y), width);
+            y += 5 * u;
+            lines(QCoreApplication::translate("GameAskOverlay", "来源：%1").arg(view.source), font(kSmallPx), m_t.text, 0, 1.25);
         }
         return y;
     }
 
     /// 量出这一面多大，并记下各段高度。
     QSizeF compose() {
+        m_dpr = ratioAt(geometry().center());
         const GameAskView &view = m_owner->m_view;
         const qreal u = unit();
-        const qreal width = cardWidth();
+        const qreal width = this->width();
         if (!view.card) {
-            const qreal padX = 14 * u, padY = 8 * u;
+            const qreal padX = 12 * u, padY = 7 * u;
             qreal widest = 0;
-            const qreal h = text(nullptr, view.line, font(17, false, 13), {}, {}, width - 2 * padX, lineLimit(view.mood),
-                                 1.35, &widest);
+            const qreal h = text(nullptr, view.line, font(kLinePx), {}, {}, width - 2 * padX, lineLimit(view.mood), 1.25,
+                                 &widest);
             return {std::ceil(widest + 2 * padX + 1), std::ceil(h + 2 * padY)};
         }
-        const qreal inner = width - 40 * u;
+        const qreal inner = width - 2 * kPadX * u;
+        const QSizeF picture = QSizeF(view.picture.size()) / m_dpr;  // 一个像素最多画成屏幕上的一个像素
+        m_pictureSize = picture * std::min({1.0, inner / std::max(1.0, picture.width()),
+                                            kPictureHeight * u / std::max(1.0, picture.height())});
         m_flowHeight = flow(nullptr, inner);
-        m_headHeight = QFontMetricsF(font(15)).height() + 8 * u;
-        m_noteHeight = view.note.isEmpty() ? 0 : text(nullptr, view.note, font(15), {}, {}, inner, 2) + 8 * u;
-        m_footHeight = QFontMetricsF(font(15)).height() + 16 * u;
-        const qreal chrome = 14 * u + m_headHeight + m_noteHeight + m_footHeight + 10 * u;
+        const qreal small = QFontMetricsF(font(kSmallPx)).height();
+        m_headHeight = small + 6 * u;
+        m_noteHeight = view.note.isEmpty() ? 0 : text(nullptr, view.note, font(kSmallPx), {}, {}, inner, 2, 1.25) + 7 * u;
+        m_footHeight = small + 13 * u;
+        const qreal chrome = 12 * u + m_headHeight + m_noteHeight + m_footHeight + 8 * u;
+        if (!view.picture.isNull()) fitPicture(chrome, inner);
         m_viewHeight = std::min(m_flowHeight, std::max(40.0, height() - chrome));
-        m_scroll = std::clamp(m_scroll, 0.0, std::max(0.0, m_flowHeight - m_viewHeight));
+        placeRows();
         return {width, std::ceil(chrome + m_viewHeight)};
     }
 
-    /// 从下到上：底片（格子、键帽、高亮）、内容的投影、描边、内容。投影和描边只在内容变了才重算（合成表换材料、写字中）。
+    /// 图比文字晚到，到了以后上面的字不该挪：先看缩小一点能不能就在原处放下，再看往上让、不滚能不能放下；都不行就照原大小滚。
+    void fitPicture(qreal chrome, qreal inner) {
+        const qreal full = m_pictureSize.height();
+        const qreal anchor = std::max(0, m_owner->tileRect().top() - y());
+        for (const qreal room : {height() - anchor, qreal(height())}) {
+            const qreal fits = std::floor(full - (chrome + m_flowHeight - room) - 0.01);
+            if (fits < kPictureLeast * full) continue;
+            if (fits < full) {
+                m_pictureSize *= fits / full;
+                m_flowHeight = flow(nullptr, inner);
+            }
+            return;
+        }
+    }
+
+    /// 停得下来的位置（每一行的开头，直到剩下的放得下）、现在停在哪一个、画到哪一行为止。
+    void placeRows() {
+        m_stops = {0.0};
+        for (const auto &[top, bottom] : std::as_const(m_rows)) {
+            // 比整个可见区还高的一行（很矮的窗口里的合成表、图片）分几段滚。
+            for (qreal y = top; m_flowHeight - m_stops.constLast() > m_viewHeight; y += 0.8 * m_viewHeight) {
+                if (y > m_stops.constLast()) m_stops.append(y);
+                if (bottom - y <= m_viewHeight) break;
+            }
+        }
+        m_scroll = *std::prev(std::upper_bound(m_stops.cbegin(), m_stops.cend(), m_scroll));
+        m_below = m_scroll < m_stops.constLast();
+        m_shownHeight = m_viewHeight;
+        if (!m_below) return;
+        qreal end = 0;
+        for (const auto &[top, bottom] : std::as_const(m_rows)) {
+            const qreal edge = m_scroll + m_viewHeight;
+            if (bottom <= edge) end = bottom;
+            else if (top < edge && bottom - top > m_viewHeight) end = edge;  // 怎么停都放不下整行：露多少画多少，才看得全
+        }
+        if (end > m_scroll) m_shownHeight = end - m_scroll;
+    }
+
+    /// 从下到上：底片（格子、键帽、高亮）、内容的投影、内容。投影只在内容变了才重算（合成表换材料、写字中）。
     void paintInk() {
         const QSizeF size = compose();
-        const QScreen *screen = QGuiApplication::screenAt(m_owner->m_bounds.center());
-        m_dpr = screen != nullptr ? screen->devicePixelRatio() : devicePixelRatioF();
         const auto blank = [&] {
             QImage image((size * m_dpr).toSize(), QImage::Format_ARGB32_Premultiplied);
             image.setDevicePixelRatio(m_dpr);
@@ -818,10 +1019,8 @@ private:
         if (ink != m_shaded) {
             m_shaded = ink;
             m_shade = shadowOf(ink, size.toSize());
-            m_edge = outlineOf(ink, std::max(1, int(m_dpr)));  // 1 逻辑像素，向下取整：150% 缩放也是 1 个物理像素
         }
         under.drawImage(0, 0, m_shade);
-        under.drawImage(0, 0, m_edge);
         under.drawImage(0, 0, ink);
         under.end();
         m_ink = QPixmap::fromImage(sheet);
@@ -832,14 +1031,14 @@ private:
         const qreal u = unit();
         if (!view.card) {
             if (m_hot == Button::Line) plate(p, QRectF(QPointF(), size), 0, alpha(Qt::white, 0.06));
-            text(&p, view.line, font(17, false, 13), m_t.text, QPointF(14 * u, 8 * u), size.width() - 28 * u,
-                 lineLimit(view.mood));
+            text(&p, view.line, font(kLinePx), m_t.text, QPointF(12 * u, 7 * u), size.width() - 24 * u, lineLimit(view.mood),
+                 1.25);
             m_hits.append({Button::Line, QRectF(QPointF(), size)});
             return;
         }
-        const qreal left = 20 * u, inner = size.width() - 40 * u;
-        qreal y = 14 * u;
-        const QFont small = font(15);
+        const qreal left = kPadX * u, inner = size.width() - 2 * left;
+        qreal y = 12 * u;
+        const QFont small = font(kSmallPx);
         const QFontMetricsF fm(small);
         // ---- 页码 ----
         p.setFont(small);
@@ -857,32 +1056,46 @@ private:
         // ---- 正文 ----
         const QRectF viewBox(left, y, inner, m_viewHeight);
         p.save();
-        p.setClipRect(viewBox.adjusted(-1, 0, 1, 0));
+        p.setClipRect(viewBox.adjusted(-1, 0, 1, m_shownHeight - m_viewHeight));  // 只画到整行为止
         p.translate(left, y - m_scroll);
         flow(&p, inner);
         p.restore();
-        if (m_flowHeight > m_viewHeight + 1) {  // 放不下：右缘一条细滑块，说明下面还有
+        // 上面、下面还有：靠边那一行往外淡下去。
+        const auto fade = [&](qreal edge, qreal inward) {
+            QLinearGradient g(0, edge, 0, edge + inward);
+            g.setColorAt(0, alpha(Qt::black, 0.35));
+            g.setColorAt(1, Qt::black);
+            for (QPainter *layer : {&p, m_under}) {
+                layer->save();
+                layer->setCompositionMode(QPainter::CompositionMode_DestinationIn);
+                layer->fillRect(QRectF(0, std::min(edge, edge + inward), size.width(), qAbs(inward)), g);
+                layer->restore();
+            }
+        };
+        if (m_scroll > 0) fade(y, bodyLine());
+        if (m_below) fade(y + m_shownHeight, -bodyLine());
+        if (m_stops.size() > 1) {  // 放不下：右缘一条细滑块，说明下面还有
             const qreal bar = std::max(18.0, m_viewHeight * m_viewHeight / m_flowHeight);
-            const qreal at = (m_viewHeight - bar) * m_scroll / (m_flowHeight - m_viewHeight);
+            const qreal at = (m_viewHeight - bar) * m_scroll / m_stops.constLast();
             p.setPen(Qt::NoPen);
             p.setBrush(alpha(Qt::white, 0.6));
-            p.drawRoundedRect(QRectF(size.width() - 9 * u, y + at, 3, bar), 1.5, 1.5);
+            p.drawRoundedRect(QRectF(size.width() - 7 * u, y + at, 3, bar), 1.5, 1.5);
         }
         y += m_viewHeight;
         if (m_noteHeight > 0) {
-            text(&p, view.note, small, view.noteWarns ? m_t.text : m_t.accentInk, QPointF(left, y + 8 * u), inner, 2);
+            text(&p, view.note, small, view.noteWarns ? m_t.text : m_t.accentInk, QPointF(left, y + 7 * u), inner, 2, 1.25);
             y += m_noteHeight;
         }
         // ---- 两颗按钮 ----
-        y += 6 * u;
+        y += 5 * u;
         const auto label = [](GameAskView::Turn turn, const QString &step, const QString &answer) {
             return turn == GameAskView::Turn::Step     ? step
                    : turn == GameAskView::Turn::Answer ? answer
                                                        : QCoreApplication::translate("GameAskOverlay", "收起");
         };
         struct Spec { Button id; QString label, key; bool enabled; };
-        // 按下去先滚、到头才翻（`scrollBy()` 不足 1 像素算到头）：还能滚的那一头照实写。
-        const bool above = m_scroll >= 1.0, below = m_flowHeight - m_viewHeight - m_scroll >= 1.0;
+        // 按下去先滚、到头才翻：还能滚的那一头照实写。
+        const bool above = m_scroll > 0, below = m_below;
         const Spec specs[] = {
             {Button::Prev, above ? QCoreApplication::translate("GameAskOverlay", "向上滚动")
                                  : label(view.prevTurn, QCoreApplication::translate("GameAskOverlay", "上一步"),
@@ -892,25 +1105,23 @@ private:
                                  : label(view.nextTurn, QCoreApplication::translate("GameAskOverlay", "下一步"),
                                          QCoreApplication::translate("GameAskOverlay", "下一个回答")),
              view.nextKey, below || view.nextEnabled}};
-        const qreal capHeight = fm.height() + 4 * u, padX = 7 * u, gap = 7 * u;
-        const auto capText = [&](const QString &key) { return fm.elidedText(key, Qt::ElideRight, 64 * u + 12); };
+        const qreal capHeight = fm.height() + 3 * u, padX = 6 * u, gap = 6 * u;
+        const auto capText = [&](const QString &key) { return fm.elidedText(key, Qt::ElideRight, 54 * u + 12); };
         const auto capWidth = [&](const QString &key) {
-            return key.isEmpty() ? 0.0 : std::max(capHeight, fm.horizontalAdvance(capText(key)) + 12 * u);
+            return key.isEmpty() ? 0.0 : std::max(capHeight, fm.horizontalAdvance(capText(key)) + 10 * u);
         };
         for (const Spec &s : specs) {
             const qreal cap = capWidth(s.key);
             const qreal w = 2 * padX + cap + (cap > 0 ? gap : 0) + fm.horizontalAdvance(s.label);
             const qreal x = s.id == Button::Prev ? left - padX : left + inner + padX - w;
-            const QRectF box(x, y, w, m_footHeight - 6 * u);
+            const QRectF box(x, y, w, m_footHeight - 5 * u);
             if (s.enabled) m_hits.append({s.id, box});
             p.setOpacity(s.enabled ? 1.0 : 0.4);
-            if (s.enabled && m_hot == s.id) plate(p, box, 7 * u, alpha(Qt::white, 0.10));
+            if (s.enabled && m_hot == s.id) plate(p, box, 6 * u, alpha(Qt::white, 0.10));
             const qreal baseline = box.center().y() + (fm.ascent() - fm.descent()) / 2;
             if (cap > 0) {
                 const QRectF key(box.left() + padX, box.center().y() - capHeight / 2, cap, capHeight);
-                const qreal fade = s.enabled ? 1.0 : 0.4;  // 底片不吃这支笔的不透明度
-                plate(p, key.adjusted(0.5, 0.5, -0.5, -0.5), 5 * u, alpha(Qt::black, 0.35 * fade),
-                      QPen(alpha(Qt::white, 0.40 * fade), 1));
+                plate(p, key, 4 * u, alpha(kPlate, s.enabled ? 0.50 : 0.20));  // 底片不吃这支笔的不透明度
                 p.setPen(m_t.text);
                 p.setFont(small);
                 p.drawText(key, Qt::AlignCenter, capText(s.key));
@@ -925,11 +1136,15 @@ private:
     GameAskOverlay *m_owner;
     const Theme::Tokens m_t;
     QHash<QString, QImage> m_icons;
-    QVariantAnimation m_flip;
+    QVariantAnimation m_flip{this};
     QVariantAnimation m_back;  ///< 底的深浅
     bool m_over = false;       ///< 鼠标在卡片上
     QPainter *m_under = nullptr;  ///< 只在 `paintInk()` 里有效
-    QImage m_shaded, m_shade, m_edge;  ///< 上一次算投影用的内容、算出的投影和描边
+    QImage m_shaded, m_shade;  ///< 上一次算投影用的内容、算出的投影
+    QImage m_fitted;           ///< 缩到卡片里那么大的教程图片
+    qint64 m_fittedFrom = 0;   ///< 它是从哪张缩来的
+    QSizeF m_pictureSize;
+    QTimer m_watch{this};      ///< 大图开着时看鼠标还在不在小图上
     QTimer m_choices;
     int m_choice = 0;
     QString m_key;
@@ -938,8 +1153,15 @@ private:
     bool m_appearing = false;
     QRectF m_from, m_to;      ///< 面在窗口里的位置；`m_to` 空 = 正在消失
     qreal m_shift = 0;
+    QPointF m_slide;          ///< 动画开头字离落点多远
     QPixmap m_ink, m_oldInk;
+    QPointF m_oldAt;          ///< 换下来的那一面停在哪
     qreal m_dpr = 1.0;
+    static constexpr qreal kPadX = 17.0;
+    QList<std::pair<qreal, qreal>> m_rows;  ///< 每一行的上下边（不算滚动）
+    QList<qreal> m_stops{0.0};  ///< 滚动能停的位置，从小到大
+    bool m_below = false;       ///< 下面还有
+    qreal m_shownHeight = 0;    ///< 可见区里实际画到哪，停在整行上
     qreal m_scroll = 0, m_flowHeight = 0, m_viewHeight = 0, m_headHeight = 0, m_noteHeight = 0, m_footHeight = 0;
     QList<Hit> m_hits;
     Button m_hot = Button::None;
@@ -975,8 +1197,9 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
-        p.translate(-geometry().topLeft());
-        GameAskOverlay::paintMorph(p, m_capsule, m_markBox, m_tile, m_shot, m_run.currentValue().toReal());
+        const QPoint origin = -geometry().topLeft();
+        GameAskOverlay::paintMorph(p, m_capsule.translated(origin), m_markBox.translated(origin), m_tile.translated(origin),
+                                   m_shot, m_run.currentValue().toReal());
     }
 
 private:
@@ -994,16 +1217,14 @@ void GameAskOverlay::paintMorph(QPainter &p, const QRectF &capsule, const QRectF
     // 先往 W 那一端收拢，再走到小方的位置（重叠一段，不停顿）；路上换成小方的身体，到了再睁眼。
     const qreal shrink = eased(t / 0.62, QEasingCurve::InOutCubic);
     const qreal travel = eased((t - 0.18) / 0.82, QEasingCurve::InOutCubic);
-    const qreal scale = mascotScale(tile.width());
-    const QPointF at = mascotAt(tile);
-    const QRectF body(at + HudMascot::bodyRect().topLeft() * scale, HudMascot::bodyRect().size() * scale);
+    const QRectF body = HudMascot::inGameBody(tile, p.device()->devicePixelRatioF());
     const QPointF center(mix(mark.center().x(), body.center().x(), travel),
                          mix(mark.center().y(), body.center().y(), travel));
     const QRectF face(QPointF(center.x() - mix(mark.center().x() - capsule.left(), body.width() / 2, shrink),
                               center.y() - mix(capsule.height(), body.height(), shrink) / 2),
                       QPointF(center.x() + mix(capsule.right() - mark.center().x(), body.width() / 2, shrink),
                               center.y() + mix(capsule.height(), body.height(), shrink) / 2));
-    const qreal radius = mix(capsule.height() / 2, HudMascot::kRadius * scale, shrink);
+    const qreal radius = mix(capsule.height() / 2, HudMascot::kRadius * body.width() / HudMascot::bodyRect().width(), shrink);
     const qreal turned = eased((t - 0.28) / 0.34, QEasingCurve::InOutCubic);
     if (turned < 1.0) HudWindow::paintGlass(p, face.adjusted(0.5, 0.5, -0.5, -0.5), radius);
     const qreal content = std::clamp(1.0 - t / 0.34, 0.0, 1.0);
@@ -1017,74 +1238,95 @@ void GameAskOverlay::paintMorph(QPainter &p, const QRectF &capsule, const QRectF
         p.restore();
     }
     if (turned <= 0.0) return;
-    const qreal open = eased((t - 0.80) / 0.20);
-    HudMascot::paintShadow(p, at, scale, open);
-    // 身体是几层叠出来的：先画成一整块再淡入，不然半透明时里面的层次会透出来。
-    const qreal dpr = p.device()->devicePixelRatioF();
-    const QRect room = face.toAlignedRect().adjusted(-3, -3, 3, 3);
-    QPixmap whole((QSizeF(room.size()) * dpr).toSize());
-    whole.setDevicePixelRatio(dpr);
-    whole.fill(Qt::transparent);
-    {
-        QPainter layer(&whole);
-        layer.setRenderHint(QPainter::Antialiasing, true);
-        layer.translate(-room.topLeft());
-        HudMascot::paintBody(layer, face, radius, kOutline * scale);
-    }
     p.setOpacity(turned);
-    p.drawPixmap(room.topLeft(), whole);
+    HudMascot::paintInGameBody(p, face, radius);
     p.setOpacity(1.0);
-    if (t > 0.62) HudMascot::paintEyes(p, at + face.center() - body.center(), scale, open);
+    if (t > 0.62) HudMascot::paintInGameEyes(p, body.translated(face.center() - body.center()), eased((t - 0.80) / 0.20));
 }
 
 // ---------------------------------------------------------------------------
 
 GameAskOverlay::GameAskOverlay(QObject *parent)
-    : QObject(parent), m_tile(std::make_unique<GameAskTile>(this)), m_card(std::make_unique<GameAskCard>(this)) {}
+    : QObject(parent), m_picture(std::make_unique<GameAskPicture>()), m_tile(std::make_unique<GameAskTile>(this)),
+      m_card(std::make_unique<GameAskCard>(this)) {
+    connect(HudScale::watch(), &HudScale::Watch::gamePercentChanged, this, [this] {
+        const QPoint center = tileRect().center();
+        if (rescale() && !m_bounds.isEmpty()) setTileCenter(center);  // 小方中心不动
+    });
+    connect(HudScale::watch(), &HudScale::Watch::screensChanged, this, [this] {
+        rescale();
+        relayout();
+    });
+}
 
 GameAskOverlay::~GameAskOverlay() = default;
 
-qreal GameAskOverlay::unit() const {
-    // 竖着的窗口按宽算，免得字比画面还宽。
-    return std::max(std::min(m_bounds.height(), m_bounds.width()) / kBaseHeight, kBodyMinPx / kBodyPx);
+bool GameAskOverlay::rescale() {
+    const qreal scale = HudScale::forScreen(HudScale::screenOf(m_bounds).geometry.size()) * HudScale::gamePercent() / 100;
+    return std::exchange(m_scale, scale) != scale;
 }
 
 QRect GameAskOverlay::tileRect() const {
-    const qreal u = unit();
-    const int side = qRound(kTile * std::max(u, 0.75));
-    const int margin = qRound(20 * u);
+    const int side = qRound(kTile * m_scale);
+    const int margin = qRound(20 * m_scale);
     const QRect room = m_bounds.adjusted(margin, margin, -margin - side, -margin - side);
-    return QRect(room.left() + qRound(room.width() * m_ratio.x()), room.top() + qRound(room.height() * m_ratio.y()),
-                 side, side);
+    const QRect tile(room.left() + qRound(room.width() * m_ratio.x()), room.top() + qRound(room.height() * m_ratio.y()),
+                     side, side);
+    return HudScale::keepInside(tile, HudScale::roomFor(tile, m_bounds));
 }
 
 void GameAskOverlay::setBounds(const QRect &client) {
     if (m_bounds == client) return;
     m_bounds = client;
+    rescale();
     relayout();
 }
 
 void GameAskOverlay::setTileRatio(const QPointF &ratio) {
-    m_ratio = QPointF(std::clamp(ratio.x(), 0.0, 1.0), std::clamp(ratio.y(), 0.0, 1.0));
+    m_ratio = ratio;
     relayout();
 }
 
 void GameAskOverlay::setTileCenter(const QPoint &center) {
     const QRect tile = tileRect();
-    const int margin = qRound(20 * unit());
+    const int margin = qRound(20 * m_scale);
     const QRectF room = m_bounds.adjusted(margin, margin, -margin - tile.width(), -margin - tile.height());
     if (room.width() < 1 || room.height() < 1) return;
-    const QPointF corner = QPointF(center) - QPointF(tile.width(), tile.height()) / 2;
+    const QRect to = tile.translated(center - tile.center());
+    const QPointF corner = HudScale::keepInside(to, HudScale::roomFor(to, m_bounds)).topLeft();
     setTileRatio({(corner.x() - room.left()) / room.width(), (corner.y() - room.top()) / room.height()});
 }
 
 void GameAskOverlay::relayout() {
     if (m_bounds.isEmpty()) return;
-    m_tile->place(tileRect(), std::max(unit(), 0.75));
+    zoom(false);
+    m_tile->place(tileRect(), m_scale);
     if (m_shown) m_card->refresh(false);
 }
 
+QSize GameAskOverlay::zoomSize() const {
+    QSizeF size = QSizeF(m_view.picture.size()) / ratioAt(m_bounds.center());
+    const QSizeF most = QSizeF(m_bounds.size()) * kZoomShare;
+    if (size.width() > most.width() || size.height() > most.height()) size.scale(most, Qt::KeepAspectRatio);
+    return {int(size.width()), int(size.height())};
+}
+
+void GameAskOverlay::zoom(bool open) {
+    const QSize size = open ? zoomSize() : QSize();
+    if (size.isEmpty()) {
+        m_picture->dismiss(true);
+        return;
+    }
+    const qreal dpr = ratioAt(m_bounds.center());
+    QRect at(QPoint(), size);
+    at.moveCenter(m_bounds.center());
+    QImage shot = rounded(m_view.picture, (QSizeF(size) * dpr).toSize(), kPictureRadius * m_scale * dpr);
+    shot.setDevicePixelRatio(dpr);
+    m_picture->open(at, shot);
+}
+
 void GameAskOverlay::setView(const GameAskView &view) {
+    if (view.picture.cacheKey() != m_view.picture.cacheKey()) zoom(false);
     m_view = view;
     m_tile->setMood(view.mood);
     if (m_shown) m_card->refresh(true);
@@ -1098,6 +1340,7 @@ void GameAskOverlay::setShown(bool shown) {
     if (m_shown == shown) return;
     m_shown = shown;
     if (!shown) {
+        m_picture->dismiss(false);
         m_tile->hide();
         m_card->refresh(false);
         return;
@@ -1136,7 +1379,7 @@ void GameAskOverlay::morph(const QRect &capsule, const QRect &mark, const QPixma
 }
 
 bool GameAskOverlay::scrollBody(int direction) {
-    return m_shown && m_view.card && m_card->scrollBy(direction * m_card->viewHeight() * 0.8);
+    return m_shown && m_view.card && m_card->scrollPage(direction);
 }
 
 QRect GameAskOverlay::cardRect() const {
@@ -1151,10 +1394,12 @@ QRect GameAskOverlay::buttonRect(Button button) const {
 
 QWidget *GameAskOverlay::tileWindow() const { return m_tile.get(); }
 QWidget *GameAskOverlay::cardWindow() const { return m_card.get(); }
+QWidget *GameAskOverlay::pictureWindow() const { return m_picture.get(); }
 
 QList<QWidget *> GameAskOverlay::windows() const {
     QList<QWidget *> out;
-    for (QWidget *w : {static_cast<QWidget *>(m_card.get()), static_cast<QWidget *>(m_tile.get()), m_morph.get()}) {
+    for (QWidget *w : {static_cast<QWidget *>(m_card.get()), static_cast<QWidget *>(m_tile.get()),
+                       static_cast<QWidget *>(m_picture.get()), m_morph.get()}) {
         if (w != nullptr && w->isVisible()) out.append(w);
     }
     return out;

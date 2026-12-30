@@ -32,6 +32,7 @@ static constexpr const char kAfterLaunch[] = "Launcher/AfterLaunch";
 static constexpr const char kStartupView[] = "Launcher/StartupView";
 static constexpr const char kHudAnchor[] = "Launcher/HudAnchor";
 static constexpr const char kGameAskTile[] = "Launcher/GameAskTile";
+static constexpr const char kGameAskScale[] = "Launcher/GameAskScale";
 static constexpr const char kFolders[] = "Launcher/Folders";
 static constexpr const char kCurrentFolder[] = "Launcher/CurrentFolder";
 static constexpr const char kFolderNames[] = "Launcher/FolderNames";
@@ -282,6 +283,15 @@ void LauncherSettings::setGameAskTile(const QPointF &ratio) {
 DownloadSource LauncherSettings::downloadSource() const {
     // 只覆盖生效值，保存别的设置时保留玩家在大陆选择的来源。
     return RegionPolicy::restricted() ? DownloadSource::Official : m_downloadSource;
+}
+
+void LauncherSettings::setGameAskScale(int percent) {
+    percent = GameHudPercent::normalize(percent);
+    if (m_gameAskScale == percent) {
+        return;
+    }
+    m_gameAskScale = percent;
+    save();
 }
 
 void LauncherSettings::setDownloadSource(DownloadSource source) {
@@ -669,6 +679,7 @@ void LauncherSettings::load() {
     if (const QVariant tile = settings.value(kGameAskTile); tile.canConvert<QPointF>()) {
         m_gameAskTile = tile.toPointF();
     }
+    m_gameAskScale = GameHudPercent::normalize(settings.value(kGameAskScale, m_gameAskScale).toInt());
     m_downloadSource = downloadSourceFromKey(
         settings.value(kDownloadSource, downloadSourceKey(m_downloadSource)).toString());
     // 默认值取当前成员（构造时 = 判据层那个出厂值）：load() 被调第二次而盘上是空的时值留着。
@@ -804,6 +815,7 @@ QVariantMap LauncherSettings::persistedValues() const {
     values.insert(QString::fromLatin1(kStartupView), startupViewKey(m_startupView));
     if (m_hasHudAnchor) values.insert(QString::fromLatin1(kHudAnchor), QVariant(m_hudAnchor));
     if (m_gameAskTile) values.insert(QString::fromLatin1(kGameAskTile), QVariant(*m_gameAskTile));
+    values.insert(QString::fromLatin1(kGameAskScale), QVariant(m_gameAskScale));
     values.insert(QString::fromLatin1(kDownloadSource), downloadSourceKey(m_downloadSource));
     values.insert(QString::fromLatin1(kDownloadConcurrency), QVariant(m_downloadConcurrency));
     values.insert(QString::fromLatin1(kDownloadSpeedLimit), QVariant(m_downloadSpeedLimit));

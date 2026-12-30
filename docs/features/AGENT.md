@@ -743,7 +743,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 
 #### 9.4.11 游戏内提问工具（`game.*`，#204）
 
-玩家在游戏里用 `/wtf` 提问，模组把问题与现场发给启动器（`src/agent/GameBridge.cpp`：只监听 `127.0.0.1` 的随机端口，每次启动发一条 32 字节十六进制令牌，会话结束令牌作废并断开；一行一条 UTF-8 JSON，单行上限 1 MiB）。三个工具都是只读、三档权限下自动放行、不弹确认，只在设置「游戏内提问」开着时下发（默认开），会话中途不增减。引擎是 `src/agent/AgentGameToolEngine.cpp`，只认宿主接口 `src/agent/AgentGameHost.hpp`，实现 `src/controllers/AgentGameHostImpl.cpp`（包着 `GameBridge`，问当前连着的那个会话）。异步，先回 `Pending`，终态经 `AgentToolSink` 交回，最长等 5 秒。
+玩家在游戏里用 `/wtf` 提问，模组把问题与现场发给启动器（`src/agent/GameBridge.cpp`：只监听 `127.0.0.1` 的随机端口，每次启动发一条 32 字节十六进制令牌，会话结束令牌作废并断开；一行一条 UTF-8 JSON，单行上限 1 MiB）。三个工具都是只读、三档权限下自动放行、不弹确认，只在设置「游戏内提问」开着时下发（默认关），会话中途不增减。引擎是 `src/agent/AgentGameToolEngine.cpp`，只认宿主接口 `src/agent/AgentGameHost.hpp`，实现 `src/controllers/AgentGameHostImpl.cpp`（包着 `GameBridge`，问当前连着的那个会话）。异步，先回 `Pending`，终态经 `AgentToolSink` 交回，最长等 5 秒。
 
 | 工具 | 参数 | 审批 | 返回 |
 | --- | --- | --- | --- |
@@ -753,7 +753,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 
 - **`game.recipes` 交给模型的是合并后的材料表**：每份配方只留 `id`、`type`、`station`、`result`、`results`、`source` 与 `ingredients`。`ingredients[]` 每项是 `{id, name, count, choices}`（`zh` 有就保留）：可选物品完全相同的格子合并计数，`choices` 是可选种数，大于 1 时另给 `anyOf`（前 3 个名字）。没有 `slots` 只有 `raw` 的模组配方不带 `ingredients`，`raw` 序列化后截到 2000 字符。界面画合成表时自己用 `GameBridge::query()` 取完整格子，不吃这一份。
 - **没有游戏连着时回一句明确的错误**：告诉模型此刻游戏未连接、改用已有资料（模组页面、实例里的文件、日志与崩溃信息）。取消时对没回来的调用各送一条 `Cancelled`，取消之后迟到的回包不再交给循环。
-- **每次启动游戏一条对话**：`AgentController::sendFromGame(gameSessionKey, instanceId, text, context)` 在这次游戏第一次提问时新建对话（`ensureBlankSession(false)`）并锁到运行中的那个实例（`lockInstanceForHandoff(findInstance(instanceId, false))`），同一局后面的提问接着用；玩家在启动器里切去别的对话时切回游戏那条再发，它已不可用（归档、损坏、加密未解锁）就另起一条；游戏结束后 `forgetGameSession(gameSessionKey)` 忘掉对应关系，对话本身留着。现场（版本、加载器、维度、手持物品）写进 `modelContext`，用户气泡里只有玩家问的那句话；模组报的 `ask` 只有维度与手持物品，版本与加载器由 `GameBridge` 从 `hello` 并进去。
+- **每次启动游戏一条对话**：`AgentController::sendFromGame(gameSessionKey, instanceId, text, context)` 在这次游戏第一次提问时新建对话（`ensureBlankSession(false)`）并锁到运行中的那个实例（`lockInstanceForHandoff(findInstance(instanceId, false))`），同一局后面的提问接着用；玩家在启动器里切去别的对话时切回游戏那条再发，它已不可用（归档、损坏、加密未解锁）就另起一条；游戏结束后 `forgetGameSession(gameSessionKey)` 忘掉对应关系，对话本身留着。这一局用的是哪条对话记在会话账的 `agentConversation` 一栏（**明文**：对话 id 不是密钥），映射一变就更新（`AgentController::gameSessionMapped` → `LauncherManager::rememberAgentConversation()`）——所以一次游戏里换过对话，账上跟着记最新那一条；重开启动器接回这一局时按它接着用同一条（见下面「重开启动器之后」）。游戏里另起一条对话不出「已新建会话。」那句提示（HUD 输入框那条路照旧出）。现场（版本、加载器、维度、手持物品）写进 `modelContext`，用户气泡里只有玩家问的那句话；模组报的 `ask` 只有维度与手持物品，版本与加载器由 `GameBridge` 从 `hello` 并进去。
 - **发不出去要回原因**：`sendFromGame()` 开头先查智能体是否正忙、是否在做图片输入实测、模型接口是否可用（`configurationProblem()`）、提示词是否可用；不能发就返回原因（正忙是「智能体正忙，请稍候再试。」），不建会话、不发消息、不开设置页，`MainWindow::setupGameAsk()` 用 `GameBridge::message()` 把原因发回游戏聊天栏，小方旁也写一行；能发返回空串。
 - **追问接得上**：玩家正在看卡片时，那一步写进现场行：`viewing step 2: 标题`（`GameAskController::viewingStep()` → `AgentGameAsk::contextLine()`），模型据此知道「这步没懂」指哪一步；没有摊开的卡片就不写。
 
@@ -763,7 +763,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 | 工具 | 下发与审批 | 关键上限 |
 | --- | --- | --- |
 | `web.search` | 默认下发；`逐项确认` 询问（可本会话放行），`自动审批`/`完全访问` 自动；严格外发逐次确认 | `queries` 1–3 个、各 ≤400 字符，`goal` 一句话；结果 ≤10 条、每条 1200 字；超时 10 s |
-| `web.fetch` | 同上；有网址没出现过时，`逐项确认` 单独确认（不给会话放行），`自动审批` 不问也不读、只有这一个网址记成读取失败，同批其余照读 | `urls` 1–5 个，`goal` 可选；每页 8000 字、合计 24000 字；直抓时响应 ≤2 MB、只收文本类 Content-Type、重定向 ≤5 跳；超时 20 s |
+| `web.fetch` | 同上；有网址没出现过时，`逐项确认` 单独确认（不给会话放行），`自动审批` 不问也不读、只有这一个网址记成读取失败，同批其余照读 | `urls` 1–5 个，`goal` 可选，`images` 可选（游戏内回答列图片）；每页 8000 字、合计 24000 字；直抓时响应 ≤2 MB、只收文本类 Content-Type、重定向 ≤5 跳；超时 20 s |
 | `command.diagnose` | 默认关闭且关闭时不下发；开启后属底线清单，三档都逐次确认 | spec 固定：`java -version`(20 s)、`where java`(15 s)、`ping -n 4 <host>`、`nslookup <host>`、`netstat -ano`、`ipconfig /all`（30 s）；host 只接受 `[A-Za-z0-9.:_-]{1,253}`；输出 ≤256 KB；Job Object 清理进程树 |
 
 #### 联网搜索的做法
@@ -775,6 +775,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 - **网址是否出现过**：每次调用从会话记录现查。算：原样出现在玩家消息、成功的 `web.*` 结果的网址或正文里；自己不带查询串、与见过的去掉查询串后相同。不算：失败的结果、同一次里读取失败的网址、模型自己的话、工具参数、别的工具的结果。它防的是网页里的文字骗模型把信息拼进网址带出去，所以结果里也不回显搜索词。没出现过的网址在「逐项确认」档单独确认、不给会话放行，在「自动审批」档不问也不读、只有这个网址记成读取失败（同批其余照读），全都没出现过时一个请求也不发。
 - **结果**：`items[]`（`title`、`url`、`site`、`date`、`kind`、`alsoAt`、`text`）、`independentSites`；`pages[]`（`url`、`title`、`date`、`text`）、`failed[]`。截断处标 `truncated`，都带 `untrusted: true`。联网结果的落盘上限放宽到历史预算的三分之一，小上下文模型仍会落成 artifact；读网页的指针带全部网址与没读到的原因（最多 5 个），联网卡与「网址是否出现过」照它算。
 - **取消**：在途请求全部掐断，晚到的回包作废。
+- **游戏内图片（`web.fetch` 的 `images` 参数）**：为真时除照旧要正文，另由本机直接取每页 HTML 挑图（`AgentWebPictures`），两边并行，HTML 这一路限时 5 秒，到时没回来当这页没有图。挑图先去掉注释与 `script`/`style`/`noscript`/`template`/`nav`/`header`/`footer`/`aside`，`<img>` 依次取 `data-src`、`data-original`、`data-lazy-src`、`src`，丢掉非 http/https、`.svg`、宽小于 200 或高小于 120、路径含图标或广告词以及重复的图，每页最多 16 张、一次调用合计最多 40 张；说明取图旁最近一段至少 4 个字的文字。整页按图前后最近的文字隔着几个块级标签判归哪边（三分之二以上偏向同一边）；判不出时按顺序再看三样，先有结论的算：图在 `<figure>` 里、带 `<figcaption>` 的使用它那段文字、这张图不参与整页判断；图前紧挨的那一句有「下图」「如下」「下写真」这类指向下方的话的算归前面（只写「如图」不算，至少 2 张且没有相反证据才定），图前那句写着「上图」「above」这类指向上方的话的算相反的证据，图后那一句不算证据；英文的 `below`、`above` 只认说图的写法：前面隔空白紧跟 `image`、`picture`、`photo`、`screenshot`、`shown`、`pictured`、`seen`、`illustrated`、`as`，或者它自己是这句最后一个词；图紧跟在小标题后面算归后面、图后面紧接着下一个小标题算归前面（一边至少 2 张且至少是另一边的两倍才定）；都没有结论时两边各给一段、中间写 `▣`。同一页里说明一模一样的几张图只留最后一张，留下的按它自己的先后。编号是图片网址 SHA-1 的前 6 位十六进制，模型只认编号、拿不到网址。登记图片后先试取每页第一张（与取 HTML 共用这 5 秒），下不到或解不开的页面整页不列图。下载走与 `web.fetch` 直抓同一套地址校验（只认 http/https，本机与内网地址拒绝，重定向每跳重查、最多 5 跳，单张 ≤2 MB，超时 20 秒），按内容解码：以 `<` 起头的直接拒绝，尺寸上限 4096 边长与 1600 万像素，解出来不足 200×120 算失败，长边缩到 1600。图片只放内存（`QCache` 按像素字节计，合计 64 MB，满了自动丢最久没用的），不写硬盘；编号对照表（图片网址 → 编号、站点）留到启动器退出，最后一个游戏退出时清空图片与取图状态，还在途的回来直接丢掉。同一个编号取过一次不重复取：失败的不重试，被挤出缓存的只有它正好是正在显示的那一步时才重新下载。
 
 限制：访问搜索服务与走代理的直抓不做 IP 固定，域名由代理解析。
 
@@ -790,32 +791,38 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 
 玩家在游戏里按 `` ` `` 打开聊天栏并按回车输入 `/wtf 问题`，问题经客户端模组与启动器的本机通信（`GameBridge`，只监听 `127.0.0.1` 的随机端口）交给智能体，答案按步显示在 HUD 上。默认按键：`` ` `` 提问、`;` 上一步、`'` 下一步，可在游戏的按键设置里修改；界面显示的键名用模组 `hello` / `keys` 报来的那一份。
 
-**怎么触发**：点启动（或从 HUD / 完整界面启动）后，启动器按这一趟实例的加载器与 Minecraft 版本从程序资源里挑模组 jar 并带上（`src/launcher/CompanionMod.cpp`：资源前缀 `/companion-mod`，文件名 `wtfml-companion-<加载器>-<Minecraft 版本>.jar`，加载器取 `fabric` / `forge` / `neoforge`，Quilt 用 Fabric 的 jar）。启动器不往玩家的 `mods` 目录放文件。带上的参数只在 `LaunchController::onStartButtonClicked()` 里 `launchArguments()` 返回之后加：「导出启动脚本」导出的命令与隔离测试启动都不带模组。
+**怎么触发**：点启动（或从 HUD / 完整界面启动）后，启动器按这一趟实例的加载器与 Minecraft 版本挑配套的模组 jar 并带上（`src/launcher/BridgeMod.cpp`：清单与 jar 来自公开仓库 [WTFML-Bridge](https://github.com/Hyperlands/WTFML-Bridge) 的 GitHub Release，文件名 `wtfml-bridge-<加载器>-<Minecraft 版本>-<模组版本>.jar`，加载器取 `fabric` / `forge` / `neoforge`，Quilt 用 Fabric 的那一份）。启动器不往玩家的 `mods` 目录放文件。带上的参数只在 `LaunchController::onStartButtonClicked()` 里 `launchArguments()` 返回之后加：「导出启动脚本」导出的命令与隔离测试启动都不带模组。
 
 **什么条件下带模组**：
-- 设置里「游戏内提问」开关打开（`Agent/GameAsk`，默认开）；
+- 设置里「游戏内提问」开关打开（`Agent/GameAsk`，默认关）；
 - 模型接口已配置可用（与发送前那道闸同一判据 `AgentController::configurationProblem()`）；
-- 程序资源里有这个加载器与 Minecraft 版本对应文件名的 jar（版本号要完全相同，不另写版本表；Quilt 用 Fabric 的 jar）。
+- 清单里有这个加载器与 Minecraft 版本对应的一份（键是 `<加载器>-<Minecraft 版本>`，Quilt 用 Fabric 的那一份）。
 
-三条都满足才调 `GameBridge::beginLaunch()` 并把模组参数接到命令行上；缺一条就和没有这个功能一样，命令行与环境变量（`WTFML_BRIDGE_PORT` / `WTFML_BRIDGE_TOKEN`）都不变。
+缺一条就和没有这个功能一样，命令行与环境变量（`WTFML_BRIDGE_PORT` / `WTFML_BRIDGE_TOKEN`）都不变。实例的 `mods` 目录里已经有启用的 `wtfml-bridge-*.jar`（玩家自己装的那一份）时不附带第二份，端口与令牌照常传。
 
-**首批支持的版本**：Fabric 26.2 / 1.21.1 / 1.20.1、NeoForge 1.21.1、Forge 1.20.1。别的加载器版本没有对应的 jar，就不带模组。
+**清单与 jar 从哪儿来**：`BridgeModFetcher`（`src/launcher/BridgeModFetcher.cpp`）走启动器那一份网络管理器，代理是进程级的（见 `net/LauncherProxyFactory`）；重定向用 `NoLessSafeRedirectPolicy`（GitHub 的 Release 会跳到别的主机），内容靠清单里的 SHA-256 与大小把关。清单地址是 `https://github.com/Hyperlands/WTFML-Bridge/releases/latest/download/index.json`，jar 是 `…/releases/download/v<清单的版本>/<文件名>`（跟清单的版本走，不用 latest，免得两次请求之间换了版本）。开关由关改开并保存时（`AgentController::bridgeModRequested()`）、开关开着时启动器启动后（`MainWindow::refreshBridgeModManifest()`），各在后台取一次清单；取不到就用盘上那份，不提示。解析不合格的整份不用，通过才写到 `<模组数据根>/index.json`（`QSaveFile`）。启动那一刻盘上没清单就当场取，那份不在盘上就当场下，清单加 jar 合计最多等 8 秒，等的时候底栏写「正在下载游戏内提问模组…」，取消启动就停下来。清单没拿到（没网、服务器不对、校验不过）算「下不动」，先用盘上同一个加载器的旧版；清单拿到了、里面没有这个键时才什么都不做、也不提示。
+
+**失败时给用户看什么**：`problem` 只取五句短原因之一（`BridgeModFetcher.cpp` 的 `reason*`：连接超时、服务器返回 `%1`、网络连接失败、文件校验未通过、无法写入磁盘），拼进「无法下载游戏内提问模组（%1），本次将照常启动游戏。」。Qt 的英文原文、错误码、HTTP 状态这些细节只写英文日志（`bridge mod: …`），不进提示、不进翻译；`BridgeMod::parseManifest()` / `placeJar()` / `saveManifest()` 的 `problem` 同样是日志用的英文细节。
+
+**首批支持的版本**：Fabric 26.2 / 1.21.1 / 1.20.1、NeoForge 1.21.1、Forge 1.20.1。别的加载器版本在清单里没有对应的那一份，就不带模组。
 
 **界面**（行为见 [HUD](HUD.md)「游戏里」一节）：
 - `src/controllers/GameWindowTracker`：每 100 毫秒看一次前台窗口，按进程号（沿父进程链）认回会话，给出游戏画面的逻辑坐标；不记窗口句柄，1.12.2 按 F11 重建窗口也跟得上。被全屏置顶的游戏盖住时用 `SetWindowPos(HWND_TOPMOST, … SWP_NOACTIVATE)` 重新抬上来。
 - `src/controllers/GameAskController`：把 `AgentController` 的 `hud*` 信号按回合归到某一次游戏。`gameTurnStarting` 只在 `sendFromGame()` 真要发出时发，之后的回答归这次游戏，直到这一轮收尾或启动器里另发一句；没有这个信号的回合不出卡片。只服务带上了模组的那一趟启动（`GameBridge::hasSession()`，不等模组连上）。
 - `src/agent/GameAskDeck`：这次游戏的几份答案怎么翻页、收起，纯状态，只在内存里，游戏结束就清。
+- `src/agent/AgentAnswerSteps`：把模型写的 Markdown 切成「结论 + 分步 + 来源」。结论与标题按纯文字画（界面直接画字、不走 Markdown 渲染），所以那里去掉行内记号：反引号、`**`、`*` 去掉只留字（数字两边的 `*` 不算记号，`3*3` 原样留着），Markdown 链接只留链接文字，括号里只有物品编号（`命名空间:路径`：命名空间小写字母开头、路径含小写字母；全角和半角括号都算）时连括号与它前面那段空白一起去掉，不在括号里的编号只去反引号；正文原样留着。`assets/agent/skills/in-game.md` 因此要求写物品名、不写编号，编号只写在 `[[recipe:…]]` 里。
 - `ui/GameAskOverlay`：小方与卡片，只画 `GameAskView`。
+- `ui/HudScale`：HUD 画多大。屏幕系数、玩家定的百分比、屏幕范围都在这里；设置页滑条与 Ctrl + 滚轮改同一个值，主窗口负责读盘存盘。我们的窗口不拿焦点，Ctrl 按没按着用 `GetAsyncKeyState` 问系统。
 - 物品图标由 `GameAskController::setIconLoader()` 注入，主窗口接的是 `ItemIcons`（`src/manage/ItemIcons.hpp`），按前台那个实例的 jar 后台画；没给到的物品写名称。
 - 同时开着几个游戏时，`GameBridge::activate()` 让 `game.*` 工具查刚提问的那一个。
 
-**参数与释放**：jar 释放到 `AppPaths::localDataRoot()` 下的 `companion-mod/`，按 Maven 目录摆：`<根>/wtfml/<文件名去掉 .jar>/<内容哈希前 8 位>/<文件名去掉 .jar>-<哈希>.jar`（已存在且大小一致就不重写）。Fabric 加 JVM 参数 `-Dfabric.addMods=<jar>`、Quilt 加 `-Dloader.addMods=<jar>`（排在主类之前，已有同名参数并成一条用 `;` 分隔）；Forge 1.20.1 与 NeoForge 1.21.1 在末尾加游戏参数 `--fml.mavenRoots <根> --fml.mods wtfml:<名>:<哈希>`（已有同名参数用逗号并进去）。路径含中文时照 authlib-injector 的 `-javaagent:` 现有做法：native 分隔符、整条一个参数，不加引号。释放失败只记日志，照常启动游戏，不弹窗。
+**参数与落点**：jar 落在 `AppPaths::localDataRoot()` 下的 `bridge-mod/`，按 Maven 目录摆：`<根>/wtfml/<制品>/<内容哈希前 8 位>/<制品>-<哈希>.jar`（`<制品>` 是不带模组版本的 `wtfml-bridge-<加载器>-<Minecraft 版本>`；已存在、大小一致**且内容哈希相同**才不重写，盘上那份内容变了的会重写；取旧版兜底时内容哈希前 8 位与那一层目录名对不上的也跳过）。Fabric 加 JVM 参数 `-Dfabric.addMods=<jar>`、Quilt 加 `-Dloader.addMods=<jar>`（排在主类之前，已有同名参数并成一条用 `;` 分隔）；Forge 1.20.1 与 NeoForge 1.21.1 在末尾加游戏参数 `--fml.mavenRoots <根> --fml.mods wtfml:<制品>:<哈希>`（已有同名参数用逗号并进去）。路径含中文时照 authlib-injector 的 `-javaagent:` 现有做法：native 分隔符、整条一个参数，不加引号。
 
-**纯原版不带模组**：没有加载器的实例没有对应的 jar，不带模组，也就没有 `/wtf` 与 `game.*` 取数。
+**纯原版不带模组**：没有加载器的实例没有对应的那一份，不带模组，也就没有 `/wtf` 与 `game.*` 取数。
 
 **通信只在本机回环**：启动器只监听 `127.0.0.1` 随机端口，每次启动发一条 32 字节十六进制令牌（环境变量 `WTFML_BRIDGE_PORT` / `WTFML_BRIDGE_TOKEN`，不进命令行），会话结束令牌作废并断开；模组主动来连，令牌不对就断开。
 
-**重开启动器之后**：启动器关掉时游戏还在跑的，重开之后由 `LauncherManager::adoptRecordedSessions()` 接回来（见 `docs/FEATURES.md`「重开启动器后接回游戏」）。那一局当初的环境变量表跟着会话账走：`startGame()` 收到的 `extraEnvironment` 用 `TokenStore::protect()`（DPAPI，当前 Windows 用户 + 这台机器）加密后存进 `SessionRecord.environment` 一栏（明文令牌不进账文件、日志与报错；加密失败就不存这一栏，游戏照常启动）。接回时 `LauncherManager` 把它解到会话上（`adoptedEnvironment()`），发 `adoptedSessionRestored`，`MainWindow::restoreGameAsk()` 调 `GameBridge::restoreSession()`：端口与现在听的一样就直接加一个已绑定的槽位，不一样且一个槽位都没有就关掉当前监听改听记录的那个端口（听不上就退回随机端口），已经别的槽位在用就不动现有的 —— 所以一次只监听一个端口，接回之后新启动的游戏也用这一个。恢复成功的会话走和启动时同一条路（`GameAskController::gameStarted()`），小方、步骤卡片、翻页与 `/wtf` 照常；开关关着（`AgentSettings::gameAskEnabled()`）时不恢复，恢复不了也不弹提示，只写一行不带令牌的日志。接回的那一局退出时走 `adoptedSessionFinished`，`MainWindow::onAdoptedSessionFinished()` 一样结束桥上的会话。
+**重开启动器之后**：启动器关掉时游戏还在跑的，重开之后由 `LauncherManager::adoptRecordedSessions()` 接回来（见 `docs/FEATURES.md`「重开启动器后接回游戏」）。那一局当初的环境变量表跟着会话账走：`startGame()` 收到的 `extraEnvironment` 用 `TokenStore::protect()`（DPAPI，当前 Windows 用户 + 这台机器）加密后存进 `SessionRecord.environment` 一栏（明文令牌不进账文件、日志与报错；加密失败就不存这一栏，游戏照常启动）。接回时 `LauncherManager` 把它解到会话上（`adoptedEnvironment()`），发 `adoptedSessionRestored`，`MainWindow::restoreGameAsk()` 调 `GameBridge::restoreSession()`：端口与现在听的一样就直接加一个已绑定的槽位，不一样且一个槽位都没有就关掉当前监听改听记录的那个端口（听不上就退回随机端口），已经别的槽位在用就不动现有的 —— 所以一次只监听一个端口，接回之后新启动的游戏也用这一个。恢复成功的会话走和启动时同一条路（`GameAskController::gameStarted()`），小方、步骤卡片、翻页与 `/wtf` 照常；开关关着（`AgentSettings::gameAskEnabled()`）时不恢复，恢复不了也不弹提示，只写一行不带令牌的日志。那一局上次用的对话也在账上（`agentConversation` 一栏，明文，缺了这一栏的旧账照读）：`MainWindow::restoreGameAsk()` 恢复成功之后把它交回 `AgentController::rememberGameSession()`，所以接着问落在同一条对话里；那条对话已经删了、归档了、打不开时照旧另起一条并把新 id 记回账上。接回的那一局退出时走 `adoptedSessionFinished`，`MainWindow::onAdoptedSessionFinished()` 一样结束桥上的会话，`GameSessionController::onAdoptedSessionFinished()` 另外按**当初的启动时刻**（随信号带过来，那时会话已经从会话表里摘掉）往「上一次启动」那本账上写这一趟的结局与时长：用户从运行面板停掉的按正常退出记，非 0 的退出码都算异常（`GameExitDiagnosis::isAbnormal()`，负数 -1 / -2 与 0xC0000005 这类 NTSTATUS 也算 —— 那正是 Minecraft 崩溃时会出现的退出码）。累计游玩时长仍不给接回来的会话计（那一段启动器不在场），运行面板那一行照旧写「已运行」。
 
 **多人游戏**：Forge 1.20.1 及更早会把模组名单报给服务器（Fabric、Quilt 与 NeoForge 不报），可在设置里关闭「游戏内提问」；关闭后启动器一条参数、一个环境变量都不加，也不下发 `game.*`。
 
@@ -851,7 +858,7 @@ JSON-RPC 2.0、stdio、换行分隔。`initialize`（提议 `2024-11-05`，以�
 
 工具清单由注册表动态生成：全部内置工具（含 `play.*` 与 `skill.load`）+ 执行控制器的 `workflow.requestBudget` / `workflow.reportBlocked` + `mcp__*`。其中两项按配置决定是否下发：
 - `command.diagnose`：仅在设置开启「允许诊断命令」时下发。
-- `game.*`（`game.context` / `game.items` / `game.recipes`）：仅在设置开启「游戏内提问」时下发（默认开）。
+- `game.*`（`game.context` / `game.items` / `game.recipes`）：仅在设置开启「游戏内提问」时下发（默认关）。
 
 调用因未配置而未下发的工具时，返回明确原因（未开启诊断命令或未配置联网搜索）。
 
@@ -992,7 +999,7 @@ pwsh tools/check-agent-release.ps1                             # 发布检查（
 - 修复病例库：默认关闭时空转、落盘与读回、同键合并计数、本地排序、结果更新、键与条数上限。
 - 端到端回归夹具：`AgentRescueRegressionTests` 与 `wtfml_agent_rescue_eval --self-check` 覆盖 CASE-1（旧崩溃报告 + 缺失 Forge 核心库/profile + `repair.verify` 失败摘要与 artifact + 空变更 `repair.core`）与 CASE-2（双源搜索、求解已装约束、CurseForge 安装、EMF 自动替换 ETF、重复安装幂等、`amendPlan` 省略上下文执行）。
 - `play.*` 与 HUD 跟随：7 个工具的 schema 与上限、`play.instances` 不带路径、`play.launch` 未知或正在安装的 id 回 `InstanceUnavailable`、`play.install` 参数校验/确认卡/完全访问自动执行与删除撤销、整合包版本缓存不出现在返回给模型的 JSON 里；装完自动启动（成功启动一次，失败与取消不启动，同一任务重复终态只启动一次）；HUD 跟随智能体页当前会话、不可用会话回退并提示「已新建对话。」、换会话清浮层、终态续接同一会话、离页或切换窗口不取消运行中的回合。
-- 游戏内提问（#204）：`GameBridge` 的握手/令牌/提问/动作/查询回包与超时（真回环连接）、答案切分（流式半截、围栏代码块、第一个 `###` 之前的合成表标记）、`game.*` 三个只读工具的 schema 与截断、配方合并成材料表与 `raw` 截断、取消后迟到的回包不再交给循环、启动时按「开关 + 模型接口 + 有对应 jar」挑模组与释放到 Maven 目录、fabric/quilt/forge/neoforge 的参数拼接与同名参数并入、真窗口里一次游戏一条对话并锁运行中的实例（正忙与没配接口时回原因、不发送）。
+- 游戏内提问（#204）：`GameBridge` 的握手/令牌/提问/动作/查询回包与超时（真回环连接）、答案切分（流式半截、围栏代码块、第一个 `###` 之前的合成表标记）、`game.*` 三个只读工具的 schema 与截断、配方合并成材料表与 `raw` 截断、取消后迟到的回包不再交给循环、WTFML Bridge 模组清单的解析（protocol、文件名与键对不上、带路径的名字、64 位哈希、大小边界、不是 JSON 都整份不用）与落盘、按清单在本机假服务器上取清单与下 jar（大小与哈希对不上不落盘、地址跳转照样取）、查盘命中就不联网、同大小但内容不对的落点重写、旧版兜底跳过写坏的那一份、`mods` 里自己装了一份的判定、开关默认关、失败只给五句短原因之一、fabric/quilt/forge/neoforge 的参数拼接与同名参数并入、真窗口里一次游戏一条对话并锁运行中的实例（正忙与没配接口时回原因、不发送）。
 - 操作报告工具：列表字段与 `kind` / `instanceId` / `limit` 过滤、非 UUID 的 `reportId` 与路径参数直接拒、合法但盘上没有的 id 回 `not_found`、本机绝对路径换成 `<path>`、超过 16 KB 的原因报告落 artifact、未完成项只回前 50 条并给总数、逐项确认档的批准与拒绝。
 - 归档只读检查：条目表与 `limit` / `offset` / `nextOffset` 分页、读出 `pack.mcmeta` 正文、二进制条目与高压缩比条目拒读、条目名带 `..` 或绝对路径拒读、实例外路径拒读、不是 zip 的文件说清原因、`fs.read` 撞上 zip 时指到归档工具、逐项确认档的批准。
 

@@ -10,6 +10,7 @@
  * - 一次游戏一份状态（`Session`）：几份答案、一行状态、对话框开没开，游戏结束就清。同时开几个游戏时画前台那一个的。
  * - 只有游戏里问的才出卡片：`AgentController::gameTurnStarting` 之后的 hud* 信号归那次游戏，
  *   直到这一轮收尾，或者启动器里另发了一句。
+ * - 玩家调了大小、屏幕变了：小方自己重摆，这里重摆点开的对话框并记下新位置。
  * - 游戏在前台时桌面上的 HUD 收成小方，游戏全部退出后放回去（`restoreHud`）。
  */
 
@@ -21,6 +22,7 @@
 #include "AgentViewTypes.hpp"
 #include "GameAskOverlay.hpp"
 
+#include <QCache>
 #include <QHash>
 #include <QJsonObject>
 #include <QObject>
@@ -41,6 +43,10 @@ public:
     /// 可以少给）。交回来之前那张合成表先不出，免得名字闪一下再换成图标；没给到的格子写物品名。
     using IconLoader = std::function<void(const QStringList &itemIds,
                                           std::function<void(const QHash<QString, QImage> &)> done)>;
+    /// 教程图片：按模型写出的 6 位编号取一张图（长边已缩到 1600）与来源网站。异步，每张一定回一次，
+    /// 失败时给空图。图片只放内存（`QCache`，按 KB 计，总量 64 MB），不落盘。
+    using PictureLoader =
+        std::function<void(const QString &id, std::function<void(const QImage &, const QString &site)> done)>;
 
     /// @param restoreHud 游戏全部退出后把桌面上的 HUD 放回去（用户现在用的界面不是 HUD 就什么都不做）。
     GameAskController(AgentController *agent, GameBridge *bridge, HudWindow *hud, LauncherSettings *settings,
@@ -48,6 +54,7 @@ public:
     ~GameAskController() override;
 
     void setIconLoader(IconLoader loader);
+    void setPictureLoader(PictureLoader loader);
     /// 现在在前台的那个游戏跑的是哪个实例（图标加载按它找 jar）；没有是空串。
     QString frontInstanceId() const;
 
@@ -92,6 +99,8 @@ private:
     void fetchRecipes(Session &session);
     void fetchIcons(const QStringList &itemIds);
     void dropIcons();
+    void fetchPictures(Session &session);
+    void dropPictures();
 
     void beginTurn(const QString &key);
     void onMessage(const AgentView::Message &message);
@@ -121,6 +130,18 @@ private:
     QSet<QString> m_iconsReady;  ///< 加载口已经答复过的（画不出来的也算）
     int m_iconSession = 0;
     int m_iconSerial = 0;        ///< 换了游戏或加载口就加一，迟到的那批作废
+
+    struct Picture {
+        QImage image;
+        QString site;
+    };
+    /// 每个编号取到哪一步：在途、失败、取到过。失败的与在途的不再重取；取到过但被挤出缓存的，
+    /// 只有当它正好是正在显示的那一步时才重取。
+    enum class PictureState { Loading, Failed, Loaded };
+    PictureLoader m_pictureLoader;
+    QCache<QString, Picture> m_pictures{64 * 1024};  ///< 按 KB 计：总量 64 MB
+    QHash<QString, PictureState> m_pictureStates;
+    int m_pictureSerial = 0;     ///< 游戏全部退出或换了加载口就加一，还在途的回来时丢掉
 
     // ---- 正在跑的这一轮（智能体一次只跑一轮） ----
     QString m_turn;              ///< 归哪次游戏；空 = 没有，或者是启动器里问的

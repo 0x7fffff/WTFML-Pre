@@ -296,7 +296,8 @@ void AgentSettings::setRepairCasesEnabled(bool enabled) {
 }
 
 bool AgentSettings::gameAskEnabled() {
-    return QSettings().value(gameAskKey(), true).toBool();
+    // 默认关：模组不再编进程序，玩家在设置页打开开关之后才按需下载（步 148）。
+    return QSettings().value(gameAskKey(), false).toBool();
 }
 
 void AgentSettings::setGameAskEnabled(bool enabled) {

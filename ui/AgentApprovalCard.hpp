@@ -47,6 +47,8 @@ public:
     QString approvalId() const { return m_approvalId; }
     /// 当前这张是不是 play 请求（「安装并启动」）。
     bool isPlayMode() const { return m_playMode; }
+    /// 尺寸和字号按 @p scale 换算（`HudScale`）：只有 HUD 会给 1 以外的值。按钮的内边距由外面那层浮层的样式表管。
+    void setScale(qreal scale);
 
 signals:
     void allowed(const QString &approvalId);
@@ -90,6 +92,7 @@ private:
     QWidget *m_playRows = nullptr;
     QWidget *m_steps = nullptr;
     QFormLayout *m_playForm = nullptr;
+    qreal m_scale = 1.0;
     bool m_playMode = false;
     bool m_previewExpanded = false;
     bool m_fittingPreview = false;

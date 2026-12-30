@@ -412,6 +412,11 @@ void ServerSettingsPageController::refresh() {
         {MainWindow::tr("服务端目录"), QDir::toNativeSeparators(entry.dirPath)}
     };
     if (!entry.launchJar.isEmpty()) facts.append({MainWindow::tr("启动 JAR"), entry.launchJar});
+    if (!entry.startScript.isEmpty()) {
+        facts.append({MainWindow::tr("启动脚本"), entry.startScript});
+    } else if (!entry.startScriptProblem.isEmpty()) {
+        facts.append({MainWindow::tr("启动脚本"), entry.startScriptProblem});
+    }
     page->setOverview(facts);
     refreshForm(properties);
     page->setRawText(raw);

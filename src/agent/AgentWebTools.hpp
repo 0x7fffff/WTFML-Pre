@@ -23,6 +23,8 @@
 #include <QString>
 #include <QUrl>
 
+class AgentWebPictures;
+
 class AgentWebTools : public QObject, public AgentToolEngine {
     Q_OBJECT
 
@@ -31,9 +33,11 @@ public:
     using HistoryProvider = std::function<QList<Agent::Message>()>;
 
     explicit AgentWebTools(AgentWebTransport *transport, ContextProvider provider = {},
-                           QObject *parent = nullptr);
+                           QObject *parent = nullptr, AgentWebPictures *pictures = nullptr);
 
     void setTransport(AgentWebTransport *transport);
+    /// 挑图与取 HTML；不接时 `web.fetch` 的 `images` 参数当作没写。
+    void setPictures(AgentWebPictures *pictures) { m_pictures = pictures; }
     /// 会话记录：判断网址是否出现过时现查。不接 = 一律当没出现过。
     void setHistoryProvider(HistoryProvider provider) { m_history = std::move(provider); }
     static QList<AgentToolSpec> specs();
@@ -75,6 +79,10 @@ private:
         QSet<int> answered;         ///< 有服务正常答过的搜索词，没查到也算
         QList<QList<AgentWebSearch::Hit>> hits;
         QMap<int, AgentWebSearch::Page> pages;
+        bool images = false;         ///< 这次调用要列出图片（未接挑图时恒为假）
+        int picturesPending = 0;     ///< 还没出结果（HTML + 试取）的网页数
+        bool textDone = false;       ///< 正文这一边已经结束
+        QMap<int, QStringList> pictures;  ///< 下标 → 给模型看的 `编号 | 说明`
     };
 
     AgentToolResult start(const Flight &flight);
@@ -82,12 +90,16 @@ private:
     void nextService(const QString &requestId);
     void onServiceReply(const QString &requestId, const QString &service, const QList<int> &batch,
                         const AgentHttpResponse &response);
-    void fetchDirect(const QString &requestId, int index, const QUrl &url, int redirects);
-    void onDirectResponse(const QString &requestId, int index, const QUrl &url, int redirects,
-                          const AgentHttpResponse &response);
+    void fetchDirect(const QString &requestId, int index, const QUrl &url);
+    /// 为这一页取 HTML、挑图、试取第一张；结果交给 pictureReady()。
+    void fetchPicture(const QString &requestId, int index);
+    void pictureReady(const QString &requestId, int index, const QStringList &ids);
     /// 直抓的一页有了结果（成功时 @p problem 为空）；全部到齐就收尾。
     void directDone(const QString &requestId, int index, const AgentWebSearch::Page &page,
                     const AgentToolResult &problem = {});
+    /// 正文这一边结束；等图片这一边也到齐才 finish。
+    void textSideDone(const QString &requestId);
+    void maybeFinish(const QString &requestId);
     void finish(const QString &requestId);
     AgentToolResult searchResult(const Flight &flight) const;
     AgentToolResult fetchResult(const Flight &flight) const;
@@ -96,6 +108,7 @@ private:
     bool coolingDown(const QString &service, bool search) const;
 
     AgentWebTransport *m_transport = nullptr;
+    AgentWebPictures *m_pictures = nullptr;
     ContextProvider m_provider;
     HistoryProvider m_history;
     AgentToolSink m_sink;

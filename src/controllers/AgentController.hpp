@@ -40,6 +40,7 @@
 #include "AgentViewTypes.hpp"
 
 #include <QHash>
+#include <QImage>
 #include <QJsonObject>
 #include <QObject>
 #include <QPair>
@@ -51,6 +52,7 @@
 #include <optional>
 
 class AgentMcpPage;
+class AgentWebPictures;
 class AgentLaunchHost;
 class AgentTestLaunchToolEngine;
 class AgentRepairToolEngine;
@@ -216,8 +218,25 @@ public:
     ///         此时不建会话、不发消息、不打开设置页。
     QString sendFromGame(const QString &gameSessionKey, const QString &instanceId,
                          const QString &text, const QJsonObject &context);
-    /// 游戏会话结束：忘掉「哪次游戏用哪条对话」的对应关系（对话本身留着）。
+    /// 游戏会话结束：忘掉「哪次游戏用哪条对话」的对应关系（对话本身留着）。会话账上那一栏不清 ——
+    /// 游戏结束时那条记录自己也跟着没了（见 LauncherManager 的会话账）。
     void forgetGameSession(const QString &gameSessionKey);
+    /// 接回来的一局（重开启动器后 `LauncherManager` 接回来的那份）：把当初用的那条对话 id 装回
+    /// 「这一局用哪条对话」的对应关系里（主窗口从会话账的 `agentConversation` 一栏读出来交给这里）。
+    /// 那条对话已经删了、归档了、打不开时不用在这里判：下一次 `sendFromGame()` 自己另起一条。
+    /// 这个 id 本来就是账上读出来的，所以这里不再发 `gameSessionMapped`。
+    void rememberGameSession(const QString &gameSessionKey, const QString &conversationId);
+    /// 这一局现在记着用哪条对话（验证工程读它）。没有对应关系时是空串。
+    QString gameConversationForTest(const QString &gameSessionKey) const {
+        return m_gameSessions.value(gameSessionKey);
+    }
+    /// 游戏卡片上的一张教程图片（#204）：编号是模型写出的 6 位十六进制，挑图时已登记。回调保证调一次，
+    /// 失败时给空图。走一条独立的网络传输：取消一轮提问会对联网工具那条调 `abortAll()`，不会把它掐掉。
+    void loadWebPicture(const QString &id,
+                        std::function<void(const QImage &image, const QString &site)> done);
+    /// 测试专用：卡片图片走的那条网络传输与联网工具那条（确认不是同一条，取消一轮提问不会掐掉取图）。
+    QtAgentWebTransport *pictureTransportForTest() const { return m_pictureTransport; }
+    QtAgentWebTransport *webTransportForTest() const { return m_webTransport; }
 
     // ---------- 装完之后（HUD 修复单 B） ----------
     /// 装完就启动那一段的结果写进对话（#1）：本地助手消息，落盘，下一轮随历史发给模型。
@@ -253,6 +272,14 @@ signals:
     /// 游戏里问的一句这就要发给模型了：从这一发起，后面的 hud* 信号都属于这次游戏
     /// （@p gameSessionKey），直到启动器里另发了一句。没能发出去的不发这个信号。
     void gameTurnStarting(const QString &gameSessionKey);
+    /// 这一局换了用的对话（`sendFromGame()` 新起一条时发）。主窗口据此把它记进会话账
+    /// （`LauncherManager::rememberAgentConversation()`），重开启动器后接着用同一条对话。
+    /// 一次游戏里可能换几次（那条对话不可用时另起一条），每次换都发。
+    /// NOTE: 从账上把 id 装回来的那条路（`rememberGameSession()`）**不发**这个信号 ——
+    /// 那只是把同一个值原样再写一遍盘。
+    void gameSessionMapped(const QString &gameSessionKey, const QString &conversationId);
+    /// 设置页把「游戏内提问」由关改开并保存了：主窗口当场在后台取一次模组清单（步 148）。
+    void bridgeModRequested();
 
 public slots:
     /// 切到别的选项卡时调用（#317 E6：不再打断进行中的回合）。
@@ -517,6 +544,9 @@ private:
     AgentMcpToolEngine *m_mcpTools = nullptr;
     QtAgentWebTransport *m_webTransport = nullptr;
     AgentWebTools *m_webTools = nullptr;
+    /// 游戏内卡片的教程图片（#204）：挑图、下载、解码；单独一条传输，和联网工具那条互不牵连。
+    AgentWebPictures *m_pictures = nullptr;
+    QtAgentWebTransport *m_pictureTransport = nullptr;
     AgentCommandTools *m_commandTools = nullptr;
     /// 「启动游戏」的 7 个工具（宿主由主窗口事后接上）。
     AgentPlayToolEngine *m_playTools = nullptr;

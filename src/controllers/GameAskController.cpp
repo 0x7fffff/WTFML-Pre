@@ -11,6 +11,7 @@
 #include "settings/LauncherSettings.hpp"
 
 #include "HudConversation.hpp"
+#include "HudScale.hpp"
 #include "HudWindow.hpp"
 
 #include <QCoreApplication>
@@ -114,6 +115,7 @@ GameAskController::GameAskController(AgentController *agent, GameBridge *bridge,
                 openDialog();
             }
             break;
+        case GameAskOverlay::Button::Picture:
         case GameAskOverlay::Button::None: break;
         }
     });
@@ -122,6 +124,17 @@ GameAskController::GameAskController(AgentController *agent, GameBridge *bridge,
     connect(m_hud, &HudWindow::gameDragFinished, this, [this] {
         m_overlay.setTileCenter(m_hud->brandRect().center());
         m_settings->setGameAskTile(m_overlay.tileRatio());
+    });
+
+    // 小方先收到（它在自己的构造里接的），这时位置和大小已经是新的。
+    connect(HudScale::watch(), &HudScale::Watch::gamePercentChanged, this, [this] {
+        if (!m_overlay.bounds().isEmpty()) m_settings->setGameAskTile(m_overlay.tileRatio());
+        const Session *session = front();
+        if (session != nullptr && session->dialog) placeDialog();
+    });
+    connect(HudScale::watch(), &HudScale::Watch::screensChanged, this, [this] {
+        const Session *session = front();
+        if (session != nullptr && session->dialog) placeDialog();
     });
 
     connect(m_agent, &AgentController::gameTurnStarting, this, &GameAskController::beginTurn);
@@ -153,7 +166,7 @@ GameAskController::GameAskController(AgentController *agent, GameBridge *bridge,
     // 连上、断开、改键：键名和对话框里那句「按哪个键」跟着变。
     const auto bridgeChanged = [this] {
         const Session *session = front();
-        if (session != nullptr && session->dialog) m_hud->enterGame(m_overlay.bounds(), askKey(*session));
+        if (session != nullptr && session->dialog) m_hud->enterGame(m_overlay.bounds(), askKey(*session), m_overlay.scale());
         refresh();
     };
     connect(m_bridge, &GameBridge::keysChanged, this, bridgeChanged);
@@ -198,6 +211,9 @@ void GameAskController::gameEnded(int sessionId) {
     if (m_turn == m_sessions.value(sessionId).key) m_turn.clear();
     if (m_front == sessionId || (m_hud->inGame() && m_sessions.value(sessionId).dialog)) leaveDialog();
     m_sessions.remove(sessionId);
+    // 最后一个游戏退出：图片只属于这一次游戏，连编号状态一起清掉；那时还在途的图回来时
+    // 按 m_pictureSerial 直接丢掉，不进缓存也不刷新。
+    if (m_sessions.isEmpty()) dropPictures();
     GameWindowTracker::Sessions processes;
     for (const Session &s : std::as_const(m_sessions)) processes.insert(s.processId, s.id);
     m_tracker.setSessions(processes);
@@ -413,6 +429,12 @@ GameAskView GameAskController::viewOf(const Session &session) const {
         const GameAskRecipe recipe = pickRecipe(session.recipes.value(id), step.title + QLatin1Char('\n') + step.body);
         if (!recipe.cells.isEmpty()) view.recipes.append(recipe);
     }
+    if (!step.imageId.isEmpty()) {
+        if (const Picture *picture = m_pictures.object(step.imageId)) {
+            view.picture = picture->image;
+            view.pictureSite = picture->site;
+        }
+    }
     if (!session.problem.isEmpty()) {
         view.note = session.problem;
         view.noteWarns = true;
@@ -436,6 +458,7 @@ void GameAskController::refresh() {
     Session *session = front();
     if (session == nullptr || session->dialog) return;
     fetchRecipes(*session);
+    fetchPictures(*session);
     GameAskView view = viewOf(*session);
     if (m_icons) {
         fetchIcons(view.itemIds());
@@ -452,6 +475,52 @@ void GameAskController::refresh() {
 void GameAskController::setIconLoader(IconLoader loader) {
     m_icons = std::move(loader);
     dropIcons();
+}
+
+void GameAskController::setPictureLoader(PictureLoader loader) {
+    m_pictureLoader = std::move(loader);
+    dropPictures();
+    refresh();
+}
+
+void GameAskController::dropPictures() {
+    m_pictures.clear();
+    m_pictureStates.clear();
+    ++m_pictureSerial;
+}
+
+void GameAskController::fetchPictures(Session &session) {
+    if (!m_pictureLoader) return;
+    const GameAskDeck &deck = session.deck;
+    // 正在显示的那一步：被挤出缓存的图只有它才立刻重取，别的不来回重下。
+    QString shown;
+    if (deck.ready() && !deck.collapsed()) shown = deck.current().imageId;
+    for (const QString &id : deck.imageIds()) {
+        const auto state = m_pictureStates.constFind(id);
+        if (state != m_pictureStates.constEnd()) {
+            if (state.value() != PictureState::Loaded) continue;  // 在途或失败的不重取
+            if (m_pictures.contains(id)) continue;
+            if (id != shown) continue;  // 取到过、已被挤出：等翻到那一步再说
+        }
+        m_pictureStates.insert(id, PictureState::Loading);
+        m_pictureLoader(id, [self = QPointer<GameAskController>(this), serial = m_pictureSerial,
+                             id](const QImage &image, const QString &site) {
+            if (self.isNull() || self->m_pictureSerial != serial) return;
+            if (image.isNull()) {
+                self->m_pictureStates.insert(id, PictureState::Failed);
+                return;
+            }
+            self->m_pictureStates.insert(id, PictureState::Loaded);
+            auto *picture = new Picture{image, site};
+            const int cost = std::max(1, int(picture->image.sizeInBytes() / 1024));
+            if (!self->m_pictures.insert(id, picture, cost)) {
+                // 单张就超过总量：QCache 不收，也不再重取。
+                self->m_pictureStates.insert(id, PictureState::Failed);
+                return;
+            }
+            self->refresh();
+        });
+    }
 }
 
 void GameAskController::dropIcons() {
@@ -512,14 +581,14 @@ QString GameAskController::askKey(const Session &session) const {
 
 void GameAskController::placeDialog() {
     const QRect game = m_overlay.bounds();
-    m_hud->enterGame(game, askKey(*front()));
-    // 胶囊左端的 W 落在小方原来的位置；右边放不下就往里收。
-    const QPoint tile = m_overlay.tileRect().center();
-    const QRect room = game.adjusted(8, 8, -8, -8);
+    m_hud->enterGame(game, askKey(*front()), m_overlay.scale());
+    // 胶囊左端的 W 落在小方原来的位置；小方那块屏幕放不下就往里收。
+    const QRect tile = m_overlay.tileRect();
+    const QSize size = m_hud->size();
     const int markAt = m_hud->brandRect().center().x() - m_hud->geometry().left();
-    const int x = std::max(room.left(), std::min(tile.x() - markAt, room.right() - HudWindow::kWidth));
-    const int y = std::clamp(tile.y() - HudWindow::kHeight / 2, room.top(), std::max(room.top(), room.bottom() - HudWindow::kHeight));
-    m_hud->setAnchor(QPoint(x + HudWindow::kWidth / 2, y + HudWindow::kHeight));
+    const QRect box = HudScale::keepInside(QRect(tile.center() - QPoint(markAt, size.height() / 2), size),
+                                           HudScale::roomFor(tile, game).adjusted(8, 8, -8, -8));
+    m_hud->setAnchor(QPoint(box.left() + size.width() / 2, box.top() + size.height()));
 }
 
 void GameAskController::openDialog() {

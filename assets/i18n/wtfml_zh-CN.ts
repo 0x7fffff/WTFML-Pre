@@ -6810,7 +6810,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>启动游戏时附带辅助模组，在游戏中输入 /wtf 或按「`」键提问。按键可在游戏的「按键绑定」中修改。</source>
+            <source>启动游戏时自动下载并附带 WTFML Bridge 模组，在游戏中输入 /wtf 或按「`」键提问。按键可在游戏的「按键绑定」中修改。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -6995,6 +6995,14 @@
         </message>
         <message>
             <source>「自动」会向接口确认该模型是否支持图片（依据模型列表中的声明，或发送一张小图检测一次）；也可以在此直接指定。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>游戏内 HUD 大小</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>在游戏中将鼠标移到 HUD 上，按住 Ctrl 滚动滚轮也可调节。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -7936,6 +7944,10 @@
         </message>
         <message>
             <source>由本机直接访问网页。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>网址将发送至 %1，并由本机直接访问以获取图片。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -11482,6 +11494,29 @@
         </message>
     </context>
     <context>
+        <name>BridgeMod</name>
+        <message>
+            <source>连接超时</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务器返回 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>网络连接失败</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>文件校验未通过</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法写入磁盘</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>ChromeDialog</name>
         <message>
             <source>最小化</source>
@@ -11497,37 +11532,6 @@
         </message>
         <message>
             <source>还原</source>
-            <translation type="unfinished"></translation>
-        </message>
-    </context>
-    <context>
-        <name>CompanionMod</name>
-        <message>
-            <source>没有要释放的模组 jar。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法读取模组 jar：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>模组 jar 是空的。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>模组文件名不是 .jar：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法创建模组目录：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法写入模组 jar：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>写入模组 jar 失败：%1</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -13212,6 +13216,10 @@
     </context>
     <context>
         <name>GameAskOverlay</name>
+        <message>
+            <source>图片来源：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>来源：%1</source>
             <translation type="unfinished"></translation>
@@ -20273,6 +20281,14 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>正在下载游戏内提问模组…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法下载游戏内提问模组（%1），本次将照常启动游戏。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>已开始启动游戏，正在执行 JVM 参数...</source>
             <translation type="unfinished"></translation>
         </message>
@@ -20425,10 +20441,6 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>准备 Java 时账号已切换</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法释放游戏内提问模组（%1），将照常启动游戏。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -21168,6 +21180,10 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>正在处理服务端文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启动脚本</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -22383,6 +22399,10 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>无法启动此服务端</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>按启动脚本 %1 使用 Java：%2</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -39267,6 +39287,38 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>无法读取，或体积超过 %1 个字符</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本引用的入口文件不存在：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1（%2）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>根目录有多个可识别的启动脚本（%1），请只保留一个。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启动脚本未识别：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启动参数取自 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>缺少 Forge / NeoForge 的参数文件，无法生成启动命令。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>没有安装记录，启动参数按目录中的参数文件生成。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>无法保存 %1：%2</source>
             <translation type="unfinished"></translation>
         </message>
@@ -39727,6 +39779,133 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>启动后在 Windows 命令行窗口查看输出、输入命令和停止服务端。</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>ServerStartScript</name>
+        <message>
+            <source>脚本行尾的 ^ 后面没有内容。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里有控制字符，无法按原样还原这条命令。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本使用了管道、重定向或延迟展开，无法确定这条命令的参数。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本启用了延迟展开（!变量!），无法按原样还原这条命令。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的双引号没有成对出现。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的这条命令参数过多，无法识别。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的这条命令含有无法识别的参数。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的 % 没有成对出现。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本使用了不支持的变量写法：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本引用了未定义的变量 %1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启动脚本过大（超过 %1 个字符），未读取。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启动脚本行数过多（超过 %1 行），未读取。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里有标签行，无法确定它会跳到哪里。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本会切换工作目录（%1），无法按原样启动。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本用了 set /a 或 set /p，无法确定变量的值。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的变量名不合法：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里变量 %1 的值含有无法按原样还原的写法。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里有无法识别的命令：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里有 %1 条 java 命令，无法确定启动哪一条。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里没有 java 命令。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的 java 路径不在服务端目录内：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的 @ 后面没有参数文件名。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本引用的参数文件不在服务端目录内：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本引用的参数文件无法读取：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的 -jar 后面没有入口文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的入口文件不在服务端目录内：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本用了不支持的启动选项：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的 %1 后面没有参数。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的类路径不在服务端目录内：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的主类名不合法：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的 java 命令没有启动入口。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

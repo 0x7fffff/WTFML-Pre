@@ -7,6 +7,8 @@
  * - 前面的答案都留着：第 1 步再往前是上一份答案离开时的那一步，最后一步再往后是下一份答案；
  * - 最早那份的第 1 步再往前、最新那份写完后的最后一步再往后，收成一行（`collapsed()`）；收着时按任一方向原地打开；
  * - 新答案的第 1 步一写完就翻过去，不管正停在哪一份。
+ *
+ * `imageIds()` 给当前这份答案所有步骤的图片编号：只要答案里写出了编号，调用方就去下，不等翻到那一步。
  */
 
 #pragma once
@@ -37,6 +39,8 @@ public:
     bool growing() const { return !at().finished; }
     bool atLast() const { return index() >= count() - 1; }
     AgentAnswerStep current() const { return at().content.steps.value(index()); }
+    /// 当前这份答案里所有步骤的图片编号（按步骤顺序去重，没有是空表）。
+    QStringList imageIds() const;
     /// 结论：只在第 1 步上方出；答案没有分步时它和正文是同一句，不重复给。
     QString summary() const;
     /// 来源：只在最后一步下面出。
