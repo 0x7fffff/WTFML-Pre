@@ -301,7 +301,9 @@ void ToolboxController::setupTool(ToolboxPage::Tool tool) {
         }
         QList<ToolboxPage::AnvilItemChoice> itemTypes;
         for (const auto &type : Anvil::itemTypes()) {
-            itemTypes.append({type.id, type.name, type.supportedEnchantments});
+            if (!type.needsMaterial) {
+                itemTypes.append({type.id, type.name, type.supportedEnchantments, type.canCombineItems});
+            }
         }
         m_page->setEnchantmentChoices(enchantments, itemTypes);
         break;
@@ -590,6 +592,7 @@ void ToolboxController::runAnvilPlan() {
     const auto materials = m_page->anvilMaterials();
     Anvil::Goal goal;
     goal.minimumLevels = m_page->anvilGoal();
+    goal.maximizeSelected = true;
     goal.objective = m_page->anvilMinimizeOperations() ? Anvil::Objective::Operations : Anvil::Objective::Levels;
     goal.rename = m_page->anvilRename();
     const auto showError = [this](const QString &message) {
@@ -628,11 +631,21 @@ void ToolboxController::runAnvilPlan() {
     m_page->setAnvilViews({});
     m_page->setAnvilPlanning(true);
     auto *watcher = new QFutureWatcher<Anvil::Routes>(this);
-    connect(watcher, &QFutureWatcher<Anvil::Routes>::finished, this, [this, watcher, units, page = QPointer(m_page)]() {
+    connect(watcher, &QFutureWatcher<Anvil::Routes>::finished, this, [this, watcher, units, goal, page = QPointer(m_page)]() {
         const Anvil::Routes routes = watcher->result();
         watcher->deleteLater();
         if (!page) return;
         QList<ToolboxPage::AnvilView> views;
+        const auto noteExtraEnchantments = [&goal](ToolboxPage::AnvilView &view, const Anvil::Plan &plan) {
+            if (!plan.ok || goal.minimumLevels.isEmpty()) return;
+            QStringList extras;
+            for (auto it = plan.finalEnchantments.cbegin(); it != plan.finalEnchantments.cend(); ++it) {
+                if (!goal.minimumLevels.contains(it.key())) extras.append(enchantmentText(it.key(), it.value()));
+            }
+            if (!extras.isEmpty()) {
+                view.notes.prepend(tr("此方案的成品还会带有未勾选的附魔：%1。").arg(extras.join(tr("、"))));
+            }
+        };
         if (routes.grindstone.ok) {
             auto resetUnits = units;
             auto &base = resetUnits[routes.baseIndex];
@@ -648,9 +661,12 @@ void ToolboxController::runAnvilPlan() {
                                    ? tr("先用砂轮处理物品 %1，保留诅咒。").arg(routes.baseIndex + 1)
                                    : tr("先用砂轮处理物品 %1，移除 %2，保留诅咒。")
                                          .arg(routes.baseIndex + 1).arg(removed.join(tr("、"))));
+            noteExtraEnchantments(view, routes.grindstone);
             views.append(view);
         }
-        views.append(describeAnvilPlan(routes.direct, units, tr("仅使用铁砧")));
+        auto directView = describeAnvilPlan(routes.direct, units, tr("仅使用铁砧"));
+        noteExtraEnchantments(directView, routes.direct);
+        views.append(directView);
         page->setAnvilPlanning(false);
         page->setAnvilViews(views);
         if (m_host.log) {
