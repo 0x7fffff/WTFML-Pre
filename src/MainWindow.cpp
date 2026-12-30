@@ -35,6 +35,9 @@
 #include "controllers/ResourceInstallController.hpp"
 #include "manage/UpdatePolicy.hpp"
 #include "launcher/LaunchScriptExport.hpp"
+#include "launcher/CompanionModFetcher.hpp"
+#include "agent/AgentSettings.hpp"
+#include "net/HttpClient.hpp"
 #include "util/SecretRedactor.hpp"
 #include "util/LaunchScriptCredentials.hpp"
 #include "manage/BackupFiles.hpp"
@@ -336,6 +339,10 @@ MainWindow::MainWindow(QWidget *parent)
     // 没有页面时控制器不建 —— 但产品里 MainWindowUI 总是会建第五页。
     if (m_ui->getAgentPage() != nullptr) {
         m_agentController = new AgentController(m_ui->getAgentPage(), m_ui->overlay(), this);
+        // 游戏内提问的模组按需下载（步 148）：设置页把开关由关改开并保存时当场取一次清单；
+        // 启动后那一次在构造末尾（见 `refreshCompanionModManifest()` 的调用点）。
+        connect(m_agentController, &AgentController::companionModRequested, this,
+                &MainWindow::refreshCompanionModManifest);
         // Stage 2：启动器工具（诊断/设置/模组/备份/升级检查）走这一层；智能体核心只认
         // `AgentLauncherHost` 那张纯虚表，不认识 VersionManager / MainWindow。
         m_agentLauncherHost = std::make_unique<AgentLauncherHostImpl>(this);
@@ -1258,6 +1265,9 @@ MainWindow::MainWindow(QWidget *parent)
     // 主页那一行到这一步才决定：盘上关着就什么都不发；开着先显示缓存 / 池 / 兜底，
     // 网络回来再替换（不阻塞首帧）。
     m_dailyQuote->refresh();
+    // 游戏内提问（#204，步 148）：开关开着就在后台取一次模组清单（取不到用盘上那份，不提示）。
+    // 放在这里：设置已经读进内存（`applySettingsToUi()` 在上面），窗口也还没忙起来。
+    refreshCompanionModManifest();
     // 上次用的是个**离线账号**：把名字接回 AuthManager。**必须在下面 updateBottomBar()
     // 之前** —— AuthManager 构造函数只读活动槽，而离线账号在盘上**没有凭据**，它读出来的
     // 是占位的 "Player"：不接回来的话底栏和 --username 里是个假名字。
@@ -1515,6 +1525,29 @@ void MainWindow::showStartNotice(const QString &text) {
         m_startNotice->setObjectName(QStringLiteral("startNoticeToast"));
     }
     m_startNotice->ping(text);
+}
+
+void MainWindow::refreshCompanionModManifest() {
+    // 游戏内提问（#204，步 148）：模组不再编进程序，按需从 GitHub Release 下。清单的用处只有
+    // 启动那一刻（见 LaunchController），平时取一次是为了让"开关关着→打开→下次启动"之间不用
+    // 现等；取不到就用盘上那份，这里一句话都不给用户。
+    if (!AgentSettings::gameAskEnabled()) return;
+    if (m_companionFetch == nullptr) {
+        auto *downloads = m_versionManager != nullptr ? m_versionManager->downloads() : nullptr;
+        if (downloads == nullptr || downloads->networkAccess() == nullptr) return;
+        m_companionFetch = new CompanionMod::Fetcher(downloads->networkAccess(), this);
+    }
+    // 后台取，不赶时间：跟启动器别的元数据请求同一个超时。
+    m_companionFetch->fetchManifest(
+        HttpClient::kDefaultTimeoutMs,
+        [](const CompanionMod::Manifest &manifest, const QString &problem) {
+            if (!problem.isEmpty()) {
+                qInfo() << "Companion mod manifest refresh failed:" << problem;
+                return;
+            }
+            qInfo() << "Companion mod manifest ready: version" << manifest.version << "entries"
+                    << manifest.files.size();
+        });
 }
 
 // ---------- 实例树 / 已安装版本 / «启动» 那一行 ----------

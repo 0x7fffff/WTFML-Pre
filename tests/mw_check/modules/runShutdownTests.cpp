@@ -518,6 +518,8 @@ void runShutdownTests() {
     // 这一段验：账上没有明文、接回之后按原端口原令牌握得上手、界面认得这一局、开关关着时不恢复，
     // 以及没有那一栏的旧账照样接得回来。
     {
+        // 「游戏内提问」默认关（步 148 起）：这一节验的是开关开着的那条路，先打开，结尾关回去。
+        AgentSettings::setGameAskEnabled(true);
         // 先找一孔空端口当"当初那个桥端口"。
         quint16 recordedPort = 0;
         {
@@ -699,6 +701,8 @@ void runShutdownTests() {
         // 账上那一条留给下一扇窗自己去清（进程已经没了，接回时当场作废）；这里把账删掉，
         // 后面的小节不会看见它。
         QFile::remove(AppPaths::gameSessionRecordsPath());
+        // 开关关回默认那一档（这一节开头打开过）。
+        AgentSettings::setGameAskEnabled(false);
     }
 
     // ---------- ⑧ 会话账记着这一局的对话；接回来的那一局退出后「上一次启动」记一笔结局 ----------
@@ -710,6 +714,9 @@ void runShutdownTests() {
     //     那条一直写着"还在玩"（主页那张卡就此一直写「游玩中」）—— 退出时按**当初的启动时刻**
     //     把结局与时长补上；用户从运行面板停掉的按正常退出记（退出码照实记，不编）。
     {
+        // 「游戏内提问」默认关（步 148 起）：接回那一局要开关开着才走 `restoreGameAsk()`，
+        // 这一节先打开，结尾关回去。
+        AgentSettings::setGameAskEnabled(true);
         quint16 recordedPort = 0;
         {
             QTcpServer probe;
@@ -926,6 +933,8 @@ void runShutdownTests() {
             }
             LaunchHistory::save(LaunchHistory::historyPath(), kept);
         }
+        // 开关关回默认那一档（这一节开头打开过）。
+        AgentSettings::setGameAskEnabled(false);
     }
 
     // ---------- ⑩ 启动器关着的时候退出的那一局：账上不再一直写「游玩中」（B5）----------

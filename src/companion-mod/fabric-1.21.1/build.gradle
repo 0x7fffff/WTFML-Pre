@@ -1,9 +1,0 @@
-plugins { id 'net.fabricmc.fabric-loom-remap' }
-companion(project, [minecraft: '1.21.1', java: 21, jei: '19.76.1.484', versionMixin: 'KeyMappingMixin',
-		code: ['core', 'game', 'mc-1.x', 'mc-1.21.1', 'fabric', 'fabric-1.x'], resources: ['fabric-res', 'lang']])
-dependencies {
-	minecraft 'com.mojang:minecraft:1.21.1'
-	mappings loom.officialMojangMappings()
-	modImplementation 'net.fabricmc:fabric-loader:0.20.1'
-}
-testFabric(project, '1.21.1', tasks.named('remapJar'))

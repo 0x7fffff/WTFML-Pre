@@ -463,7 +463,11 @@ void AgentController::onSettingsSave() {
     if (searxng) AgentSettings::setWebSearchEndpoint(page->webSearchEndpoint());
     AgentSettings::setDiagnoseCommandsEnabled(page->diagnoseCommands());
     AgentSettings::setRepairCasesEnabled(page->repairCases());
+    // 游戏内提问（#204，步 148）：模组按需下载，开关由关改开并保存时当场取一次清单 ——
+    // 这样下次点启动时盘上已经有清单，不用在启动那一趟现等。旧值是关、新值也是关时不取。
+    const bool gameAskBefore = AgentSettings::gameAskEnabled();
     AgentSettings::setGameAskEnabled(page->gameAsk());
+    if (page->gameAsk() && !gameAskBefore) emit companionModRequested();
     if (m_toolEngine != nullptr) m_toolEngine->setStrictEgress(page->strictEgress());
     if (m_launcherTools != nullptr) m_launcherTools->setStrictEgress(page->strictEgress());
     if (m_compositeEngine != nullptr) m_compositeEngine->setStrictEgress(page->strictEgress());

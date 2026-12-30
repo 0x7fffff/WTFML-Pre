@@ -1,5 +1,0 @@
-plugins { id 'net.neoforged.moddev' }
-companion(project, [minecraft: '1.21.1', java: 21, jei: '19.76.1.484',
-		code: ['core', 'game', 'mc-1.x', 'mc-1.21.1'], resources: ['lang']])
-neoForge { enable { version = '21.1.269'; disableRecompilation = true } }
-testForge(project, '1.21.1', neoForge)
