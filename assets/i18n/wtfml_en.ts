@@ -18557,23 +18557,39 @@ Use a different instance name to keep the existing progress. To resume that impo
         </message>
         <message>
             <source>额外 JVM 参数</source>
-            <translation>Extra JVM arguments</translation>
+            <translation>JVM override</translation>
         </message>
         <message>
             <source>替代全局参数，以空格分隔。</source>
             <translation>Replaces global arguments, separated by spaces.</translation>
         </message>
         <message>
-            <source>追加参数</source>
-            <translation>Append arguments</translation>
+            <source>追加 JVM 参数</source>
+            <translation>Add JVM args</translation>
+        </message>
+        <message>
+            <source>追加游戏参数</source>
+            <translation>Game args</translation>
+        </message>
+        <message>
+            <source>第 %1 行由启动器管理。请移除该行，原有设置仍生效。</source>
+            <translation>The launcher manages the option on line %1. Remove this line to save. Your previous settings still apply.</translation>
+        </message>
+        <message>
+            <source>第 %1 行格式有误。每行写 --选项 或 --选项 值，原有设置仍生效。</source>
+            <translation>Invalid format on line %1. Enter --option or --option value on each line. Your previous settings still apply.</translation>
+        </message>
+        <message>
+            <source>每行写 --选项 或 --选项 值，值可含空格。离开输入框或按 Ctrl+Enter 保存，清空可恢复默认。</source>
+            <translation>Use --option or --option value on each line. Values can contain spaces. Leave this field or press Ctrl+Enter to save. Clear it to restore defaults.</translation>
         </message>
         <message>
             <source>版本提醒</source>
-            <translation>Version warning</translation>
+            <translation>Java check</translation>
         </message>
         <message>
             <source>Java 版本与版本要求不符时提醒</source>
-            <translation>Warn when Java doesn't match version requirements</translation>
+            <translation>Warn on a Java version mismatch</translation>
         </message>
         <message>
             <source>关闭后使用指定 Java，不再提示版本不符。</source>
@@ -18883,7 +18899,7 @@ In-place upgrade keeps all user files.</translation>
         </message>
         <message>
             <source>启动包装器</source>
-            <translation>Launch wrapper</translation>
+            <translation>Wrapper</translation>
         </message>
         <message>
             <source>在 Java 命令前插入，留空表示不包装。</source>

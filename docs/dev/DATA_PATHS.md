@@ -43,7 +43,7 @@
 
 | 路径 | 内容 |
 | --- | --- |
-| `versions/<id>/wtfml.meta` | 实例显示名、稳定 id、加载器信息、按实例的 Java/内存/窗口设置、自定义图标标记与跳过 Java 提醒开关 |
+| `versions/<id>/wtfml.meta` | 实例显示名、稳定 id、加载器信息、按实例的 Java/内存/窗口设置、追加 JVM 参数（`jvmArgs`）和游戏参数（`gameArgs`）、自定义图标标记与跳过 Java 提醒开关 |
 | `versions/<id>/icon.png` | 用户给实例挑的本地图标 |
 | `versions/<id>/wtfml.cover.png` | 整合包封面缓存 |
 | `versions/<id>/wtfml.importing` | 正在安装/导入的标记（含来源类型与清单指纹） |
@@ -56,7 +56,7 @@
 | `versions/<id>/wtfml.update-changes.json` | 实例升级核心/模组变更明细（保留最近 20 趟） |
 | `versions/<id>/wtfml.upgrade-history.json` | 该实例的升级历史 |
 | `versions/<id>/.wtfml/pack-source/` | MultiMC/Prism 导入时保留的 `mmc-pack.json`、`patches/`、`instance.cfg` 等原包信息 |
-| `versions/<id>/.wtfml-natives-ok` | natives 解压完成标记 |
+| `versions/<id>/natives/.wtfml-natives-ok` | natives 解压完成标记 |
 | `versions/<id>/*.wtfml.lock` | 资源包顺序等配置文件的短暂互斥锁 |
 
 `versions/.wtfml-staging/<uuid>/` 是复制实例时的同卷暂存目录，成功后改名为正式实例。

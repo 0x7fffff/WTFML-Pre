@@ -538,7 +538,8 @@ void FoldMotion::setOpen(bool open, bool animate) {
     m_open = open;
     m_anim->stop();
     m_anim->disconnect(this);
-    const QPointer<QScrollArea> scroll = open && animate ? enclosingScrollArea(m_body) : nullptr;
+    const QPointer<QScrollArea> scroll =
+        open && animate && m_autoScroll ? enclosingScrollArea(m_body) : nullptr;
     const auto settle = [this, open, animate, scroll] {
         m_body->setMaximumHeight(QWIDGETSIZE_MAX);
         m_body->setVisible(open);
