@@ -8718,6 +8718,46 @@ Start a new chat for each separate problem.</translation>
             <translation>Breach</translation>
         </message>
         <message>
+            <source>木制</source>
+            <translation>Wooden</translation>
+        </message>
+        <message>
+            <source>石制</source>
+            <translation>Stone</translation>
+        </message>
+        <message>
+            <source>皮革</source>
+            <translation>Leather</translation>
+        </message>
+        <message>
+            <source>锁链</source>
+            <translation>Chainmail</translation>
+        </message>
+        <message>
+            <source>铜制</source>
+            <translation>Copper</translation>
+        </message>
+        <message>
+            <source>铁制</source>
+            <translation>Iron</translation>
+        </message>
+        <message>
+            <source>金制</source>
+            <translation>Golden</translation>
+        </message>
+        <message>
+            <source>钻石</source>
+            <translation>Diamond</translation>
+        </message>
+        <message>
+            <source>下界合金</source>
+            <translation>Netherite</translation>
+        </message>
+        <message>
+            <source>%1%2</source>
+            <translation>%1 %2</translation>
+        </message>
+        <message>
             <source>尚未添加任何物品，请先添加。</source>
             <translation>No items added. Add an item first.</translation>
         </message>
@@ -8732,6 +8772,10 @@ Start a new chat for each separate problem.</translation>
         <message>
             <source>以下附魔不在表内，无法计算：%1。</source>
             <translation>Unsupported enchantments: %1.</translation>
+        </message>
+        <message>
+            <source>材料物品必须与基底同种同材质。</source>
+            <translation>Equipment materials must match the base item and material.</translation>
         </message>
         <message>
             <source>无法生成合并方案。请检查附魔是否互斥。</source>
@@ -42107,6 +42151,10 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Rename the base separately before combining for %1 levels.</translation>
         </message>
         <message>
+            <source>此方案的成品还会带有未勾选的附魔：%1。</source>
+            <translation>The result also has unselected enchantments: %1.</translation>
+        </message>
+        <message>
             <source>仅使用铁砧</source>
             <translation>Anvil only</translation>
         </message>
@@ -42486,20 +42534,8 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Switch tool</translation>
         </message>
         <message>
-            <source>第一件物品作为主物品。合并两件物品时须同种同材质，按满耐久计算。</source>
-            <translation>The first item is the base. Combine identical item types and materials. Costs assume full durability.</translation>
-        </message>
-        <message>
-            <source>选择成品至少要达到的附魔和等级。铁砧会跳过不适用于主物品的附魔。</source>
-            <translation>Choose the minimum enchantment levels for the result. The anvil skips enchantments that cannot be applied.</translation>
-        </message>
-        <message>
             <source>计算</source>
             <translation>Calculate</translation>
-        </message>
-        <message>
-            <source>物品 %1（主物品）</source>
-            <translation>Item %1 (base)</translation>
         </message>
         <message>
             <source>需 1.16 起。</source>
@@ -42704,8 +42740,32 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Back to Toolbox</translation>
         </message>
         <message>
+            <source>基底</source>
+            <translation>Base item</translation>
+        </message>
+        <message>
+            <source>物品材料须与基底同种同材质，按满耐久计算。</source>
+            <translation>Equipment materials must match the base item and material. Costs assume full durability.</translation>
+        </message>
+        <message>
+            <source>勾选成品需要的附魔，计算时会尽量合到材料能达到的最高等级。</source>
+            <translation>Select the enchantments you want on the result. The planner aims for the highest levels you can reach with your materials.</translation>
+        </message>
+        <message>
+            <source>全选</source>
+            <translation>Select all</translation>
+        </message>
+        <message>
             <source>同时重命名</source>
             <translation>Include rename</translation>
+        </message>
+        <message>
+            <source>选择基底</source>
+            <translation>Select a base item</translation>
+        </message>
+        <message>
+            <source>附魔书</source>
+            <translation>Enchanted Book</translation>
         </message>
         <message>
             <source>编辑预览</source>
@@ -42931,10 +42991,6 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>目标附魔</source>
             <translation>Target enchantments</translation>
-        </message>
-        <message>
-            <source>添加目标附魔</source>
-            <translation>Add target enchantment</translation>
         </message>
         <message>
             <source>优化目标</source>
