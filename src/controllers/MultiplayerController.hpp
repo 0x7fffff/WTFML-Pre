@@ -46,6 +46,10 @@ public:
     /// 剪贴板提示规则：@p text 是不是一条该提示的邀请码；不该提示返回空串。
     static QString clipboardOffer(const QString &text, bool inputEmpty, const QSet<QString> &seen);
 
+    /// 会话结束时要不要摆结束页。自己结束的（关房、离开、游戏退出）不摆，直接回空闲页；
+    /// 别人结束的（房主关房、重置邀请码、踢出、拉黑）才摆出来说明原因。
+    static bool showsEndedPage(Network::EndReason reason);
+
     // ---- 只给测试用 ----
     /// 换成测试注入的会话；原来的会话删掉。
     void useSession(Network::MultiplayerSessionController *session);

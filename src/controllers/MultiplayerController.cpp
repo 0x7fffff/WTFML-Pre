@@ -203,8 +203,15 @@ void MultiplayerController::connectSession() {
             [this](int attempt, int max, int next, const QString &) { m_page->setReconnect(attempt, max, next); });
     connect(m_session, &Session::errorOccurred, m_page, &MultiplayerPage::setError);
     connect(m_session, &Session::sessionEnded, this, [this](Network::EndReason reason, int seconds, int peak) {
-        m_page->setEnded(reason, m_serverStopped, seconds, peak);
+        const bool serverStopped = m_serverStopped;
         m_serverStopped = false;
+        // 自己结束的房间不摆结束页（那一页只有「返回」和「导出日志…」）：关房、离开、游戏退出后
+        // 直接回空闲页。别人结束的（房主关房、重置邀请码、踢出、拉黑）照旧摆出来说明原因。
+        if (!showsEndedPage(reason)) {
+            m_session->resetToIdle();
+            return;
+        }
+        m_page->setEnded(reason, serverStopped, seconds, peak);
     });
     connect(m_session, &Session::coreInstallProgress, this, [this](const Network::CoreInstallProgress &p) {
         m_page->setInstallProgress(p);
@@ -306,6 +313,22 @@ QString MultiplayerController::clipboardOffer(const QString &text, bool inputEmp
     const QString code = normalizedCode(text);
     if (code.isEmpty() || seen.contains(code)) return {};
     return Network::MultiplayerSessionController::isInviteCodeValid(code) ? code : QString();
+}
+
+bool MultiplayerController::showsEndedPage(Network::EndReason reason) {
+    using Reason = Network::EndReason;
+    switch (reason) {
+    case Reason::HostClosed:
+    case Reason::InviteReset:
+    case Reason::Kicked:
+    case Reason::Banned:
+        return true;
+    case Reason::HostClosedBySelf:
+    case Reason::LeftBySelf:
+    case Reason::GameExited:
+        break;
+    }
+    return false;
 }
 
 void MultiplayerController::checkClipboard() {
@@ -639,6 +662,7 @@ void MultiplayerController::openDetail() {
     if (auto *body = box->findChild<QWidget *>(InlineMessageBox::textScrollName())) body->hide();  // 没有正文，不留空行
     m_detail = new MultiplayerNetworkDetail(box);
     syncDetail();
+    box->setCloseButtonSide(36);  // 默认的 28 在这张宽浮层上太小
     box->setContent(m_detail, 640);
     connect(m_detail, &MultiplayerNetworkDetail::copyRequested, this,
             [this] { QApplication::clipboard()->setText(m_session->diagnosticsSummary()); });
