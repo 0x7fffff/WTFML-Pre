@@ -1180,14 +1180,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>本会话已加密存储（绑定当前 Windows 用户）</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>此会话改为明文存储</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>无可用的 API Key，请先在设置中配置。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1257,6 +1249,18 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>无法读取关联实例的概况。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>预览实例概况</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>加入输入框</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>有待确认或执行中的操作，暂不能切换实例。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -1290,6 +1294,54 @@
         </message>
         <message>
             <source>将删除本会话的正文、恢复快照、附件、缓存、artifacts、关联事务、工作区和日志；文件维护备份会保留。确认删除？</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正文已加密，绑定当前 Windows 用户。历史附件、快照及日志可在「存储范围与迁移」中处理。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>当前正文和新附件改为明文，历史附件、快照与日志保持原样。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>存储范围与迁移</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正文随开关重写，标题和时间始终为明文。
+新附件和新快照随开关存储。旧附件和旧快照需单独迁移。
+日志文件不加密。开启后新消息只记摘要，旧日志仍可能含消息片段。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>
+先开启加密存储，即可迁移此会话的历史数据。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>
+请等当前回复结束后再迁移。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>迁移历史数据</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>迁移会用当前 Windows 用户加密此会话的旧附件和恢复快照。保留原有恢复点。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>迁移成功后删除该会话的新旧日志，无法撤销</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>历史附件和快照已加密，旧日志已清除。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>历史附件和快照已加密，旧日志已保留。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1388,7 +1440,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>部分附件无法读取，本轮未发送给模型。</source>
+            <source>无法读取附件「%1」，本轮没有发送该附件。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -5239,10 +5291,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>标题和时间仍为明文。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>导出…</source>
             <translation type="unfinished"></translation>
         </message>
@@ -5268,6 +5316,14 @@
         </message>
         <message>
             <source>显示更早的消息</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>开关控制当前正文和新附件。标题和时间仍为明文，历史附件、快照和日志保持原样。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>存储范围与迁移…</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -5332,6 +5388,10 @@
         </message>
         <message>
             <source>跟随主页</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>预览实例概况…</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -6548,6 +6608,30 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>请先开启当前会话的加密存储。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>当前密文校验失败，未迁移历史数据。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法安全读取历史目录，已停止迁移。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>附件迁移未完成。已保留未转换的文件，可重试。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>恢复快照迁移未完成。请检查快照后重试，未清理日志。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>历史数据已加密，旧日志未能全部清除。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>会话 id 为空。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -6858,6 +6942,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>首条消息不自动附加实例概况。可在实例菜单预览并加入输入框。读取日志、崩溃报告或文件前须逐次确认。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>账号令牌、API 密钥等凭据永远不会发送。云端服务商如何保存对话由其自行决定；WTFML 不收集使用数据。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -7091,10 +7179,6 @@
         </message>
         <message>
             <source>尚未保存 API Key</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>仅发送输入的文字。读取日志、崩溃报告或文件前，须逐次确认。发送前会显示内容。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -11895,6 +11979,41 @@
         </message>
     </context>
     <context>
+        <name>DiagnosticExport</name>
+        <message>
+            <source>预览导出内容</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>导出完整诊断，仅供本地排障</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>取消</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>完整内容可能包含玩家名、账号标识、地址、路径和日志正文。请勿直接公开。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source> 这里只预览末尾部分。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>保存完整内容…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>分享副本只包含下方字段。请检查后再分享，保存不会上传文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>保存分享副本…</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>DirectDownloadController</name>
         <message>
             <source>清空闲置续传缓存</source>
@@ -12632,6 +12751,38 @@
         </message>
         <message>
             <source>生成时间</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>错误类别</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>未识别</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>WTFML · 单次游戏会话</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>（异常终止）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>WTFML · 下载诊断日志末尾</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>WTFML · 最近一次游戏启动以来的主日志</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>WTFML · 启动器主日志末尾</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>代理类型</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -13518,14 +13669,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>将全部游戏输出保存为文本文件（含已筛除的级别，最多 %1 行）。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>导出可直接发送的报告，含启动器版本、系统、当前实例、退出码、错误行与完整日志。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>搜索日志</source>
             <translation type="unfinished"></translation>
         </message>
@@ -13547,6 +13690,14 @@
         </message>
         <message>
             <source>等待游戏输出…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>默认预览分享副本。完整日志含筛除的级别，最多 %1 行。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>默认分享错误类别、时间和退出码。完整报告可能含账号、路径和游戏输出。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -22693,7 +22844,23 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>默认保留手动皮肤和模型设置。同名离线账号会继续使用它们。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>同时删除本地皮肤副本和模型设置，保留原图</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>删除账号失败</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>账号已删除</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>未能完全删除本地皮肤副本和模型设置，请检查文件是否被占用。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -23651,6 +23818,38 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>导出失败</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>选择要预览的日志。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启动器主日志</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>下载诊断</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法读取日志</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>当前没有可导出的日志。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>请另选文件，保留正在写入的日志。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法打开日志或目标文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法完整复制日志。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -24664,6 +24863,18 @@ Minecraft 版本：%3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>预览并导出…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启动器日志</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>反馈问题时请先检查分享副本。完整日志可能包含个人信息。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>清理缓存…</source>
             <translation type="unfinished"></translation>
         </message>
@@ -24689,6 +24900,14 @@ Minecraft 版本：%3
         </message>
         <message>
             <source>每日一言</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>仅使用本地图标与缓存</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>关闭后，打开实例设置时可向 Modrinth 发送文件 SHA-1，向 CurseForge 或其镜像发送文件指纹，并联网下载图标。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -27933,6 +28152,10 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>文本文件 (*.log *.txt);;所有文件 (*)</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>已保存至 %1。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -28761,6 +28984,14 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>广播真实世界名</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>作为房客时，同一局域网内的其他设备也能看到房主的世界名。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>游戏退出后关闭房间</source>
             <translation type="unfinished"></translation>
         </message>
@@ -29525,11 +29756,11 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>导出目录为空</source>
+            <source>单个房间，从 %1 至 %2</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>导出目录不可用：%1</source>
+            <source>未进入房间，生成于 %1</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

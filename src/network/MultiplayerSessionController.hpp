@@ -155,11 +155,13 @@ public:
 
     /// 检测设置里的发现节点能不能连上，最多 3 秒后发一次 networkProbeUpdated。检测中再调不重复发起。
     void probeNetwork();
-    /// 诊断摘要：引擎、状态、端口、节点数、地址；不含凭据，供「复制摘要」。
+    /// 房客切换局域网广播名称时立即生效。
+    void setBroadcastWorldName(bool enabled);
+
+    /// 分享和复制只输出当前会话的时间、状态、错误类别和计数。
     QString diagnosticsSummary() const;
-    /// 把联机日志与诊断摘要写成 directory 下的 multiplayer.log，覆盖同名文件。邀请码与公网 IPv4
-    /// 会被遮盖。
-    bool exportLogs(const QString &directory, QString *problem = nullptr);
+    QString diagnosticDetails() const;
+    static bool writeDiagnosticLog(const QString &path, const QString &snapshot, QString *problem = nullptr);
 
     // ---- 只给测试用 ----
 
@@ -286,6 +288,7 @@ private:
     int m_portMisses = 0;
     QList<LanWorld> m_worlds;
     QElapsedTimer m_firstWorldClock;
+    bool m_broadcastWorldName = false;
     LanWorldBeacon *m_beacon = nullptr;
 
     HostRoomRequest m_lastHost;
@@ -315,6 +318,7 @@ private:
     qint64 m_transferredBytes = 0;
     quint64 m_installSerial = 0;  ///< 取消后作废还在后台的校验结果
     QPointer<QObject> m_probe;
+    QDateTime m_logStartedAt;
     QStringList m_log;
 };
 
