@@ -105,7 +105,10 @@ inline void dismissRefusal(const Context &context) {
         // 提示是一张提示卡，挂在一扇以这句话为标题的小窗上（见 main.cpp 的 showStartupRefusal）。
         QWidget *dialog = nullptr;
         for (QWidget *top : QApplication::topLevelWidgets())
-            if (top->isVisible() && top->windowTitle() == QStringLiteral("启动器已在运行或目录不可用")) dialog = top;
+            if (top->isVisible() &&
+                top->windowTitle() ==
+                    QCoreApplication::translate("main", "启动器已在运行或目录不可用"))
+                dialog = top;
         const bool shown = dialog != nullptr;
         const bool shot = shown && dialog->grab().save(context.root + "/refusal-" + QString::number(QCoreApplication::applicationPid()) + ".png");
         record(context, {{"refused", true}, {"dialogShown", shown}, {"screenshot", shot}});

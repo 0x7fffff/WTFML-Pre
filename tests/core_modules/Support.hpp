@@ -1147,6 +1147,10 @@ void runIconCacheTests();
 
 void runImageDecodeTests();
 
+/// 物品图标（#204 合成表要的那一份）：离线从 jar 里读模型与贴图，画出物品栏里的样子。
+/// 夹具是测试里现造的假 jar（fakejar.hpp），不提交任何游戏素材。
+void runItemIconsTests(const QString &sandbox);
+
 // =========================================================================
 // ZD. 设置页「启动选项」那三项（设置 → 命令行这一条链）
 //
@@ -2333,8 +2337,8 @@ void runDownloadSpeedLimitTests();
 // ===========================================================================
 // ZQ. 代理：三档 + 手动地址解析
 //
-// 这一节只碰纯判据（`DownloadProxy`）和 `LauncherSettings` 的存取；"装到进程上"那一下
-// （`QNetworkProxy::setApplicationProxy`）在 mw_check 的冷启动那一节里核。
+// 纯判据（`DownloadProxy`）、`LauncherSettings` 的存取、哪些请求跟随代理（`LauncherProxyFactory`）；
+// 设置页改动真的装到进程上，在 mw_check 的冷启动那一节里核。
 // ===========================================================================
 void runDownloadProxyTests();
 
@@ -2518,6 +2522,9 @@ void runLogFileReaderTests();
 // 行类型在这里是一个只带 `current` / `favorite` / `recentRank` / `title` 的本地小结构体，
 // 产品那份 `MainWindowUI::HomePickerInstance` 走的是同一个模板。
 void runHudInstanceOrderTests();
+
+/// #204：启动时自动带上游戏内提问的模组 jar（挑资源、拼参数、释放到 Maven 目录）。
+void runCompanionModTests();
 
 void runStartupDiagnosisTests();
 

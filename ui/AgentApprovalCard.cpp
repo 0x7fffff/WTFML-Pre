@@ -6,6 +6,7 @@
 #include "AgentApprovalCard.hpp"
 #include "AgentPanelPaint.hpp"
 #include "AutoHeight.hpp"
+#include "HudScale.hpp"
 #include "Popups.hpp"
 #include "Theme.hpp"
 #include "VersionIcons.hpp"
@@ -110,21 +111,15 @@ QString argumentsText(const QJsonObject &arguments) {
 AgentApprovalCard::AgentApprovalCard(QWidget *parent) : QWidget(parent) {
     setObjectName(QStringLiteral("agentApprovalCard"));
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(14, 12, 14, 12);
-    layout->setSpacing(6);
     m_title = new QLabel(this);
     m_title->setObjectName(QStringLiteral("agentApprovalTitle"));
     m_title->setTextFormat(Qt::PlainText);
-    QFont titleFont = m_title->font();
-    titleFont.setBold(true);
-    m_title->setFont(titleFont);
     layout->addWidget(m_title);
     m_target = new QLabel(this);
     m_target->setObjectName(QStringLiteral("agentApprovalTarget"));
     m_target->setWordWrap(true);
     m_target->setTextFormat(Qt::PlainText);
     // 目标是辅助信息：次要色小字，路径照常折行、不截（批准前得看全）。
-    m_target->setFont(Theme::textFont(m_target->font(), Theme::TextRole::Caption));
     m_target->setForegroundRole(QPalette::PlaceholderText);
     layout->addWidget(m_target);
     m_summary = new QLabel(this);
@@ -136,18 +131,13 @@ AgentApprovalCard::AgentApprovalCard(QWidget *parent) : QWidget(parent) {
     m_playRows = new QWidget(this);
     m_playRows->setObjectName(QStringLiteral("agentApprovalPlayRows"));
     m_playForm = new QFormLayout(m_playRows);
-    m_playForm->setContentsMargins(0, 2, 0, 2);
-    m_playForm->setHorizontalSpacing(16);
-    m_playForm->setVerticalSpacing(4);
     m_playForm->setLabelAlignment(Qt::AlignLeft);
     m_playRows->hide();
     layout->addWidget(m_playRows);
     // 计划卡的步骤：按 `plan.steps` 一步一行画，不再把预览文字整段摊开。
     m_steps = new QWidget(this);
     m_steps->setObjectName(QStringLiteral("agentApprovalSteps"));
-    auto *stepsLayout = new QVBoxLayout(m_steps);
-    stepsLayout->setContentsMargins(0, 4, 0, 6);
-    stepsLayout->setSpacing(8);
+    new QVBoxLayout(m_steps);
     m_steps->hide();
     layout->addWidget(m_steps);
     m_preview = new PreviewEdit(this);
@@ -155,6 +145,8 @@ AgentApprovalCard::AgentApprovalCard(QWidget *parent) : QWidget(parent) {
     m_preview->setReadOnly(true);
     m_preview->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_preview->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    // 高度由 updatePreviewHeight() 定；留着默认的可拉伸，整张卡会跟着去分对话列的空余高度。
+    m_preview->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_preview->installEventFilter(this);
     layout->addWidget(m_preview);
     m_previewToggle = new QPushButton(tr("展开全文"), this);
@@ -196,7 +188,6 @@ AgentApprovalCard::AgentApprovalCard(QWidget *parent) : QWidget(parent) {
     m_backup->setWordWrap(true);
     m_backup->setTextFormat(Qt::PlainText);
     m_backup->setForegroundRole(QPalette::PlaceholderText);
-    m_backup->setFont(Theme::textFont(m_backup->font(), Theme::TextRole::Caption));
     layout->addWidget(m_backup);
     // 平台查询发出去的是什么（只发标识）+ 本批合并卡的条数；没有就整行收起。
     m_note = new QLabel(this);
@@ -204,7 +195,6 @@ AgentApprovalCard::AgentApprovalCard(QWidget *parent) : QWidget(parent) {
     m_note->setWordWrap(true);
     m_note->setTextFormat(Qt::PlainText);
     m_note->setForegroundRole(QPalette::PlaceholderText);
-    m_note->setFont(Theme::textFont(m_note->font(), Theme::TextRole::Caption));
     m_note->hide();
     layout->addWidget(m_note);
     m_egress = new QLabel(this);
@@ -212,25 +202,22 @@ AgentApprovalCard::AgentApprovalCard(QWidget *parent) : QWidget(parent) {
     m_egress->setWordWrap(true);
     m_egress->setTextFormat(Qt::PlainText);
     m_egress->setForegroundRole(QPalette::PlaceholderText);
-    m_egress->setFont(Theme::textFont(m_egress->font(), Theme::TextRole::Caption));
     layout->addWidget(m_egress);
     // 为什么还要人工确认：策略回退到逐次确认的原因（严格外发、不在自动审批覆盖范围内等）。
     m_reason = new QLabel(this);
     m_reason->setObjectName(QStringLiteral("agentApprovalReason"));
     m_reason->setWordWrap(true);
     m_reason->setTextFormat(Qt::PlainText);
-    m_reason->setFont(Theme::textFont(m_reason->font(), Theme::TextRole::Caption));
     layout->addWidget(m_reason);
     // 写权限不够时多一行：点「允许」之后还要过一次 Windows 的管理员确认。
     m_elevation = new QLabel(this);
     m_elevation->setObjectName(QStringLiteral("agentApprovalElevation"));
     m_elevation->setWordWrap(true);
     m_elevation->setTextFormat(Qt::PlainText);
-    m_elevation->setFont(Theme::textFont(m_elevation->font(), Theme::TextRole::Caption));
     layout->addWidget(m_elevation);
     auto *buttons = new QHBoxLayout;
     // 只有联网工具会让这个按钮出现，所以文案说“来源”而不是“目录”。
-    m_sessionAllow = new QPushButton(tr("本会话允许此来源"), this);
+    m_sessionAllow = new QPushButton(tr("本会话允许联网"), this);
     m_sessionAllow->setObjectName(QStringLiteral("agentApprovalSessionAllow"));
     Theme::markButton(m_sessionAllow, Theme::ButtonKind::Accent);
     m_sessionAllow->hide();
@@ -256,11 +243,35 @@ AgentApprovalCard::AgentApprovalCard(QWidget *parent) : QWidget(parent) {
     connect(m_sessionAllow, &QPushButton::clicked, this, [this] {
         if (!m_approvalId.isEmpty()) emit sessionAllowed(m_approvalId);
     });
+    setScale(1.0);
     // 差异与步骤标注里嵌的是色值，换主题时照当前请求重画一遍。
     Theme::follow(this, [this] {
         if (!m_playMode && !m_request.isEmpty()) restyle();
         tintWarnRows();
     });
+}
+
+void AgentApprovalCard::setScale(qreal scale) {
+    if (scale != m_scale) {  // 智能体页的卡一直是 1，字体原样不碰
+        HudScale::setBodyFont({m_summary, m_preview, m_previewToggle, m_sessionAllow, m_deny, m_allow}, scale);
+        for (QLabel *label : m_playRows->findChildren<QLabel *>()) HudScale::setBodyFont({label}, scale);
+    }
+    m_scale = scale;
+    const auto px = [scale](int value) { return HudScale::px(value, scale); };
+    layout()->setContentsMargins(px(14), px(12), px(14), px(12));
+    layout()->setSpacing(px(6));
+    QFont title = m_title->font();
+    title.setBold(true);
+    m_title->setFont(HudScale::font(title, Theme::TextRole::Body, scale));
+    for (QLabel *small : {m_target, m_backup, m_note, m_egress, m_reason, m_elevation})
+        small->setFont(HudScale::font(small->font(), Theme::TextRole::Caption, scale));
+    m_playForm->setContentsMargins(0, px(2), 0, px(2));
+    m_playForm->setHorizontalSpacing(px(16));
+    m_playForm->setVerticalSpacing(px(4));
+    m_steps->layout()->setContentsMargins(0, px(4), 0, px(6));
+    m_steps->layout()->setSpacing(px(8));
+    updatePreviewToggleStyle();
+    if (!m_playMode && !m_request.isEmpty()) restyle();
 }
 
 void AgentApprovalCard::setRequest(const QJsonObject &request) {
@@ -302,7 +313,10 @@ void AgentApprovalCard::setRequest(const QJsonObject &request) {
                                .toArray()
                                .isEmpty();
     m_target->setText((planCard ? tr("实例：%1") : tr("目标：%1")).arg(target));
-    m_target->setVisible(!target.isEmpty());
+    // 联网卡的去向在「外发」那一行写全了，不再写一遍目标。
+    const bool web = request.value(QStringLiteral("egress")).toObject().value(QStringLiteral("kind")).toString() ==
+                     QLatin1String("web");
+    m_target->setVisible(!target.isEmpty() && !web);
     m_summary->setText(request.value(QStringLiteral("summary")).toString());
     // 有序的「标签 值」行（resources.install），和 play 卡同一套画法；预览里那段拼接文字就不再显示。
     setRows(request.value(QStringLiteral("rows")).toArray(), QStringLiteral("agentApprovalRow_%1"));
@@ -324,7 +338,7 @@ void AgentApprovalCard::setRequest(const QJsonObject &request) {
                                .toObject()
                                .value(QStringLiteral("count"))
                                .toInt(0);
-    if (batchCount > 1) notes << tr("本批共 %1 条符合条件的可合并只读调用，批准后一起放行。").arg(batchCount);
+    if (batchCount > 1) notes << tr("本批共 %1 项只读操作，批准后一并执行。").arg(batchCount);
     m_note->setText(notes.join(QLatin1Char('\n')));
     m_note->setVisible(!notes.isEmpty());
     const QJsonObject egress = request.value(QStringLiteral("egress")).toObject();
@@ -355,7 +369,7 @@ void AgentApprovalCard::setRequest(const QJsonObject &request) {
     m_sessionAllow->setText(request.value(QStringLiteral("approvalTier")).toString() ==
                                     QStringLiteral("platform_query")
                                 ? tr("本会话允许平台查询")
-                                : tr("本会话允许此来源"));
+                                : tr("本会话允许联网"));
     m_sessionAllow->setVisible(
         request.value(QStringLiteral("sessionAllowAvailable")).toBool(false));
 }
@@ -368,6 +382,11 @@ void AgentApprovalCard::restyle() {
     setPlanSteps(steps, m_request.value(QStringLiteral("confirmEachTime")).toArray());
     m_preview->setPlainText(diff.isEmpty() ? preview : diff);
     if (!diff.isEmpty()) tintDiff(m_preview);
+    // 网址没出现过：这句是拦下来的原因，用警示色。
+    const Theme::Tokens t = Theme::tokens();
+    m_reason->setStyleSheet(m_request.value(QStringLiteral("webUrlUnseen")).toBool()
+                                ? QStringLiteral("color: %1;").arg(Theme::textTone(t.warnInk, t.warn).name())
+                                : QString());
     // 计划卡由步骤行替代预览：预览里那份「目标 + 步骤 + JSON」和步骤行一模一样。
     const bool rows = !m_request.value(QStringLiteral("rows")).toArray().isEmpty();
     m_preview->setVisible(steps.isEmpty() && !rows && (!diff.isEmpty() || !preview.isEmpty()));
@@ -385,7 +404,7 @@ void AgentApprovalCard::setPlanSteps(const QJsonArray &steps, const QJsonArray &
         row->setObjectName(QStringLiteral("agentApprovalStep"));
         auto *grid = new QGridLayout(row);
         grid->setContentsMargins(0, 0, 0, 0);
-        grid->setHorizontalSpacing(10);
+        grid->setHorizontalSpacing(HudScale::px(10, m_scale));
         grid->setVerticalSpacing(1);
         auto *number = new QLabel(QString::number(i + 1), row);
         number->setForegroundRole(QPalette::PlaceholderText);
@@ -401,6 +420,7 @@ void AgentApprovalCard::setPlanSteps(const QJsonArray &steps, const QJsonArray &
         text->setObjectName(QStringLiteral("agentApprovalStepReason"));
         text->setTextFormat(Qt::PlainText);
         text->setWordWrap(true);
+        if (m_scale != 1.0) HudScale::setBodyFont({number, text}, m_scale);
         // 工具名与参数一行次要小字；要单独确认的步骤在末尾用强调色标出。
         // 这一行要嵌色值所以是富文本：模型给的工具名、参数先整体转义再拼。
         QString detail = step.value(QStringLiteral("tool")).toString();
@@ -416,7 +436,7 @@ void AgentApprovalCard::setPlanSteps(const QJsonArray &steps, const QJsonArray &
         meta->setTextFormat(Qt::RichText);
         meta->setWordWrap(true);
         meta->setForegroundRole(QPalette::PlaceholderText);
-        meta->setFont(Theme::textFont(meta->font(), Theme::TextRole::Caption));
+        meta->setFont(HudScale::font(meta->font(), Theme::TextRole::Caption, m_scale));
         grid->addWidget(number, 0, 0);
         grid->addWidget(text, 0, 1);
         grid->addWidget(meta, 1, 1);
@@ -470,6 +490,7 @@ void AgentApprovalCard::setRows(const QJsonArray &rows, const QString &objectNam
         text->setObjectName(objectNamePattern.arg(row.value(QStringLiteral("key")).toString()));
         text->setTextFormat(Qt::PlainText);
         text->setWordWrap(true);
+        if (m_scale != 1.0) HudScale::setBodyFont({label, text}, m_scale);
         // 警示行（行里 tone 为 warn）：用样式表上色，调色板留不住（见 HudConversation 的 markSecondary）。
         if (row.value(QStringLiteral("tone")).toString() == QLatin1String("warn")) {
             text->setProperty("approvalWarn", true);
@@ -494,7 +515,7 @@ void AgentApprovalCard::updatePreviewToggleStyle() {
     m_previewToggle->setText(m_previewExpanded ? tr("收起") : tr("展开全文"));
     const qreal angle = m_previewChevron != nullptr ? m_previewChevron->angle() : (m_previewExpanded ? 180.0 : 0.0);
     m_previewToggle->setIcon(QIcon(VersionIcons::chevronRotated(angle, 16, ink)));
-    m_previewToggle->setIconSize(QSize(16, 16));
+    m_previewToggle->setIconSize(QSize(HudScale::px(16, m_scale), HudScale::px(16, m_scale)));
     m_previewToggle->setStyleSheet(QStringLiteral(
         "QPushButton { border: none; border-radius: 6px; padding: 3px 6px; background: transparent;"
         " color: %1; text-align: left; }"
@@ -592,5 +613,5 @@ bool AgentApprovalCard::eventFilter(QObject *watched, QEvent *event) {
 void AgentApprovalCard::paintEvent(QPaintEvent *) {
     // 和工具卡同一档的中性抬升面（#209：警示暖色在深色主题下是一块浑浊的棕，和冷调磨砂格格不入）；
     // 轻重交给按钮：允许是主按钮。
-    paintAgentSoftPanel(this, 12);
+    paintAgentSoftPanel(this, 12 * m_scale);
 }

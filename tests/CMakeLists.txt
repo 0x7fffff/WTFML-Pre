@@ -155,6 +155,18 @@ set(PROJECT_SOURCES
     ${REPO_ROOT}/src/agent/AgentPlayHost.hpp
     ${REPO_ROOT}/src/agent/AgentPlayToolEngine.cpp
     ${REPO_ROOT}/src/agent/AgentPlayToolEngine.hpp
+    # 游戏内提问（#204）：通信服务、答案切分、现场行与三个 `game.*` 工具。
+    ${REPO_ROOT}/src/agent/GameBridge.cpp
+    ${REPO_ROOT}/src/agent/GameBridge.hpp
+    ${REPO_ROOT}/src/agent/AgentAnswerSteps.cpp
+    ${REPO_ROOT}/src/agent/AgentAnswerSteps.hpp
+    ${REPO_ROOT}/src/agent/GameAskDeck.cpp
+    ${REPO_ROOT}/src/agent/GameAskDeck.hpp
+    ${REPO_ROOT}/src/agent/AgentGameAsk.cpp
+    ${REPO_ROOT}/src/agent/AgentGameAsk.hpp
+    ${REPO_ROOT}/src/agent/AgentGameHost.hpp
+    ${REPO_ROOT}/src/agent/AgentGameToolEngine.cpp
+    ${REPO_ROOT}/src/agent/AgentGameToolEngine.hpp
     ${REPO_ROOT}/src/agent/AgentRepairHost.hpp
     ${REPO_ROOT}/src/agent/AgentRepairTransaction.cpp
     ${REPO_ROOT}/src/agent/AgentRepairTransaction.hpp
@@ -237,6 +249,9 @@ set(PROJECT_SOURCES
     # 它 include MainWindow，而这一套验证工程不链主窗口。
     ${REPO_ROOT}/src/controllers/PlayAfterInstall.cpp
     ${REPO_ROOT}/src/controllers/PlayAfterInstall.hpp
+    # 游戏内提问（#204）：`game.*` 的宿主实现（只包着 GameBridge，不碰主窗口）。
+    ${REPO_ROOT}/src/controllers/AgentGameHostImpl.cpp
+    ${REPO_ROOT}/src/controllers/AgentGameHostImpl.hpp
     ${REPO_ROOT}/src/agent/AgentWorkflow.hpp
     ${REPO_ROOT}/src/agent/AgentWorkflowEngine.cpp
     ${REPO_ROOT}/src/agent/AgentWorkflowEngine.hpp
@@ -282,9 +297,15 @@ set(PROJECT_SOURCES
     ${REPO_ROOT}/src/agent/AgentModToolEngineInternals.hpp
     ${REPO_ROOT}/src/agent/AgentWebPolicy.cpp
     ${REPO_ROOT}/src/agent/AgentWebPolicy.hpp
+    ${REPO_ROOT}/src/agent/AgentWebSearch.cpp
+    ${REPO_ROOT}/src/agent/AgentWebSearch.hpp
     ${REPO_ROOT}/src/agent/AgentWebTransport.hpp
     ${REPO_ROOT}/src/agent/QtAgentWebTransport.cpp
     ${REPO_ROOT}/src/agent/QtAgentWebTransport.hpp
+    ${REPO_ROOT}/src/agent/AgentWebGet.cpp
+    ${REPO_ROOT}/src/agent/AgentWebGet.hpp
+    ${REPO_ROOT}/src/agent/AgentWebPictures.cpp
+    ${REPO_ROOT}/src/agent/AgentWebPictures.hpp
     ${REPO_ROOT}/src/agent/AgentWebTools.cpp
     ${REPO_ROOT}/src/agent/AgentWebTools.hpp
     ${REPO_ROOT}/src/agent/AgentCommandTools.cpp
@@ -293,6 +314,9 @@ set(PROJECT_SOURCES
     ${REPO_ROOT}/ui/AgentMarkdown.hpp
     ${REPO_ROOT}/src/net/HttpClient.cpp
     ${REPO_ROOT}/src/net/HttpClient.hpp
+    ${REPO_ROOT}/src/net/LauncherProxyFactory.cpp
+    ${REPO_ROOT}/src/net/LauncherProxyFactory.hpp
+    ${REPO_ROOT}/src/net/LocalHost.hpp
     ${REPO_ROOT}/src/network/NetworkTypes.hpp
     ${REPO_ROOT}/src/network/NetworkBackend.hpp
     ${REPO_ROOT}/src/network/NetworkStatusMonitor.cpp
@@ -354,6 +378,11 @@ set(PROJECT_SOURCES
     ${REPO_ROOT}/src/util/UserAgreement.hpp
     ${REPO_ROOT}/src/launcher/LauncherManager.cpp
     ${REPO_ROOT}/src/launcher/LauncherManager.hpp
+    # 游戏内提问（#204）的客户端模组 jar：挑资源、释放到 Maven 目录、拼启动参数。
+    ${REPO_ROOT}/src/launcher/CompanionMod.cpp
+    ${REPO_ROOT}/src/launcher/CompanionMod.hpp
+    # core-launch 的假模组 jar（自己造的两份，不等正式 jar）：资源前缀 `/companion-mod`。
+    ${REPO_ROOT}/tests/meta/companion-mod/companion_mod_test.qrc
     ${REPO_ROOT}/src/launcher/LibraryRules.hpp
     # 起进程那条 260 字符的路径墙：四个启动点都要调它，验证工程那一节只喂纯值
     # （见 core_modules/ProcessPathLimitTests.cpp）。
@@ -375,6 +404,9 @@ set(PROJECT_SOURCES
     ${REPO_ROOT}/src/manage/InstanceFiles.hpp
     ${REPO_ROOT}/src/manage/InstanceGroupStore.cpp
     ${REPO_ROOT}/src/manage/InstanceGroupStore.hpp
+    # 物品图标（#204 合成表要那一份）：离线画图标，自带的 zip 读取 + 模型合并 + 软光栅化。
+    ${REPO_ROOT}/src/manage/ItemIcons.cpp
+    ${REPO_ROOT}/src/manage/ItemIcons.hpp
     ${REPO_ROOT}/src/manage/DroppedResource.cpp
     ${REPO_ROOT}/src/util/SevenZip.cpp
     ${REPO_ROOT}/src/manage/ModpackImport.cpp

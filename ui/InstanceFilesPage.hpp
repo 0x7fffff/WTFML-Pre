@@ -184,7 +184,7 @@ public:
     void setTransferActions(bool copy, bool move);
     /// 批量行里的「删除」（行尾不挂删除的页也能整批删）。行尾有删除的页（setCanDelete）自动带上。
     void setBatchDelete(bool enabled);
-    /// 批量行「更多」里那几条模组专用项（复制到其它实例、依赖与冲突、模组清单）。
+    /// 批量行「更多」里那几条模组专用项（复制到其它实例、前置与冲突、模组清单）。
     void setModMenu(bool enabled);
     /// 行尾「详情」打开这一条的信息（回放、结构、日志、原理图），发 detailRequested()。
     void setDetailAction(bool enabled);

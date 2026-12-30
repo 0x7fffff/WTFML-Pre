@@ -1,0 +1,6 @@
+<RCC>
+  <qresource prefix="/companion-mod">
+    <file alias="wtfml-companion-fabric-26.2.jar">wtfml-companion-fabric-26.2.jar</file>
+    <file alias="wtfml-companion-neoforge-1.21.1.jar">wtfml-companion-neoforge-1.21.1.jar</file>
+  </qresource>
+</RCC>

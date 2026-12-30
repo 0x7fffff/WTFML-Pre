@@ -34,10 +34,11 @@
 - **账号**：微软账号、离线账号，或经 LittleSkin 等 Yggdrasil 认证服务器登录的第三方账号；能存好几个随时切换，微软账号还能换皮肤和披风。
 - **整合包**：导入 ZIP、mrpack、CurseForge 导出包和 MultiMC / Prism 实例；装了 7-Zip 还能导入 RAR、7z。
 - **实例**：分组、收藏；模组、资源包、光影、数据包、存档、服务器列表都在一处管；模组可单独更新，也能复制或移动到别的实例。
-- **放心升级**：换新游戏版本时可以另存一份副本，也可以原地升级；原地升级前先做完整快照并校验，出了问题能回滚。
-- **下载**：并发、断点续传、限速、代理；已有的文件先校验，能用就不再下。
-- **Java**：找出本机装好的 Java，缺了就从 Adoptium 下一个。
-- **服务端**：控制台、`server.properties` 编辑、白名单 / OP / 封禁、导入或新建世界、备份。
+- **放心升级**：换新游戏版本时先核对模组和前置能不能沿用，再另存一份副本，或者原地升级；原地升级前先做完整快照并校验，出了问题能回滚。
+- **下载**：并发、断点续传、限速、代理；已有的文件先校验，能用就不再下；模组可以按中文名搜索。
+- **Java**：找出本机装好的 Java，缺少的版本可以直接下载，来源可选 Temurin、Azul Zulu 和 GraalVM。
+- **服务端**：控制台、`server.properties` 编辑、白名单 / OP / 封禁、导入或新建世界、备份；关掉启动器后服务端能继续运行，重开后接回控制台；CurseForge 整合包的服务端包可以直接装成一台服务端。
+- **联机**：创建房间，把邀请码发给好友就能一起玩；局域网世界和本地服务端都能共享，玩家之间直接连接，不用端口映射。
 - **工具箱**：附魔顺序、坐标换算、信标、酿造、旗帜、彩色文本、服务器延迟等。
 - **智能体**：接入兼容 OpenAI 接口的模型（本地模型也行），帮你看日志、诊断崩溃、搜索安装模组；改动前先备份，每一步要不要你确认，由三档权限决定。输入框支持粘贴或拖入图片和长文本；模型服务由你自备。
 - **HUD**：只有一条输入条的小窗，选实例、启动、与智能体对话都在这里完成；一句话就能让智能体装好游戏并启动。
@@ -54,16 +55,19 @@
     <td width="50%"><img src="assets/readme/shot-download.webp" alt="下载页"><br><sub>下载：游戏版本与加载器</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="assets/readme/shot-multiplayer.webp" alt="联机页"><br><sub>联机：房间、邀请码与成员</sub></td>
     <td width="50%"><img src="assets/readme/shot-settings.webp" alt="设置页"><br><sub>设置：更改即时保存</sub></td>
-    <td width="50%"><img src="assets/readme/shot-toolbox.webp" alt="工具箱"><br><sub>工具箱：常用工具与游戏设置</sub></td>
   </tr>
   <tr>
+    <td width="50%"><img src="assets/readme/shot-toolbox.webp" alt="工具箱"><br><sub>工具箱：常用工具与游戏设置</sub></td>
     <td width="50%"><img src="assets/readme/shot-agent.webp" alt="智能体页"><br><sub>智能体：围绕当前实例对话</sub></td>
-    <td width="50%"><img src="assets/readme/themes.webp" alt="同一个主页在三套主题下的样子"><br><sub>主题：暮色雪山、冰川碧湖、落日海崖</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="assets/readme/shot-hud.webp" alt="HUD：智能体安装前的确认卡"><br><sub>HUD：一句话安装并启动</sub></td>
     <td width="50%"><img src="assets/readme/shot-account.webp" alt="账号与皮肤页"><br><sub>账号：微软、第三方认证与离线账号</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="assets/readme/themes.webp" alt="同一个主页在三套主题下的样子"><br><sub>主题：暮色雪山、冰川碧湖、落日海崖</sub></td>
   </tr>
 </table>
 
@@ -82,9 +86,13 @@
 
 `WTFML/logs/wtfml.log`（在 exe 旁），每次启动重写一份。游戏自己的输出在实例的 `logs/` 和单独的日志窗口里，不进这份文件。
 
+**旧备份和缓存怎么清理**
+
+「设置 → 游戏 → 启动器数据 → 清理缓存」按类别列出占用的空间，逐类确认后删除；「自动清理旧备份」默认开启，启动器自动创建的备份超过 7 天后删除。世界备份不在清理范围内。
+
 **能同时开两个窗口吗**
 
-同一个游戏文件夹同时只能开一个启动器窗口，第二个在打开前就会被拒绝；换一个游戏文件夹就可以。
+同一个启动器、同一个游戏文件夹同时只开一个窗口；再次打开 exe 时，会切到已经打开的那个窗口。想同时开两个，把 exe 另放一处，并选用另一个游戏文件夹。
 
 **智能体的对话存在哪里**
 

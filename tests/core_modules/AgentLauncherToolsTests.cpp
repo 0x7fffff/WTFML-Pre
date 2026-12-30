@@ -1216,7 +1216,7 @@ void runAgentLauncherToolsTests() {
                   flatResult.data.value(QStringLiteral("nextStep")).toString().contains(
                       QStringLiteral("loader.attach")) &&
                   flatResult.data.value(QStringLiteral("nextStep")).toString().contains(
-                      QStringLiteral("同版本 attach 是空操作")),
+                      QStringLiteral("对同一版本执行 attach 不会产生改动")),
               "★★★★ loader.install：完整的扁平自包含目录算装好，并报 layout=flat 与两个 id 字段",
               flatResult.summary);
         QDir(AppPaths::versionDir(target)).removeRecursively();
@@ -1961,7 +1961,7 @@ void runAgentLauncherToolsTests() {
 
         // 宿主没接：如实回 unsupported_operation，不假装算过。
         host.preflightStarts = false;
-        host.preflightStartProblem = QStringLiteral("升级预检还没接好。");
+        host.preflightStartProblem = QStringLiteral("升级预检尚未就绪。");
         result = tools.invoke(callFor(
             QStringLiteral("upgrade.preflight"),
             QJsonObject{{QStringLiteral("targetId"), QStringLiteral("26.2-fabric")}}));

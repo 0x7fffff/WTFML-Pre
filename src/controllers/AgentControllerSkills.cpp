@@ -63,7 +63,7 @@ void AgentController::applySkillToLoop() {
             m_attachmentReadNotified = true;
             if (m_page != nullptr) {
                 m_page->showNotice(QCoreApplication::translate(
-                    "AgentController", "有附件读不到，本轮没有发给模型。"));
+                    "AgentController", "部分附件无法读取，本轮未发送给模型。"));
             }
         }
         return ok;
@@ -88,7 +88,7 @@ void AgentController::applySkillToLoop() {
     }
 }
 
-void AgentController::refreshChipBar() {
+void AgentController::refreshComposerChips() {
     if (m_page == nullptr) return;
     refreshReasoningUi();
     refreshPermissionModeUi();
@@ -115,7 +115,7 @@ void AgentController::beginCrashIncidentForTest(const QString &crashKey) {
     startIncident(AgentRepairState::Reason::kNewCrash, crashKey);
     m_pendingAttachSkills << QStringLiteral("crash-rescue") << QStringLiteral("repair-plan");
     applySkillToLoop();
-    refreshChipBar();
+    refreshComposerChips();
 }
 
 void AgentController::setPermissionMode(AgentPermissionMode mode) {
@@ -317,7 +317,7 @@ void AgentController::applyPendingNewCrash() {
     m_pendingAttachSkills << QStringLiteral("crash-rescue") << QStringLiteral("repair-plan");
     applySkillToLoop();
     flushSave(false);
-    refreshChipBar();
+    refreshComposerChips();
     if (m_page != nullptr) {
         m_page->showNotice(AgentExecutionController::crashNoticeText(true));
     }
@@ -328,7 +328,7 @@ void AgentController::applyNewIncidentFromTool() {
     startIncident(AgentRepairState::Reason::kUserNewProblem);
     applySkillToLoop();
     flushSave(false);
-    refreshChipBar();
+    refreshComposerChips();
     if (m_page != nullptr) {
         m_page->showNotice(QCoreApplication::translate(
             "AgentController", "已按新问题处理；之前的对话保留。"));

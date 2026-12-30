@@ -376,7 +376,7 @@ public:
         Q_UNUSED(request);
         Q_UNUSED(done);
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("AgentLauncherHost", "资源搜索还没接好。");
+            *problem = QCoreApplication::translate("AgentLauncherHost", "资源搜索尚未就绪。");
         }
         if (errorCode != nullptr) *errorCode = QStringLiteral("unsupported_operation");
         return false;
@@ -392,7 +392,7 @@ public:
         Q_UNUSED(request);
         Q_UNUSED(done);
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("AgentLauncherHost", "资源安装还没接好。");
+            *problem = QCoreApplication::translate("AgentLauncherHost", "资源安装尚未就绪。");
         }
         if (errorCode != nullptr) *errorCode = QStringLiteral("unsupported_operation");
         return false;
@@ -407,7 +407,7 @@ public:
         Q_UNUSED(token);
         Q_UNUSED(done);
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("AgentLauncherHost", "资源安装还没接好。");
+            *problem = QCoreApplication::translate("AgentLauncherHost", "资源安装尚未就绪。");
         }
         if (errorCode != nullptr) *errorCode = QStringLiteral("unsupported_operation");
         return false;
@@ -434,7 +434,7 @@ public:
         Q_UNUSED(targetId);
         Q_UNUSED(done);
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("AgentLauncherHost", "升级预检还没接好。");
+            *problem = QCoreApplication::translate("AgentLauncherHost", "升级预检尚未就绪。");
         }
         if (errorCode != nullptr) *errorCode = QStringLiteral("unsupported_operation");
         return false;

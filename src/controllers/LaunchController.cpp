@@ -6,11 +6,15 @@
 #include "OverlayHost.hpp"
 #include "auth/AccountStore.hpp"
 #include "auth/AuthManager.hpp"
+#include "agent/AgentSettings.hpp"
+#include "controllers/AgentController.hpp"
+#include "agent/GameBridge.hpp"
 #include "controllers/ActivityCenterController.hpp"
 #include "controllers/DownloadQueueController.hpp"
 #include "controllers/ImportController.hpp"
 #include "controllers/InstancePagesController.hpp"
 #include "launcher/AsciiPathAlias.hpp"
+#include "launcher/CompanionMod.hpp"
 #include "launcher/LauncherManager.hpp"
 #include "launcher/LaunchWrapper.hpp"
 #include "manage/VersionManager.hpp"
@@ -784,7 +788,7 @@ void LaunchController::onStartButtonClicked() {
                 failReason = tr("准备路径别名失败");
                 return;
             }
-            m_owner->appendLog(LaunchController::tr("这个实例的路径里有非 ASCII 字符（Java 8 打不开），已改用 ASCII 别名：%1")
+            m_owner->appendLog(LaunchController::tr("该实例的路径包含非 ASCII 字符（Java 8 无法打开），已改用 ASCII 别名：%1")
                           .arg(alias.root));
         }
     }
@@ -1124,6 +1128,39 @@ void LaunchController::onStartButtonClicked() {
     }
     const QStringList jvmArgs =
         launchArguments(versionId, versionJson, javaSettings, token, offlineMode, quickPlay);
+    // 游戏内提问（#204）：开关打开、模型接口可用、资源里有这个加载器与 Minecraft 版本的模组 jar
+    // —— 三条都满足才把模组带上这一趟。参数只加在这里：`launchArguments()` 与「导出启动脚本」
+    // 都不受影响，隔离测试启动也不带。释放失败只记日志、照常启动，不弹窗。
+    QStringList launchArgs = jvmArgs;
+    bool companionAttached = false;
+    if (m_owner->m_agentController != nullptr) {
+        QString instanceLoaderKey;
+        m_owner->m_versionManager->instanceLoaderInfo(versionId, &instanceLoaderKey, nullptr);
+        const QString instanceGameVersion =
+            m_owner->m_versionManager->instanceMinecraftVersion(versionId);
+        const bool gameAskEnabled = AgentSettings::gameAskEnabled();
+        const QString configurationProblem =
+            m_owner->m_agentController->configurationProblem();
+        const QString jarResource = CompanionMod::chooseJar(
+            instanceLoaderKey, instanceGameVersion, gameAskEnabled, configurationProblem);
+        if (jarResource.isEmpty()) {
+            // 没带模组时游戏里就点不出小方框。三条原因里是哪一条把模组挡下的，日志要说
+            // 得清；模型那一项只记有没有问题 —— 那句文案里可能有接口地址。
+            qInfo() << "Companion mod not attached: loader" << instanceLoaderKey << "minecraft"
+                    << instanceGameVersion << "gameAsk" << (gameAskEnabled ? "on" : "off")
+                    << "model config" << (configurationProblem.isEmpty() ? "ok" : "problem");
+        } else {
+            QString companionProblem;
+            const QString jarPath = CompanionMod::releaseJar(jarResource, &companionProblem);
+            if (jarPath.isEmpty()) {
+                m_owner->appendLog(
+                    tr("无法释放游戏内提问模组（%1），将照常启动游戏。").arg(companionProblem));
+            } else {
+                launchArgs = CompanionMod::applyArguments(launchArgs, instanceLoaderKey, jarPath);
+                companionAttached = true;
+            }
+        }
+    }
     // 记住"上次启动的版本"的时机是**进程真的起来了**，不是"表达式算完了"。
     // startGame() 有三条早退路径（找不到 Java / waitForStarted 超时 / 会话数到顶），
     // 那些路径上不能先报"已开始启动游戏"再显示错误。以"起来了"为准：
@@ -1164,7 +1201,7 @@ void LaunchController::onStartButtonClicked() {
     const LaunchWrapper::Command wrapper =
         LaunchWrapper::parse(javaSettings.launchWrapper, &wrapperError);
     if (wrapperError.isEmpty()) {
-        LaunchWrapper::resolve(wrapper, javaSettings.javaPath, jvmArgs, &wrapperError);
+        LaunchWrapper::resolve(wrapper, javaSettings.javaPath, launchArgs, &wrapperError);
     }
     if (!wrapperError.isEmpty()) {
         const QString reason = tr("无法使用启动包装器：%1").arg(wrapperError);
@@ -1175,6 +1212,13 @@ void LaunchController::onStartButtonClicked() {
     }
 
     QString startFailure;
+    // 游戏内提问（#204）：这一趟要加进游戏进程环境的那两条（端口 + 令牌）。带上了模组才有 ——
+    // 开关关着、接口没配好、没有这个版本的 jar 或者没接上桥都是空表，环境变量一个字都不动。
+    // 「测试启动」那条路（AgentTestLaunchRunner）不带这个，走的是默认空表。
+    QMap<QString, QString> launchEnvironment;
+    if (companionAttached) {
+        if (GameBridge *bridge = m_owner->gameBridge()) launchEnvironment = bridge->beginLaunch();
+    }
     const QMetaObject::Connection startErrorConnection =
         QObject::connect(m_owner->m_launcherManager, &LauncherManager::processError, m_owner,
                          [&startFailure](int, const QString &text) {
@@ -1182,10 +1226,20 @@ void LaunchController::onStartButtonClicked() {
                          },
                          Qt::DirectConnection);
     const int sessionId = m_owner->m_launcherManager->startGame(
-        jvmArgs, javaSettings, versionId, m_owner->instanceDisplayName(versionId),
+        launchArgs, javaSettings, versionId, m_owner->instanceDisplayName(versionId),
         launchPlayerName, launchPlayerUuid,
-        m_owner->m_settings->processPriority(), wrapper);
+        m_owner->m_settings->processPriority(), wrapper, launchEnvironment);
     QObject::disconnect(startErrorConnection);
+    // 游戏内提问（#204）：令牌先开出来（会话号在 startGame() 里才分出来），会话起来就绑上，
+    // 没起来就作废 —— 一个都不留给下一次启动。
+    GameBridge *bridge = m_owner->gameBridge();
+    if (bridge != nullptr && !launchEnvironment.isEmpty()) {
+        if (sessionId > 0) {
+            bridge->bindSession(GameBridge::sessionKey(sessionId));
+        } else {
+            bridge->cancelLaunch();
+        }
+    }
     if (sessionId <= 0 && !startFailure.isEmpty()) {
         // 拦下用户操作的消息一律要弹窗（产品硬约束），并且要把原因写进那件任务 ——
         // 否则任务中心里只有一行"失败"，点进去也说不清是为什么。

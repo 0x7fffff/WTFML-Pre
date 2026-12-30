@@ -218,7 +218,7 @@ void runAgentExecutionControllerTests() {
         check(again.data.value(QStringLiteral("reusedRepeat")).toBool(),
               "执行控制器：复用结果标 reusedRepeat");
         check(again.summary.contains(QStringLiteral("复用")),
-              "执行控制器：复用结果写清没有重新执行", again.summary);
+              "执行控制器：复用结果写清未重新执行", again.summary);
 
         // 参数换一个：照常执行。
         controller.invoke(callFor(QStringLiteral("logs.search"),
@@ -614,7 +614,7 @@ void runAgentExecutionControllerTests() {
         const AgentToolResult again = controller.invoke(call);
         check(inner.invokes == 1, "执行控制器：硬错误之后同样的调用不再执行",
               QString::number(inner.invokes));
-        check(again.summary.contains(QStringLiteral("不再执行")),
+        check(again.summary.contains(QStringLiteral("未再执行")),
               "执行控制器：封口时说清原因", again.summary);
 
         // 状态变化之后允许再试一次（可能环境已经不同）。
@@ -667,7 +667,7 @@ void runAgentExecutionControllerTests() {
         controller.invoke(call);
         check(inner.invokes == 3, "原地重试：第三次仍然执行", QString::number(inner.invokes));
         const AgentToolResult sealed = controller.invoke(call);
-        check(inner.invokes == 3 && sealed.summary.contains(QStringLiteral("不再执行")),
+        check(inner.invokes == 3 && sealed.summary.contains(QStringLiteral("未再执行")),
               "原地重试：次数用完才封口", sealed.summary);
     }
 
@@ -687,7 +687,7 @@ void runAgentExecutionControllerTests() {
         inner.failureCode = QStringLiteral("not_found");
         controller.invoke(begin);
         const AgentToolResult sealed = controller.invoke(begin);
-        check(inner.invokes == 1 && sealed.summary.contains(QStringLiteral("不再执行")),
+        check(inner.invokes == 1 && sealed.summary.contains(QStringLiteral("未再执行")),
               "计划获批：先前那一发已经被封口", sealed.summary);
 
         // 计划获批 = 用户重新给了执行许可：封口作废，同一份调用能再跑。
@@ -792,7 +792,7 @@ void runAgentExecutionControllerTests() {
                         {QStringLiteral("workspaceId"), QStringLiteral("ws-literal")}});
         const AgentToolResult siblingResult = controller.invoke(sibling);
         check(!siblingResult.data.contains(QStringLiteral("previousErrorCode")) &&
-                  !siblingResult.summary.contains(QStringLiteral("上次已经失败")),
+                  !siblingResult.summary.contains(QStringLiteral("上次已失败")),
               "封口签名：同批的兄弟调用不被连坐封口", siblingResult.summary);
         if (inner.invokes == invokesAfterFailure + 1) {
             check(inner.lastCall.arguments.value(QStringLiteral("workspaceId")).toString() ==
@@ -1008,7 +1008,7 @@ void runAgentExecutionControllerTests() {
         check(inner.invokes == 2 && reused.data.value(QStringLiteral("reusedEvidence")).toBool(),
               "R7：现场没变时「继续」不重采同一份证据",
               QStringLiteral("invokes=%1").arg(inner.invokes));
-        check(reused.summary.contains(QStringLiteral("没有重新采集")),
+        check(reused.summary.contains(QStringLiteral("未重新采集")),
               "R7：复用写清没有重新采集", reused.summary);
         check(!reused.data.contains(QStringLiteral("versions")),
               "R7：复用走短结果，不把整份旧结果再塞一遍上下文");
@@ -2872,7 +2872,7 @@ void runAgentExecutionControllerTests() {
                  {QStringLiteral("projectId"), QStringLiteral("sodium")}});
             controller.invoke(call);
             const AgentToolResult sealedSameFp = controller.invoke(call);
-            check(inner.invokes == 1 && sealedSameFp.summary.contains(QStringLiteral("不再执行")),
+            check(inner.invokes == 1 && sealedSameFp.summary.contains(QStringLiteral("未再执行")),
                   "P1：not_found 指纹未变时仍保持封口", sealedSameFp.summary);
             fp = QStringLiteral("fp-v2");
             inner.failureCode.clear();

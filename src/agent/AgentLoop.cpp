@@ -35,6 +35,8 @@ bool canSendHistory(const QList<Agent::Message> &history, bool resumingToolRound
 /// 判断下一步（验证要不要继续修、列表要不要翻页），不必先 `artifact_search` 往返一趟。
 /// 路径写法：`a.b` 走嵌套对象；`a[].b` 取数组前 `kKeyFieldArrayLimit` 项的 `b`。
 constexpr int kKeyFieldArrayLimit = 3;
+/// 读过的网页要全列：联网卡重开会话后照它数网页，「网址出现过没有」也照它判。等于 `web.fetch` 一次的上限。
+constexpr int kKeyFieldPageLimit = 5;
 /// 单格上限（字符）：关键字段只要一眼结论，超长的截断，细节仍在 artifact 里。
 constexpr int kKeyFieldMaxChars = 240;
 /// 指针里最多带几个证据编号：与状态块的 `kMaxEvidenceIds` 同一口径。
@@ -58,7 +60,7 @@ QJsonValue fitKeyField(const QJsonValue &value) {
     return value;
 }
 
-QJsonValue resolveKeyFieldFrom(const QJsonValue &value, const QStringList &segments, int index) {
+QJsonValue resolveKeyFieldFrom(const QJsonValue &value, const QStringList &segments, int index, int limit) {
     if (index >= segments.size()) return fitKeyField(value);
     if (!value.isObject()) return QJsonValue(QJsonValue::Undefined);
     const QString segment = segments.at(index);
@@ -66,21 +68,21 @@ QJsonValue resolveKeyFieldFrom(const QJsonValue &value, const QStringList &segme
     const QString key = fromArray ? segment.left(segment.size() - 2) : segment;
     const QJsonValue next = value.toObject().value(key);
     if (next.isUndefined()) return QJsonValue(QJsonValue::Undefined);
-    if (!fromArray) return resolveKeyFieldFrom(next, segments, index + 1);
+    if (!fromArray) return resolveKeyFieldFrom(next, segments, index + 1, limit);
     if (!next.isArray()) return QJsonValue(QJsonValue::Undefined);
     // 数组只带前几项：整份列表留在 artifact 里。
     QJsonArray picked;
     const QJsonArray items = next.toArray();
-    for (int i = 0; i < items.size() && picked.size() < kKeyFieldArrayLimit; ++i) {
-        const QJsonValue item = resolveKeyFieldFrom(items.at(i), segments, index + 1);
+    for (int i = 0; i < items.size() && picked.size() < limit; ++i) {
+        const QJsonValue item = resolveKeyFieldFrom(items.at(i), segments, index + 1, limit);
         if (!item.isUndefined()) picked.append(item);
     }
     return QJsonValue(picked);
 }
 
-QJsonValue resolveKeyField(const QJsonObject &data, const QString &path) {
+QJsonValue resolveKeyField(const QJsonObject &data, const QString &path, int limit) {
     return resolveKeyFieldFrom(QJsonValue(data),
-                               path.split(QLatin1Char('.'), Qt::SkipEmptyParts), 0);
+                               path.split(QLatin1Char('.'), Qt::SkipEmptyParts), 0, limit);
 }
 
 /// 这个工具声明了哪些关键字段（内部工具名 → 字段路径）。没登记的工具指针里不带 `keyFields`。
@@ -149,6 +151,14 @@ QStringList keyFieldPaths(const QString &internalToolName) {
                 QStringLiteral("unknown"), QStringLiteral("platformUnknown"),
                 QStringLiteral("truncated"), QStringLiteral("platform.complete")};
     }
+    if (internalToolName == QStringLiteral("web.search")) {
+        return {QStringLiteral("items[].title"), QStringLiteral("items[].url"),
+                QStringLiteral("independentSites")};
+    }
+    if (internalToolName == QStringLiteral("web.fetch")) {
+        return {QStringLiteral("pages[].title"), QStringLiteral("pages[].url"),
+                QStringLiteral("failed[].url"), QStringLiteral("failed[].reason")};
+    }
     if (internalToolName == QStringLiteral("mods.resolveCompatibleSet")) {
         return {QStringLiteral("solved"), QStringLiteral("exhausted"), QStringLiteral("explanation"),
                 QStringLiteral("verificationRequired"), QStringLiteral("candidateCount"),
@@ -185,8 +195,9 @@ QJsonObject preservedPointerFields(const QJsonObject &data, int limit) {
 /// 结果 `data` 里这个工具声明的关键字段；取不到（字段不存在）的格子直接不写。
 QJsonObject keyFieldsFor(const QString &internalToolName, const QJsonObject &data) {
     QJsonObject fields;
+    const int limit = internalToolName == QStringLiteral("web.fetch") ? kKeyFieldPageLimit : kKeyFieldArrayLimit;
     for (const QString &path : keyFieldPaths(internalToolName)) {
-        const QJsonValue value = resolveKeyField(data, path);
+        const QJsonValue value = resolveKeyField(data, path, limit);
         if (!value.isUndefined()) fields.insert(path, value);
     }
     return fields;
@@ -1156,7 +1167,7 @@ void AgentLoop::finishClosingRound(const Agent::ModelReply &reply) {
         Agent::Error fallback = error;
         if (fallback.isEmpty()) {
             fallback.kind = Agent::ErrorKind::ToolError;
-            fallback.message = tr("收尾轮没有给出结论。");
+            fallback.message = tr("最后一轮未给出结论。");
         }
         deliverFailure(fallback);
         return;
@@ -1558,9 +1569,16 @@ void AgentLoop::handleToolOutcome(const Agent::ToolCall &call, const AgentToolRe
     // 只有本批实际下发的 tools 里有 artifact_read 才落盘（play 技能白名单没有它，模型读不回来）；
     // artifact.read 自己的返回不再二次落盘，避免一层套一层永远拿不到原文。
     // 落不成（没接 sink、没会话、配额满）就照原样发：宁可大一点，也不把结果弄丢。
-    const int cap = toolResultTokenCap(m_config.profile.contextWindow,
-                                       qMin(m_config.profile.maxOutput, outputHardCap()),
-                                       estimateCalibration());
+    int cap = toolResultTokenCap(m_config.profile.contextWindow,
+                                 qMin(m_config.profile.maxOutput, outputHardCap()),
+                                 estimateCalibration());
+    // 联网结果已经由工具自己裁过长度：中文网页按通用上限几乎每次都会落盘，模型得多跑一轮才读得到。
+    // 放宽到历史预算的三分之一，小上下文模型照旧落盘。
+    if (internalToolName.startsWith(QLatin1String("web."))) {
+        cap = qMax(cap, AgentContextBuilder::budgetFor(
+                            m_config.profile.contextWindow,
+                            qMin(m_config.profile.maxOutput, outputHardCap())) / 3);
+    }
     const bool isArtifactRead =
         internalToolName == QStringLiteral("artifact.read") ||
         internalToolName == QStringLiteral("artifact.search");
@@ -1680,7 +1698,7 @@ bool AgentLoop::reuseRepeatedResult(const Agent::ToolCall &call, AgentToolResult
         AgentToolResult copy = entry->second;
         // 两张表里存的一律是**原样**结果（只有 `recordForReuse` 那一发会写进去），所以这句
         // 说明不会随「复用再被复用」一层层往上叠（#294-1）。
-        copy.summary = tr("与上一次调用参数相同，已复用上次结果（没有重新执行）。") +
+        copy.summary = tr("与上一次调用参数相同，已复用上次结果（未重新执行）。") +
                        (copy.summary.isEmpty() ? QString() : QLatin1Char('\n') + copy.summary);
         copy.data.insert(QStringLiteral("reusedRepeat"), true);
         *reused = copy;
@@ -1694,7 +1712,7 @@ bool AgentLoop::reuseBatchResult(const Agent::ToolCall &call, AgentToolResult *r
     const auto found = m_batchResults.constFind(callSignature(call));
     if (found == m_batchResults.constEnd()) return false;
     AgentToolResult copy = found.value();
-    copy.summary = tr("与本轮上一次调用参数相同，已复用上次结果（没有重新执行）。") +
+    copy.summary = tr("与本轮上一次调用参数相同，已复用上次结果（未重新执行）。") +
                    (copy.summary.isEmpty() ? QString() : QLatin1Char('\n') + copy.summary);
     copy.data.insert(QStringLiteral("reusedRepeat"), true);
     *reused = copy;

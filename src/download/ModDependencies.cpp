@@ -39,7 +39,7 @@ QStringList dependencyWarnings(const ResourceCatalog::Dependency &d,
     const QString label = dependencyLabel(d, names);
     if (d.required()) {
         if (d.projectId.isEmpty() || !versions.contains(d.projectId))
-            lines.append(QCoreApplication::translate("ModDependencies", "需确认：%1 未在%2中找到，不代表确定未安装。此步骤不会自动补装依赖。").arg(label, scope));
+            lines.append(QCoreApplication::translate("ModDependencies", "需确认：%1 未在%2中找到，不代表确定未安装。此步骤不会自动补装前置。").arg(label, scope));
         else if (!d.versionId.isEmpty() && versions.value(d.projectId).isEmpty())
             lines.append(QCoreApplication::translate("ModDependencies", "需确认：%1 已识别项目，但版本号未知。").arg(label));
         else if (!d.versionId.isEmpty() && versions.value(d.projectId) != d.versionId)
@@ -882,7 +882,7 @@ QString dependencyPromptUnknownText(ResourceCatalog::Kind kind, const QStringLis
     if (names.isEmpty()) {
         return QString();
     }
-    return QCoreApplication::translate("ModDependencies", "%1\n\n%2\n\n尚未核对实例中已安装的依赖。确认一并下载？")
+    return QCoreApplication::translate("ModDependencies", "%1\n\n%2\n\n尚未核对实例中已安装的前置。确认一并下载？")
         .arg(dependencyPromptHead(kind), dependencyNameLines(names));
 }
 
@@ -894,7 +894,7 @@ QString dependencyPromptNoteText() {
 QString dependencyAllButtonText() { return QCoreApplication::translate("ModDependencies", "全部下载"); }
 
 QString dependencyCompleteButtonText() {
-    return QCoreApplication::translate("ModDependencies", "补全依赖");
+    return QCoreApplication::translate("ModDependencies", "补全前置");
 }
 
 QString dependencyOnlyThisButtonText() {

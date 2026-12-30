@@ -282,7 +282,7 @@ inline void run(QApplication &app, MainWindow &window, const QString &root) {
                      {QStringLiteral("source"), QStringLiteral("CurseForge")},
                      {QStringLiteral("downloadSize"), 205884168.0},
                      {QStringLiteral("java"), QStringLiteral("将自动下载 Java 21")},
-                     {QStringLiteral("account"), QStringLiteral("未登录，装好后需登录才能启动")}}}};
+                     {QStringLiteral("account"), QStringLiteral("未登录，安装完成后需登录才能启动")}}}};
     // 旧引擎（单 A 之前）今天的真实输出：不带 play，只有拼成一团的 preview 和一个对象形的 rows，卡片落到无标签的灰框。
     const QJsonObject oldEngineCard{
         {QStringLiteral("approvalId"), QStringLiteral("demo-old")},

@@ -2,7 +2,7 @@
 # Assertion objects belong to one domain; a targeted build never builds other domains.
 add_library(wtfml_core_runtime STATIC ${PROJECT_SOURCES})
 target_include_directories(wtfml_core_runtime PUBLIC ${REPO_ROOT}/src ${REPO_ROOT}/ui ${REPO_ROOT}/tests)
-target_link_libraries(wtfml_core_runtime PUBLIC Qt6::Core Qt6::Network Qt6::Gui Qt6::Concurrent crypt32 ole32 shlwapi windowscodecs shell32 user32 uuid advapi32)
+target_link_libraries(wtfml_core_runtime PUBLIC Qt6::Core Qt6::Network Qt6::Gui Qt6::Concurrent crypt32 ole32 shlwapi windowscodecs shell32 user32 uuid advapi32 winhttp)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
  target_compile_options(wtfml_core_runtime PRIVATE -O0)
 endif()
@@ -82,6 +82,8 @@ core_modules/UpgradeOptionsTests.cpp
  core_modules/FolderRemovalTests.cpp
  core_modules/TransferPlannerTests.cpp
  core_modules/OperationReportTests.cpp
+ # 物品图标（#204 合成表）：离线从 jar 里读模型与贴图，画出物品栏里的样子。
+ core_modules/ItemIconsTests.cpp
  core_modules/LongPathTests.cpp
 )
 wtfml_core_compile(core_cases_instances)
@@ -164,6 +166,8 @@ add_library(core_cases_launch OBJECT
  core_modules/ElevationTests.cpp
  # HO：HUD 小窗实例列表的次序（当前 → 收藏 → 最近 → 其余，纯函数）。
  core_modules/HudInstanceOrderTests.cpp
+ # #204：启动时自动带上游戏内提问的模组 jar（挑资源、拼参数、释放到 Maven 目录）。
+ core_modules/CompanionModTests.cpp
 )
 wtfml_core_compile(core_cases_launch)
 list(APPEND WTFML_CORE_CASE_OBJECTS $<TARGET_OBJECTS:core_cases_launch>)
@@ -286,6 +290,8 @@ add_library(core_cases_agent OBJECT
  core_modules/AgentMcpClientTests.cpp
  core_modules/AgentWebPolicyTests.cpp
  core_modules/AgentWebToolsTests.cpp
+ core_modules/AgentWebPicturesTests.cpp
+ core_modules/AgentWebSearchTests.cpp
  core_modules/AgentCommandToolsTests.cpp
  core_modules/AgentPerformanceTests.cpp
  core_modules/AgentInstancePathTests.cpp
@@ -306,6 +312,12 @@ add_library(core_cases_agent OBJECT
  core_modules/AgentRescueRegressionTests.cpp
  core_modules/AgentAttachmentStoreTests.cpp
  core_modules/AgentAttachmentPolicyTests.cpp
+ # 游戏内提问（#204）：通信服务、答案切分、现场行与三个 game.* 工具。
+ core_modules/AgentGameBridgeTests.cpp
+ core_modules/AgentGameAnswerStepsTests.cpp
+ core_modules/AgentGameToolsTests.cpp
+ core_modules/AgentGameAskTests.cpp
+ core_modules/GameAskDeckTests.cpp
 )
 wtfml_core_compile(core_cases_agent)
 list(APPEND WTFML_CORE_CASE_OBJECTS $<TARGET_OBJECTS:core_cases_agent>)

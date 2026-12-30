@@ -337,11 +337,11 @@ bool AgentExecutionController::reuseValidEvidence(const Agent::ToolCall &call,
     result.summary = inferredFromKnownChange
         ? QCoreApplication::translate(
               "AgentExecutionController",
-              "上一步只改了「%1」，%2 这类证据不受影响；直接沿用当时采的那份，没有重新采集。")
+              "上一步仅修改了「%1」，%2 类证据不受影响；已沿用此前采集的证据，未重新采集。")
               .arg(m_lastStateChange, internal)
         : QCoreApplication::translate(
               "AgentExecutionController",
-              "现场未变（%1 当时采的），直接沿用那份证据，没有重新采集。")
+              "现场未变，已沿用 %1 此前采集的证据，未重新采集。")
               .arg(internal);
     result.data = QJsonObject{{QStringLiteral("reusedEvidence"), true},
                               {QStringLiteral("tool"), internal},

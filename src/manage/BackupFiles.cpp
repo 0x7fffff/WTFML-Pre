@@ -756,7 +756,7 @@ WriteResult writeBackup(const Manifest &manifest, const QString &sourceDir,
                                  .arg(QDir::toNativeSeparators(manifestPath));
             return result;
         }
-        // 短写（盘刚好在半路满）也算失败：半截 JSON 装进包里，读回来时是"清单读不动"，
+        // 短写（盘刚好在半路满）也算失败：半截 JSON 装进包里，读回来时是"无法读取清单"，
         // 而那句话说不到这个真因上。
         if (manifestFile.write(manifestBytes) != manifestBytes.size() || !manifestFile.flush()) {
             result.problem = QObject::tr("备份清单写入不完整：%1")
@@ -1315,7 +1315,7 @@ QString sha1Of(const QByteArray &bytes) {
 QString keptModifiedLine(const QStringList &paths) {
     if (paths.isEmpty()) return QString();
     constexpr qsizetype kListed = 5;
-    QString listed = paths.mid(0, kListed).join(QStringLiteral("、"));  // i18n-ignore: 顿号
+    QString listed = paths.mid(0, kListed).join(QObject::tr("、"));
     if (paths.size() > kListed) {
         listed = QObject::tr("%1 等 %2 个文件").arg(listed).arg(paths.size());
     }

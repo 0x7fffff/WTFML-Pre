@@ -212,43 +212,42 @@ bool HttpClient::isTransientReply(const Reply &reply) {
            sslHandshakeTransient(reply.networkError.toUtf8());
 }
 
+QString HttpClient::networkErrorReason(int errorCode) {
+    const auto error = static_cast<QNetworkReply::NetworkError>(errorCode);
+    if (error == QNetworkReply::NoError) {
+        return QString();
+    }
+    switch (error) {
+    case QNetworkReply::TimeoutError:
+        return QCoreApplication::translate("HttpClient", "连接超时");
+    case QNetworkReply::HostNotFoundError:
+        return QCoreApplication::translate("HttpClient", "找不到服务器（域名解析失败）");
+    case QNetworkReply::ConnectionRefusedError:
+        return QCoreApplication::translate("HttpClient", "服务器拒绝连接");
+    case QNetworkReply::RemoteHostClosedError:
+        return QCoreApplication::translate("HttpClient", "连接被对方关闭");
+    case QNetworkReply::ProxyNotFoundError:
+    case QNetworkReply::ProxyConnectionRefusedError:
+    case QNetworkReply::ProxyConnectionClosedError:
+    case QNetworkReply::ProxyTimeoutError:
+    case QNetworkReply::ProxyAuthenticationRequiredError:
+        return QCoreApplication::translate("HttpClient", "代理不可用");
+    case QNetworkReply::SslHandshakeFailedError:
+        return QCoreApplication::translate("HttpClient", "TLS 握手失败");
+    case QNetworkReply::TemporaryNetworkFailureError:
+        return QCoreApplication::translate("HttpClient", "网络暂时不可用");
+    default:
+        return QCoreApplication::translate("HttpClient", "网络连接失败");
+    }
+}
+
 QString HttpClient::networkFailureText(const Reply &reply, const QUrl &url, const QString &what) {
     const auto error = static_cast<QNetworkReply::NetworkError>(reply.errorCode);
     if (error == QNetworkReply::NoError) {
         // 本层自己写的那几句（排队超时 / 正文超限）已经是中文，原样给出。
         return QCoreApplication::translate("HttpClient", "%1：%2").arg(what, reply.networkError);
     }
-    QString reason;
-    switch (error) {
-    case QNetworkReply::TimeoutError:
-        reason = QCoreApplication::translate("HttpClient", "连接超时");
-        break;
-    case QNetworkReply::HostNotFoundError:
-        reason = QCoreApplication::translate("HttpClient", "找不到服务器（域名解析失败）");
-        break;
-    case QNetworkReply::ConnectionRefusedError:
-        reason = QCoreApplication::translate("HttpClient", "服务器拒绝连接");
-        break;
-    case QNetworkReply::RemoteHostClosedError:
-        reason = QCoreApplication::translate("HttpClient", "连接被对方关闭");
-        break;
-    case QNetworkReply::ProxyNotFoundError:
-    case QNetworkReply::ProxyConnectionRefusedError:
-    case QNetworkReply::ProxyConnectionClosedError:
-    case QNetworkReply::ProxyTimeoutError:
-    case QNetworkReply::ProxyAuthenticationRequiredError:
-        reason = QCoreApplication::translate("HttpClient", "代理不可用");
-        break;
-    case QNetworkReply::SslHandshakeFailedError:
-        reason = QCoreApplication::translate("HttpClient", "TLS 握手失败");
-        break;
-    case QNetworkReply::TemporaryNetworkFailureError:
-        reason = QCoreApplication::translate("HttpClient", "网络暂时不可用");
-        break;
-    default:
-        reason = QCoreApplication::translate("HttpClient", "网络连接失败");
-        break;
-    }
+    const QString reason = networkErrorReason(reply.errorCode);
     const QString host = url.host();
     const QString where =
         host.isEmpty() ? QString() : QCoreApplication::translate("HttpClient", "（%1）").arg(host);

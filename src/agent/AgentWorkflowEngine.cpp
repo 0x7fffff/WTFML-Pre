@@ -319,8 +319,8 @@ AgentToolResult AgentWorkflowEngine::handleAmendPlan(const Agent::ToolCall &call
             Agent::ErrorKind::ToolError,
             QCoreApplication::translate(
                 "AgentWorkflowEngine",
-                "现在没有可改的计划：只有已批准、还没全部执行完的计划才能改剩下的步骤。"
-                "还没提交过计划就先 workflow.submitPlan；计划已收尾就重新提交整份。"),
+                "当前没有可修改的计划：仅已批准且未全部执行完的计划可以修改剩余步骤。"
+                "尚未提交计划时，请先使用 workflow.submitPlan；计划已结束时，请重新提交整份计划。"),
             QStringLiteral("missing_required_context"));
         out.data.insert(QStringLiteral("canAmendPlan"), false);
         return out;

@@ -1,0 +1,5 @@
+plugins { id 'net.neoforged.moddev.legacyforge' }
+companion(project, [minecraft: '1.20.1', java: 17, jei: '15.75.0.244',
+		code: ['core', 'game', 'mc-1.x', 'mc-1.20.1'], resources: ['lang']])
+legacyForge { enable { forgeVersion = '1.20.1-47.4.32'; disableRecompilation = true } }
+testForge(project, '1.20.1', legacyForge)

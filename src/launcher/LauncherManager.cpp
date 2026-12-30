@@ -22,6 +22,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
+#include <QProcessEnvironment>
 #include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
@@ -50,6 +51,7 @@
 
 #include "../auth/AccountStore.hpp"
 #include "../auth/AuthManager.hpp"
+#include "../auth/TokenStore.hpp"
 #include "../manage/FolderManager.hpp"
 #include "../manage/InstanceFiles.hpp"
 #include "../settings/EffectiveJavaSettings.hpp"
@@ -254,12 +256,18 @@ void applyProcessPriority(QProcess *process, ProcessPriority priority) {
 // ---------------------------------------------------------------------------
 // 会话账：启动器关掉之后游戏还在跑，重开时靠这本账把它接回来。
 //
-// 记录里**没有令牌**：只有进程号、进程创建时间、当初是哪个实例与身份、哪个游戏目录、
-// 哪个程序。接回的判据是三道（进程活着、创建时间对得上、映像路径就是当初那个程序），
-// 少一道都不认 —— 进程号会被系统复用，只认进程号会把别人的进程当成游戏。
+// 记录里**没有明文令牌**：只有进程号、进程创建时间、当初是哪个实例与身份、哪个游戏目录、
+// 哪个程序，以及（带模组启动的那几份）一张**加密后**的环境变量表（`environment` 一栏，
+// 见 `protectEnvironment()`）—— 那一栏里有游戏内提问的桥接端口与令牌，所以走的是登录凭据
+// 那一层的 DPAPI 封装，明文一个字节都不落盘。接回的判据是三道（进程活着、创建时间对得上、
+// 映像路径就是当初那个程序），少一道都不认 —— 进程号会被系统复用，只认进程号会把别人的
+// 进程当成游戏。
 // ---------------------------------------------------------------------------
 
 /// 账的格式标记。认不出来就当空账：宁可少接回几份，也别把别的版本写的账读成自己的。
+/// NOTE: 加了 `environment` 与 `agentConversation` 两栏之后**都没有升版本**：两栏都是可选的，
+/// 缺了就是"这一趟没带环境变量 / 这一局还没在游戏里问过"（旧账、没带模组的、没问过的那几份
+/// 都长这样），旧记录因此照样读得出来。
 QString sessionRecordsFormat() {
     return QStringLiteral("wtfml-game-sessions/1");
 }
@@ -279,19 +287,75 @@ struct SessionRecord {
     /// 实际启动的那个程序（配了包装器时是包装器）。
     QString program;
     int xmxMb = 0;
+    /// 启动那一趟交给游戏的环境变量，密文的 base64（见 `protectEnvironment()`）。空 = 那一趟
+    /// 没带（旧账也长这样）。**不是明文，也解不出明文以外的任何东西。**
+    QString environment;
+    /// 这一局的游戏内提问用的那条对话（`AgentController::sendFromGame()` 建的那一条）。空 = 这一局
+    /// 还没在游戏里问过（旧账也长这样）。**明文**：对话 id 不是密钥；重开启动器后接回这一局时
+    /// 接着用同一条对话。
+    QString agentConversation;
 };
 
+/// 环境变量表 → 账上那一栏。**加密失败就回空串**（调用方不存这一栏，游戏照常启动），
+/// 不退回明文、也不退回混淆；加密用的是 `TokenStore`（登录凭据那一层封装），因为这一栏
+/// 装着桥接令牌，和登录令牌同一条边界：当前 Windows 用户 + 这台机器。
+QString protectEnvironment(const QMap<QString, QString> &environment) {
+    if (environment.isEmpty()) {
+        return QString();
+    }
+    QJsonObject object;
+    for (auto it = environment.constBegin(); it != environment.constEnd(); ++it) {
+        object.insert(it.key(), it.value());
+    }
+    const QByteArray plain = QJsonDocument(object).toJson(QJsonDocument::Compact);
+    const QByteArray stored = TokenStore::protect(plain);
+    return stored.isEmpty() ? QString() : QString::fromLatin1(stored.toBase64());
+}
+
+/// 账上那一栏 → 环境变量表。解不开、认不出、值不是字符串都当没有：宁可这一局的提问恢复
+/// 不了，也别拿半张表去动桥。
+QMap<QString, QString> unprotectEnvironment(const QString &stored) {
+    QMap<QString, QString> environment;
+    if (stored.isEmpty()) {
+        return environment;
+    }
+    const QByteArray plain = TokenStore::unprotect(QByteArray::fromBase64(stored.toLatin1()));
+    if (plain.isEmpty()) {
+        return environment;
+    }
+    const QJsonDocument document = QJsonDocument::fromJson(plain);
+    if (!document.isObject()) {
+        return environment;
+    }
+    const QJsonObject object = document.object();
+    for (auto it = object.constBegin(); it != object.constEnd(); ++it) {
+        if (it.value().isString()) {
+            environment.insert(it.key(), it.value().toString());
+        }
+    }
+    return environment;
+}
+
 QJsonObject sessionRecordToJson(const SessionRecord &record) {
-    return {{QStringLiteral("processId"), record.processId},
-            {QStringLiteral("createdAtMs"), record.createdAtMs},
-            {QStringLiteral("startedAtMs"), record.startedAtMs},
-            {QStringLiteral("versionId"), record.versionId},
-            {QStringLiteral("displayName"), record.displayName},
-            {QStringLiteral("accountName"), record.accountName},
-            {QStringLiteral("accountUuid"), record.accountUuid},
-            {QStringLiteral("gameDir"), record.gameDir},
-            {QStringLiteral("program"), record.program},
-            {QStringLiteral("xmxMb"), record.xmxMb}};
+    QJsonObject object{{QStringLiteral("processId"), record.processId},
+                       {QStringLiteral("createdAtMs"), record.createdAtMs},
+                       {QStringLiteral("startedAtMs"), record.startedAtMs},
+                       {QStringLiteral("versionId"), record.versionId},
+                       {QStringLiteral("displayName"), record.displayName},
+                       {QStringLiteral("accountName"), record.accountName},
+                       {QStringLiteral("accountUuid"), record.accountUuid},
+                       {QStringLiteral("gameDir"), record.gameDir},
+                       {QStringLiteral("program"), record.program},
+                       {QStringLiteral("xmxMb"), record.xmxMb}};
+    // 没带环境变量的那一趟不写这一栏：旧版本读起来与旧格式逐字节一样。
+    if (!record.environment.isEmpty()) {
+        object.insert(QStringLiteral("environment"), record.environment);
+    }
+    // 游戏里没问过的那一局也不写这一栏（同 `environment`：可选栏，旧账缺了照读）。
+    if (!record.agentConversation.isEmpty()) {
+        object.insert(QStringLiteral("agentConversation"), record.agentConversation);
+    }
+    return object;
 }
 
 SessionRecord sessionRecordFromJson(const QJsonObject &object) {
@@ -306,6 +370,8 @@ SessionRecord sessionRecordFromJson(const QJsonObject &object) {
     record.gameDir = object.value(QStringLiteral("gameDir")).toString();
     record.program = object.value(QStringLiteral("program")).toString();
     record.xmxMb = object.value(QStringLiteral("xmxMb")).toInt();
+    record.environment = object.value(QStringLiteral("environment")).toString();
+    record.agentConversation = object.value(QStringLiteral("agentConversation")).toString();
     return record;
 }
 
@@ -1459,7 +1525,8 @@ QList<ClasspathEntry> LauncherManager::classpathEntries(
 int LauncherManager::startGame(const QStringList &arguments, const EffectiveJavaSettings &settings,
                                const QString &versionId, const QString &displayName,
                                const QString &accountName, const QString &accountUuid,
-                               ProcessPriority priority, const LaunchWrapper::Command &wrapper) {
+                               ProcessPriority priority, const LaunchWrapper::Command &wrapper,
+                               const QMap<QString, QString> &extraEnvironment) {
     // 返回值 = 这次会话的 id（> 0 就等于"进程真的起来了"）。三条早退路径都必须 return 0：
     // 调用方拿非零当"这次算不算启动成功"的判据（据此记住上次启动的版本），任何一条漏掉
     // 都会把失败当成功记下来。这个函数里**每一条 return 都要想一遍返回值**。
@@ -1601,6 +1668,18 @@ int LauncherManager::startGame(const QStringList &arguments, const EffectiveJava
     process->setProgram(invocation.program);
     process->setArguments(invocation.arguments);
 
+    // 只属于这一趟的环境变量（现在是游戏内提问的桥接端口与令牌）。与 generateJvmArguments()
+    // 的 `agentJvmArgs` 同一个做法：由调用方传进来，空表就把环境原样交下去。
+    // 注意：值里有令牌，不要往日志里打。
+    if (!extraEnvironment.isEmpty()) {
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        for (auto it = extraEnvironment.constBegin(); it != extraEnvironment.constEnd(); ++it) {
+            environment.insert(it.key(), it.value());
+        }
+        process->setProcessEnvironment(environment);
+        qDebug() << "Per-launch environment variables:" << extraEnvironment.keys();
+    }
+
     // 相对配置和模组资源必须在 --gameDir 下解析，不能让 FancyMenu/MCEF 读共享根中的文件。
     const int gameDirIndex = arguments.indexOf(QStringLiteral("--gameDir"));
     QString isolatedPath = gameDirIndex >= 0 && gameDirIndex + 1 < arguments.size()
@@ -1663,7 +1742,7 @@ int LauncherManager::startGame(const QStringList &arguments, const EffectiveJava
     m_sessions[sessionId].info.startedAtMs = QDateTime::currentMSecsSinceEpoch();
     assignInstanceNumber(sessionId, versionId);
     // 账上记一条：启动器关掉之后这个进程还会跑，重开时靠它接回来（见 adoptRecordedSessions）。
-    rememberSessionRecord(sessionId, invocation.program);
+    rememberSessionRecord(sessionId, invocation.program, extraEnvironment);
     emit gameStarted(sessionId);
     emit processOutput(sessionId, tr("游戏已启动（进程 ID：%1）").arg(process->processId()));
     return sessionId;
@@ -1811,7 +1890,8 @@ void LauncherManager::assignInstanceNumber(int sessionId, const QString &version
     m_sessions[sessionId].info.instanceNumbered = assignment.instanceNumbered;
 }
 
-void LauncherManager::rememberSessionRecord(int sessionId, const QString &program) {
+void LauncherManager::rememberSessionRecord(int sessionId, const QString &program,
+                                            const QMap<QString, QString> &extraEnvironment) {
 #if defined(Q_OS_WIN)
     const auto it = m_sessions.constFind(sessionId);
     if (it == m_sessions.constEnd() || it->info.processId <= 0) {
@@ -1833,6 +1913,14 @@ void LauncherManager::rememberSessionRecord(int sessionId, const QString &progra
     record.gameDir = AppPaths::minecraftDir();
     record.program = program;
     record.xmxMb = it->info.xmxMb;
+    // 这一趟带了环境变量（游戏内提问的桥接端口与令牌）就把整张表加密记下来：重开启动器、
+    // 接回这一局之后桥要按**当初那个端口与令牌**回去听，模组才连得上（见 restoreSession）。
+    // 加密失败就不存这一栏 —— 游戏照常启动，代价只是重开之后这一局的提问接不回来。
+    // NOTE: 明文令牌不进账文件、不进日志、不进报错（`protectEnvironment()` 只回密文的 base64）。
+    record.environment = protectEnvironment(extraEnvironment);
+    if (!extraEnvironment.isEmpty() && record.environment.isEmpty()) {
+        qWarning() << "游戏会话的环境变量加密失败，这一趟不记它（重开启动器后游戏内提问不会恢复）。"; // i18n-ignore
+    }
     QList<SessionRecord> records = loadSessionRecords();
     for (int i = records.size() - 1; i >= 0; --i) {
         if (records.at(i).processId == record.processId &&
@@ -1850,6 +1938,7 @@ void LauncherManager::rememberSessionRecord(int sessionId, const QString &progra
 #else
     Q_UNUSED(sessionId);
     Q_UNUSED(program);
+    Q_UNUSED(extraEnvironment);
 #endif
 }
 
@@ -1890,8 +1979,11 @@ void LauncherManager::pollAdoptedSessions() {
         DWORD code = 0;
         GetExitCodeProcess(static_cast<HANDLE>(it->adoptedHandle), &code);
         const QString displayName = it->info.displayName;
+        const qint64 startedAtMs = it->info.startedAtMs;
         discardSession(sessionId);  // 账上那条记录跟着删
-        emit adoptedSessionFinished(sessionId, displayName, int(code));
+        // 启动时刻随信号带出去：那一份已经从表里摘掉了，界面拿它去「上一次启动」那本账上
+        // 把这一笔的结局与时长写下来。
+        emit adoptedSessionFinished(sessionId, displayName, int(code), startedAtMs);
     }
     bool anyAdopted = false;
     for (auto it = m_sessions.constBegin(); it != m_sessions.constEnd(); ++it) {
@@ -1959,6 +2051,8 @@ int LauncherManager::adoptRecordedSessions() {
         return left.first.processId < right.first.processId;
     });
     int adopted = 0;
+    // 带回了环境变量的那几份：表插完再逐个发信号（收信号的那一头要在表里查得到这一份）。
+    QList<int> restored;
     for (const auto &candidate : candidates) {
         const SessionRecord &record = candidate.first;
         bool duplicate = false;
@@ -1991,6 +2085,13 @@ int LauncherManager::adoptRecordedSessions() {
         entry.adoptedCanTerminate = candidate.second.canTerminate;
         entry.recordProcessId = record.processId;
         entry.recordCreatedAtMs = record.createdAtMs;
+        // 当初带模组启动的那几份把环境表（桥接端口 + 令牌）解出来放回这一份会话上：界面层
+        // 收到 `adoptedSessionRestored` 之后交给 `GameBridge::restoreSession()`。
+        entry.sessionEnvironment = unprotectEnvironment(record.environment);
+        if (!entry.sessionEnvironment.isEmpty()) {
+            restored.append(sessionId);
+        }
+        entry.agentConversation = record.agentConversation;
         m_sessions.insert(sessionId, entry);
         assignInstanceNumber(sessionId, record.versionId);
         ++adopted;
@@ -2005,10 +2106,58 @@ int LauncherManager::adoptRecordedSessions() {
         }
         m_adoptedPoll->start();
     }
+    for (const int sessionId : restored) {
+        emit adoptedSessionRestored(sessionId);
+    }
     return adopted;
 #else
     return 0;
 #endif
+}
+
+QMap<QString, QString> LauncherManager::adoptedEnvironment(int sessionId) const {
+    const auto it = m_sessions.constFind(sessionId);
+    return it == m_sessions.constEnd() ? QMap<QString, QString>() : it->sessionEnvironment;
+}
+
+QString LauncherManager::adoptedAgentConversation(int sessionId) const {
+    const auto it = m_sessions.constFind(sessionId);
+    return it == m_sessions.constEnd() ? QString() : it->agentConversation;
+}
+
+QList<qint64> LauncherManager::recordedStartTimes() const {
+    QList<qint64> times;
+    for (const SessionRecord &record : loadSessionRecords()) {
+        if (record.startedAtMs > 0) times.append(record.startedAtMs);
+    }
+    return times;
+}
+
+bool LauncherManager::rememberAgentConversation(int sessionId, const QString &conversationId) {
+    const auto known = m_sessions.find(sessionId);
+    const bool tracked = known != m_sessions.end() && known->recordProcessId > 0 &&
+                         known->recordCreatedAtMs > 0;
+    if (!tracked) {
+        return false;
+    }
+    QList<SessionRecord> records = loadSessionRecords();
+    bool found = false;
+    for (SessionRecord &record : records) {
+        if (record.processId == known->recordProcessId &&
+            record.createdAtMs == known->recordCreatedAtMs) {
+            record.agentConversation = conversationId;
+            found = true;
+        }
+    }
+    if (!found) {
+        return false;  // 账上那条记录已经没了（这一份刚结束）：没什么可写的
+    }
+    if (!saveSessionRecords(records)) {
+        qWarning() << "会话账上那一局的对话 id 写不进去：" << AppPaths::gameSessionRecordsPath(); // i18n-ignore
+        return false;
+    }
+    known->agentConversation = conversationId;
+    return true;
 }
 
 bool LauncherManager::commandDeclaresUtf8Output(const QStringList &arguments) {

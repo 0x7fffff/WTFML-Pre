@@ -1211,7 +1211,7 @@ void BackupController::restoreFinished(const BackupFiles::RestoreResult &result,
         }
         if (!skippedSettings.isEmpty()) {
             const QString line = tr("以下设置在修复后被改过，未还原：%1")
-                                     .arg(skippedSettings.join(QStringLiteral("、")));  // i18n-ignore
+                                     .arg(skippedSettings.join(tr("、")));
             text += QString(2, QChar(0x0A)) + line;
             log(line);
         }

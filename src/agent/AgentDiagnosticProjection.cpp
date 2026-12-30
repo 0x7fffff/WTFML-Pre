@@ -598,9 +598,9 @@ LaunchFailureFindings launchFailureFindings(const QString &text) {
             if (!name.isEmpty() && !fileNames.contains(name)) fileNames.append(name);
         }
         const QString filesText = fileNames.isEmpty()
-                                      ? QStringLiteral("缺失运行期核心库")  // i18n-ignore
+                                      ? QCoreApplication::translate("AgentDiagnosticProjection", "缺失运行期核心库")
                                       : fileNames.join(QStringLiteral(", "));
-        result.summary = QStringLiteral("核心库缺失：%1（Invalid paths argument）").arg(filesText);  // i18n-ignore
+        result.summary = QCoreApplication::translate("AgentDiagnosticProjection", "核心库缺失：%1（Invalid paths argument）").arg(filesText);
         result.failureSignals.append(launchSignal(QStringLiteral("missing_loader_libraries"),
                                            QStringLiteral("Invalid paths argument, contained no existing paths"),
                                            missingException, missingPaths, missingLine));
@@ -613,7 +613,7 @@ LaunchFailureFindings launchFailureFindings(const QString &text) {
                                            QStringLiteral("Class path entries reference missing files"),
                                            QString(), classpathMissing, classpathLine));
         if (result.summary.isEmpty()) {
-            result.summary = QStringLiteral("类路径条目缺失：%1").arg(classpathMissing.join(QStringLiteral(", ")));  // i18n-ignore
+            result.summary = QCoreApplication::translate("AgentDiagnosticProjection", "类路径条目缺失：%1").arg(classpathMissing.join(QStringLiteral(", ")));
         }
     }
 
@@ -634,7 +634,7 @@ LaunchFailureFindings launchFailureFindings(const QString &text) {
         }
         result.failureSignals.append(launchSignal(QStringLiteral("mod_resolution"), headline, QString(), {}, excerpt));
         if (result.summary.isEmpty()) {
-            result.summary = QStringLiteral("模组解析失败：%1").arg(headline);  // i18n-ignore
+            result.summary = QCoreApplication::translate("AgentDiagnosticProjection", "模组解析失败：%1").arg(headline);
         }
     }
 
@@ -655,7 +655,7 @@ LaunchFailureFindings launchFailureFindings(const QString &text) {
             exceptionType = marker;
         }
         result.failureSignals.append(launchSignal(QStringLiteral("native_crash"), marker, exceptionType, {}, line));
-        if (result.summary.isEmpty()) result.summary = QStringLiteral("原生崩溃：%1").arg(marker);  // i18n-ignore
+        if (result.summary.isEmpty()) result.summary = QCoreApplication::translate("AgentDiagnosticProjection", "原生崩溃：%1").arg(marker);
         break;
     }
 
@@ -735,7 +735,7 @@ LaunchFailureFindings launchFailureFindings(const QString &text) {
             result.summary = scrubLaunchText(best.line).left(300);
         }
     } else if (sawOom && result.summary.isEmpty()) {
-        result.summary = QStringLiteral("内存不足：OutOfMemoryError");  // i18n-ignore
+        result.summary = QCoreApplication::translate("AgentDiagnosticProjection", "内存不足：OutOfMemoryError");
     }
 
     constexpr int kMaxSignals = 4;
@@ -850,8 +850,8 @@ QJsonObject integrity(const VersionIntegrity::Report &report, const InstanceFact
         object.insert(QStringLiteral("profileNote"),
                       QCoreApplication::translate(
                           "AgentDiagnosticProjection",
-                          "加载器 profile 这一趟没有核对（推不出可核对的坐标）；"
-                          "profile.ok=true 只表示没发现问题，不表示档案已核对。"));
+                          "本次未核对加载器 profile（无法推断可核对的坐标）；"
+                          "profile.ok=true 仅表示未发现问题，不表示档案已核对。"));
     }
     if (evidence != nullptr) {
         Evidence item;

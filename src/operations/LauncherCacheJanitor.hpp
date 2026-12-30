@@ -5,7 +5,7 @@
  * 【谁在涨】
  * - `cache/agent-workspaces/<工作区 id>/`：`repair.begin` 与绑事务的测试启动各留一份整实例副本，
  *   事务收尾只改登记状态、不删物理目录（`AgentRepairRunner::finish()`）。
- * - `cache/instance-upgrades/<事务号>/original|replaced/`：原地升级提交后留下的回滚材料。
+ * - `cache/instance-upgrades/<事务号>/original|replaced/`：原地升级提交后留下的回滚数据。
  * - `core-staging` / `loader-work` / `operation-staging` 下过期的 UUID 暂存。
  * - `cache/operation-reports/` 里越攒越多的旧报告。
  * - `cache/backups/instances/` 底下的实例快照 zip（#519）：原地升级前打的那份完整快照实测单个
@@ -54,7 +54,7 @@ inline constexpr int kDefaultFilesExemptNewest = 5;
 
 enum class Category {
     AgentWorkspace,     ///< 智能体修复事务 / 测试启动留下的整实例副本
-    UpgradeRollback,    ///< 原地升级的回滚材料（`original/` 与 `replaced/`）
+    UpgradeRollback,    ///< 原地升级的回滚数据（`original/` 与 `replaced/`）
     StaleStaging,       ///< 过期的 UUID 暂存（核心暂存、加载器隔离工作区、文件操作暂存）
     OldReport,          ///< 超出保留条数的操作报告
     InstanceSnapshot,   ///< `cache/backups/instances/*.zip`（#519）
@@ -121,12 +121,12 @@ struct PromptPlan {
     QList<Item> safe;         ///< 工作区副本、过期暂存、旧报告
     QList<Item> snapshots;    ///< 实例快照
     QList<Item> filesBackups; ///< 智能体 Files 备份
-    QList<Item> rollback;     ///< 升级回滚材料
+    QList<Item> rollback;     ///< 升级回滚数据
     /// 两类备份里认不出、被占用、被事务引用的那些：一条都不动，列给用户看原因。
     QList<Item> skipped;
 
     /// 四堆按问的先后排好（空的也在）：工作区 / 暂存 / 报告 → 实例快照 → 智能体文件备份
-    /// → 升级回滚材料。**一堆问一次**，`MainWindow::onClearGameDirCache()` 照这个次序走。
+    /// → 升级回滚数据。**一堆问一次**，`MainWindow::onClearGameDirCache()` 照这个次序走。
     QList<QList<Item>> order() const;
 };
 

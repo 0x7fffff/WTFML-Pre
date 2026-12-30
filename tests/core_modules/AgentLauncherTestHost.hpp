@@ -429,7 +429,7 @@ public:
         lastInstallToken = token;
         // 丢掉 plan 之后同一个 token 不再认（产品宿主的行为，这里照着挡）。
         if (discardedResourceTokens.contains(token)) {
-            if (problem != nullptr) *problem = QStringLiteral("这次安装的内容已经失效，请重新发起安装。");
+            if (problem != nullptr) *problem = QStringLiteral("本次安装的内容已失效，请重新发起安装。");
             if (errorCode != nullptr) *errorCode = QStringLiteral("not_found");
             return false;
         }

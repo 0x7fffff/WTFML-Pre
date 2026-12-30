@@ -202,6 +202,7 @@ set(SOURCE_FILES
     ${REPO_ROOT}/src/network/LanDiscovery.cpp
     ${REPO_ROOT}/src/network/NetworkServerLink.cpp
     ${REPO_ROOT}/src/controllers/AgentControllerSessions.cpp
+    ${REPO_ROOT}/src/controllers/AgentWebCard.cpp
     ${REPO_ROOT}/src/controllers/AgentControllerInstances.cpp
     ${REPO_ROOT}/src/controllers/AgentControllerSend.cpp
     ${REPO_ROOT}/src/controllers/AgentControllerAttachments.cpp
@@ -216,6 +217,9 @@ set(SOURCE_FILES
     # 「启动游戏」（HUD 的 play 技能）的宿主与「装完就启动」：主窗口在这里建它们。
     ${REPO_ROOT}/src/controllers/AgentPlayHostImpl.cpp
     ${REPO_ROOT}/src/controllers/PlayAfterInstall.cpp
+    # 游戏内提问的界面（#204）：主窗口建它，小方跟着前台的游戏窗口。
+    ${REPO_ROOT}/src/controllers/GameAskController.cpp
+    ${REPO_ROOT}/src/controllers/GameWindowTracker.cpp
     ${REPO_ROOT}/src/controllers/AgentModPlatform.cpp
     ${REPO_ROOT}/src/controllers/AgentTestLaunchRunner.cpp
     ${REPO_ROOT}/src/controllers/AgentTestLaunchRunner.hpp
@@ -654,6 +658,7 @@ function(add_mw_module target source)
 endfunction()
 add_mw_module(mw_check_agent modules/MwAgentCheck.cpp MwAgentChecks)
 add_mw_module(mw_check_hud modules/MwHudChecks.cpp MwHudChecks)
+target_sources(mw_check_hud_case PRIVATE GameAskChecks.cpp)
 # 联机：真 MainWindow + 假网络引擎，页面、命令、确认框、剪贴板和退出确认。
 add_mw_module(mw_check_multiplayer modules/MwMultiplayerCheck.cpp MwMultiplayerCheck)
 add_mw_module(mw_check_high_speed_download modules/MwHighSpeedDownloadCheck.cpp MwHighSpeedDownloadCheck)

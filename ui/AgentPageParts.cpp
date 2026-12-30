@@ -254,6 +254,12 @@ QPushButton *PopMenu::addOptionRow(const QString &name, const QString &title,
 
     textCol->addWidget(titleLbl);
     textCol->addWidget(descLbl);
+    // 只有标题的选项（思考档）：收起说明行，行高同普通菜单行。
+    const bool plain = description.isEmpty();
+    if (plain) {
+        descLbl->hide();
+        rowLayout->setContentsMargins(12, 0, 12, 0);
+    }
     rowLayout->addLayout(textCol, 1);
 
     auto *checkLbl = new QLabel(b);
@@ -268,7 +274,8 @@ QPushButton *PopMenu::addOptionRow(const QString &name, const QString &title,
     const QFontMetrics descFm(descLbl->font());
     const int descH =
         descFm.boundingRect(QRect(0, 0, contentW, 10000), Qt::TextWordWrap, description).height();
-    const int rowH = qMax(48, 16 + titleH + 3 + qMax(descFm.lineSpacing(), descH) + 3);
+    const int rowH = plain ? Theme::actionHeight()
+                           : qMax(48, 16 + titleH + 3 + qMax(descFm.lineSpacing(), descH) + 3);
     b->setFixedHeight(rowH);
 
     const auto style = [b, titleLbl, descLbl, checkLbl, on, rowH] {

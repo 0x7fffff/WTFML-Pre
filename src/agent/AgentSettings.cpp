@@ -180,7 +180,7 @@ bool AgentSettings::saveProfile(const AgentProviderProfile &profile, QString *pr
     settings.sync();
     if (settings.status() != QSettings::NoError) {
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("AgentSettings", "配置写盘失败（%1）。").arg(settings.fileName());
+            *problem = QCoreApplication::translate("AgentSettings", "配置写入磁盘失败（%1）。").arg(settings.fileName());
         }
         return false;
     }
@@ -206,7 +206,7 @@ bool AgentSettings::removeProfile(const QString &profileId, QString *problem) {
     settings.sync();
     if (settings.status() != QSettings::NoError) {
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("AgentSettings", "配置写盘失败（%1）。").arg(settings.fileName());
+            *problem = QCoreApplication::translate("AgentSettings", "配置写入磁盘失败（%1）。").arg(settings.fileName());
         }
         return false;
     }
@@ -261,6 +261,16 @@ void AgentSettings::setPermissionMode(AgentPermissionMode mode) {
     settings.sync();
 }
 
+QString AgentSettings::webSearchProvider() {
+    const QString chosen = QSettings().value(webSearchProviderKey()).toString().trimmed();
+    if (!chosen.isEmpty()) return chosen;
+    return webSearchEndpoint().isEmpty() ? QStringLiteral("auto") : QStringLiteral("searxng");
+}
+
+void AgentSettings::setWebSearchProvider(const QString &providerId) {
+    QSettings().setValue(webSearchProviderKey(), providerId.trimmed());
+}
+
 QString AgentSettings::webSearchEndpoint() {
     return QSettings().value(webSearchKey()).toString().trimmed();
 }
@@ -283,6 +293,14 @@ bool AgentSettings::repairCasesEnabled() {
 
 void AgentSettings::setRepairCasesEnabled(bool enabled) {
     QSettings().setValue(repairCasesKey(), enabled);
+}
+
+bool AgentSettings::gameAskEnabled() {
+    return QSettings().value(gameAskKey(), true).toBool();
+}
+
+void AgentSettings::setGameAskEnabled(bool enabled) {
+    QSettings().setValue(gameAskKey(), enabled);
 }
 
 QString AgentSettings::activeProfileId() {

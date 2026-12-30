@@ -225,7 +225,7 @@ LookupResult lookupModrinth(const LookupQuery &query) {
                     entry.requiredProjectIds.append(dependency.projectId);
                 }
             }
-            if (entry.projectId.isEmpty()) entry.problem = tr("Modrinth 没有这个哈希的项目号");
+            if (entry.projectId.isEmpty()) entry.problem = tr("Modrinth 中没有该哈希对应的项目号");
             result.entries.append(entry);
         }
     }
@@ -239,7 +239,7 @@ ProjectListResult lookupProjects(const ProjectQuery &query) {
     ProjectListResult result;
     ResourceCatalog::Source source = ResourceCatalog::Source::Modrinth;
     if (!sourceFromQuery(query.source, &source)) {
-        result.problem = tr("认不出来源「%1」。").arg(query.source);
+        result.problem = tr("无法识别来源「%1」。").arg(query.source);
         return result;
     }
     QStringList ids;
@@ -326,7 +326,7 @@ ProjectListResult lookupProjects(const ProjectQuery &query) {
         AgentModCompat::ProjectInfo missing;
         missing.projectId = id;
         missing.source = sourceKey;
-        missing.problem = tr("平台没有这个项目号");
+        missing.problem = tr("平台中没有该项目号");
         result.projects.append(missing);
     }
     return result;
@@ -377,7 +377,7 @@ VersionListResult listVersions(const VersionQuery &query) {
     VersionListResult result;
     ResourceCatalog::Source source = ResourceCatalog::Source::Modrinth;
     if (!sourceFromQuery(query.source, &source)) {
-        result.problem = tr("认不出来源「%1」。").arg(query.source);
+        result.problem = tr("无法识别来源「%1」。").arg(query.source);
         return result;
     }
     result.source = ResourceCatalog::sourceKey(source);
@@ -398,7 +398,7 @@ VersionListResult listVersions(const VersionQuery &query) {
     }
     result.versions = ResourceCatalog::parseVersions(reply.raw);
     if (result.versions.isEmpty()) {
-        result.problem = tr("这个项目在 %1 / %2 下没有可用版本。")
+        result.problem = tr("该项目在 %1 / %2 下没有可用版本。")
                              .arg(query.gameVersion, query.loader);
         return result;
     }
@@ -418,7 +418,7 @@ TargetResult resolveTarget(const TargetQuery &query) {
     TargetResult result;
     ResourceCatalog::Source source = ResourceCatalog::Source::Modrinth;
     if (!sourceFromQuery(query.source, &source)) {
-        result.problem = tr("认不出来源「%1」。").arg(query.source);
+        result.problem = tr("无法识别来源「%1」。").arg(query.source);
         return result;
     }
     QNetworkAccessManager network;
@@ -460,7 +460,7 @@ TargetResult resolveTarget(const TargetQuery &query) {
         versions = ResourceCatalog::parseVersions(reply.raw);
     }
     if (versions.isEmpty()) {
-        result.problem = tr("这个项目没有可用的版本。");
+        result.problem = tr("该项目没有可用的版本。");
         return result;
     }
     const ResourceCatalog::VersionEntry *chosen = nullptr;
@@ -488,7 +488,7 @@ TargetResult resolveTarget(const TargetQuery &query) {
             }
         }
         if (file == nullptr) {
-            result.problem = tr("这一版里没有哈希为 %1 的文件。").arg(query.expectedSha1);
+            result.problem = tr("该版本中没有哈希为 %1 的文件。").arg(query.expectedSha1);
             return result;
         }
         if (!file->primary && primary != nullptr && primary != file &&
