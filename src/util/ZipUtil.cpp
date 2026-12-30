@@ -1109,7 +1109,7 @@ ZipUtil::EntryStatus ZipUtil::readEntry(const QString &archive, const QString &e
     // 元数据 / 贴图 / class 头"—— 一个畸形包里放一个几 GB 的同名条目，临时目录和内存
     // 就会一起涨（每次启动扫描还会重演）。16 MiB 对这些用途绰绰有余；真需要读更大的
     // 就自己传 maximumBytes，或者用 extractEntryToFile()（那条不读进内存）。
-    return readEntry(archive, entryName, out, errorOut, what, 16LL * 1024 * 1024);
+    return readEntry(archive, entryName, out, errorOut, what, kDefaultReadEntryBytes);
 }
 
 ZipUtil::EntryStatus ZipUtil::readEntry(const QString &archive, const QString &entryName,
@@ -1629,6 +1629,7 @@ bool ZipUtil::extractSubtrees(const QStringList &archives, const QString &target
     // （那边有完整来路）：剥完之后如果剩下的是 `C:/x` 或 `/x`，.NET 的 Path.Combine 会
     // **丢掉**前半截（它认为第二个参数已经是绝对路径了），于是文件被写到 $out 外面去。
     // 条目名里的 `\` 也先换成 `/` 再判 —— Windows 上它同样是分隔符。
+    constexpr ExtractLimits limits{};
     const QString script =
         QStringLiteral("$ErrorActionPreference='Stop'\n"
                        "Add-Type -AssemblyName System.IO.Compression.FileSystem\n"
@@ -1662,9 +1663,9 @@ bool ZipUtil::extractSubtrees(const QStringList &archives, const QString &target
                        // 口径（那边有完整来路）。恢复备份这一条收的也是外部来的 zip。
                        // 这三个数就是 `ExtractLimits` 的默认值（那边按默认值拼句子）；撞上时只记
                        // 原因代码与条目名，句子由 C++ 的 scriptErrorSentence() 拼（#524）。
-                       "        if($e.Length -gt 2147483648){$limitReason='entry'; $limitEntry=$full; throw '__WTFML_LIMIT__'}\n"
-                       "        if($e.Length -gt 1048576 -and ($e.Length / [Math]::Max($e.CompressedLength,1)) -gt 10000){$limitReason='ratio'; $limitEntry=$full; throw '__WTFML_LIMIT__'}\n"
-                       "        if(($total + $e.Length) -gt 17179869184){$limitReason='total'; $limitEntry=''; throw '__WTFML_LIMIT__'}\n"
+                       "        if($e.Length -gt %5){$limitReason='entry'; $limitEntry=$full; throw '__WTFML_LIMIT__'}\n"
+                       "        if($e.Length -gt 1048576 -and ($e.Length / [Math]::Max($e.CompressedLength,1)) -gt %6){$limitReason='ratio'; $limitEntry=$full; throw '__WTFML_LIMIT__'}\n"
+                       "        if(($total + $e.Length) -gt %7){$limitReason='total'; $limitEntry=''; throw '__WTFML_LIMIT__'}\n"
                        // 跳过的前缀（剥完之后的名字，小写、`/` 分隔）。`libraries/` 这种
                        // 是整层目录；`options.txt` 这种是单独一份文件。两边都已经小写。
                        "        if($excludes.Count -gt 0){\n"
@@ -1700,15 +1701,15 @@ bool ZipUtil::extractSubtrees(const QStringList &archives, const QString &target
                        "}\n"
                        "[Console]::Out.Write($count)\n")
             .arg(psFilePath(QDir(targetDir).absolutePath()), psArray(normalized), psArray(processIoPaths(archives)),
-                 psArray(normalizedExcludes));
+                 psArray(normalizedExcludes), QString::number(limits.maxEntryBytes),
+                 QString::number(limits.maxRatio, 'f', 0), QString::number(limits.maxTotalBytes));
 
     QByteArray stdoutBytes;
     QString failure;
     if (!runPowershell(script, 900 * 1000, &stdoutBytes, &failure,
                        QCoreApplication::translate("ZipUtil", "解压压缩包"), cancelled)) {
         if (errorOut) {
-            // 脚本里写死的三个阈值就是 `ExtractLimits` 的默认值，句子里那几个数按默认值写。
-            *errorOut = scriptErrorSentence(failure, ExtractLimits{});
+            *errorOut = scriptErrorSentence(failure, limits);
         }
         return false;
     }
