@@ -43,6 +43,7 @@
 #include <QTimer>
 #include <QUdpSocket>
 
+#include <algorithm>
 #include <memory>
 
 namespace {
@@ -1177,10 +1178,31 @@ void testLanDiscovery() {
     listener.stop();
 
     LanWorldBeacon beacon;
+    check(!beacon.start(0, QStringLiteral("世界"), &problem), "N22 端口无效时广播器不启动");
     check(beacon.start(25568, QStringLiteral("世界"), &problem), "N22 广播器启动", problem);
     check(beacon.isActive() && beacon.port() == 25568, "N22 广播器在跑");
     beacon.stop();
     check(!beacon.isActive(), "N22 广播器已停");
+
+    // 广播走的网卡：已启用、不是回环、带 IPv4 地址；回环网卡不在其中。
+    const QList<QNetworkInterface> usable = LanDiscovery::broadcastInterfaces();
+    bool allUsable = true;
+    for (const QNetworkInterface &iface : usable) {
+        const bool ipv4 = std::any_of(iface.addressEntries().cbegin(), iface.addressEntries().cend(),
+                                      [](const QNetworkAddressEntry &entry) {
+                                          return entry.ip().protocol() == QAbstractSocket::IPv4Protocol;
+                                      });
+        allUsable = allUsable && iface.flags().testFlag(QNetworkInterface::IsUp) &&
+                    !iface.flags().testFlag(QNetworkInterface::IsLoopBack) && ipv4;
+    }
+    check(allUsable, "N22 广播网卡都是已启用、带 IPv4 的非回环网卡");
+    bool loopbackExcluded = true;
+    for (const QNetworkInterface &iface : QNetworkInterface::allInterfaces()) {
+        if (!iface.flags().testFlag(QNetworkInterface::IsLoopBack)) continue;
+        for (const QNetworkInterface &picked : usable)
+            if (picked.index() == iface.index()) loopbackExcluded = false;
+    }
+    check(loopbackExcluded, "N22 回环网卡不参与广播");
 }
 
 /// 控制器用例共用：装好假组件、换成假后端，并记下信号。

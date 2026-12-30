@@ -447,11 +447,15 @@ int UiMultiplayerCheck(QApplication &) {
         check(textOf(page, "multiplayerAddressText").contains(QStringLiteral("已出现在")) &&
                   shown(page, "multiplayerAddress") && shown(page, "multiplayerCopyAddress"),
               "房客：已进局域网列表，微软账号仍给直连地址", textOf(page, "multiplayerAddressText"));
+        check(shown(page, "multiplayerAddressHint") &&
+                  textOf(page, "multiplayerAddressHint").contains(QStringLiteral("直接连接")),
+              "房客：地址下面写明在游戏里填哪个地址", textOf(page, "multiplayerAddressHint"));
         page.setOfflineAccount(true);
         pump();
         check(textOf(page, "multiplayerAddressText") == QStringLiteral("在游戏「多人游戏」的局域网列表中进入") &&
                   !shown(page, "multiplayerAddress") && !shown(page, "multiplayerCopyAddress"),
               "房客：离线账号只指向局域网列表，不给直连地址", textOf(page, "multiplayerAddressText"));
+        check(!shown(page, "multiplayerAddressHint"), "房客：离线账号只走局域网列表时不提示填地址");
         room.lanAnnounced = false;
         page.setRoom(room);
         check(shown(page, "multiplayerAddress") && shown(page, "multiplayerCopyAddress"),

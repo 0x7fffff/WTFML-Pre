@@ -775,7 +775,11 @@ void MultiplayerPage::buildRoom() {
     m_guestRow = addWide(room, guest);
 
     auto *address = new QWidget(room);
-    auto *addressLine = line(address, 8);
+    auto *addressBox = new QVBoxLayout(address);
+    addressBox->setContentsMargins(0, 4, 0, 4);
+    addressBox->setSpacing(4);
+    auto *addressLine = new QHBoxLayout;
+    addressLine->setSpacing(8);
     m_addressDot = new StatusDot(address);
     addressLine->addWidget(m_addressDot);
     m_addressText = label(address, QString(), 13);
@@ -788,6 +792,11 @@ void MultiplayerPage::buildRoom() {
     addressLine->addWidget(m_address);
     m_copyAddress = button(address, "multiplayerCopyAddress", tr("复制地址"), ButtonKind::Ghost);
     addressLine->addWidget(m_copyAddress);
+    addressBox->addLayout(addressLine);
+    m_addressHint = caption(address, tr("在游戏的「直接连接」中填这个地址，房主的虚拟 IP 连不上。"));
+    m_addressHint->setObjectName(QStringLiteral("multiplayerAddressHint"));
+    m_addressHint->setWordWrap(true);
+    addressBox->addWidget(m_addressHint);
     m_addressRow = addWide(room, address);
 
     auto *facts = new QWidget(room);
@@ -1568,6 +1577,7 @@ void MultiplayerPage::syncRoom() {
     m_address->setText(m_room.localAddress);
     const bool lanOnly = m_offlineAccount && m_room.lanAnnounced;
     m_address->setVisible(!lanOnly);
+    m_addressHint->setVisible(!lanOnly);
     m_copyAddress->setVisible(!lanOnly);
 
     m_factsRow->setVisible(!preparing && !scanning);
