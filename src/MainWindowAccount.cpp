@@ -564,8 +564,7 @@ void MainWindow::onAccountRemoveRequested(const QString &uuid) {
     }
     QString removeError;
     if (!AccountStore::remove(uuid, &removeError)) {
-        // 两种失败：列表里本来就没有它；或者列表项删了、但活动槽那几个键没清干净
-        // （R13，removeError 里写着原因）。
+        // 账号不存在时没有底层错误，读写失败则展示具体原因。
         InlineMessage::warning(m_ui->overlay(), tr("删除账号失败"),
                              removeError.isEmpty() ? tr("此账号不在已保存的列表中。")
                                                    : removeError);

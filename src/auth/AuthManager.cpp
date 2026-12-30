@@ -67,6 +67,7 @@ static constexpr int kSlowDownStepMs = 5000;
 // 连续几次网络错误就放弃：3 次以内退避重试，第 4 次仍失败就发 loginFailed()
 // （见 retryDeviceCodePoll()）。
 static constexpr int kMaxPollRetries = 3;
+static constexpr int kDeviceResponseLimit = 256 * 1024;
 // 登录链每一发最多发几次。瞬时失败（单点超时、连接被掐）不该让整趟刷新失败：
 // 每一发各自 15 秒（HttpClient::sendWithRetries），真连不上时最坏 45 秒后照样失败。
 static constexpr int kAuthRequestAttempts = 3;
@@ -145,7 +146,7 @@ using HttpResult = HttpClient::Reply;
 /// @param bearer 非空则加 Authorization: Bearer 头。
 HttpResult sendJson(QNetworkAccessManager *manager, const QUrl &url, bool post,
                     const QByteArray &body, const QByteArray &contentType,
-                    const QByteArray &bearer) {
+                    const QByteArray &bearer, int bodyLimit = HttpClient::kDefaultMaxBodyBytes) {
     // 超时用 HttpClient 那一份（kDefaultTimeoutMs，也是 15 秒），**不在这里再写一个常量**：
     // 写一份自己的值和它一样、名字不一样的常量，"15 秒"在仓库里就有两个出处 ——
     // 哪天有人只改了一处，登录链和皮肤接口的超时就会悄悄不一样，而这是
@@ -153,7 +154,7 @@ HttpResult sendJson(QNetworkAccessManager *manager, const QUrl &url, bool post,
     SecretRedactor::remember(QString::fromUtf8(bearer));
     auto result = HttpClient::sendWithRetries(
         manager, url, post ? HttpClient::Verb::Post : HttpClient::Verb::Get, body, contentType,
-        bearer, HttpClient::kDefaultTimeoutMs, kAuthRequestAttempts);
+        bearer, HttpClient::kDefaultTimeoutMs, kAuthRequestAttempts, {}, bodyLimit);
     // Register newly issued Microsoft/Xbox/Minecraft tokens before any later error/log path.
     SecretRedactor::rememberCredentialFields(result.json);
     return result;
@@ -276,7 +277,7 @@ bool AuthManager::loginMicrosoft() {
     const HttpResult result =
         sendJson(m_networkManager, QUrl(effectiveOAuthDeviceCodeUrl()), true,
                  body.query(QUrl::FullyEncoded).toUtf8(), "application/x-www-form-urlencoded",
-                 QByteArray());
+                 QByteArray(), kDeviceResponseLimit);
     // 上面这一发是**同步**的（sendJson 里是内嵌事件循环），等它的这段时间里这一轮可能
     // 已经作废：用户点了取消，或者又点了一次登录（新一轮）。
     // NOTE: 这里**不调 resetLoginAttempt()** —— 被新一轮替换时，那几个成员已经是新那一轮的
@@ -286,8 +287,9 @@ bool AuthManager::loginMicrosoft() {
         return false;
     }
     if (!result.ok()) {
-        const QString failure =
-            oauthFailureText(result, tr("获取微软登录代码失败"), QUrl(effectiveOAuthDeviceCodeUrl()));
+        const QString failure = result.bodyTooLarge
+            ? tr("微软登录响应过大，已停止登录。")
+            : oauthFailureText(result, tr("获取微软登录代码失败"), QUrl(effectiveOAuthDeviceCodeUrl()));
         resetLoginAttempt();
         emit loginFailed(failure);
         return false;
@@ -402,6 +404,14 @@ void AuthManager::pollDeviceToken() {
     QNetworkReply *reply = m_networkManager->post(request, body.query(QUrl::FullyEncoded).toUtf8());
     RequestBudget::attach(reply, lease);
     m_pollReply = reply;
+    // 轮询等到 finished 才取正文，多收一字节区分「恰好到上限」和超限。
+    reply->setReadBufferSize(kDeviceResponseLimit + 1);
+    connect(reply, &QNetworkReply::readyRead, this, [reply] {
+        if (reply->bytesAvailable() > kDeviceResponseLimit && !reply->isFinished()) {
+            reply->setProperty("wtfmlPollTooLarge", true);
+            reply->abort();
+        }
+    });
     const quint64 generation = m_loginGeneration;
     connect(reply, &QNetworkReply::finished, this, [this, generation, reply] {
         if (m_pollReply == reply) {
@@ -418,7 +428,12 @@ void AuthManager::handlePollReply(QNetworkReply *reply, quint64 generation) {
         return;
     }
 
-    const QByteArray payload = reply->readAll();
+    if (reply->property("wtfmlPollTooLarge").toBool() ||
+        reply->bytesAvailable() > kDeviceResponseLimit) {
+        finishLoginFailure(tr("微软登录响应过大，已停止登录。"));
+        return;
+    }
+    const QByteArray payload = reply->read(kDeviceResponseLimit);
     const QJsonObject json = QJsonDocument::fromJson(payload).object();
     // 先登记凭据，后面的日志和错误分支才不至于把它原样带出去。
     SecretRedactor::rememberCredentialFields(json);
@@ -918,48 +933,20 @@ QString AuthManager::appRegistrationHint(const QString &bodyMessage) {
 
 bool AuthManager::adoptMicrosoftToken(const QJsonObject &tokenData, QString *accessToken,
                                       QString *errorMessage) {
-    // ── 覆盖微软槽之前的两道闸 ──────────────────────────────
-    // 下面这一句写的是"活动槽里那份微软令牌"。而一个账号条目是**两个槽拼出来的**
-    // （AccountStore::captureActive()：uuid 取自 minecraft 槽、微软令牌取自 microsoft
-    // 槽），新登录要等 runMinecraftChain() 一路走到底、storeMinecraftTokenData() 才写
-    // minecraft 那一半。
-    // 于是从这一句到那一句之间，盘上那个"账号"是 **A 的 uuid 配 B 的微软令牌**：
-    // ① 这中间只要有人调 captureActive()（用户在等登录的时候点一下「添加离线账号」，
-    // makeOfflineCurrent() 里正有一句），写出来的条目就是上面那个错配的东西。
-    // ② 更要紧的是**失败**那条路：runMinecraftChain() 挂掉（真机上最常见的就是
-    // login_with_xbox 那条 403）之后没人会再调 captureActive()，盘上就**永久**停在
-    // 这个错配状态 —— activeUuid() 说是 A，而 refreshMinecraftToken() 从 microsoft
-    // 槽读出来的是 B 的 refresh_token，拿它去续 A 的登录必然失败；同时 A 原来那份
-    // refresh_token 已经被这一句覆盖掉了（凭据**只存在活动槽里**，
-    // 盘上再没有第二份，只能重新登录一遍）。
-    // 所以：先把现在这位**收进列表**（凭据留一份），再把 minecraft 槽**清掉**（两个槽不
-    // 再可能错配）。失败时的结果是"没登录"，但上一个账号在列表里、一键就切得回来 ——
-    // 比"错配着继续用 + 凭据丢了"好。
-    //
-    // NOTE: 清掉 minecraft 槽**不影响**这里刻意保留的那半个凭据：文件头那句"失败时盘上
-    // 留着微软那份，好把链重放一遍"说的是 microsoft 槽，它照旧写着新令牌。
-    // 这道闸的判据不能只有"活动槽里有人"（`activeUuid()` 非空）：
-    // **离线账号也满足它**（它靠 `CurrentAccountUuid` 那一格算"当前"，见
-    // AccountStore::activeUuid() 第二档）。于是"用着离线账号去登微软"这条路上，
-    // captureActive() 必然失败（离线账号本来就没有凭据可存，makeOfflineCurrent() 把两个
-    // 槽都清空了），每次都在命令行甩一句"盘上没有可保存的登录凭据。"。
-    // 那句话既不是错误也不新 —— 真正读日志的人会被它骗着去找一个不存在的故障。
-    // 判据换成"当前这位是个**在线**账号"：只有它才有凭据要保。
+    // 先保存旧会话。先前的 Minecraft 令牌和新微软令牌不得同时出现在活动槽。
     const QString currentUuid = AccountStore::activeUuid();
-    if (!currentUuid.isEmpty() && !AccountStore::isOffline(currentUuid)) {
-        QString captureError;
-        if (!AccountStore::captureActive(&captureError)) {
-            // 收不进去**不拦这次登录**：登录是另一件事，而且"列表读不出来"这种情况
-            // captureActive() 自己会拒绝覆盖（见它的 NOTE），盘上不会更坏。
-            qWarning().noquote() << "登录之前，没能把当前账号收进列表：" << captureError;
-        }
-    }
-    TokenStore::clear(TokenStore::minecraftKey());
-
-    if (!storeMicrosoftTokenData(tokenData)) {
-        *errorMessage = tr("无法写入启动器设置，登录信息未保存。");
+    if (!currentUuid.isEmpty() && !AccountStore::isOffline(currentUuid) &&
+        (AuthlibClient::isAuthlibPayload(loadMinecraftTokenData()) ||
+         !loadMicrosoftTokenData().value(QStringLiteral("refresh_token")).toString().isEmpty()) &&
+        !AccountStore::captureActive(errorMessage)) {
         return false;
     }
+    if (tokenData.value(QStringLiteral("access_token")).toString().isEmpty() ||
+        tokenData.value(QStringLiteral("refresh_token")).toString().isEmpty()) {
+        *errorMessage = tr("微软登录服务未返回令牌。");
+        return false;
+    }
+    if (!TokenStore::writeAccountState(tokenData, {}, currentUuid, errorMessage)) return false;
     // 从这一句起，盘上的微软槽已经是**新账号**的了。这一趟后面还有
     // runMinecraftChain() 那半截（XSTS + 换 Minecraft 令牌 + 拉档案），它会失败
     // （超时 / 429 / 那道 403 都算）。失败收尾时必须记得"这里换过人" —— 见
@@ -1070,6 +1057,10 @@ bool AuthManager::runMinecraftChain(const QString &microsoftAccessToken, QString
 
     if (!expectedActiveUuid.isEmpty() && AccountStore::activeUuid() != expectedActiveUuid) {
         *errorMessage = tr("刷新期间切换了账号，已取消刷新，原有登录信息已保留。");
+        if (failureKind) *failureKind = RefreshFailureKind::Other;
+        return false;
+    }
+    if (!AccountStore::acceptsIdentity(uuid, {}, errorMessage)) {
         if (failureKind) *failureKind = RefreshFailureKind::Other;
         return false;
     }
@@ -1350,20 +1341,12 @@ bool AuthManager::loginAuthlib(const QString &serverInput, const QString &userna
     QString error;
 
     AuthlibServer server;
-    if (!AuthlibClient::resolveServer(m_networkManager, serverInput, &server, &error, &failure)) {
+    if (!AuthlibClient::resolveServer(m_networkManager, serverInput, &server, &error, &failure,
+                                      AuthlibClient::Resolution::Confirmed)) {
         m_lastRefreshFailureKind = failure == AuthlibClient::Failure::Network
                                        ? RefreshFailureKind::Network
                                        : RefreshFailureKind::Other;
         return fail(error);
-    }
-    // 界面确认过的那一台就是密码要去的那一台。登录前重新解析是为了再次核对元数据，
-    // 可它照样会跟着 `X-Authlib-Injector-API-Location` 跳 —— 跳走的话密码会去到用户没
-    // 确认过的地址，那一步确认就白摆了。跳了就停，不发密码。
-    const QString confirmed = AuthlibClient::normalizeApiRoot(serverInput, nullptr);
-    if (confirmed.isEmpty() || server.apiRoot != QUrl(confirmed)) {
-        m_lastRefreshFailureKind = RefreshFailureKind::Other;
-        return fail(tr("认证服务器在确认之后又跳到了别的地址（%1），已停止登录。")
-                        .arg(server.apiRoot.toString()));
     }
 
     AuthlibSession session;
@@ -1406,7 +1389,8 @@ bool AuthManager::refreshAuthlibSession(QString *errorMessage) {
 
     m_lastRefreshFailureKind = RefreshFailureKind::None;
 
-    const QJsonObject payload = loadMinecraftTokenData();
+    QJsonObject payload = loadMinecraftTokenData();
+    m_authlibAgentArgs.clear();
     AuthlibSession session;
     AuthlibServer stored;
     if (!AuthlibClient::sessionFromPayload(payload, &session) ||
@@ -1434,7 +1418,7 @@ bool AuthManager::refreshAuthlibSession(QString *errorMessage) {
     AuthlibClient::Failure kind = AuthlibClient::Failure::None;
     QString error;
     if (!AuthlibClient::resolveServer(m_networkManager, stored.apiRoot.toString(), &server, &error,
-                                      &kind)) {
+                                      &kind, AuthlibClient::Resolution::Confirmed)) {
         m_lastRefreshFailureKind = kind == AuthlibClient::Failure::Network
                                        ? RefreshFailureKind::Network
                                        : RefreshFailureKind::Other;
@@ -1459,27 +1443,23 @@ bool AuthManager::refreshAuthlibSession(QString *errorMessage) {
         if (!AuthlibClient::refresh(m_networkManager, server, session, &next, &error, &refreshFailure)) {
             if (refreshFailure == AuthlibClient::Failure::Network) {
                 m_lastRefreshFailureKind = RefreshFailureKind::Network;
-                keepAgentForReuse();
+                // validate 已明确拒绝这份凭据，续期断网也不能再沿用。
             } else {
                 m_lastRefreshFailureKind = RefreshFailureKind::ReloginRequired;
                 markRelogin(session.uuid);
             }
             return fail(error);
         }
+        if (loadMinecraftTokenData() != payload) {
+            m_lastRefreshFailureKind = RefreshFailureKind::Other;
+            return fail(tr("刷新期间切换了账号，已取消刷新，原有登录信息已保留。"));
+        }
         session = next;
         SecretRedactor::remember(session.accessToken);
-        const QJsonObject updated = AuthlibClient::payload(server, session);
-        if (!TokenStore::writeJson(TokenStore::minecraftKey(), updated, &error)) {
+        payload = AuthlibClient::payload(server, session);
+        if (!AccountStore::addAuthlib(payload, &error)) {
             m_lastRefreshFailureKind = RefreshFailureKind::Other;
             return fail(tr("新令牌未能写入本地（%1）。").arg(error));
-        }
-        // 列表里那份副本跟着换（切走再切回来用的是它）。写不进去只记一行：活动槽是好的，
-        // 游戏照常能启动，为"备份没更新"拦住启动不值得。
-        if (AccountStore::activeUuid() == session.uuid) {
-            QString captureError;
-            if (!AccountStore::captureActive(&captureError)) {
-                qWarning().noquote() << "第三方令牌已刷新，但没能写回账号列表：" << captureError;  // i18n-ignore
-            }
         }
     }
 
@@ -1494,7 +1474,12 @@ bool AuthManager::refreshAuthlibSession(QString *errorMessage) {
         return fail(error);
     }
 
-    if (!applyMinecraftTokenData(loadMinecraftTokenData())) {
+    if (loadMinecraftTokenData() != payload) {
+        m_authlibAgentArgs.clear();
+        m_lastRefreshFailureKind = RefreshFailureKind::Other;
+        return fail(tr("刷新期间切换了账号，已取消刷新，原有登录信息已保留。"));
+    }
+    if (!applyMinecraftTokenData(payload)) {
         m_lastRefreshFailureKind = RefreshFailureKind::ReloginRequired;
         markRelogin(session.uuid);
         return fail(tr("第三方账号的登录信息不完整，请重新登录。"));

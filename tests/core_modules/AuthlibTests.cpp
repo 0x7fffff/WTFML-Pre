@@ -39,6 +39,9 @@ public:
         emit finished();
     }
     qint64 bytesAvailable() const override { return m_data.size(); }
+    void setDiscovery(const QByteArray &address) {
+        setRawHeader("X-Authlib-Injector-API-Location", address);
+    }
     bool aborted = false;
 
 private:
@@ -66,12 +69,15 @@ private:
 class AuthlibMemoryNetwork final : public QNetworkAccessManager {
 public:
     QList<QByteArray> parts;
+    QByteArray discovery;
+    int requests = 0;
     int status = 200;
     AuthlibMemoryReply *last = nullptr;
 
 private:
     QNetworkReply *createRequest(Operation, const QNetworkRequest &request, QIODevice *) override {
         last = new AuthlibMemoryReply(this, request, status, parts);
+        if (++requests == 1 && !discovery.isEmpty()) last->setDiscovery(discovery);
         return last;
     }
 };
@@ -213,6 +219,41 @@ void runAuthlibTests() {
         check(RequestBudget::snapshot().control == before, "ZM13 响应超限后归还请求额度");
     }
 
+    section("ZM. 第三方认证：确认地址与会话绑定");
+    {
+        const AuthlibServer original = sampleServer();
+        const QString root = original.apiRoot.toString();
+        const auto payload = AuthlibClient::payload(original, sampleSession());
+        AuthlibSession session;
+        check(AuthlibClient::sessionFromPayload(payload, &session) && session.apiRoot == original.apiRoot,
+              "ZM14 从旧凭据的 api_root 恢复会话绑定");
+        for (const auto &target : {QByteArray("https://another.example/auth"), QByteArray("/other")}) {
+            AuthlibMemoryNetwork network;
+            network.discovery = target;
+            network.parts = {metadataWith(true)};
+            AuthlibClient::Failure failure{};
+            QString error;
+            AuthlibServer server;
+            check(!AuthlibClient::resolveServer(&network, root, &server, &error, &failure,
+                                                AuthlibClient::Resolution::Confirmed) &&
+                      failure == AuthlibClient::Failure::Other && !error.isEmpty() && network.requests == 1,
+                  "ZM15 确认后拒绝变更主机或路径，不访问新地址");
+            network.requests = 0;
+            check(AuthlibClient::resolveServer(&network, root, &server, &error, &failure) &&
+                      server.apiRoot != original.apiRoot && network.requests == 2,
+                  "ZM16 首次发现仍允许返回不同地址供用户确认");
+            bool valid = true;
+            check(!AuthlibClient::validate(&network, server, session, &valid, &error, &failure) &&
+                      !valid && !AuthlibClient::refresh(&network, server, session, nullptr, &error, &failure),
+                  "ZM17 不能向变更后的地址发送验证或续期请求");
+            AuthlibClient::invalidate(&network, server, session);
+            check(network.requests == 2, "ZM18 验证、续期、撤销均未发送凭据");
+            network.status = 204;
+            check(AuthlibClient::validate(&network, original, session, &valid, &error, &failure) &&
+                      valid && network.requests == 3, "ZM19 原地址仍能验证会话");
+        }
+    }
+
     section("ZN. 第三方认证：凭据形状与 agent 参数");
     {
         const AuthlibServer server = sampleServer();
@@ -301,9 +342,40 @@ void runAuthlibTests() {
               "ZP11 第三方账号刷新之后能收回列表");
         check(AccountStore::needsRelogin(uuid) == false, "ZP12 刚登录的账号不需要重新登录");
 
+        const auto oldList = TokenStore::rawValue(TokenStore::accountsKey());
+        const auto oldToken = TokenStore::rawValue(TokenStore::minecraftKey());
+        QJsonObject other = payload;
+        other.insert("api_root", QStringLiteral("https://another.example/yggdrasil"));
+        check(!AccountStore::addAuthlib(other, &error) && !error.isEmpty() &&
+                  !AccountStore::acceptsIdentity(uuid, {}, &error),
+              "ZP14 第三方和不同服务器、微软账号之间都不共用 UUID");
+        other.insert("uuid", AccountStore::offlineUuidFor(QStringLiteral("Alex")));
+        check(!AccountStore::addAuthlib(other, &error) &&
+                  TokenStore::rawValue(TokenStore::accountsKey()) == oldList &&
+                  TokenStore::rawValue(TokenStore::minecraftKey()) == oldToken &&
+                  AccountStore::activeUuid() == uuid,
+              "ZP15 第三方账号不能覆盖离线账号，冲突时列表和活动凭据原样保留");
+        other = payload;
+        other.insert("access_token", QStringLiteral("replacement-access-token"));
+        check(AccountStore::addAuthlib(other, &error) &&
+                  TokenStore::readJson(TokenStore::minecraftKey()) == other,
+              "ZP16 同一服务器登录同一账号仍可更新令牌");
+
         // 删掉两个账号，别把状态留给后面的用例。
         AccountStore::remove(AccountStore::offlineUuidFor(QStringLiteral("Alex")));
         AccountStore::remove(uuid);
         check(AccountStore::activeUuid().isEmpty(), "ZP13 删掉当前账号后活动槽跟着清空");
+
+        putActiveCredentials(QStringLiteral("ZP17"), uuid, QStringLiteral("Alice"), QStringLiteral("rt-before"));
+        check(AccountStore::captureActive(&error), "ZP17 保存模拟微软账号");
+        const auto ms = TokenStore::rawValue(TokenStore::microsoftKey());
+        const auto mc = TokenStore::rawValue(TokenStore::minecraftKey());
+        const auto list = TokenStore::rawValue(TokenStore::accountsKey());
+        check(!AccountStore::addAuthlib(payload, &error) &&
+                  TokenStore::rawValue(TokenStore::microsoftKey()) == ms &&
+                  TokenStore::rawValue(TokenStore::minecraftKey()) == mc &&
+                  TokenStore::rawValue(TokenStore::accountsKey()) == list,
+              "ZP18 第三方登录不能替换同 UUID 的微软账号，两个活动槽均未改变");
+        AccountStore::remove(uuid);
     }
 }

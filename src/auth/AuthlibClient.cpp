@@ -192,7 +192,8 @@ bool AuthlibClient::parseServerMetadata(const QUrl &apiRoot, const QByteArray &r
 }
 
 bool AuthlibClient::resolveServer(QNetworkAccessManager *manager, const QString &input,
-                                  AuthlibServer *out, QString *error, Failure *failure) {
+                                  AuthlibServer *out, QString *error, Failure *failure,
+                                  Resolution mode) {
     const auto fail = [error, failure](const QString &message, Failure kind) {
         if (error != nullptr) {
             *error = message;
@@ -242,6 +243,9 @@ bool AuthlibClient::resolveServer(QNetworkAccessManager *manager, const QString 
                     *failure = Failure::Other;
                 }
                 return false;
+            }
+            if (mode == Resolution::Confirmed && QUrl(nextRoot) != current) {
+                return fail(tr("认证服务器地址已变更，请重新确认地址并登录。"), Failure::Other);
             }
             current = QUrl(nextRoot);
             continue;
@@ -312,6 +316,7 @@ bool AuthlibClient::login(QNetworkAccessManager *manager, const AuthlibServer &s
 
     const QJsonObject answer = QJsonDocument::fromJson(reply.raw).object();
     AuthlibSession session;
+    session.apiRoot = server.apiRoot;
     session.accessToken = answer.value(QStringLiteral("accessToken")).toString();
     session.clientToken = answer.value(QStringLiteral("clientToken")).toString();
     if (session.clientToken.isEmpty()) {
@@ -339,9 +344,21 @@ bool AuthlibClient::login(QNetworkAccessManager *manager, const AuthlibServer &s
     return true;
 }
 
+bool AuthlibClient::matchesSession(const AuthlibServer &server, const AuthlibSession &session,
+                                   QString *error, Failure *failure) {
+    if (server.isValid() && session.apiRoot.scheme() == QLatin1String("https") &&
+        server.apiRoot == session.apiRoot) {
+        return true;
+    }
+    if (failure) *failure = Failure::Other;
+    if (error) *error = tr("认证服务器地址已变更，请重新确认地址并登录。");
+    return false;
+}
+
 bool AuthlibClient::refresh(QNetworkAccessManager *manager, const AuthlibServer &server,
                             const AuthlibSession &session, AuthlibSession *out, QString *error,
                             Failure *failure) {
+    if (!matchesSession(server, session, error, failure)) return false;
     if (failure != nullptr) {
         *failure = Failure::None;
     }
@@ -415,6 +432,7 @@ bool AuthlibClient::validate(QNetworkAccessManager *manager, const AuthlibServer
     if (valid != nullptr) {
         *valid = false;
     }
+    if (!matchesSession(server, session, error, failure)) return false;
     QJsonObject body;
     body.insert(QStringLiteral("accessToken"), session.accessToken);
     body.insert(QStringLiteral("clientToken"), session.clientToken);
@@ -457,7 +475,7 @@ bool AuthlibClient::validate(QNetworkAccessManager *manager, const AuthlibServer
 
 void AuthlibClient::invalidate(QNetworkAccessManager *manager, const AuthlibServer &server,
                                const AuthlibSession &session) {
-    if (!server.isValid() || session.accessToken.isEmpty()) {
+    if (!matchesSession(server, session, nullptr, nullptr) || session.accessToken.isEmpty()) {
         return;
     }
     QJsonObject body;
@@ -517,10 +535,12 @@ QJsonObject AuthlibClient::payload(const AuthlibServer &server, const AuthlibSes
 }
 
 bool AuthlibClient::sessionFromPayload(const QJsonObject &payload, AuthlibSession *out) {
-    if (!isAuthlibPayload(payload)) {
+    AuthlibServer server;
+    if (!isAuthlibPayload(payload) || !serverFromPayload(payload, &server)) {
         return false;
     }
     AuthlibSession session;
+    session.apiRoot = server.apiRoot;
     session.accessToken = payload.value(QStringLiteral("access_token")).toString();
     session.clientToken = payload.value(QStringLiteral("client_token")).toString();
     session.name = payload.value(QStringLiteral("name")).toString();
@@ -536,7 +556,9 @@ bool AuthlibClient::sessionFromPayload(const QJsonObject &payload, AuthlibSessio
 
 bool AuthlibClient::serverFromPayload(const QJsonObject &payload, AuthlibServer *out) {
     AuthlibServer server;
-    server.apiRoot = QUrl(payload.value(QStringLiteral("api_root")).toString());
+    const QString address = payload.value(QStringLiteral("api_root")).toString();
+    if (QUrl(address).scheme() != QLatin1String("https")) return false;
+    server.apiRoot = QUrl(normalizeApiRoot(address));
     server.serverName = payload.value(QStringLiteral("server_name")).toString();
     if (!server.apiRoot.isValid() || server.apiRoot.scheme() != QLatin1String("https")) {
         return false;

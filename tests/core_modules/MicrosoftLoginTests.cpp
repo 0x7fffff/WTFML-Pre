@@ -588,6 +588,12 @@ void runMicrosoftLoginTests() {
                 QString expected;
             };
             const QList<Case> cases{
+                {"ZC3 轮询恰好达到 256 KiB",
+                 oauthErrorBody("authorization_declined", "declined").leftJustified(256 * 1024, ' '),
+                 QStringLiteral("已拒绝授权，登录已取消。")},
+                {"ZC3 轮询超限一字节",
+                 oauthErrorBody("authorization_declined", "declined").leftJustified(256 * 1024 + 1, ' '),
+                 QStringLiteral("微软登录响应过大，已停止登录。")},
                 {"ZC3 用户拒绝授权", oauthErrorBody("authorization_declined", "declined"),
                  QStringLiteral("已拒绝授权，登录已取消。")},
                 {"ZC4 代码过期（expired_token）",
@@ -610,6 +616,18 @@ void runMicrosoftLoginTests() {
                           !auth.loginInFlight(),
                       QString::fromUtf8(item.label) + " 给出定稿那句话",
                       probe.failed.join(QLatin1Char(',')));
+            }
+
+            {
+                const QByteArray original = mock.deviceCodeBody;
+                mock.deviceCodeBody = original.leftJustified(256 * 1024 + 1, ' ');
+                AuthManager auth;
+                LoginProbe probe;
+                probe.attach(auth);
+                check(!auth.loginMicrosoft() && !auth.loginInFlight() && probe.deviceCodes.isEmpty() &&
+                          probe.failed == QStringList{QStringLiteral("微软登录响应过大，已停止登录。")},
+                      "ZC4 申请设备码响应超限，未发出设备码");
+                mock.deviceCodeBody = original;
             }
 
             // 本地到期：服务端一直答 pending，代码自己过期之后就不再发请求
