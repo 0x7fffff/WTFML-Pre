@@ -405,9 +405,15 @@ void runMicrosoftLoginTests() {
                             QDateTime::currentDateTimeUtc().addSecs(secsLeft).toString(Qt::ISODate)},
                            {QStringLiteral("name"), name},
                            {QStringLiteral("uuid"), uuid}};
-            return TokenStore::writeJson(TokenStore::microsoftKey(), ms) &&
-                   TokenStore::writeJson(TokenStore::minecraftKey(), mc) &&
-                   AccountStore::captureActive();
+            if (!TokenStore::writeJson(TokenStore::microsoftKey(), ms) ||
+                !TokenStore::writeJson(TokenStore::minecraftKey(), mc)) {
+                return false;
+            }
+#ifdef Q_OS_LINUX
+            // 测试前一段可能仍选中离线账号。模拟在线登录时也要选中在线槽。
+            if (!AccountStore::selectOnlineSlot(uuid)) return false;
+#endif
+            return AccountStore::captureActive();
         };
 
         // 1) 剩余 > 6 小时：不刷新、0 个请求
