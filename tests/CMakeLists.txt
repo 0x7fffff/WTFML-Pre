@@ -805,6 +805,11 @@ if(EXISTS ${REPO_ROOT}/src/server/ServerModel.hpp)
                                 ${REPO_ROOT}/src/server/ServerRegistry.hpp)
 endif()
 
+# 已有服务端目录里那份启动脚本（`.bat`）的解析层：纯头，`ServerRegistry` 与 ZS 一节都要它。
+if(EXISTS ${REPO_ROOT}/src/server/ServerStartScript.hpp)
+    list(APPEND PROJECT_SOURCES ${REPO_ROOT}/src/server/ServerStartScript.hpp)
+endif()
+
 # 服务端安装那条路：`ServerInstallRun.hpp` 是
 # **纯头**（还差哪一份元数据、取回来的那份怎么读、跑工具的命令行、分成几步）—— 全是纯函数，
 # 喂一份 json 就出结论，不联网不起进程。所以 `verify` 的 **ZY** 一节能把它整片钉死。

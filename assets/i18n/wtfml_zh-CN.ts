@@ -21167,6 +21167,10 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>启动脚本</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>未知</source>
             <translation type="unfinished"></translation>
         </message>
@@ -22379,6 +22383,10 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>无法启动此服务端</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>按启动脚本 %1 使用 Java：%2</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -39240,6 +39248,38 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>无法读取，或体积超过 %1 个字符</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本引用的入口文件不存在：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1（%2）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>根目录有多个可识别的启动脚本（%1），请只保留一个。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启动脚本未识别：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启动参数取自 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>缺少 Forge / NeoForge 的参数文件，无法生成启动命令。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>没有安装记录，启动参数按目录中的参数文件生成。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>无法保存 %1：%2</source>
             <translation type="unfinished"></translation>
         </message>
@@ -39700,6 +39740,133 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>启动后在 Windows 命令行窗口查看输出、输入命令和停止服务端。</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>ServerStartScript</name>
+        <message>
+            <source>脚本行尾的 ^ 后面没有内容。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里有控制字符，无法按原样还原这条命令。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本使用了管道、重定向或延迟展开，无法确定这条命令的参数。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本启用了延迟展开（!变量!），无法按原样还原这条命令。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的双引号没有成对出现。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的这条命令参数过多，无法识别。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的这条命令含有无法识别的参数。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的 % 没有成对出现。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本使用了不支持的变量写法：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本引用了未定义的变量 %1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启动脚本过大（超过 %1 个字符），未读取。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启动脚本行数过多（超过 %1 行），未读取。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里有标签行，无法确定它会跳到哪里。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本会切换工作目录（%1），无法按原样启动。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本用了 set /a 或 set /p，无法确定变量的值。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的变量名不合法：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里变量 %1 的值含有无法按原样还原的写法。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里有无法识别的命令：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里有 %1 条 java 命令，无法确定启动哪一条。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里没有 java 命令。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的 java 路径不在服务端目录内：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的 @ 后面没有参数文件名。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本引用的参数文件不在服务端目录内：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本引用的参数文件无法读取：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的 -jar 后面没有入口文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的入口文件不在服务端目录内：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本用了不支持的启动选项：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的 %1 后面没有参数。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的类路径不在服务端目录内：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的主类名不合法：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本里的 java 命令没有启动入口。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

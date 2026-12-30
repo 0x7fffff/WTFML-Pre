@@ -87,6 +87,7 @@
   "ServerRegistryTests.cpp": "servers",
   "ServerInstallRunTests.cpp": "servers",
   "ServerRunTests.cpp": "servers",
+  "ServerStartScriptTests.cpp": "servers",
   "ServerSettingsTests.cpp": "servers",
   "ServerPlayersTests.cpp": "servers",
   "ServerRestartTests.cpp": "servers",
