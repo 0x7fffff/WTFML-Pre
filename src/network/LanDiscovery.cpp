@@ -76,7 +76,8 @@ QList<QNetworkInterface> LanDiscovery::broadcastInterfaces() {
     for (const QNetworkInterface &iface : interfaces) {
         const auto flags = iface.flags();
         if (!flags.testFlag(QNetworkInterface::IsUp) || flags.testFlag(QNetworkInterface::IsLoopBack)) continue;
-        const bool hasIpv4 = std::any_of(iface.addressEntries().cbegin(), iface.addressEntries().cend(),
+        const auto entries = iface.addressEntries();
+        const bool hasIpv4 = std::any_of(entries.cbegin(), entries.cend(),
                                           [](const QNetworkAddressEntry &entry) {
                                               return entry.ip().protocol() == QAbstractSocket::IPv4Protocol;
                                           });
