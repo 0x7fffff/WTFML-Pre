@@ -19,9 +19,9 @@
  * | CoreMissing                   | installCore importCore |
  * | CoreInstalling                | cancelCoreInstall |
  * | Idle                          | createHostRoom joinRoom installCore importCore |
- * | HostPreparing                 | bindManualPort watchLanWorlds selectLanWorld resetToIdle closeRoom |
+ * | HostPreparing                 | bindManualPort watchLanWorlds selectLanWorld setHostGame resetToIdle closeRoom |
  * | HostScanning                  | 同上，另加 HostActive 那几个成员与邀请码命令 |
- * | HostActive                    | bindManualPort watchLanWorlds selectLanWorld resetInviteCode respondJoinRequest kickPeer banPeer closeRoom |
+ * | HostActive                    | bindManualPort watchLanWorlds selectLanWorld setHostGame resetInviteCode respondJoinRequest kickPeer banPeer closeRoom |
  * | GuestConnecting               | resetToIdle leaveRoom |
  * | GuestActive                   | leaveRoom |
  * | Reconnecting                  | reconnectNow；房主 closeRoom，房客 leaveRoom |
@@ -102,9 +102,10 @@ public:
 
     // ---- 建房 ----
 
-    /// Idle / Error / Ended：创建房间，进入 HostPreparing。网络就绪后，来源是端口的直接进 HostActive，
-    /// 来源是局域网世界的先进 HostScanning，绑定到世界后进 HostActive。邀请码从 HostPreparing 起
-    /// 就在 roomInfo() 里，但 HostPreparing 期间还不能用。
+    /// Idle / Error / Ended：创建房间，进入 HostPreparing。网络就绪且节点表里出现节点后，来源是端口的
+    /// 直接进 HostActive，来源是局域网世界的先进 HostScanning，绑定到世界后进 HostActive。30 秒内一个
+    /// 发现节点都没连上报 RelayUnreachable。邀请码从 HostPreparing 起就在 roomInfo() 里，但
+    /// HostPreparing 期间还不能用。
     /// 返回 false：玩家名为空、端口或人数不合法、已有房间在运行、组件没装。
     bool createHostRoom(const HostRoomRequest &request, QString *problem = nullptr);
     /// 房主：改为共享本机的一个端口（1024–65535），不再监听局域网世界。已连接的成员不断开。
@@ -117,6 +118,9 @@ public:
     /// 房主：共享 lanWorlds() 里的一个世界，也可以在 HostActive 换到另一个。
     /// 返回 false：这个端口不在列表里。
     bool selectLanWorld(quint16 port, QString *problem = nullptr);
+    /// 房主：房间开着时换了实例，把新的游戏信息（版本、加载器、实例名）带给房客。引擎不重启，
+    /// 已连接的成员不断开，发 roomInfoUpdated。返回 false：当前没有房主房间在运行。
+    bool setHostGame(const GameInfo &game, QString *problem = nullptr);
     /// 房主（HostScanning / HostActive）：换一个新邀请码。旧码立即失效，已加入的人全部断开，
     /// 界面调用前要确认。来源和端口不变，成功后发 roomInfoUpdated。
     bool resetInviteCode(QString *problem = nullptr);
@@ -215,6 +219,7 @@ private slots:
     void onLanTick();
     void onGuestHostLost();
     void onJoinTimeout();
+    void onHostNodeTimeout();
     void onGuestHostResolved(const QString &hostAddress, quint16 serverPort);
     void onReconnectTimeout();
 
@@ -303,6 +308,8 @@ private:
     QHash<QString, QString> m_guestList;
     QSet<QString> m_ownIps;  ///< 房客：自己用过的虚拟 IP；房主的名单更新慢一步，里面可能还是旧的
     QTimer *m_joinTimer = nullptr;  ///< 房客：找房主、连房主的时限
+    QTimer *m_nodeTimer = nullptr;  ///< 房主：等发现节点连上的时限
+    bool m_nodeSeen = false;        ///< 房主：节点表里出现过节点
 
     QTimer *m_reconnectTimer = nullptr;
     int m_reconnectAttempt = 0;

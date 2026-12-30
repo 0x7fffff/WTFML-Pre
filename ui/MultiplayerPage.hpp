@@ -111,7 +111,8 @@ public:
     // ---- 建房与加入 ----
     void setDefaults(const QString &accessMode, int maxPlayers);
     void setServers(const QList<Server> &servers);
-    void setInstance(const Instance &instance);
+    /// 联机页自己的实例列表与选中项；@p currentId 不在列表里就是没选中。不跟随主页的版本。
+    void setInstances(const QList<Instance> &instances, const QString &currentId);
     void setLaunching(bool launching);
     /// 房客用的是离线账号：房间在局域网列表里时不给直连地址（游戏会拒绝离线账号直连）。
     void setOfflineAccount(bool offline);
@@ -143,6 +144,8 @@ signals:
     void leaveRequested();
     void launchRequested();
     void switchInstanceRequested();
+    /// 空闲页的实例下拉框换了选项。
+    void instanceChosen(const QString &id);
     void worldChosen(quint16 port);
     void manualPortRequested();
     void pickServerRequested();
@@ -175,7 +178,8 @@ private:
     void buildError();
     void buildEnded();
     QWidget *makeInstanceLine(QWidget *parent, QPushButton *action, QLabel **icon, ElidedLabel **name,
-                              ElidedLabel **meta);
+                              ElidedLabel **meta, QPushButton *before = nullptr);
+    void applyInstance(const Instance &instance);
     void showMore();
     void syncHeader();
     void syncBadge();
@@ -223,6 +227,7 @@ private:
     QPushButton *m_cancelInstall = nullptr;
 
     // 空闲
+    QComboBox *m_instanceCombo = nullptr;
     QList<QPushButton *> m_sources;
     QWidget *m_serverRow = nullptr;
     QWidget *m_portRow = nullptr;
@@ -283,6 +288,7 @@ private:
     QWidget *m_addressDot = nullptr;
     QLabel *m_addressText = nullptr;
     QLabel *m_address = nullptr;
+    QLabel *m_addressHint = nullptr;
     QPushButton *m_copyAddress = nullptr;
     QWidget *m_factsRow = nullptr;
     QLabel *m_factCaption = nullptr;

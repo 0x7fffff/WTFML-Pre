@@ -22,6 +22,7 @@
 #include <QEnterEvent>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QLineEdit>
 #include <QLocale>
 #include <QPainter>
@@ -445,7 +446,7 @@ void MultiplayerPage::buildSetup() {
 }
 
 QWidget *MultiplayerPage::makeInstanceLine(QWidget *parent, QPushButton *action, QLabel **icon, ElidedLabel **name,
-                                           ElidedLabel **meta) {
+                                           ElidedLabel **meta, QPushButton *before) {
     auto *box = new QWidget(parent);
     auto *h = line(box);
     *icon = new QLabel(box);
@@ -459,6 +460,10 @@ QWidget *MultiplayerPage::makeInstanceLine(QWidget *parent, QPushButton *action,
     words->addWidget(*name);
     words->addWidget(*meta);
     h->addLayout(words, 1);
+    if (before != nullptr) {
+        before->setParent(box);
+        h->addWidget(before);
+    }
     action->setParent(box);
     h->addWidget(action);
     return box;
@@ -467,6 +472,18 @@ QWidget *MultiplayerPage::makeInstanceLine(QWidget *parent, QPushButton *action,
 void MultiplayerPage::buildIdle() {
     QVBoxLayout *v = addPane();
     QWidget *form = v->parentWidget();
+
+    // ---------- 联机实例 ----------
+    auto *instanceGroup = new SettingsGroup(tr("联机实例"), form);
+    v->addWidget(instanceGroup);
+    m_instanceCombo = new QComboBox(instanceGroup);
+    m_instanceCombo->setObjectName(QStringLiteral("multiplayerInstanceCombo"));
+    m_instanceCombo->setPlaceholderText(tr("暂无已安装的实例"));
+    m_instanceCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_instanceCombo->setMinimumContentsLength(16);
+    instanceGroup->addRow({tr("实例"), tr("建房、加入和启动游戏都用它，不跟随主页选中的实例。"), {},
+                           Placement::Natural, {}},
+                          m_instanceCombo);
 
     // ---------- 创建房间 ----------
     auto *host = new SettingsGroup(tr("创建房间"), form);
@@ -534,6 +551,7 @@ void MultiplayerPage::buildIdle() {
 
     m_create = button(host, "multiplayerCreate", tr("创建房间"), ButtonKind::Primary);
     addWide(host, makeInstanceLine(host, m_create, &m_createIcon, &m_createName, &m_createMeta));
+    m_createName->setObjectName(QStringLiteral("multiplayerCreateName"));
 
     // ---------- 加入房间 ----------
     auto *join = new SettingsGroup(tr("加入房间"), form);
@@ -598,6 +616,9 @@ void MultiplayerPage::buildIdle() {
 
     for (QPushButton *b : std::as_const(m_sources)) connect(b, &QPushButton::clicked, this, &MultiplayerPage::syncIdle);
     for (QPushButton *b : std::as_const(m_access)) connect(b, &QPushButton::clicked, this, &MultiplayerPage::syncIdle);
+    connect(m_instanceCombo, &QComboBox::currentIndexChanged, this, [this](int index) {
+        if (index >= 0) emit instanceChosen(m_instanceCombo->itemData(index).toString());
+    });
     connect(m_serverCombo, &QComboBox::currentIndexChanged, this, &MultiplayerPage::syncIdle);
     connect(m_port, &QSpinBox::valueChanged, this, &MultiplayerPage::syncIdle);
     connect(m_maxPlayers, &QSpinBox::valueChanged, this, &MultiplayerPage::syncIdle);
@@ -698,7 +719,9 @@ void MultiplayerPage::buildRoom() {
     m_waitLaunch = button(wait, "multiplayerWaitLaunch", tr("启动游戏"), ButtonKind::Primary);
     m_waitLaunch->setProperty("wtfmlPrimaryIcon", true);
     setButtonIcon(m_waitLaunch, QStringLiteral("play"));
-    addWide(wait, makeInstanceLine(wait, m_waitLaunch, &m_waitIcon, &m_waitName, &m_waitMeta));
+    auto *waitSwitch = button(wait, "multiplayerWaitSwitch", tr("切换实例"), ButtonKind::Ghost);
+    addWide(wait, makeInstanceLine(wait, m_waitLaunch, &m_waitIcon, &m_waitName, &m_waitMeta, waitSwitch));
+    m_waitName->setObjectName(QStringLiteral("multiplayerWaitName"));
     v->addWidget(wait);
 
     // ---------- 房间 ----------
@@ -746,11 +769,17 @@ void MultiplayerPage::buildRoom() {
     m_guestLaunch = button(guest, "multiplayerGuestLaunch", tr("启动游戏"), ButtonKind::Primary);
     m_guestLaunch->setProperty("wtfmlPrimaryIcon", true);
     setButtonIcon(m_guestLaunch, QStringLiteral("play"));
+    auto *guestSwitch = button(guest, "multiplayerGuestSwitch", tr("切换实例"), ButtonKind::Ghost);
+    guestLine->addWidget(guestSwitch);
     guestLine->addWidget(m_guestLaunch);
     m_guestRow = addWide(room, guest);
 
     auto *address = new QWidget(room);
-    auto *addressLine = line(address, 8);
+    auto *addressBox = new QVBoxLayout(address);
+    addressBox->setContentsMargins(0, 4, 0, 4);
+    addressBox->setSpacing(4);
+    auto *addressLine = new QHBoxLayout;
+    addressLine->setSpacing(8);
     m_addressDot = new StatusDot(address);
     addressLine->addWidget(m_addressDot);
     m_addressText = label(address, QString(), 13);
@@ -763,6 +792,11 @@ void MultiplayerPage::buildRoom() {
     addressLine->addWidget(m_address);
     m_copyAddress = button(address, "multiplayerCopyAddress", tr("复制地址"), ButtonKind::Ghost);
     addressLine->addWidget(m_copyAddress);
+    addressBox->addLayout(addressLine);
+    m_addressHint = caption(address, tr("在游戏的「直接连接」中填这个地址，房主的虚拟 IP 连不上。"));
+    m_addressHint->setObjectName(QStringLiteral("multiplayerAddressHint"));
+    m_addressHint->setWordWrap(true);
+    addressBox->addWidget(m_addressHint);
     m_addressRow = addWide(room, address);
 
     auto *facts = new QWidget(room);
@@ -814,6 +848,8 @@ void MultiplayerPage::buildRoom() {
     connect(reconnect, &QPushButton::clicked, this, &MultiplayerPage::reconnectRequested);
     connect(startServer, &QPushButton::clicked, this, &MultiplayerPage::startServerRequested);
     connect(switchInstance, &QPushButton::clicked, this, &MultiplayerPage::switchInstanceRequested);
+    connect(waitSwitch, &QPushButton::clicked, this, &MultiplayerPage::switchInstanceRequested);
+    connect(guestSwitch, &QPushButton::clicked, this, &MultiplayerPage::switchInstanceRequested);
     connect(m_waitLaunch, &QPushButton::clicked, this, &MultiplayerPage::launchRequested);
     connect(m_guestLaunch, &QPushButton::clicked, this, &MultiplayerPage::launchRequested);
     connect(m_reveal, &QPushButton::clicked, this, [this] {
@@ -1253,7 +1289,23 @@ void MultiplayerPage::setServers(const QList<Server> &servers) {
     syncIdle();
 }
 
-void MultiplayerPage::setInstance(const Instance &instance) {
+void MultiplayerPage::setInstances(const QList<Instance> &instances, const QString &currentId) {
+    const QSignalBlocker block(m_instanceCombo);
+    m_instanceCombo->clear();
+    int selected = -1;
+    for (int i = 0; i < instances.size(); ++i) {
+        const Instance &item = instances.at(i);
+        m_instanceCombo->addItem(QIcon(item.icon),
+                                 item.meta.isEmpty() ? item.name : QStringLiteral("%1 · %2").arg(item.name, item.meta),
+                                 item.id);
+        if (item.id == currentId) selected = i;
+    }
+    m_instanceCombo->setCurrentIndex(selected);
+    m_instanceCombo->setEnabled(!instances.isEmpty());
+    applyInstance(selected < 0 ? Instance{} : instances.at(selected));
+}
+
+void MultiplayerPage::applyInstance(const Instance &instance) {
     m_instance = instance;
     m_waitName->setText(instance.id.isEmpty() ? tr("未选择实例") : instance.name);
     m_waitMeta->setText(instance.meta);
@@ -1525,6 +1577,7 @@ void MultiplayerPage::syncRoom() {
     m_address->setText(m_room.localAddress);
     const bool lanOnly = m_offlineAccount && m_room.lanAnnounced;
     m_address->setVisible(!lanOnly);
+    m_addressHint->setVisible(!lanOnly);
     m_copyAddress->setVisible(!lanOnly);
 
     m_factsRow->setVisible(!preparing && !scanning);

@@ -42,6 +42,8 @@ constexpr int kPortMisses = 2;
 constexpr int kReconnectWaitMs = 20000;
 /// 房客：这么久还没在网络里找到房主就报错；找到之后再给同样长的时间连通。
 constexpr int kJoinTimeoutMs = 30000;
+/// 房主：这么久还没连上任何发现节点就报错；没连上节点时别人找不到这里。
+constexpr int kNodeTimeoutMs = 30000;
 /// 房客：引擎还好、只是房主没应答时，前几次重连只重拨，不重启引擎（重启会换虚拟 IP）。
 constexpr int kRedialAttempts = 2;
 
@@ -99,6 +101,10 @@ void MultiplayerSessionController::connectManager() {
     m_joinTimer->setSingleShot(true);
     m_joinTimer->setInterval(kJoinTimeoutMs);
     connect(m_joinTimer, &QTimer::timeout, this, &MultiplayerSessionController::onJoinTimeout);
+    m_nodeTimer = new QTimer(this);
+    m_nodeTimer->setSingleShot(true);
+    m_nodeTimer->setInterval(kNodeTimeoutMs);
+    connect(m_nodeTimer, &QTimer::timeout, this, &MultiplayerSessionController::onHostNodeTimeout);
     m_lanTimer = new QTimer(this);
     m_lanTimer->setInterval(kLanTickMs);
     connect(m_lanTimer, &QTimer::timeout, this, &MultiplayerSessionController::onLanTick);
@@ -292,9 +298,11 @@ void MultiplayerSessionController::clearSession() {
     m_members.clear();
     m_peakMembers = 0;
     m_joinTimer->stop();
+    m_nodeTimer->stop();
     m_hostIp.clear();
     m_hostGamePort = 0;
     m_hostSeen = false;
+    m_nodeSeen = false;
     m_guestListKnown = false;
     m_guestList.clear();
     m_ownIps.clear();
@@ -364,6 +372,7 @@ void MultiplayerSessionController::raiseError(MultiplayerErrorCode code, const Q
     appendLog(QStringLiteral("%1 [%2] %3").arg(SessionStateMachine::errorKey(code), stage, message));
     stopReconnect();
     m_joinTimer->stop();
+    m_nodeTimer->stop();
     stopBeacon();
     m_room.localAddress.clear();
     m_room.awaitingApproval = false;
@@ -382,6 +391,7 @@ void MultiplayerSessionController::endSession(EndReason reason) {
                              : 0;
     stopReconnect();
     m_joinTimer->stop();
+    m_nodeTimer->stop();
     stopBeacon();
     m_room.localAddress.clear();
     m_room.awaitingApproval = false;
@@ -425,6 +435,7 @@ bool MultiplayerSessionController::createHostRoom(const HostRoomRequest &request
     if (request.source == HostSource::LanWorld) watchLanWorlds();
     else bindSource(HostSource::Port, request.port, {});
 
+    m_nodeTimer->start();
     QString reason;
     const QScopedValueRollback guard(m_startingEngine, true);
     if (!m_manager->start(m_roomId, &reason)) {
@@ -460,6 +471,18 @@ bool MultiplayerSessionController::bindManualPort(quint16 port, QString *problem
     }
     stopLan();
     bindSource(HostSource::Port, port, {});
+    return true;
+}
+
+bool MultiplayerSessionController::setHostGame(const GameInfo &game, QString *problem) {
+    if (m_room.role != SessionRole::Host || !sessionLive()) {
+        return fail(problem, tr("当前没有正在运行的房间。"));
+    }
+    m_room.game = game;
+    // 报错后重试沿用最后一次建房时的游戏信息。
+    m_lastHost.game = game;
+    shareRoom();
+    emit roomInfoUpdated(m_room);
     return true;
 }
 
@@ -515,7 +538,8 @@ void MultiplayerSessionController::shareRoom() {
 }
 
 void MultiplayerSessionController::settleHost() {
-    if (m_room.role != SessionRole::Host || !m_networkUp || !sessionLive()) return;
+    // 没连上任何节点时停在准备网络：邀请码已经生成，但别人找不到这里。
+    if (m_room.role != SessionRole::Host || !m_networkUp || !m_nodeSeen || !sessionLive()) return;
     if (m_room.gamePort != 0) {
         const bool first = !m_room.startedAt.isValid();
         enterActive(SessionState::HostActive, ConnectStep::HostReady);
@@ -683,9 +707,19 @@ void MultiplayerSessionController::onJoinTimeout() {
     if (m_hostSeen) {
         raiseError(MultiplayerErrorCode::DirectConnectFailed, QStringLiteral("join"),
                    tr("已找到房主，但双方网络无法直连"));
-    } else {
-        raiseError(MultiplayerErrorCode::HostNotFound, QStringLiteral("join"), tr("30 秒内未找到房主"));
+        return;
     }
+    // 节点表里一行都没有：引擎一个发现节点都没连上，找不到房主是必然的，不能算房主不在。
+    if (m_manager->snapshot().peers.isEmpty()) {
+        raiseError(MultiplayerErrorCode::RelayUnreachable, QStringLiteral("join"), tr("30 秒内未连上任何发现节点"));
+        return;
+    }
+    raiseError(MultiplayerErrorCode::HostNotFound, QStringLiteral("join"), tr("30 秒内未找到房主"));
+}
+
+void MultiplayerSessionController::onHostNodeTimeout() {
+    if (m_room.role != SessionRole::Host || state() != SessionState::HostPreparing || m_nodeSeen) return;
+    raiseError(MultiplayerErrorCode::RelayUnreachable, QStringLiteral("create"), tr("30 秒内未连上任何发现节点"));
 }
 
 void MultiplayerSessionController::onGuestAccess(GuestAccess access) {
@@ -854,6 +888,8 @@ void MultiplayerSessionController::onSnapshot(const NetworkSnapshot &snapshot) {
     if (!sessionLive() || !isOnlineState(snapshot.state)) return;
     m_networkUp = true;
     if (m_room.role == SessionRole::Host) {
+        // 节点表里出现过节点才算连上了发现节点；第一次看到就停掉等待时限。
+        if (!snapshot.peers.isEmpty() && !std::exchange(m_nodeSeen, true)) m_nodeTimer->stop();
         settleHost();
     } else if (state() == SessionState::GuestConnecting) {
         if (m_step == ConnectStep::GuestPrepareEnvironment) {
@@ -1115,6 +1151,8 @@ QString MultiplayerSessionController::diagnosticDetails() const {
                    .arg(m_members.size())
                    .arg(snapshot.p2pPeers)
                    .arg(snapshot.relayActive ? QStringLiteral("yes") : QStringLiteral("no"));
+    // 节点表行数（不含本机）：0 表示一个发现节点都没连上。
+    summary += QStringLiteral("nodes=%1\n").arg(snapshot.peers.size());
     summary += QStringLiteral("address=%1\n").arg(m_room.localAddress);
     for (const MemberInfo &member : m_members) {
         if (!member.natType.isEmpty()) {

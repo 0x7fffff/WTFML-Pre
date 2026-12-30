@@ -28606,6 +28606,18 @@ How to complete: Open the project page above, find the file matching the game ve
             <translation>The game is running. Leaving the room disconnects the current game from it.</translation>
         </message>
         <message>
+            <source>未选择实例</source>
+            <translation>No instance selected</translation>
+        </message>
+        <message>
+            <source>先在联机页选一个实例，再启动游戏。</source>
+            <translation>Pick an instance on the multiplayer page, then launch the game.</translation>
+        </message>
+        <message>
+            <source>无法更新房间信息</source>
+            <translation>Can't update the room info</translation>
+        </message>
+        <message>
             <source>切换实例</source>
             <translation>Switch instance</translation>
         </message>
@@ -28830,6 +28842,22 @@ How to complete: Open the project page above, find the file matching the game ve
         <message>
             <source>取消</source>
             <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>联机实例</source>
+            <translation>Multiplayer instance</translation>
+        </message>
+        <message>
+            <source>暂无已安装的实例</source>
+            <translation>No installed instances</translation>
+        </message>
+        <message>
+            <source>实例</source>
+            <translation>Instance</translation>
+        </message>
+        <message>
+            <source>建房、加入和启动游戏都用它，不跟随主页选中的实例。</source>
+            <translation>Used for hosting, joining and launching the game. It doesn't follow the instance selected on the home page.</translation>
         </message>
         <message>
             <source>创建房间</source>
@@ -29436,6 +29464,10 @@ How to complete: Open the project page above, find the file matching the game ve
             <translation>Couldn't add it to the LAN list. In the game, use Direct Connection with the address on the right.</translation>
         </message>
         <message>
+            <source>在游戏的「直接连接」中填这个地址，房主的虚拟 IP 连不上。</source>
+            <translation>Enter this address in the game's Direct Connection. The host's virtual IP can't be reached.</translation>
+        </message>
+        <message>
             <source>共享世界</source>
             <translation>Shared world</translation>
         </message>
@@ -29939,6 +29971,10 @@ How to complete: Open the project page above, find the file matching the game ve
             <translation>Can't listen for LAN broadcasts: %1</translation>
         </message>
         <message>
+            <source>无法发送局域网广播：%1</source>
+            <translation>Can't send LAN broadcasts: %1</translation>
+        </message>
+        <message>
             <source>本机映射端口无效</source>
             <translation>The local mapped port is invalid</translation>
         </message>
@@ -30256,6 +30292,10 @@ How to complete: Open the project page above, find the file matching the game ve
         <message>
             <source>已找到房主，但双方网络无法直连</source>
             <translation>The host was found, but the two networks can't connect directly</translation>
+        </message>
+        <message>
+            <source>30 秒内未连上任何发现节点</source>
+            <translation>No discovery node was reached within 30 seconds</translation>
         </message>
         <message>
             <source>30 秒内未找到房主</source>

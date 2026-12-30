@@ -28072,6 +28072,18 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>未选择实例</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>先在联机页选一个实例，再启动游戏。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法更新房间信息</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>切换实例</source>
             <translation type="unfinished"></translation>
         </message>
@@ -28295,6 +28307,22 @@ SHA-256：%2
         </message>
         <message>
             <source>取消</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>联机实例</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>暂无已安装的实例</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>建房、加入和启动游戏都用它，不跟随主页选中的实例。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -28902,6 +28930,10 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>在游戏的「直接连接」中填这个地址，房主的虚拟 IP 连不上。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>共享世界</source>
             <translation type="unfinished"></translation>
         </message>
@@ -29405,6 +29437,10 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>无法发送局域网广播：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>本机映射端口无效</source>
             <translation type="unfinished"></translation>
         </message>
@@ -29721,6 +29757,10 @@ SHA-256：%2
         </message>
         <message>
             <source>已找到房主，但双方网络无法直连</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>30 秒内未连上任何发现节点</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
