@@ -1262,6 +1262,20 @@ struct ControllerFixture {
         snapshot.peers = peers;
         fake->push(snapshot);
     }
+    /// 节点表里的一行公共发现节点：没有虚拟 IP，不算成员。
+    static Network::PeerInfo node() {
+        Network::PeerInfo peer;
+        peer.hostname = QStringLiteral("PublicServer");
+        peer.state = Network::PeerState::P2p;
+        return peer;
+    }
+    /// 房主：虚拟网络就绪，节点表里已经连上一个发现节点。
+    void networkReadyWithNode(const QList<Network::PeerInfo> &peers = {},
+                              const QString &localIp = QStringLiteral("10.144.0.1")) {
+        QList<Network::PeerInfo> rows{node()};
+        rows.append(peers);
+        networkReady(rows, localIp);
+    }
     void engineFailed() {
         QMetaObject::invokeMethod(manager.get(), "failed", Qt::DirectConnection,
                                   Q_ARG(QString, QStringLiteral("引擎退出")));
@@ -1324,7 +1338,7 @@ void testSessionController() {
     check(ScaffoldingCode::validate(room.inviteCode), "N24 有房间码", room.inviteCode);
     check(!controller.createHostRoom(request, &problem), "N24 已有房间时拒绝再建", problem);
 
-    f.networkReady();
+    f.networkReadyWithNode();
     check(controller.state() == SessionState::HostActive && controller.step() == ConnectStep::HostReady,
           "N24 网络就绪后进入运行中");
     check(controller.setHostGame(switched, &problem) && controller.roomInfo().game.mcVersion == QStringLiteral("1.20.1") &&
@@ -1457,7 +1471,7 @@ struct Pair {
         request.game.mcVersion = QStringLiteral("1.21.4");
         request.game.loader = QStringLiteral("Fabric");
         host.controller->createHostRoom(request);
-        host.networkReady();
+        host.networkReadyWithNode();
     }
     static void serve(QTcpServer *server) {
         server->listen(QHostAddress::LocalHost, 0);
@@ -1842,6 +1856,44 @@ void testJoinTimeout() {
               controller.lastError().code == MultiplayerErrorCode::DirectConnectFailed &&
               controller.lastError().hostNat == QStringLiteral("PortRestricted"),
           "N36 找到了但没有应答：报无法直连，带双方 NAT");
+    controller.retry();
+    f.networkReady({}, QStringLiteral("10.126.126.1"));
+    expire();
+    check(controller.state() == SessionState::Error &&
+              controller.lastError().code == MultiplayerErrorCode::RelayUnreachable &&
+              controller.lastError().stage == QStringLiteral("join"),
+          "N36 一个发现节点都没连上：报无法接入联机网络");
+}
+
+void testHostNodeWait() {
+    using Network::ConnectStep;
+    using Network::MultiplayerErrorCode;
+    using Network::SessionState;
+
+    section("N42. 房主等发现节点");
+    ControllerFixture f;
+    auto &controller = *f.controller;
+    QString problem;
+    check(controller.createHostRoom(ControllerFixture::portRequest(), &problem), "N42 建房", problem);
+    f.networkReady();
+    check(controller.state() == SessionState::HostPreparing && controller.step() == ConnectStep::HostPrepareNetwork &&
+              controller.diagnosticsSummary().contains(QStringLiteral("nodes=0")),
+          "N42 一个发现节点都没连上时停在准备网络，诊断里节点表为空");
+    QMetaObject::invokeMethod(&controller, "onHostNodeTimeout", Qt::DirectConnection);
+    check(controller.state() == SessionState::Error &&
+              controller.lastError().code == MultiplayerErrorCode::RelayUnreachable &&
+              controller.lastError().stage == QStringLiteral("create"),
+          "N42 30 秒没连上发现节点：报无法接入联机网络");
+
+    ControllerFixture g;
+    auto &ready = *g.controller;
+    check(ready.createHostRoom(ControllerFixture::portRequest(), &problem), "N42 再建房", problem);
+    g.networkReady();
+    g.networkReadyWithNode();
+    check(ready.state() == SessionState::HostActive && ready.diagnosticsSummary().contains(QStringLiteral("nodes=1")),
+          "N42 节点表里出现节点后进入运行中");
+    QMetaObject::invokeMethod(&ready, "onHostNodeTimeout", Qt::DirectConnection);
+    check(ready.state() == SessionState::HostActive, "N42 已经连上节点后不再报节点超时");
 }
 
 void testCoreInstall() {
@@ -1911,7 +1963,7 @@ void testReconnectAndRetry() {
     controller.setReconnectPolicy(2, 50);
     QString problem;
     check(controller.createHostRoom(ControllerFixture::portRequest(), &problem), "N27 建房", problem);
-    f.networkReady();
+    f.networkReadyWithNode();
     check(controller.state() == SessionState::HostActive, "N27 房主运行中");
 
     QStringList progress;
@@ -2030,7 +2082,7 @@ void testEngineFailureCodes() {
         controller.setReconnectPolicy(1, 30000);
         QString problem;
         check(controller.createHostRoom(ControllerFixture::portRequest(), &problem), "N39 房主建房", problem);
-        f.networkReady();
+        f.networkReadyWithNode();
         f.engineFailed();
         check(controller.state() == SessionState::Reconnecting, "N39 房主进入重连");
         QMetaObject::invokeMethod(&controller, "onReconnectTimeout", Qt::DirectConnection);  // 发起重连
@@ -2062,7 +2114,7 @@ void testEngineFailureCodes() {
         auto &controller = *f.controller;
         QString problem;
         check(controller.createHostRoom(ControllerFixture::portRequest(), &problem), "N39 房主建房", problem);
-        f.networkReady();
+        f.networkReadyWithNode();
         const QString rooms = f.dir.filePath("rooms");
         QDir(rooms).removeRecursively();
         QFile blocker(rooms);
@@ -2080,7 +2132,7 @@ void testEngineFailureCodes() {
         auto &controller = *f.controller;
         QString problem;
         check(controller.createHostRoom(ControllerFixture::portRequest(), &problem), "N39 房主建房", problem);
-        f.networkReady();
+        f.networkReadyWithNode();
         const QString core = f.runtime->current().coreBinary;
         check(!core.isEmpty() && QFile::remove(core), "N39 删掉组件程序文件", core);
         check(controller.resetInviteCode(&problem), "N39 重置邀请码", problem);
@@ -2195,6 +2247,7 @@ void runNetworkTests() {
     testGamePort();
     testAdmission();
     testJoinTimeout();
+    testHostNodeWait();
     testCoreInstall();
     testReconnectAndRetry();
     testEngineFailureCodes();

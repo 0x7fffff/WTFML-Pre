@@ -101,9 +101,10 @@ public:
 
     // ---- 建房 ----
 
-    /// Idle / Error / Ended：创建房间，进入 HostPreparing。网络就绪后，来源是端口的直接进 HostActive，
-    /// 来源是局域网世界的先进 HostScanning，绑定到世界后进 HostActive。邀请码从 HostPreparing 起
-    /// 就在 roomInfo() 里，但 HostPreparing 期间还不能用。
+    /// Idle / Error / Ended：创建房间，进入 HostPreparing。网络就绪且节点表里出现节点后，来源是端口的
+    /// 直接进 HostActive，来源是局域网世界的先进 HostScanning，绑定到世界后进 HostActive。30 秒内一个
+    /// 发现节点都没连上报 RelayUnreachable。邀请码从 HostPreparing 起就在 roomInfo() 里，但
+    /// HostPreparing 期间还不能用。
     /// 返回 false：玩家名为空、端口或人数不合法、已有房间在运行、组件没装。
     bool createHostRoom(const HostRoomRequest &request, QString *problem = nullptr);
     /// 房主：改为共享本机的一个端口（1024–65535），不再监听局域网世界。已连接的成员不断开。
@@ -215,6 +216,7 @@ private slots:
     void onLanTick();
     void onGuestHostLost();
     void onJoinTimeout();
+    void onHostNodeTimeout();
     void onGuestHostResolved(const QString &hostAddress, quint16 serverPort);
     void onReconnectTimeout();
 
@@ -302,6 +304,8 @@ private:
     QHash<QString, QString> m_guestList;
     QSet<QString> m_ownIps;  ///< 房客：自己用过的虚拟 IP；房主的名单更新慢一步，里面可能还是旧的
     QTimer *m_joinTimer = nullptr;  ///< 房客：找房主、连房主的时限
+    QTimer *m_nodeTimer = nullptr;  ///< 房主：等发现节点连上的时限
+    bool m_nodeSeen = false;        ///< 房主：节点表里出现过节点
 
     QTimer *m_reconnectTimer = nullptr;
     int m_reconnectAttempt = 0;

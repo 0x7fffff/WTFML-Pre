@@ -100,7 +100,7 @@
 
 - `cost = Local` 那一行是本机，取 `ipv4` 与 `nat_type`。
 - 其他行的 `cost`（`p2p` / `relay(N)`）、`lat_ms`（字符串，可带小数）和 `nat_type` 给出链路、延迟与 NAT。`Unknown` 记为空。
-- 没有虚拟 IP 的行是公共发现节点或还没分到地址的成员，不计入在线数。
+- 没有虚拟 IP 的行是公共发现节点或还没分到地址的成员，不计入在线数。节点表里一行都没有就是没连上任何节点：2.6.4 实测，只配一个连不上的发现节点时，表里只有本机那一行。
 - 引擎固定 `--p2p-only`，`relay(N)` 只表示有路由，数据过不去，成员列表里按「还没连通」显示。
 
 第一次查通之后，偶发的查询失败保留上一份快照。升级引擎版本前，先用 `verify_network` 的 N8、N9 样本对照新版本的真实输出。
@@ -201,16 +201,17 @@
 - 迁移表在 `SessionStateMachine::isTransitionAllowed()`。
 - `MultiplayerSessionController` 是界面唯一的入口，各状态能用哪些命令见头文件开头的表。
 - 命令立即返回。返回 `false` 表示没有执行，原因在 `problem` 里，会话不变；返回 `true` 之后的失败走 `errorOccurred`。
-- 状态只跟引擎快照走：虚拟网络就绪且有游戏端口 → `HostActive`；就绪但没有端口 → `HostScanning`，有没有人在线不影响。房客拿到房主的游戏端口并映射到本机后才进 `GuestActive`。
+- 状态只跟引擎快照走：虚拟网络就绪、节点表里出现过节点且有游戏端口 → `HostActive`；有节点但没有端口 → `HostScanning`，有没有人在线不影响。房客拿到房主的游戏端口并映射到本机后才进 `GuestActive`。
 - 分享来源是局域网时，控制器起 `LanWorldListener`。只有一个世界时约 2 秒后自动绑定，有多个时等界面调 `selectLanWorld()`。超过 10 秒没有广播视为世界已关闭：开着 `AutoCloseOnGameExit` 就结束会话，否则回到 `HostScanning`。
 - 分享来源是端口时，每 3 秒连一次本机端口（不发数据），连着两次连不上就当服务停了：`hostReady` 变 false，房客留在房间、暂停广播，恢复后自动接上，本机地址不变。
 - 运行中可以用 `bindManualPort()`、`watchLanWorlds()`、`selectLanWorld()` 换来源，引擎不重启，已连接的成员不断开。
 - 房主运行中换实例调 `setHostGame()`：房间里的游戏信息换成新的并推给房客，引擎不重启，已连接的成员不断开；报错后重试沿用这份。共享本地服务端时房客看的是服务端，界面不调它。再选一次同一个实例也推：房间信息可能不是按联机页选的实例算出来的（建房时共享的是本地服务端、之后换了来源，或选中的实例被删掉后回到了主页那个）。
 - 引擎退出，或房客联系不上房主，按 1、2、4…秒退避重连，最多 5 次，每次等 20 秒。房客的引擎还在时，前两次只重拨信息连接，之后才重启引擎。
-- 房客 30 秒内在节点表里没看到房主，报 `HOST_NOT_FOUND`；看到之后再过 30 秒没有应答，报 `DIRECT_CONNECT_FAILED`。两者都带双方 NAT 类型。等房主批准、等房主打开世界都不计时。
+- 房客 30 秒到点时按三种情况分开报：节点表里一行都没有，也就是一个发现节点都没连上，报 `RELAY_UNREACHABLE`；连上了节点但没看到房主，报 `HOST_NOT_FOUND`；看到房主之后再过 30 秒没有应答，报 `DIRECT_CONNECT_FAILED`。后两种带双方 NAT 类型。等房主批准、等房主打开世界都不计时。
+- 房主在节点表里出现节点之前停在 `HostPreparing`：邀请码照常生成，别人找不到这里。30 秒内一个发现节点都没连上报 `RELAY_UNREACHABLE`。
 - 引擎起不来或中途退出：组件文件不在报 `CORE_NOT_FOUND`，组件在而启动失败报 `CORE_START_FAILED`。重连次数用完时，最后一次是引擎失败按这条报；最后一次是等待超时，房客报 `HANDSHAKE_TIMEOUT`，房主报 `RELAY_UNREACHABLE`。`resetInviteCode()` 换码写盘失败报 `UNKNOWN`，换码成功但引擎起不来按组件错误报。
 - 房主关房、踢出、拉黑即时通知房客，结束原因分别是 `HostClosed`、`Kicked`、`Banned`。房主重置邀请码时，已加入的人和正在等批准的人收到的都是 `InviteReset`（协议里的 `access` 是 `reset`），结束页写「邀请码已重置」与「需凭新邀请码加入」。
-- `exportLogs` 把邀请码与公网 IPv4 遮盖后写 `multiplayer.log`（诊断摘要 + 最近 500 行）。
+- `exportLogs` 把邀请码与公网 IPv4 遮盖后写 `multiplayer.log`（诊断摘要 + 最近 500 行）。诊断摘要里的 `nodes=<节点表行数>` 为 0 表示没连上任何发现节点。
 - 错误码见 `MultiplayerErrorCode`；`HOST_NOT_FOUND` 与 `DIRECT_CONNECT_FAILED` 分开，直连失败时界面可以给出「换网络或换人当房主」。
 
 ## 局域网发现与广播

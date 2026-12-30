@@ -104,11 +104,15 @@ struct Fixture {
         });
     }
 
-    /// 网络就绪。
+    /// 网络就绪，节点表里连着一个发现节点（房主要等节点才进运行中）。
     void ready() {
         Network::NetworkSnapshot snapshot;
         snapshot.state = Network::RoomState::NetworkReady;
         snapshot.localVirtualIp = QStringLiteral("10.144.0.1");
+        Network::PeerInfo node;
+        node.hostname = QStringLiteral("PublicServer");
+        node.state = Network::PeerState::P2p;
+        snapshot.peers.append(node);
         if (engine) engine->push(snapshot);
         QCoreApplication::processEvents();
     }

@@ -28067,6 +28067,10 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>30 秒内未连上任何发现节点</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>30 秒内未找到房主</source>
             <translation type="unfinished"></translation>
         </message>
