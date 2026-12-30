@@ -481,12 +481,12 @@ void MainWindowUI::setupSettingsLaunchPanel(QStackedWidget *stack) {
                                        "在 Java 命令前插入。含空格的路径要加双引号，留空表示不包装。"));
 
     SettingsGroup *data = addGroup(panel, QCoreApplication::translate("MainWindowSettingsPage", "启动器数据"));
-    exportLauncherLogButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "预览并导出…"), form);
+    exportLauncherLogButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "导出日志…"), form);
     exportLauncherLogButton->setObjectName(QStringLiteral("exportLauncherLogButton"));
     Theme::markButton(exportLauncherLogButton, Theme::ButtonKind::Accent);
     addRow(data, QCoreApplication::translate("MainWindowSettingsPage", "启动器日志"), exportLauncherLogButton,
            Placement::Natural, QCoreApplication::translate("MainWindowSettingsPage",
-               "反馈问题时请先检查分享副本。完整日志可能包含个人信息。"));
+               "反馈问题时请附上此文件。"));
     clearLauncherCacheButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "清除缓存…"), form);
     clearLauncherCacheButton->setObjectName(QStringLiteral("clearLauncherCacheButton"));
     Theme::markButton(clearLauncherCacheButton, Theme::ButtonKind::Accent);

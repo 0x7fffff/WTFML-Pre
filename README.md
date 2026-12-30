@@ -85,7 +85,7 @@ Game files stay in the game folder you selected (default: `.minecraft` next to t
 
 **Where is the log?**
 
-`WTFML/logs/wtfml.log` sits next to the launcher. Each start rotates the log and keeps up to 10 previous files. The log records game error categories and exit codes and may include instance names, paths and addresses. See the game log window and the instance’s `logs/` folder for game output.
+`WTFML/logs/wtfml.log` sits next to the launcher. Each start rotates the log and keeps up to 10 previous files. The game's own logs are in the instance's `logs/` folder.
 
 **How do I clean up old backups and caches?**
 
@@ -103,7 +103,7 @@ One window per copy of the launcher and per game folder; opening the exe again b
 
 ## <img src="assets/readme/h-contributing-en.svg" alt="Contributing" height="40">
 
-Issues and pull requests are welcome. To report a problem, open **Settings → Launcher data → Launcher log → Preview and export** and review the share copy before attaching it to an issue. Game logs and crash reports also offer a share copy. Keep full logs private because they can contain personal information. The developer docs are written in Chinese.
+Issues and pull requests are welcome. To report a problem, export the log from **Settings → Launcher data → Launcher log** and attach it to the issue. For a game crash, also attach the error report exported from the crash report. The developer docs are written in Chinese.
 
 - Building, running and source layout: [docs/dev/BUILDING.md](docs/dev/BUILDING.md)
 - Running the tests: [docs/dev/TESTING.md](docs/dev/TESTING.md)
