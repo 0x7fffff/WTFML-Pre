@@ -152,6 +152,8 @@ public:
     /// @p header 折叠标题行（展开后需要把折叠块滚进视口时作为顶部锚点，可空）。
     explicit FoldMotion(QWidget *body, bool fillsSpace = false, QWidget *header = nullptr);
     bool open() const { return m_open; }
+    /// 关闭后仍播放高度动画，滚动位置由用户控制。
+    void setAutoScrollEnabled(bool enabled) { m_autoScroll = enabled; }
     /// 开合 body。已经在目标状态时什么也不做。
     void setOpen(bool open, bool animate = true);
 
@@ -165,6 +167,7 @@ private:
     QPropertyAnimation *m_anim = nullptr;
     bool m_open = false;
     bool m_fillsSpace = false;
+    bool m_autoScroll = true;
 };
 
 /// 「高级」展开行：整行是按钮（Theme::makeFoldRow），右侧写「展开 / 收起」，不画箭头；内容高度 200ms 展开。

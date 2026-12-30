@@ -908,6 +908,18 @@ void InstanceSettingsDialog::rebuildEntryList() {
 }
 
 bool InstanceSettingsDialog::eventFilter(QObject *watched, QEvent *event) {
+    if (m_gameArgsEdit && watched == m_gameArgsEdit) {
+        if (event->type() == QEvent::FocusOut) {
+            updateGameArgs(true);
+        } else if (event->type() == QEvent::KeyPress) {
+            auto *key = static_cast<QKeyEvent *>(event);
+            if (key->modifiers().testFlag(Qt::ControlModifier) &&
+                (key->key() == Qt::Key_Enter || key->key() == Qt::Key_Return)) {
+                updateGameArgs(true);
+                return true;
+            }
+        }
+    }
     // ---- 左栏那一列不许因为"拿到焦点"就自己挑一条 ----
     //
     // 这是 Qt 的一个**兜底行为**，不是我们写的：`QAbstractItemView::focusInEvent()` 里
@@ -2199,6 +2211,7 @@ InstanceSettingsDialog::Override InstanceSettingsDialog::override() const {
         return m_currentOverride;
     }
     Override result;
+    result.gameArgs = m_currentOverride.gameArgs;
 
     if (isCustomChoice(javaPathField())) {
         // 去首尾空白：路径末尾多一个空格在 Windows 上就是个不存在的文件，
@@ -2362,6 +2375,7 @@ void InstanceSettingsDialog::watchPage(QWidget *page) {
                 &InstanceSettingsDialog::notifyEdited, Qt::UniqueConnection);
     }
     for (QPlainTextEdit *text : page->findChildren<QPlainTextEdit *>()) {
+        if (text == m_gameArgsEdit) continue;  // 整组校验后在失焦或 Ctrl+Enter 时保存。
         // 这个没有 editingFinished，只能用 textChanged —— 于是"追加参数"那一格是这一页上
         // **唯一一处按每个按键写盘**的（一条一行，本来就短）。值没变还是不发（空格、回车这
         // 种改动会被签名里那句 `appendJvmArgs()` 归一掉）。
@@ -2402,6 +2416,7 @@ QStringList InstanceSettingsDialog::valueSignature() const {
     inputs.windowHeight = values.windowHeight;
     // 追加参数按条摆：`appendJvmArgs()` 已经把空行和首尾空白归一掉了。
     inputs.appendArgs = appendJvmArgs();
+    inputs.gameArgs = values.gameArgs;
     inputs.warnJavaMismatch = warnJavaMismatch();
     // 图标：挑本地那张时**连路径一起算**（换一张图 = 换一次设置），否则只算那一档的键。
     inputs.iconSignature = m_pickedIconPath.isEmpty()

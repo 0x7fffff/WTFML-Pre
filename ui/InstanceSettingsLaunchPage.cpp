@@ -8,6 +8,7 @@
  */
 
 #include "InstanceSettingsDialog.hpp"
+#include "../src/launcher/InstanceGameArguments.hpp"
 #include "InputSizing.hpp"
 #include "ResourcePackPage.hpp"
 #include "JavaRuntimeCombo.hpp"
@@ -368,6 +369,8 @@ void InstanceSettingsDialog::setupLaunchPage(const GlobalValues &global, const Q
 
         // 开合动效与设置页「高级」同一份（200ms、每帧排完版面）；窗口缩回去等动画落定后再做。
         auto *advancedMotion = new SettingsParts::FoldMotion(m_advancedBox, /*fillsSpace=*/false, m_advancedToggle);
+        // 追加游戏参数后内容可能超过视口。展开时保持标题在原位，下面的选项可在本页滚动查看。
+        advancedMotion->setAutoScrollEnabled(false);
         connect(m_advancedToggle, &QAbstractButton::toggled, this, [this, advancedMotion](bool expanded) {
             // 展开前这个窗有多高：折回时按它还原（用户自己拉过的也算数 —— 记的是"展开
             // 那一刻"的高度，不是构造时那个 820x560）。
@@ -452,7 +455,7 @@ void InstanceSettingsDialog::setupLaunchPage(const GlobalValues &global, const Q
             // 不同的东西（一个取代、一个追加）。
             QVBoxLayout *cellLayout = nullptr;
             QWidget *cell =
-                addTitledRow(advancedGrid, advancedRow, tr("追加参数"), m_advancedBox, &cellLayout);
+                addTitledRow(advancedGrid, advancedRow, tr("追加 JVM 参数"), m_advancedBox, &cellLayout);
             advancedRow += 2;
             m_appendJvmArgsEdit = new QPlainTextEdit(cell);
             m_appendJvmArgsEdit->setObjectName(appendJvmArgsEditName());
@@ -460,6 +463,27 @@ void InstanceSettingsDialog::setupLaunchPage(const GlobalValues &global, const Q
             AutoHeight::install(m_appendJvmArgsEdit, kAppendJvmArgsHeight);  // 随行数撑高，由本页滚动
             cellLayout->addWidget(m_appendJvmArgsEdit);
             cell->setToolTip(appendJvmArgsHint());
+        }
+        {
+            QVBoxLayout *cellLayout = nullptr;
+            QWidget *cell = addTitledRow(advancedGrid, advancedRow, tr("追加游戏参数"),
+                                         m_advancedBox, &cellLayout);
+            advancedRow += 2;
+            m_gameArgsEdit = new QPlainTextEdit(cell);
+            m_gameArgsEdit->setObjectName(gameArgsEditName());
+            m_gameArgsEdit->setAccessibleName(tr("追加游戏参数"));
+            m_gameArgsEdit->setTabChangesFocus(true);
+            m_gameArgsEdit->setPlaceholderText(QStringLiteral("--disableChat\n--disableMultiplayer"));
+            m_gameArgsEdit->setPlainText(m_currentOverride.gameArgs.join(QLatin1Char('\n')));
+            AutoHeight::install(m_gameArgsEdit, kAppendJvmArgsHeight);
+            cellLayout->addWidget(m_gameArgsEdit);
+            m_gameArgsHint = new QLabel(cell);
+            m_gameArgsHint->setObjectName(QStringLiteral("instanceGameArgsHint"));
+            m_gameArgsHint->setWordWrap(true);
+            cellLayout->addWidget(m_gameArgsHint);
+            m_gameArgsEdit->installEventFilter(this);
+            connect(m_gameArgsEdit, &QPlainTextEdit::textChanged, this, [this] { updateGameArgs(false); });
+            updateGameArgs(false);
         }
         {
             // 提醒开关。和上面那行一样：**不是覆盖层的一项**（没有「跟随全局 / 自定义」
@@ -542,6 +566,21 @@ void InstanceSettingsDialog::setupLaunchPage(const GlobalValues &global, const Q
 
 }
 
+
+void InstanceSettingsDialog::updateGameArgs(bool save) {
+    const auto parsed = InstanceGameArguments::parse(m_gameArgsEdit->toPlainText().split(QLatin1Char('\n')));
+    if (parsed.invalidLine != 0) {
+        m_gameArgsHint->setText(parsed.reserved
+            ? tr("第 %1 行由启动器管理。请移除该行，原有设置仍生效。").arg(parsed.invalidLine)
+            : tr("第 %1 行格式有误。每行写 --选项 或 --选项 值，原有设置仍生效。").arg(parsed.invalidLine));
+        return;
+    }
+    m_gameArgsHint->setText(tr("每行写 --选项 或 --选项 值，值可含空格。离开输入框或按 Ctrl+Enter 保存，清空可恢复默认。"));
+    if (save && parsed.lines != m_currentOverride.gameArgs) {
+        m_currentOverride.gameArgs = parsed.lines;
+        notifyEdited();
+    }
+}
 
 void InstanceSettingsDialog::setJavaRuntimeChoices(const QMap<int, QStringList> &choices) {
     if (!m_javaRuntimeCombo) return;
