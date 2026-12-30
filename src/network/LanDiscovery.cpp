@@ -9,6 +9,7 @@
 #include <QHostAddress>
 #include <QNetworkDatagram>
 #include <QNetworkInterface>
+#include <QNetworkProxy>
 #include <QRegularExpression>
 #include <QTimer>
 #include <QUdpSocket>
@@ -74,6 +75,9 @@ LanWorldListener::~LanWorldListener() { stop(); }
 bool LanWorldListener::start(quint16 port, QString *problem) {
     if (m_socket != nullptr) stop();
     m_socket = new QUdpSocket(this);
+    // 局域网监听与广播一律直连：进程级 HTTP 代理会让 QUdpSocket 建不出套接字（见
+    // NetworkSecurityPolicy::pickUdpPort）。
+    m_socket->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
     if (!m_socket->bind(QHostAddress::AnyIPv4, port,
                         QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint)) {
         if (problem) *problem = QCoreApplication::translate("Network", "无法监听局域网广播：%1").arg(m_socket->errorString());
@@ -126,6 +130,7 @@ bool LanWorldBeacon::start(quint16 port, const QString &motd, QString *problem) 
         return false;
     }
     m_socket = new QUdpSocket(this);
+    m_socket->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
     m_port = port;
     m_motd = motd;
     announce();
