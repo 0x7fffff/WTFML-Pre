@@ -301,9 +301,9 @@ inline QList<Shot> shots() {
         if (auto *section = page(w)->findChild<SettingsParts::ExpandSection *>(QStringLiteral("multiplayerErrorDetail")))
             section->setExpanded(true, false);
     });
-    dark("ended", [](MainWindow &w) {
-        enter(w, SessionState::Ended, ConnectStep::None, hostRoom(true));
-        emit controller(w)->session()->sessionEnded(EndReason::HostClosedBySelf, 5052, 4);
+    dark("ended-host-closed", [](MainWindow &w) {
+        enter(w, SessionState::Ended, ConnectStep::None, guestRoom(true));
+        emit controller(w)->session()->sessionEnded(EndReason::HostClosed, 5052, 4);
     });
     dark("ended-kicked", [](MainWindow &w) {
         enter(w, SessionState::Ended, ConnectStep::None, guestRoom(true));

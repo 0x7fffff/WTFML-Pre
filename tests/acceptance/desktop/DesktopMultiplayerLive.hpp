@@ -314,8 +314,7 @@ inline void hostScript(Live &t) {
 
     // f. 重置邀请码、关闭房间
     t.press("multiplayerLeave");
-    t.waitFor([&] { return t.state() == SessionState::Ended; }, 10, QStringLiteral("没有其他人时直接关房"));
-    t.press("multiplayerEndedBack");
+    t.waitFor([&] { return t.state() == SessionState::Idle; }, 10, QStringLiteral("没有其他人时直接关房，回到空闲"));
     createRoom(t, port, false);
     const QString first = t.session()->roomInfo().inviteCode;
     t.tell(QStringLiteral("code2"), first);
@@ -333,8 +332,8 @@ inline void hostScript(Live &t) {
     t.hear(QStringLiteral("active3"));
     t.answerNext(MultiplayerController::tr("关闭房间"), QStringLiteral("f3-close"));
     t.press("multiplayerLeave");
-    t.waitFor([&] { return t.state() == SessionState::Ended; }, 10, QStringLiteral("房主关房"));
-    t.shot(QStringLiteral("f4-ended"));
+    t.waitFor([&] { return t.state() == SessionState::Idle; }, 10, QStringLiteral("房主关房，回到空闲"));
+    t.shot(QStringLiteral("f4-idle"));
     t.tell(QStringLiteral("host-done"));
     t.hear(QStringLiteral("guest-done"), 180);
 }
