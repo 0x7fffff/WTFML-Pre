@@ -277,8 +277,9 @@ int UiToolboxLayoutCheck(QApplication &app) {
             pump();
             auto *materials = page->findChild<QWidget *>(QStringLiteral("anvilMaterials"));
             auto *goal = page->findChild<QWidget *>(QStringLiteral("anvilGoal"));
-            check(materials && goal && materials->isVisible() && goal->isVisible(),
-                  "附魔助手分别显示材料和目标附魔", sizeText);
+            auto *base = page->findChild<QComboBox *>(QStringLiteral("anvilBase"));
+            check(base && base->isVisible() && materials && goal && materials->isVisible() && goal->isVisible(),
+                  "附魔助手显示基底、材料和目标附魔", sizeText);
             if (materials) {
                 const auto cards = materials->findChildren<QWidget *>(QStringLiteral("anvilMaterial"));
                 check(cards.size() == 3 && page->anvilGoal().size() == 2, "每件材料有独立卡片，目标可以选多条");

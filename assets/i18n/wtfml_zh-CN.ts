@@ -8632,6 +8632,46 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>木制</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>石制</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>皮革</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>锁链</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>铜制</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>铁制</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>金制</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>钻石</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>下界合金</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>尚未添加任何物品，请先添加。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -8645,6 +8685,10 @@
         </message>
         <message>
             <source>以下附魔不在表内，无法计算：%1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>材料物品必须与基底同种同材质。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -41191,6 +41235,10 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>此方案的成品还会带有未勾选的附魔：%1。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>仅使用铁砧</source>
             <translation type="unfinished"></translation>
         </message>
@@ -41564,19 +41612,7 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>第一件物品作为主物品。合并两件物品时须同种同材质，按满耐久计算。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>选择成品至少要达到的附魔和等级。铁砧会跳过不适用于主物品的附魔。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>计算</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>物品 %1（主物品）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -41776,7 +41812,31 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>基底</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>物品材料须与基底同种同材质，按满耐久计算。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>勾选成品需要的附魔，计算时会尽量合到材料能达到的最高等级。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>全选</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>同时重命名</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>选择基底</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>附魔书</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -42002,10 +42062,6 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>目标附魔</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>添加目标附魔</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
