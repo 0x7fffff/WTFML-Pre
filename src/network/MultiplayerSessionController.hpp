@@ -87,6 +87,7 @@ public:
     // ---- 联机组件 ----
 
     CoreStatus checkCoreStatus() const;
+    QString displayCoreVersion() const { return m_runtime->displayVersion(); }
 
     /// 下载并安装固定版本的联机组件，已经装了就重新安装。进入 CoreInstalling 并持续发
     /// coreInstallProgress；成功转 Idle 并发 coreInstallFinished，失败发 coreInstallFailed 并回到

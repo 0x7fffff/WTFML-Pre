@@ -601,7 +601,7 @@ void MultiplayerController::openDetail() {
 }
 
 void MultiplayerController::syncDetail() {
-    if (m_detail != nullptr) m_detail->setContent(m_session->checkCoreStatus().version, m_room, m_members);
+    if (m_detail != nullptr) m_detail->setContent(m_session->displayCoreVersion(), m_room, m_members);
 }
 
 void MultiplayerController::exportLogs() {
@@ -657,9 +657,9 @@ void MultiplayerController::applyConfig(const Network::MultiplayerConfig &config
 
 void MultiplayerController::syncSettingsCore(const QString &progress) {
     if (m_settingsPage == nullptr) return;
-    const Network::CoreStatus core = m_session->checkCoreStatus();
-    m_settingsPage->setCore(!progress.isEmpty() ? progress : core.installed ? core.version : tr("未安装"),
-                            core.installed, !progress.isEmpty() || roomOpen());
+    const QString version = m_session->displayCoreVersion();
+    m_settingsPage->setCore(!progress.isEmpty() ? progress : !version.isEmpty() ? version : tr("未安装"),
+                            !version.isEmpty(), !progress.isEmpty() || roomOpen());
 }
 
 // ---------------------------------------------------------------------------

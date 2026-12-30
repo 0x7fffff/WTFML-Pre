@@ -465,6 +465,21 @@ void testRuntimeManager() {
 
     check(manager.rollback(&problem), "N11 回滚到上一版", problem);
     check(manager.current().version == QStringLiteral("v1.0.0"), "N11 回滚后当前是 v1");
+    installed = manager.current();
+    for (const auto &path : {installed.coreBinary, installed.cliBinary}) {
+        QFile binary(path);
+        if (!binary.open(QIODevice::ReadWrite)) {
+            check(false, "N11 可读写测试组件");
+            continue;
+        }
+        const QByteArray bytes = binary.readAll();
+        binary.seek(0);
+        binary.write(QByteArray(bytes.size(), '!'));
+        binary.close();
+        check(!manager.byVersion(installed.version).valid && manager.current().version != installed.version,
+              "N11 同长度替换的程序不可启动");
+        check(binary.open(QIODevice::WriteOnly) && binary.write(bytes) == bytes.size(), "N11 放回测试组件");
+    }
 }
 
 void testRoomStore() {
