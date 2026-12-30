@@ -82,10 +82,12 @@ public:
     ManifestRaceNetwork(QObject *owner, Response response) : QNetworkAccessManager(owner), response(std::move(response)) {}
     int requests = 0;
     QList<QUrl> urls;
+    QList<int> redirectPolicies;
     std::function<void(QNetworkReply *, bool)> stalled;
 protected:
     QNetworkReply *createRequest(Operation, const QNetworkRequest &request, QIODevice *) override {
         urls.append(request.url());
+        redirectPolicies.append(request.attribute(QNetworkRequest::RedirectPolicyAttribute).toInt());
         const auto reply = response(request.url(), ++requests);
         return new ManifestRaceReply(request, reply.first, reply.second, this, stalled);
     }
@@ -234,6 +236,90 @@ void runDownloadConcurrencyTests() {
               "★ ZO3 两参数那个版本就是拿出厂那一档问的（老断言不跟着改动漂）");
     }
     for (int scenario = 0; scenario < 4; ++scenario) runManifestRaceScenario(scenario);
+    {
+        ManifestRaceNetwork *network = nullptr;
+        DownloadManager manager(nullptr, [&](QObject *owner) {
+            network = new ManifestRaceNetwork(owner, [](const QUrl &, int number) {
+                if (number == 1) return qMakePair(manifestBody("fixture"), 1);
+                // 尾部空格不影响 JSON 解析，只有大小超限会拒绝这份响应。
+                return qMakePair(QByteArray("{\"id\":\"fixture\"}") +
+                                 QByteArray(DownloadManager::kMaxVersionMetadataBytes, ' '), 1);
+            });
+            return network;
+        });
+        manager.setVersionManifestUrlOverride(QStringLiteral("https://example.test/manifest"));
+        QEventLoop loop;
+        QObject::connect(&manager, &DownloadManager::versionManifestFetched, &loop,
+                         [&](const auto &) { manager.fetchVersionJson(QStringLiteral("fixture")); });
+        bool rejected = false;
+        QObject::connect(&manager, &DownloadManager::versionJsonFetched, &loop, [&](const QJsonObject &json) {
+            rejected = json.isEmpty();
+            loop.quit();
+        });
+        manager.fetchVersionManifest();
+        QTimer::singleShot(3000, &loop, &QEventLoop::quit);
+        loop.exec();
+        check(rejected && network->requests == 3 && manager.getVersionJson().isEmpty(),
+              "版本 JSON 超过大小上限后按原有策略换源，备用源也执行上限");
+    }
+    {
+        QTemporaryDir directory;
+        check(directory.isValid(), "安装器校验测试目录可用");
+        if (!directory.isValid()) return;
+        const QString official = LoaderMeta::neoforgeInstallerUrl(QStringLiteral("21.1.251"));
+        const QString mirror = DownloadManager::mirrorUrl(official);
+        const QString jar = directory.filePath(QUrl(official).fileName());
+        const QByteArray oldJar("PK\x03\x04-old");
+        const QByteArray newJar("PK\x03\x04-new");
+        const auto sha1 = QString::fromLatin1(QCryptographicHash::hash(newJar, QCryptographicHash::Sha1).toHex());
+        for (bool verified : {false, true}) {
+            writeFileAt(jar, oldJar);
+            ManifestRaceNetwork *network = nullptr;
+            DownloadManager manager(nullptr, [&](QObject *owner) {
+                network = new ManifestRaceNetwork(owner, [&](const QUrl &url, int) {
+                    return qMakePair(url == QUrl(official) ? newJar : oldJar, 1);
+                });
+                return network;
+            });
+            manager.setUseMirror(true);
+            QEventLoop loop;
+            bool finished = false;
+            QObject::connect(&manager, &DownloadManager::allDownloadsFinished, &loop,
+                             [&](bool ok) { finished = ok; loop.quit(); });
+            manager.downloadFile(mirror, jar, verified ? sha1 : QString(), -1, VerifyMode::SizeAndSha1, official);
+            QTimer::singleShot(2500, &loop, &QEventLoop::quit);
+            if (!finished) loop.exec();
+            if (verified) {
+                check(finished && network->urls == QList<QUrl>{QUrl(mirror), QUrl(official)} &&
+                          readBytesAt(jar) == newJar,
+                      "旧缓存和镜像均与官方摘要不符时重新取官方文件并校验");
+            } else {
+                check(finished && network->urls == QList<QUrl>{QUrl(official)} &&
+                          network->redirectPolicies.value(0) == QNetworkRequest::SameOriginRedirectPolicy &&
+                          readBytesAt(jar) == newJar,
+                      "无摘要安装器重试不复用旧缓存，不发镜像请求，禁止跨源重定向");
+            }
+        }
+    }
+    {
+        QTemporaryDir directory;
+        check(directory.isValid(), "资源大小校验测试目录可用");
+        if (!directory.isValid()) return;
+        const QString path = directory.filePath(QStringLiteral("asset"));
+        writeFileAt(path, "o");
+        DownloadManager manager(nullptr, [](QObject *owner) {
+            return new ManifestRaceNetwork(owner, [](const QUrl &, int) { return qMakePair(QByteArray("ok"), 1); });
+        });
+        const auto hash = QString::fromLatin1(QCryptographicHash::hash("ok", QCryptographicHash::Sha1).toHex());
+        QEventLoop loop;
+        bool success = false;
+        QObject::connect(&manager, &DownloadManager::allDownloadsFinished, &loop,
+                         [&](bool ok) { success = ok; loop.quit(); });
+        manager.downloadFile(QStringLiteral("https://example.test/asset"), path, hash, 2, VerifyMode::ExistsOnly);
+        QTimer::singleShot(2000, &loop, &QEventLoop::quit);
+        if (!success) loop.exec();
+        check(success && readBytesAt(path) == "ok", "已知大小的资源对象截短后会被重新下载");
+    }
     {
         QTemporaryDir directory;
         check(directory.isValid(), "流式下载测试目录可用");

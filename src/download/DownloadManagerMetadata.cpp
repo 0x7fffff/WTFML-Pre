@@ -198,7 +198,7 @@ void DownloadManager::scheduleAssetObjects(const QJsonObject &objects) {
             QStringLiteral("/") + hash;
         const QString assetUrl = endpoint(officialAssetUrl);
         QDir().mkpath(QFileInfo(assetPath).absolutePath());
-        // 文件名就是 SHA1，所以只按存在性判断：assets 目录已经 3 GB 出头，
+        // 文件名就是 SHA1，所以只看存在性和已知大小：assets 目录已经 3 GB 出头，
         // 每次点下载都把 5000 多个对象重新哈希一遍会让界面卡死好几秒。
         const qint64 expectedSize = asset.toObject().value(QStringLiteral("size")).toInteger(-1);
         scheduleFile(assetUrl, assetPath, hash, expectedSize, VerifyMode::ExistsOnly, officialAssetUrl);
