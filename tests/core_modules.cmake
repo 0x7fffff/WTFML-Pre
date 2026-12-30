@@ -167,7 +167,7 @@ add_library(core_cases_launch OBJECT
  # HO：HUD 小窗实例列表的次序（当前 → 收藏 → 最近 → 其余，纯函数）。
  core_modules/HudInstanceOrderTests.cpp
  # #204：启动时自动带上游戏内提问的模组 jar（挑资源、拼参数、释放到 Maven 目录）。
- core_modules/CompanionModTests.cpp
+ core_modules/BridgeModTests.cpp
 )
 wtfml_core_compile(core_cases_launch)
 list(APPEND WTFML_CORE_CASE_OBJECTS $<TARGET_OBJECTS:core_cases_launch>)

@@ -2513,7 +2513,7 @@ void runLogFileReaderTests();
 void runHudInstanceOrderTests();
 
 /// #204：启动时自动带上游戏内提问的模组 jar（挑资源、拼参数、释放到 Maven 目录）。
-void runCompanionModTests();
+void runBridgeModTests();
 
 void runStartupDiagnosisTests();
 

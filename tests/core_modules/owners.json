@@ -15,7 +15,7 @@
   "LoaderInstallTests.cpp": "install",
   "LoaderInstallLive.cpp": "install",
   "VersionNameTests.cpp": "instances",
-  "CompanionModTests.cpp": "launch",
+  "BridgeModTests.cpp": "launch",
   "VersionJvmArgsTests.cpp": "instances",
   "InstanceFileTests.cpp": "instances",
   "VersionMetaWriteTests.cpp": "instances",

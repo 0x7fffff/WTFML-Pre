@@ -1,13 +1,12 @@
 /**
- * @file CompanionMod.cpp
- * @brief 游戏内提问的模组：清单解析与存取、jar 在盘上的位置、拼启动参数（见 .hpp）。
+ * @file BridgeMod.cpp
+ * @brief WTFML Bridge 模组：清单解析与存取、jar 在盘上的位置、拼启动参数（见 .hpp）。
  */
 
-#include "CompanionMod.hpp"
+#include "BridgeMod.hpp"
 
 #include "util/AppPaths.hpp"
 
-#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -24,7 +23,7 @@ namespace {
 
 /// 发版件（GitHub Release）的根。清单在 `latest/download/` 下，jar 在 `download/v<版本>/` 下。
 /// 换成别的宿主只动这一处；验证工程用 `setReleaseBaseOverride()` 指到本机假服务器。
-constexpr char kReleaseBase[] = "https://github.com/Hyperlands/WTFML-Companion/releases";
+constexpr char kReleaseBase[] = "https://github.com/Hyperlands/WTFML-Bridge/releases";
 
 QString &releaseBaseOverride() {
     static QString base;
@@ -65,10 +64,10 @@ bool isValidManifestKey(const QString &key) {
     return loaderPattern.match(key.left(dash)).hasMatch() && isPathSegment(key.mid(dash + 1));
 }
 
-/// 清单里的文件名要匹配 `wtfml-companion-<键>-<模组版本>.jar`，模组版本那一段也要像个路径段。
+/// 清单里的文件名要匹配 `wtfml-bridge-<键>-<模组版本>.jar`，模组版本那一段也要像个路径段。
 /// 键与版本号不同的那一条（比如把 1.20.1 的 jar 记在 1.21.1 名下）就在这里被挡下。
 bool nameMatchesKey(const QString &key, const QString &name) {
-    const QString prefix = QStringLiteral("wtfml-companion-") + key + QLatin1Char('-');
+    const QString prefix = QStringLiteral("wtfml-bridge-") + key + QLatin1Char('-');
     if (!name.startsWith(prefix) || !name.endsWith(QLatin1String(".jar"))) return false;
     const QString modVersion = name.mid(prefix.size(), name.size() - prefix.size() - 4);
     return isPathSegment(modVersion);
@@ -76,8 +75,20 @@ bool nameMatchesKey(const QString &key, const QString &name) {
 
 /// 制品在 Maven 目录里的落点：`<根>/wtfml/<制品>/<哈希前 8 位>/<制品>-<哈希>.jar`。
 QString mavenJarPath(const QString &artifact, const QString &hash) {
-    return CompanionMod::mavenRoot() + QStringLiteral("/wtfml/") + artifact + QLatin1Char('/') + hash +
+    return BridgeMod::mavenRoot() + QStringLiteral("/wtfml/") + artifact + QLatin1Char('/') + hash +
            QLatin1Char('/') + artifact + QLatin1Char('-') + hash + QStringLiteral(".jar");
+}
+
+/// 一次读出来的文件连同它的大小与 SHA-256（小写十六进制）。读不动就回 false。
+bool readFileWithHash(const QString &path, QByteArray *bytes, QString *sha256) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return false;
+    *bytes = file.readAll();
+    file.close();
+    if (sha256 != nullptr) {
+        *sha256 = QString::fromLatin1(QCryptographicHash::hash(*bytes, QCryptographicHash::Sha256).toHex());
+    }
+    return true;
 }
 
 /// 主类在参数表里的下标：`-cp <classpath>`（或 `-classpath`）后面那一个。JVM 参数要排在主类
@@ -124,11 +135,11 @@ void appendValueFlag(QStringList *arguments, const QString &flag, const QString 
 
 }  // namespace
 
-bool CompanionMod::File::isValid() const {
+bool BridgeMod::File::isValid() const {
     return name.endsWith(QLatin1String(".jar")) && isSha256(sha256) && size >= 1 && size <= kMaxJarBytes;
 }
 
-QString CompanionMod::jarLoader(const QString &loaderKey) {
+QString BridgeMod::jarLoader(const QString &loaderKey) {
     const QString key = loaderKey.trimmed().toLower();
     if (key == QLatin1String("fabric") || key == QLatin1String("fabric-loader")) {
         return QStringLiteral("fabric");
@@ -142,19 +153,21 @@ QString CompanionMod::jarLoader(const QString &loaderKey) {
     return {};
 }
 
-QString CompanionMod::manifestKey(const QString &loaderKey, const QString &minecraftVersion) {
+QString BridgeMod::manifestKey(const QString &loaderKey, const QString &minecraftVersion) {
     const QString loader = jarLoader(loaderKey);
     const QString version = minecraftVersion.trimmed();
     if (loader.isEmpty() || !isPathSegment(version)) return {};
     return loader + QLatin1Char('-') + version;
 }
 
-QString CompanionMod::artifactName(const QString &loaderKey, const QString &minecraftVersion) {
+QString BridgeMod::artifactName(const QString &loaderKey, const QString &minecraftVersion) {
     const QString key = manifestKey(loaderKey, minecraftVersion);
-    return key.isEmpty() ? QString() : QStringLiteral("wtfml-companion-") + key;
+    return key.isEmpty() ? QString() : QStringLiteral("wtfml-bridge-") + key;
 }
 
-CompanionMod::Manifest CompanionMod::parseManifest(const QByteArray &payload, QString *problem) {
+BridgeMod::Manifest BridgeMod::parseManifest(const QByteArray &payload, QString *problem) {
+    // NOTE: 这里的句子只进日志（`BridgeModFetcher` 打一行，英文、不翻译）；给用户看的原因只有
+    // 那边那五句短的 —— Qt 的英文原文和这些长句都不该出现在提示里。
     const auto fail = [problem](const QString &message) {
         if (problem != nullptr) *problem = message;
         return Manifest();
@@ -162,35 +175,34 @@ CompanionMod::Manifest CompanionMod::parseManifest(const QByteArray &payload, QS
     QJsonParseError error{};
     const QJsonDocument document = QJsonDocument::fromJson(payload, &error);
     if (error.error != QJsonParseError::NoError || !document.isObject()) {
-        return fail(QCoreApplication::translate("CompanionMod", "清单不是 JSON 对象。"));
+        return fail(QStringLiteral("manifest is not a JSON object"));
     }
     const QJsonObject object = document.object();
     const QJsonValue protocol = object.value(QStringLiteral("protocol"));
     if (!protocol.isDouble() || protocol.toDouble() != double(kProtocol)) {
-        return fail(QCoreApplication::translate("CompanionMod", "清单的 protocol 不是 %1。").arg(kProtocol));
+        return fail(QStringLiteral("manifest protocol is not %1").arg(kProtocol));
     }
     Manifest manifest;
     manifest.protocol = kProtocol;
     manifest.version = object.value(QStringLiteral("version")).toString().trimmed();
     if (manifest.version.isEmpty()) {
-        return fail(QCoreApplication::translate("CompanionMod", "清单没有版本号。"));
+        return fail(QStringLiteral("manifest has no version"));
     }
     if (!isPathSegment(manifest.version)) {
-        return fail(QCoreApplication::translate("CompanionMod", "清单的版本号不合法：%1")
-                        .arg(manifest.version));
+        return fail(QStringLiteral("invalid manifest version: %1").arg(manifest.version));
     }
     const QJsonValue files = object.value(QStringLiteral("files"));
     if (!files.isObject()) {
-        return fail(QCoreApplication::translate("CompanionMod", "清单里没有 files。"));
+        return fail(QStringLiteral("manifest has no files"));
     }
     const QJsonObject entries = files.toObject();
     if (entries.isEmpty()) {
-        return fail(QCoreApplication::translate("CompanionMod", "清单的 files 是空的。"));
+        return fail(QStringLiteral("manifest files is empty"));
     }
     for (auto it = entries.begin(); it != entries.end(); ++it) {
         const QString key = it.key();
         if (!isValidManifestKey(key)) {
-            return fail(QCoreApplication::translate("CompanionMod", "清单里的键不合法：%1").arg(key));
+            return fail(QStringLiteral("invalid manifest key: %1").arg(key));
         }
         const QJsonObject entry = it.value().toObject();
         File file;
@@ -199,17 +211,15 @@ CompanionMod::Manifest CompanionMod::parseManifest(const QByteArray &payload, QS
         const QJsonValue size = entry.value(QStringLiteral("size"));
         const double rawSize = size.toDouble(-1);
         if (!nameMatchesKey(key, file.name)) {
-            return fail(QCoreApplication::translate("CompanionMod", "清单里 %1 的文件名对不上：%2")
-                            .arg(key, file.name));
+            return fail(QStringLiteral("file name does not match key %1: %2").arg(key, file.name));
         }
         if (!isSha256(file.sha256)) {
-            return fail(QCoreApplication::translate("CompanionMod", "清单里 %1 的 sha256 不是 64 位十六进制。")
-                            .arg(key));
+            return fail(QStringLiteral("sha256 is not 64 hex characters: %1").arg(key));
         }
         // JSON 数字都是双精度：带小数、越界都算不合格（一个 jar 只有几十 KB）。
         if (!size.isDouble() || rawSize != double(qint64(rawSize)) || qint64(rawSize) < 1 ||
             qint64(rawSize) > kMaxJarBytes) {
-            return fail(QCoreApplication::translate("CompanionMod", "清单里 %1 的大小超出范围。").arg(key));
+            return fail(QStringLiteral("size out of range: %1").arg(key));
         }
         file.size = qint64(rawSize);
         manifest.files.insert(key, file);
@@ -217,11 +227,11 @@ CompanionMod::Manifest CompanionMod::parseManifest(const QByteArray &payload, QS
     return manifest;
 }
 
-QString CompanionMod::manifestUrl() {
+QString BridgeMod::manifestUrl() {
     return releaseBase() + QStringLiteral("/latest/download/index.json");
 }
 
-QString CompanionMod::jarUrl(const QString &modVersion, const QString &fileName) {
+QString BridgeMod::jarUrl(const QString &modVersion, const QString &fileName) {
     const QString version = modVersion.trimmed();
     if (!isPathSegment(version) || !fileName.endsWith(QLatin1String(".jar")) ||
         !isPathSegment(QString(fileName).remove(QLatin1String(".jar")))) {
@@ -230,24 +240,24 @@ QString CompanionMod::jarUrl(const QString &modVersion, const QString &fileName)
     return releaseBase() + QStringLiteral("/download/v") + version + QLatin1Char('/') + fileName;
 }
 
-void CompanionMod::setReleaseBaseOverride(const QString &base) {
+void BridgeMod::setReleaseBaseOverride(const QString &base) {
     // 只给验证工程用：清单与 jar 的地址要能指到一台本机假服务器，测试才不连外网。
     releaseBaseOverride() = base.trimmed();
 }
 
-QString CompanionMod::mavenRoot() {
-    return AppPaths::localDataRoot() + QStringLiteral("/companion-mod");
+QString BridgeMod::mavenRoot() {
+    return AppPaths::localDataRoot() + QStringLiteral("/bridge-mod");
 }
 
-QString CompanionMod::manifestPath() {
+QString BridgeMod::manifestPath() {
     return mavenRoot() + QStringLiteral("/index.json");
 }
 
-CompanionMod::Manifest CompanionMod::loadManifest(QString *problem) {
+BridgeMod::Manifest BridgeMod::loadManifest(QString *problem) {
     QFile file(manifestPath());
     if (!file.open(QIODevice::ReadOnly)) {
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("CompanionMod", "盘上没有模组清单。");
+            *problem = QStringLiteral("no manifest on disk: %1").arg(file.errorString());
         }
         return {};
     }
@@ -256,13 +266,13 @@ CompanionMod::Manifest CompanionMod::loadManifest(QString *problem) {
     return parseManifest(payload, problem);
 }
 
-bool CompanionMod::saveManifest(const QByteArray &payload, QString *problem) {
+bool BridgeMod::saveManifest(const QByteArray &payload, QString *problem) {
     // 先判再写：不合格的清单一个字节都不落到盘上，盘上那份旧的留着用。
     if (!parseManifest(payload, problem).isValid()) return false;
     const QString directory = mavenRoot();
     if (!QDir().mkpath(directory)) {
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("CompanionMod", "无法创建模组目录：%1")
+            *problem = QStringLiteral("cannot create mod directory: %1")
                            .arg(QDir::toNativeSeparators(directory));
         }
         return false;
@@ -270,46 +280,39 @@ bool CompanionMod::saveManifest(const QByteArray &payload, QString *problem) {
     QSaveFile file(manifestPath());
     if (!file.open(QIODevice::WriteOnly)) {
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("CompanionMod", "无法写入模组清单：%1")
-                           .arg(file.errorString());
+            *problem = QStringLiteral("cannot write manifest: %1").arg(file.errorString());
         }
         return false;
     }
     if (file.write(payload) != payload.size() || !file.commit()) {
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("CompanionMod", "写入模组清单失败：%1")
-                           .arg(file.errorString());
+            *problem = QStringLiteral("writing manifest failed: %1").arg(file.errorString());
         }
         return false;
     }
     return true;
 }
 
-bool CompanionMod::installedInMods(const QString &modsDir) {
+bool BridgeMod::installedInMods(const QString &modsDir) {
     if (modsDir.isEmpty()) return false;
     const QDir dir(modsDir);
     if (!dir.exists()) return false;
     // `*.jar` 匹配不到禁用的那一份（盘上是 `X.jar.disabled`）—— 那正是"没启用"的意思。
-    return !dir.entryList({QStringLiteral("wtfml-companion-*.jar")}, QDir::Files).isEmpty();
+    return !dir.entryList({QStringLiteral("wtfml-bridge-*.jar")}, QDir::Files).isEmpty();
 }
 
-QString CompanionMod::installedJar(const QString &artifact, const File &file) {
+QString BridgeMod::installedJar(const QString &artifact, const File &file) {
     if (!isPathSegment(artifact) || !file.isValid()) return {};
     const QString path = mavenJarPath(artifact, file.sha256.left(8));
-    QFile candidate(path);
-    if (!candidate.open(QIODevice::ReadOnly)) return {};
-    const QByteArray bytes = candidate.readAll();
-    candidate.close();
+    QByteArray bytes;
+    QString digest;
+    if (!readFileWithHash(path, &bytes, &digest)) return {};
     // 盘上那份要真的对得上：大小一致还不够，哈希也要一样（同一个哈希目录里可能躺着一份写坏的文件）。
-    if (qint64(bytes.size()) != file.size) return {};
-    if (QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()) !=
-        file.sha256) {
-        return {};
-    }
+    if (qint64(bytes.size()) != file.size || digest != file.sha256) return {};
     return QDir::toNativeSeparators(path);
 }
 
-QString CompanionMod::latestJar(const QString &artifact) {
+QString BridgeMod::latestJar(const QString &artifact) {
     if (!isPathSegment(artifact)) return {};
     const QDir root(mavenRoot() + QStringLiteral("/wtfml/") + artifact);
     if (!root.exists()) return {};
@@ -317,58 +320,69 @@ QString CompanionMod::latestJar(const QString &artifact) {
     qint64 bestStamped = -1;
     for (const QFileInfo &version : root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
         const QString hash = version.fileName();
-        const QFileInfo jar(version.absoluteFilePath() + QLatin1Char('/') + artifact +
-                            QLatin1Char('-') + hash + QStringLiteral(".jar"));
-        if (!jar.isFile() || jar.size() <= 0) continue;
-        const qint64 stamped = jar.lastModified().toMSecsSinceEpoch();
+        const QString jarPath = version.absoluteFilePath() + QLatin1Char('/') + artifact +
+                                QLatin1Char('-') + hash + QStringLiteral(".jar");
+        if (!QFileInfo(jarPath).isFile()) continue;
+        // 目录名就是当初算出来的哈希前 8 位：内容对不上的是写坏的那一份，跳过 —— 拿坏的
+        // 去启动比没有模组更难查。
+        QByteArray bytes;
+        QString digest;
+        if (!readFileWithHash(jarPath, &bytes, &digest)) continue;
+        if (digest.left(8) != hash) continue;
+        const qint64 stamped = QFileInfo(jarPath).lastModified().toMSecsSinceEpoch();
         if (stamped > bestStamped) {
             bestStamped = stamped;
-            best = jar.absoluteFilePath();
+            best = jarPath;
         }
     }
     return best.isEmpty() ? QString() : QDir::toNativeSeparators(best);
 }
 
-QString CompanionMod::placeJar(const QString &artifact, const QByteArray &bytes, const QString &sha256,
-                               QString *problem) {
+QString BridgeMod::placeJar(const QString &artifact, const QByteArray &bytes, const QString &sha256,
+                            QString *problem) {
     const auto fail = [problem](const QString &message) {
         if (problem != nullptr) *problem = message;
         return QString();
     };
     if (!isPathSegment(artifact)) {
-        return fail(QCoreApplication::translate("CompanionMod", "模组的制品名不合法：%1").arg(artifact));
+        return fail(QStringLiteral("invalid artifact name: %1").arg(artifact));
     }
     const QString normalized = sha256.trimmed().toLower();
     if (!isSha256(normalized)) {
-        return fail(QCoreApplication::translate("CompanionMod", "模组的哈希不合法。"));
+        return fail(QStringLiteral("invalid sha256"));
     }
     if (bytes.isEmpty()) {
-        return fail(QCoreApplication::translate("CompanionMod", "模组 jar 是空的。"));
+        return fail(QStringLiteral("jar is empty"));
     }
     const QString hash = normalized.left(8);
     const QString targetPath = mavenJarPath(artifact, hash);
-    // 已存在且大小一致就当是同一份，不重写（每次都整份重写没有意义，加载器还可能正读着它）。
+    // 已存在、大小一致**并且内容哈希相同**才不重写（加载器还可能正读着它）。只比大小的话，
+    // 盘上那一份坏了而大小没变时会被当成"已在盘上"，每次重下、每次拿坏的去启动。
     if (QFileInfo(targetPath).exists() && QFileInfo(targetPath).size() == bytes.size()) {
-        return QDir::toNativeSeparators(targetPath);
+        QByteArray existing;
+        QString existingDigest;
+        if (readFileWithHash(targetPath, &existing, &existingDigest) && existingDigest == normalized) {
+            return QDir::toNativeSeparators(targetPath);
+        }
     }
     const QString directory = mavenRoot() + QStringLiteral("/wtfml/") + artifact + QLatin1Char('/') + hash;
     if (!QDir().mkpath(directory)) {
-        return fail(QCoreApplication::translate("CompanionMod", "无法创建模组目录：%1")
+        return fail(QStringLiteral("cannot create mod directory: %1")
                         .arg(QDir::toNativeSeparators(directory)));
     }
     // 先写临时文件再改名：写一半失败不会留半份 jar 给加载器。
     QSaveFile file(targetPath);
     if (!file.open(QIODevice::WriteOnly)) {
-        return fail(QCoreApplication::translate("CompanionMod", "无法写入模组 jar：%1").arg(file.errorString()));
+        return fail(QStringLiteral("cannot write jar: %1").arg(file.errorString()));
     }
     if (file.write(bytes) != bytes.size() || !file.commit()) {
-        return fail(QCoreApplication::translate("CompanionMod", "写入模组 jar 失败：%1").arg(file.errorString()));
+        return fail(QStringLiteral("writing jar failed: %1").arg(file.errorString()));
     }
     return QDir::toNativeSeparators(targetPath);
 }
 
-QStringList CompanionMod::applyArguments(const QStringList &arguments, const QString &loaderKey,
-                                         const QString &jarPath) {
+QStringList BridgeMod::applyArguments(const QStringList &arguments, const QString &loaderKey,
+                                      const QString &jarPath) {
     if (jarPath.isEmpty()) return arguments;
     const QString key = loaderKey.trimmed().toLower();
     const QString path = QDir::toNativeSeparators(jarPath);

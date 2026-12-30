@@ -379,10 +379,10 @@ set(PROJECT_SOURCES
     ${REPO_ROOT}/src/launcher/LauncherManager.cpp
     ${REPO_ROOT}/src/launcher/LauncherManager.hpp
     # 游戏内提问（#204）的客户端模组：清单解析与存取、Maven 目录里的 jar、拼启动参数与联网下载。
-    ${REPO_ROOT}/src/launcher/CompanionMod.cpp
-    ${REPO_ROOT}/src/launcher/CompanionMod.hpp
-    ${REPO_ROOT}/src/launcher/CompanionModFetcher.cpp
-    ${REPO_ROOT}/src/launcher/CompanionModFetcher.hpp
+    ${REPO_ROOT}/src/launcher/BridgeMod.cpp
+    ${REPO_ROOT}/src/launcher/BridgeMod.hpp
+    ${REPO_ROOT}/src/launcher/BridgeModFetcher.cpp
+    ${REPO_ROOT}/src/launcher/BridgeModFetcher.hpp
     ${REPO_ROOT}/src/launcher/LibraryRules.hpp
     # 起进程那条 260 字符的路径墙：四个启动点都要调它，验证工程那一节只喂纯值
     # （见 core_modules/ProcessPathLimitTests.cpp）。

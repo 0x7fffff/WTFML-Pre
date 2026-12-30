@@ -342,7 +342,7 @@ AgentSettingsPage::AgentSettingsPage(QWidget *parent) : QDialog(parent) {
     m_gameAskToggle = toggle("agentGameAskToggle", false);
     row(inGame, QCoreApplication::translate("AgentSettingsPage", "游戏内提问"), m_gameAskToggle, Placement::Natural,
         QCoreApplication::translate("AgentSettingsPage",
-                                    "启动游戏时自动下载并附带辅助模组，在游戏中输入 /wtf 或按「`」键提问。"
+                                    "启动游戏时自动下载并附带 WTFML Bridge 模组，在游戏中输入 /wtf 或按「`」键提问。"
                                     "按键可在游戏的「按键绑定」中修改。"),
         QCoreApplication::translate("AgentSettingsPage",
                                     "支持 Fabric 1.20.1、1.21.1、26.2，Forge 1.20.1，NeoForge 1.21.1。"));

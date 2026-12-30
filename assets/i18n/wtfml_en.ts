@@ -6842,6 +6842,10 @@ Start a new chat for each separate problem.</translation>
             <translation>In-game questions</translation>
         </message>
         <message>
+            <source>启动游戏时自动下载并附带 WTFML Bridge 模组，在游戏中输入 /wtf 或按「`」键提问。按键可在游戏的「按键绑定」中修改。</source>
+            <translation>Downloads the WTFML Bridge mod and adds it when the game launches. In game, type /wtf or press the ` key to ask. Change the key under "Key Binds" in the game.</translation>
+        </message>
+        <message>
             <source>支持 Fabric 1.20.1、1.21.1、26.2，Forge 1.20.1，NeoForge 1.21.1。</source>
             <translation>Supports Fabric 1.20.1, 1.21.1, and 26.2, Forge 1.20.1, and NeoForge 1.21.1.</translation>
         </message>
@@ -7024,10 +7028,6 @@ Start a new chat for each separate problem.</translation>
         <message>
             <source>「自动」会向接口确认该模型是否支持图片（依据模型列表中的声明，或发送一张小图检测一次）；也可以在此直接指定。</source>
             <translation>"Automatic" asks the endpoint whether this model accepts images (either declared in the model list, or tested once with a small image); you can also set it here directly.</translation>
-        </message>
-        <message>
-            <source>启动游戏时自动下载并附带辅助模组，在游戏中输入 /wtf 或按「`」键提问。按键可在游戏的「按键绑定」中修改。</source>
-            <translation>Downloads a companion mod and adds it when the game launches. In game, type /wtf or press the ` key to ask. Change the key under "Key Binds" in the game.</translation>
         </message>
         <message>
             <source>游戏内 HUD 大小</source>
@@ -11583,6 +11583,29 @@ Pre-restore snapshot saved at:
         </message>
     </context>
     <context>
+        <name>BridgeMod</name>
+        <message>
+            <source>连接超时</source>
+            <translation>the connection timed out</translation>
+        </message>
+        <message>
+            <source>服务器返回 %1</source>
+            <translation>the server returned %1</translation>
+        </message>
+        <message>
+            <source>网络连接失败</source>
+            <translation>the network connection failed</translation>
+        </message>
+        <message>
+            <source>文件校验未通过</source>
+            <translation>the file check failed</translation>
+        </message>
+        <message>
+            <source>无法写入磁盘</source>
+            <translation>couldn't write to disk</translation>
+        </message>
+    </context>
+    <context>
         <name>ChromeDialog</name>
         <message>
             <source>最小化</source>
@@ -11599,105 +11622,6 @@ Pre-restore snapshot saved at:
         <message>
             <source>还原</source>
             <translation>Restore</translation>
-        </message>
-    </context>
-    <context>
-        <name>CompanionMod</name>
-        <message>
-            <source>模组 jar 是空的。</source>
-            <translation>The mod JAR is empty.</translation>
-        </message>
-        <message>
-            <source>清单不是 JSON 对象。</source>
-            <translation>The manifest is not a JSON object.</translation>
-        </message>
-        <message>
-            <source>清单的 protocol 不是 %1。</source>
-            <translation>The manifest protocol is not %1.</translation>
-        </message>
-        <message>
-            <source>清单没有版本号。</source>
-            <translation>The manifest has no version.</translation>
-        </message>
-        <message>
-            <source>清单的版本号不合法：%1</source>
-            <translation>Invalid manifest version: %1</translation>
-        </message>
-        <message>
-            <source>清单里没有 files。</source>
-            <translation>The manifest has no files.</translation>
-        </message>
-        <message>
-            <source>清单的 files 是空的。</source>
-            <translation>The manifest files list is empty.</translation>
-        </message>
-        <message>
-            <source>清单里的键不合法：%1</source>
-            <translation>Invalid manifest key: %1</translation>
-        </message>
-        <message>
-            <source>清单里 %1 的文件名对不上：%2</source>
-            <translation>The manifest file name for %1 does not match: %2</translation>
-        </message>
-        <message>
-            <source>清单里 %1 的 sha256 不是 64 位十六进制。</source>
-            <translation>The sha256 for %1 is not 64 hexadecimal characters.</translation>
-        </message>
-        <message>
-            <source>清单里 %1 的大小超出范围。</source>
-            <translation>The size for %1 is out of range.</translation>
-        </message>
-        <message>
-            <source>盘上没有模组清单。</source>
-            <translation>There is no mod manifest on disk.</translation>
-        </message>
-        <message>
-            <source>无法创建模组目录：%1</source>
-            <translation>Can't create mod folder: %1</translation>
-        </message>
-        <message>
-            <source>无法写入模组清单：%1</source>
-            <translation>Can't write the mod manifest: %1</translation>
-        </message>
-        <message>
-            <source>写入模组清单失败：%1</source>
-            <translation>Couldn't write the mod manifest: %1</translation>
-        </message>
-        <message>
-            <source>模组的制品名不合法：%1</source>
-            <translation>Invalid mod artifact name: %1</translation>
-        </message>
-        <message>
-            <source>模组的哈希不合法。</source>
-            <translation>The mod hash is not valid.</translation>
-        </message>
-        <message>
-            <source>无法写入模组 jar：%1</source>
-            <translation>Can't write mod JAR: %1</translation>
-        </message>
-        <message>
-            <source>写入模组 jar 失败：%1</source>
-            <translation>Couldn't write mod JAR: %1</translation>
-        </message>
-        <message>
-            <source>下载失败：%1</source>
-            <translation>Couldn't download: %1</translation>
-        </message>
-        <message>
-            <source>清单里这一份不能用。</source>
-            <translation>The manifest entry can't be used.</translation>
-        </message>
-        <message>
-            <source>模组 jar 的地址不合法：%1</source>
-            <translation>Invalid mod JAR URL: %1</translation>
-        </message>
-        <message>
-            <source>模组 jar 的大小对不上：应为 %1 字节，实际 %2 字节。</source>
-            <translation>The mod JAR size doesn't match: expected %1 bytes, got %2 bytes.</translation>
-        </message>
-        <message>
-            <source>模组 jar 的 SHA-256 对不上。</source>
-            <translation>The mod JAR SHA-256 doesn't match.</translation>
         </message>
     </context>
     <context>

@@ -6798,6 +6798,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>启动游戏时自动下载并附带 WTFML Bridge 模组，在游戏中输入 /wtf 或按「`」键提问。按键可在游戏的「按键绑定」中修改。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>支持 Fabric 1.20.1、1.21.1、26.2，Forge 1.20.1，NeoForge 1.21.1。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -6979,10 +6983,6 @@
         </message>
         <message>
             <source>「自动」会向接口确认该模型是否支持图片（依据模型列表中的声明，或发送一张小图检测一次）；也可以在此直接指定。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>启动游戏时自动下载并附带辅助模组，在游戏中输入 /wtf 或按「`」键提问。按键可在游戏的「按键绑定」中修改。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -11478,6 +11478,29 @@
         </message>
     </context>
     <context>
+        <name>BridgeMod</name>
+        <message>
+            <source>连接超时</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务器返回 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>网络连接失败</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>文件校验未通过</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法写入磁盘</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>ChromeDialog</name>
         <message>
             <source>最小化</source>
@@ -11493,105 +11516,6 @@
         </message>
         <message>
             <source>还原</source>
-            <translation type="unfinished"></translation>
-        </message>
-    </context>
-    <context>
-        <name>CompanionMod</name>
-        <message>
-            <source>模组 jar 是空的。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>清单不是 JSON 对象。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>清单的 protocol 不是 %1。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>清单没有版本号。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>清单的版本号不合法：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>清单里没有 files。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>清单的 files 是空的。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>清单里的键不合法：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>清单里 %1 的文件名对不上：%2</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>清单里 %1 的 sha256 不是 64 位十六进制。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>清单里 %1 的大小超出范围。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>盘上没有模组清单。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法创建模组目录：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法写入模组清单：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>写入模组清单失败：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>模组的制品名不合法：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>模组的哈希不合法。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法写入模组 jar：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>写入模组 jar 失败：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>下载失败：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>清单里这一份不能用。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>模组 jar 的地址不合法：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>模组 jar 的大小对不上：应为 %1 字节，实际 %2 字节。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>模组 jar 的 SHA-256 对不上。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

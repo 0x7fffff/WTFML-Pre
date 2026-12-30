@@ -185,8 +185,8 @@ set(HEADER_FILES
     src/controllers/ServerListController.hpp
     src/launcher/LauncherManager.hpp
     # 游戏内提问（#204）的客户端模组：清单解析、Maven 目录里的 jar、拼启动参数。
-    src/launcher/CompanionMod.hpp
-    src/launcher/CompanionModFetcher.hpp
+    src/launcher/BridgeMod.hpp
+    src/launcher/BridgeModFetcher.hpp
     src/launcher/LibraryRules.hpp
     # 「导出启动脚本」那份 .bat 的正文（纯值进、文本出，验证工程逐条钉住）。
     src/launcher/LaunchScriptExport.hpp
@@ -633,8 +633,8 @@ set(SOURCE_FILES
     src/controllers/InstancePagesController.cpp
     src/controllers/ServerListController.cpp
     src/launcher/LauncherManager.cpp
-    src/launcher/CompanionMod.cpp
-    src/launcher/CompanionModFetcher.cpp
+    src/launcher/BridgeMod.cpp
+    src/launcher/BridgeModFetcher.cpp
     src/launcher/AsciiPathAlias.cpp
     src/launcher/LaunchWrapper.cpp
     src/launcher/ProcessPathLimit.cpp
@@ -1074,8 +1074,8 @@ qt_add_executable(WTFMinecraftLauncher
 # 英文翻译编进 exe（资源路径 `:/i18n/wtfml_en.qm`，见 ui/UiLanguage.hpp）。
 wtfml_embed_translations(WTFMinecraftLauncher)
 
-# 游戏内提问（#204）的模组 jar 不编进程序：源码与发版在公开仓库 WTFML-Companion，
-# 启动器按需从 GitHub Release 下（见 src/launcher/CompanionMod.hpp / CompanionModFetcher.hpp）。
+# 游戏内提问（#204）的模组 jar 不编进程序：源码与发版在公开仓库 WTFML-Bridge，
+# 启动器按需从 GitHub Release 下（见 src/launcher/BridgeMod.hpp / BridgeModFetcher.hpp）。
 
 # .rc 引用的图标和 manifest 变化时需要重编资源。
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/res/wtfml.rc PROPERTIES
