@@ -72,7 +72,8 @@ PNG、BMP、WebP 等格式的头部信息可能声明超大分辨率，引发解
 - 模型 API 只允许 `https://`；本机与局域网地址（回环、10/8、172.16/12、192.168/16、100.64/10、fc00::/7、169.254/16、fe80::/10，以及单段主机名或 `.local` / `.lan` / `.home.arpa` / `.internal` / `.ts.net` 域名）允许 `http://` 与不认证模式，按地址自动判定；拒绝 userinfo、片段、查询串。
 - 不跟随重定向，不忽略 TLS 证书错误；API Key 只进认证头，不进 URL、日志、会话或错误。
 - 认证、皮肤和带 `x-api-key` 的请求使用同源重定向策略；跨源 3xx 拒绝，凭据头和 POST 正文不会转发到其他主机。资源 API 的同源校验范围见 `HttpClient`、`SkinApi`、`ResourceStore` 与 `ModrinthCompatibility` 的请求构造。
-- API Key 只落 Windows 凭据管理器，主路径不可用时用 DPAPI 后备；两条路都失败拒绝保存并保留旧值，不降级为明文或 QSettings 明文。
+- 智能体密钥保存到 Windows 凭据管理器，主路径不可用时用 DPAPI 后备。模型密钥按配置与接口地址隔离。
+- CurseForge 密钥从旧版明文设置迁移到 DPAPI，无法解密时不发送。每次选择请求地址时核对 HTTPS、官方主机 `api.curseforge.com` 与端口 443，切到镜像后移除密钥。
 - 界面默认星号遮挡，不主动回显；换 Windows 用户或换机器后凭据读不到，需要重新输入。
 
 ### 4.2 外发与脱敏
@@ -177,6 +178,8 @@ PNG、BMP、WebP 等格式的头部信息可能声明超大分辨率，引发解
 
 ## 7. 微软登录（设备代码流程）
 
+设备代码和令牌轮询的单次响应各限 256 KiB。超过上限即终止登录。
+
 - 登录走 OAuth 2.0 设备代码流程（RFC 8628）：启动器向 `devicecode` 端点申请一组代码，用户到 `verification_uri` 输入 `user_code`，启动器按 `interval` 轮询令牌端点。启动器**不**开本机监听，也不收任何回调。
 - 授权不再使用 PKCE 和 `state`：设备代码流程没有重定向那一步，`device_code` 本身就是一次性凭据。它只在内存里活着，取消或收尾时立刻清掉，并登记进脱敏表，不进日志。
 - 轮询按服务端给的节奏走：`slow_down` 时按 RFC 8628 加 5 秒；`expires_in` 到点、`expired_token`、`bad_verification_code` 一律停手。取消之后一个请求都不再发，也不再发结果信号。
@@ -185,10 +188,12 @@ PNG、BMP、WebP 等格式的头部信息可能声明超大分辨率，引发解
 
 ## 8. 第三方认证登录（Yggdrasil / authlib-injector）
 
+验证与刷新令牌前，重新解析的 API 根必须与保存值一致。账号表与活动凭据一起写入，失败时尝试恢复原值。跨账号类型、跨认证根的 UUID 冲突会中止写入。
+
 - 只接受 HTTPS 的 API 根。地址缺协议按 `https://` 补，拒绝 userinfo、query、fragment，不降级到 HTTP。
 - 服务器发现按 `X-Authlib-Injector-API-Location` 逐跳跟，最多 3 跳，每跳重新校验。最终 API 根与用户填写的不一致时，先在登录表单里摆出最终地址，用户再点一次「确认登录」才把密码发出去。登录前会再解析一遍核对元数据，那一遍再跳到别的地址就停手，不发密码。
 - 元数据必须有 PEM 签名公钥。标准字段从 `meta` 读取，也兼容早期根级字段。没有声明 `feature.enable_mojang_anti_features: true` 的服务器可以登录 MUA、SJMC 这类兼容 Yggdrasil 的服务，但确认页会明确提示：authlib-injector 可能在本地代答 Minecraft 的多人游戏 / Realms 权限并关掉 Mojang 服务器黑名单。每次启动都重新读取元数据，不能把登录那一刻的结论当永久许可。
-- 每次启动重验元数据这一条在网络类失败时有例外：元数据、validate、refresh 或 agent 下载连不上时，启动器按盘上那份令牌和已核对过哈希的 authlib-injector 继续启动，启动日志写一行原因。凭据被服务器判为失效时仍然要求重新登录。
+- 获取元数据、验证令牌或下载 agent 遇到网络错误时，可以沿用尚未被拒绝的令牌和已核对过哈希的本地 authlib-injector。服务器已拒绝令牌时，即使续期断网也不能再用该令牌。
 - 密码只存在于登录表单和那一发 `/authserver/authenticate` 请求里，不落盘、不写日志、不进智能体上下文；表单收起时随控件一起释放。
 - 盘上只存 `access_token` / `client_token` / 角色 UUID 与名字 / `api_root` / `server_name`，和微软凭据一样过 DPAPI。活动槽里 `kind: authlib` 是它和微软账号的分界。
 - 令牌只对该认证服务器有效：披风、皮肤上传、换披风这几条官方接口按账号类型分流，第三方账号不向 `api.minecraftservices.com` 发送任何请求。

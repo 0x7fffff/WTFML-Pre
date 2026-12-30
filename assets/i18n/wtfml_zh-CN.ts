@@ -199,37 +199,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>切换离线账号前，保存当前账号失败：</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法保存当前账号（%1），已取消切换。
-
-当前账号的登录凭据已保留。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>切换离线账号时清除当前登录信息失败：</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法清除当前登录信息（%1），已取消切换。
-
-请重试。若仍失败，请检查启动器设置的写入权限。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>未能保存当前账号设置（%1）。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>切换离线账号时保存设置失败：</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>账号已添加到列表。%1
-
-请重新选择该账号。若仍失败，请检查启动器设置的写入权限。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -253,29 +223,13 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>无法清除上一个账号的登录信息（%1），已取消切换。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>切换账号时无法保存新凭据，也未能恢复原账号的凭据（%1）。
 
 请在此设备上重新登录。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>
-
-已恢复原账号及其登录状态。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>已移除当前账号，清除登录信息失败：</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>账号已从列表移除，但未能清除登录信息（%1）。
-
-请选择「退出登录」重试。</source>
+            <source>此角色 UUID 已用于其他类型的账号或其他认证服务器。请核对账号后重试。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -304,16 +258,6 @@
         </message>
         <message>
             <source>第三方认证凭据缺少角色 UUID。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法保存当前账号（%1），已取消添加。
-
-当前账号的登录凭据已保留。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法清除上一个账号的登录信息（%1），已取消添加。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -1380,7 +1324,11 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>（不继承）</source>
+            <source>仅系统必需项（SystemRoot、PATH）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>系统必需项（SystemRoot、PATH）及 %1</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1541,6 +1489,10 @@
         </message>
         <message>
             <source>尚未填写搜索服务密钥。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>接口地址已更改，请填写新密钥或清除已存密钥。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -9773,6 +9725,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>微软登录响应过大，已停止登录。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>登录凭据无法续期，请重新登录。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -9819,10 +9775,6 @@
         </message>
         <message>
             <source>Minecraft 游戏档案缺少玩家名称。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>认证服务器在确认之后又跳到了别的地址（%1），已停止登录。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -9886,6 +9838,10 @@
         </message>
         <message>
             <source>无法连接认证服务器</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>认证服务器地址已变更，请重新确认地址并登录。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -20966,6 +20922,14 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>无法保存密钥</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法安全保存 CurseForge 密钥，已保留原设置。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>已保存垃圾回收器：%1</source>
             <translation type="unfinished"></translation>
         </message>
@@ -26655,6 +26619,10 @@ Minecraft 版本：%3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>无法创建智能体工作目录。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>服务器进程无法启动。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -27402,6 +27370,10 @@ SHA-256：%2
         </message>
         <message>
             <source>截图（未勾选时排除）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例目录是链接，无法安全导出。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -36153,6 +36125,10 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>备份超过还原上限（单个文件 %1，合计 %2，清单 %3），未生成备份。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>还原已取消或超时，原有文件已保留。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -43817,6 +43793,10 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>未能在 %1 的广告页中识别出 %2 的下载地址，未安装。请稍后重试。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>%1 %2 的安装器生成了「%3」，不符合「%4…」的命名格式，未将其识别为已安装版本。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -44023,10 +44003,6 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>无法获取 %1 %2 的下载地址（%3）。请检查网络后重试。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>未能在 %1 的广告页中识别出 %2 的下载地址，未安装。请稍后重试；若持续失败，请尝试在设置中切换下载源。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

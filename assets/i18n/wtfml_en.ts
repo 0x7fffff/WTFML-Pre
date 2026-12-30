@@ -199,44 +199,8 @@
             <translation>Can't decrypt the saved account list. Nothing was overwritten so your accounts stay safe. Try again on the original device under the Windows account that saved the list.</translation>
         </message>
         <message>
-            <source>切换离线账号前，保存当前账号失败：</source>
-            <translation>Couldn't save the current account before switching to an offline account:</translation>
-        </message>
-        <message>
-            <source>无法保存当前账号（%1），已取消切换。
-
-当前账号的登录凭据已保留。</source>
-            <translation>Can't save the current account (%1); switch canceled.
-
-The current account's sign-in credentials were kept.</translation>
-        </message>
-        <message>
-            <source>切换离线账号时清除当前登录信息失败：</source>
-            <translation>Couldn't clear current sign-in info when switching to an offline account:</translation>
-        </message>
-        <message>
-            <source>无法清除当前登录信息（%1），已取消切换。
-
-请重试。若仍失败，请检查启动器设置的写入权限。</source>
-            <translation>Can't clear current sign-in info (%1); switch canceled.
-
-Try again. If it still fails, check write permissions for launcher settings.</translation>
-        </message>
-        <message>
             <source>未能保存当前账号设置（%1）。</source>
             <translation>Couldn't save current account settings (%1).</translation>
-        </message>
-        <message>
-            <source>切换离线账号时保存设置失败：</source>
-            <translation>Couldn't save settings when switching to an offline account:</translation>
-        </message>
-        <message>
-            <source>账号已添加到列表。%1
-
-请重新选择该账号。若仍失败，请检查启动器设置的写入权限。</source>
-            <translation>Account added to the list. %1
-
-Select the account again. If it still fails, check write permissions for launcher settings.</translation>
         </message>
         <message>
             <source>未找到可保存的登录凭据。</source>
@@ -259,10 +223,6 @@ Select the account again. If it still fails, check write permissions for launche
             <translation>This account's sign-in credentials are incomplete. Sign in again.</translation>
         </message>
         <message>
-            <source>无法清除上一个账号的登录信息（%1），已取消切换。</source>
-            <translation>Can't clear the previous account's sign-in info (%1); switch canceled.</translation>
-        </message>
-        <message>
             <source>切换账号时无法保存新凭据，也未能恢复原账号的凭据（%1）。
 
 请在此设备上重新登录。</source>
@@ -271,24 +231,8 @@ Select the account again. If it still fails, check write permissions for launche
 Sign in again on this device.</translation>
         </message>
         <message>
-            <source>
-
-已恢复原账号及其登录状态。</source>
-            <translation>
-
-The previous account and its sign-in session were restored.</translation>
-        </message>
-        <message>
-            <source>已移除当前账号，清除登录信息失败：</source>
-            <translation>Removed the current account, but couldn't clear its sign-in info:</translation>
-        </message>
-        <message>
-            <source>账号已从列表移除，但未能清除登录信息（%1）。
-
-请选择「退出登录」重试。</source>
-            <translation>Removed the account from the list, but couldn't clear its sign-in info (%1).
-
-Select "Sign out" to try again.</translation>
+            <source>此角色 UUID 已用于其他类型的账号或其他认证服务器。请核对账号后重试。</source>
+            <translation>This player UUID is already in use by a different account type or authentication server. Check the account and try again.</translation>
         </message>
         <message>
             <source>已移除当前账号并清除其登录信息。</source>
@@ -317,18 +261,6 @@ Select "Sign out" to try again.</translation>
         <message>
             <source>第三方认证凭据缺少角色 UUID。</source>
             <translation>Third-party auth credentials are missing a profile UUID.</translation>
-        </message>
-        <message>
-            <source>无法保存当前账号（%1），已取消添加。
-
-当前账号的登录凭据已保留。</source>
-            <translation>Can't save the current account (%1); canceled adding the account.
-
-The current account's sign-in credentials were kept.</translation>
-        </message>
-        <message>
-            <source>无法清除上一个账号的登录信息（%1），已取消添加。</source>
-            <translation>Can't clear the previous account's sign-in info (%1); canceled adding the account.</translation>
         </message>
     </context>
     <context>
@@ -1420,8 +1352,12 @@ This server runs with your Windows user privileges and can access local files an
             <translation>(Agent data folder)</translation>
         </message>
         <message>
-            <source>（不继承）</source>
-            <translation>(Not inherited)</translation>
+            <source>仅系统必需项（SystemRoot、PATH）</source>
+            <translation>System variables only (SystemRoot and PATH)</translation>
+        </message>
+        <message>
+            <source>系统必需项（SystemRoot、PATH）及 %1</source>
+            <translation>System variables (SystemRoot and PATH) and %1</translation>
         </message>
         <message>
             <source>重新连接 MCP 服务器</source>
@@ -1582,6 +1518,10 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>尚未填写搜索服务密钥。</source>
             <translation>Enter the search service key.</translation>
+        </message>
+        <message>
+            <source>接口地址已更改，请填写新密钥或清除已存密钥。</source>
+            <translation>The endpoint has changed. Enter a new API key or clear the saved key.</translation>
         </message>
         <message>
             <source>已保存。</source>
@@ -9836,6 +9776,10 @@ Have the app administrator submit the application (client) ID at https://aka.ms/
             <translation>Microsoft sign-in service didn't return a token.</translation>
         </message>
         <message>
+            <source>微软登录响应过大，已停止登录。</source>
+            <translation>The Microsoft sign-in response was too large. Sign-in stopped.</translation>
+        </message>
+        <message>
             <source>登录凭据无法续期，请重新登录。</source>
             <translation>Sign-in credentials can't be renewed; sign in again.</translation>
         </message>
@@ -9884,10 +9828,6 @@ Sign in with an account that owns the game and has a profile.</translation>
         <message>
             <source>Minecraft 游戏档案缺少玩家名称。</source>
             <translation>Minecraft profile is missing a player name.</translation>
-        </message>
-        <message>
-            <source>认证服务器在确认之后又跳到了别的地址（%1），已停止登录。</source>
-            <translation>The auth server redirected to a different address (%1) after confirmation; sign-in stopped.</translation>
         </message>
         <message>
             <source>第三方账号的登录信息不完整，请重新登录。</source>
@@ -9951,6 +9891,10 @@ Sign in with an account that owns the game and has a profile.</translation>
         <message>
             <source>无法连接认证服务器</source>
             <translation>Can't connect to the auth server</translation>
+        </message>
+        <message>
+            <source>认证服务器地址已变更，请重新确认地址并登录。</source>
+            <translation>The authentication server address has changed. Confirm the address and sign in again.</translation>
         </message>
         <message>
             <source>该账号在此认证服务器上尚无角色，请先到服务器网页创建角色。</source>
@@ -21331,6 +21275,14 @@ Change its Java path in Instance settings or switch to Global.</translation>
             <translation>Download selected version only; skip dependency check.</translation>
         </message>
         <message>
+            <source>无法保存密钥</source>
+            <translation>Can't save the API key</translation>
+        </message>
+        <message>
+            <source>无法安全保存 CurseForge 密钥，已保留原设置。</source>
+            <translation>The CurseForge API key could not be saved securely. Your previous settings were kept.</translation>
+        </message>
+        <message>
             <source>已保存垃圾回收器：%1</source>
             <translation>Garbage collector saved: %1</translation>
         </message>
@@ -27166,6 +27118,10 @@ You can still remove online players with "Kick…"; output appears in the consol
             <translation>Executable doesn't exist.</translation>
         </message>
         <message>
+            <source>无法创建智能体工作目录。</source>
+            <translation>Can't create the agent working directory.</translation>
+        </message>
+        <message>
             <source>服务器进程无法启动。</source>
             <translation>Server process couldn't start.</translation>
         </message>
@@ -27928,6 +27884,10 @@ Installed dependencies in this instance haven't been checked. Download them toge
         <message>
             <source>截图（未勾选时排除）</source>
             <translation>Screenshots (excluded unless checked)</translation>
+        </message>
+        <message>
+            <source>实例目录是链接，无法安全导出。</source>
+            <translation>The instance folder is a link and cannot be exported safely.</translation>
         </message>
         <message>
             <source>启动器保存的实例设置</source>
@@ -36749,6 +36709,10 @@ Previous folder before restore is at: %1</translation>
             <translation>Can't read backup manifest. Make sure this backup format is supported.</translation>
         </message>
         <message>
+            <source>备份超过还原上限（单个文件 %1，合计 %2，清单 %3），未生成备份。</source>
+            <translation>The backup exceeds the restore limits (%1 per file, %2 total, %3 for the manifest). No backup was created.</translation>
+        </message>
+        <message>
             <source>还原已取消或超时，原有文件已保留。</source>
             <translation>Restore canceled or timed out; existing files were kept.</translation>
         </message>
@@ -44533,6 +44497,10 @@ Its last output:
             <translation>Fetching %1 %2 download URL…</translation>
         </message>
         <message>
+            <source>未能在 %1 的广告页中识别出 %2 的下载地址，未安装。请稍后重试。</source>
+            <translation>Could not find the download link for %2 on the %1 ad page. Installation stopped. Try again later.</translation>
+        </message>
+        <message>
             <source>%1 %2 的安装器生成了「%3」，不符合「%4…」的命名格式，未将其识别为已安装版本。</source>
             <translation>%1 %2 installer created "%3", which doesn't match "%4…"; not marked as installed.</translation>
         </message>
@@ -44749,10 +44717,6 @@ Installer output:
         <message>
             <source>无法获取 %1 %2 的下载地址（%3）。请检查网络后重试。</source>
             <translation>Couldn't get %1 %2 download URL (%3). Check your network and try again.</translation>
-        </message>
-        <message>
-            <source>未能在 %1 的广告页中识别出 %2 的下载地址，未安装。请稍后重试；若持续失败，请尝试在设置中切换下载源。</source>
-            <translation>Couldn't find %2 download link on %1 page; not installed. Retry later or switch download source in Settings.</translation>
         </message>
         <message>
             <source>%1 %2 的安装器生成了目录 %3，但其中无 %4.json，未安装。</source>
