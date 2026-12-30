@@ -99,21 +99,36 @@ void runAgentSkillsTests() {
     }
 
     // 每个注册的 skill 都能加载；正文引用的工具都在白名单里。
-    const QStringList ids = AgentSkillLibrary::registeredIds();
-    check(!ids.isEmpty(), "skill：注册表非空", QString::number(ids.size()));
+    //
+    // NOTE: 两项按配置下发的工具的**开关先打开**：这检查的是"skill 正文里写的工具名有没有
+    // 拼错 / 有没有从白名单里掉出去"，关着的时候 `game.*` 和 `command.diagnose` 本来就不在
+    // 白名单里，拿关着的那份白名单比会把「开关默认关」误报成「正文写错了」（步 148 之后
+    // 游戏内提问默认关，这一条就是这么红起来的）。
+    QStringList ids;
     QStringList broken;
     QStringList outside;
-    for (const QString &id : ids) {
-        QString problem;
-        const AgentSkillDoc doc = AgentSkillLibrary::load(id, &problem);
-        if (!doc.ok()) {
-            broken.append(id + QStringLiteral(": ") + problem);
-            continue;
+    {
+        const bool diagnoseBefore = AgentSettings::diagnoseCommandsEnabled();
+        const bool gameBefore = AgentSettings::gameAskEnabled();
+        AgentSettings::setDiagnoseCommandsEnabled(true);
+        AgentSettings::setGameAskEnabled(true);
+        const AgentSkill full = AgentSkillRegistry::find(QStringLiteral("general"));
+        ids = AgentSkillLibrary::registeredIds();
+        check(!ids.isEmpty(), "skill：注册表非空", QString::number(ids.size()));
+        for (const QString &id : ids) {
+            QString problem;
+            const AgentSkillDoc doc = AgentSkillLibrary::load(id, &problem);
+            if (!doc.ok()) {
+                broken.append(id + QStringLiteral(": ") + problem);
+                continue;
+            }
+            for (const AgentToolSpec &spec : AgentToolRegistry::builtins()) {
+                if (!doc.text.contains(spec.name)) continue;
+                if (!full.allows(spec.name)) outside.append(id + QStringLiteral("→") + spec.name);
+            }
         }
-        for (const AgentToolSpec &spec : AgentToolRegistry::builtins()) {
-            if (!doc.text.contains(spec.name)) continue;
-            if (!general.allows(spec.name)) outside.append(id + QStringLiteral("→") + spec.name);
-        }
+        AgentSettings::setDiagnoseCommandsEnabled(diagnoseBefore);
+        AgentSettings::setGameAskEnabled(gameBefore);
     }
     check(broken.isEmpty(), "skill：注册的 skill 都能加载", broken.join(QStringLiteral("; ")));
     check(outside.isEmpty(), "skill：正文引用的工具都在白名单里",

@@ -278,6 +278,8 @@ signals:
     /// NOTE: 从账上把 id 装回来的那条路（`rememberGameSession()`）**不发**这个信号 ——
     /// 那只是把同一个值原样再写一遍盘。
     void gameSessionMapped(const QString &gameSessionKey, const QString &conversationId);
+    /// 设置页把「游戏内提问」由关改开并保存了：主窗口当场在后台取一次模组清单（步 148）。
+    void bridgeModRequested();
 
 public slots:
     /// 切到别的选项卡时调用（#317 E6：不再打断进行中的回合）。

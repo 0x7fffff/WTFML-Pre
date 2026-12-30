@@ -378,11 +378,11 @@ set(PROJECT_SOURCES
     ${REPO_ROOT}/src/util/UserAgreement.hpp
     ${REPO_ROOT}/src/launcher/LauncherManager.cpp
     ${REPO_ROOT}/src/launcher/LauncherManager.hpp
-    # 游戏内提问（#204）的客户端模组 jar：挑资源、释放到 Maven 目录、拼启动参数。
-    ${REPO_ROOT}/src/launcher/CompanionMod.cpp
-    ${REPO_ROOT}/src/launcher/CompanionMod.hpp
-    # core-launch 的假模组 jar（自己造的两份，不等正式 jar）：资源前缀 `/companion-mod`。
-    ${REPO_ROOT}/tests/meta/companion-mod/companion_mod_test.qrc
+    # 游戏内提问（#204）的客户端模组：清单解析与存取、Maven 目录里的 jar、拼启动参数与联网下载。
+    ${REPO_ROOT}/src/launcher/BridgeMod.cpp
+    ${REPO_ROOT}/src/launcher/BridgeMod.hpp
+    ${REPO_ROOT}/src/launcher/BridgeModFetcher.cpp
+    ${REPO_ROOT}/src/launcher/BridgeModFetcher.hpp
     ${REPO_ROOT}/src/launcher/LibraryRules.hpp
     # 起进程那条 260 字符的路径墙：四个启动点都要调它，验证工程那一节只喂纯值
     # （见 core_modules/ProcessPathLimitTests.cpp）。

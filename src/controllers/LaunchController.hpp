@@ -46,6 +46,11 @@ public:
     void setStartingForTest(bool starting) { m_startInProgress = starting; }
     bool abortRequestedForTest() const { return m_abortRequested; }
     StartCancelSource cancelSourceForTest() const { return m_cancelSource; }
+ signals:
+    /// `abortStart()` 竖旗子的那一刻发出来。正在嵌套事件循环里等的那几处接它提前跳出循环
+    /// （启动时下载游戏内提问模组那一处）；其余各处照旧在出了循环之后按 `shouldStop()` 收尾 ——
+    /// 它们等的是别的模块的同步调用，没有可退出的循环。
+    void startAborted();
 private:
  /// 启动前校验的结果：界面上那句（截断的）提示 + 转发给智能体要的全量事实。
  struct StartupFilesResult {

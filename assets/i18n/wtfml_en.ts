@@ -6842,8 +6842,8 @@ Start a new chat for each separate problem.</translation>
             <translation>In-game questions</translation>
         </message>
         <message>
-            <source>启动游戏时附带辅助模组，在游戏中输入 /wtf 或按「`」键提问。按键可在游戏的「按键绑定」中修改。</source>
-            <translation>Adds a companion mod when the game launches. In game, type /wtf or press the ` key to ask. Change the key under "Key Binds" in the game.</translation>
+            <source>启动游戏时自动下载并附带 WTFML Bridge 模组，在游戏中输入 /wtf 或按「`」键提问。按键可在游戏的「按键绑定」中修改。</source>
+            <translation>Downloads the WTFML Bridge mod and adds it when the game launches. In game, type /wtf or press the ` key to ask. Change the key under "Key Binds" in the game.</translation>
         </message>
         <message>
             <source>支持 Fabric 1.20.1、1.21.1、26.2，Forge 1.20.1，NeoForge 1.21.1。</source>
@@ -11583,6 +11583,29 @@ Pre-restore snapshot saved at:
         </message>
     </context>
     <context>
+        <name>BridgeMod</name>
+        <message>
+            <source>连接超时</source>
+            <translation>the connection timed out</translation>
+        </message>
+        <message>
+            <source>服务器返回 %1</source>
+            <translation>the server returned %1</translation>
+        </message>
+        <message>
+            <source>网络连接失败</source>
+            <translation>the network connection failed</translation>
+        </message>
+        <message>
+            <source>文件校验未通过</source>
+            <translation>the file check failed</translation>
+        </message>
+        <message>
+            <source>无法写入磁盘</source>
+            <translation>couldn't write to disk</translation>
+        </message>
+    </context>
+    <context>
         <name>ChromeDialog</name>
         <message>
             <source>最小化</source>
@@ -11599,37 +11622,6 @@ Pre-restore snapshot saved at:
         <message>
             <source>还原</source>
             <translation>Restore</translation>
-        </message>
-    </context>
-    <context>
-        <name>CompanionMod</name>
-        <message>
-            <source>没有要释放的模组 jar。</source>
-            <translation>No mod JAR to extract.</translation>
-        </message>
-        <message>
-            <source>无法读取模组 jar：%1</source>
-            <translation>Can't read mod JAR: %1</translation>
-        </message>
-        <message>
-            <source>模组 jar 是空的。</source>
-            <translation>The mod JAR is empty.</translation>
-        </message>
-        <message>
-            <source>模组文件名不是 .jar：%1</source>
-            <translation>Mod file name doesn't end in .jar: %1</translation>
-        </message>
-        <message>
-            <source>无法创建模组目录：%1</source>
-            <translation>Can't create mod folder: %1</translation>
-        </message>
-        <message>
-            <source>无法写入模组 jar：%1</source>
-            <translation>Can't write mod JAR: %1</translation>
-        </message>
-        <message>
-            <source>写入模组 jar 失败：%1</source>
-            <translation>Couldn't write mod JAR: %1</translation>
         </message>
     </context>
     <context>
@@ -20614,6 +20606,14 @@ Re-import the modpack with the same instance name to resume downloading.</transl
             <translation>Low available memory</translation>
         </message>
         <message>
+            <source>正在下载游戏内提问模组…</source>
+            <translation>Downloading the in-game questions mod…</translation>
+        </message>
+        <message>
+            <source>无法下载游戏内提问模组（%1），本次将照常启动游戏。</source>
+            <translation>Couldn't download the in-game questions mod (%1). The game will launch without it.</translation>
+        </message>
+        <message>
             <source>已开始启动游戏，正在执行 JVM 参数...</source>
             <translation>Started launching the game; applying JVM arguments…</translation>
         </message>
@@ -20782,10 +20782,6 @@ Change its Java path in Instance settings or switch to Global.</translation>
         <message>
             <source>准备 Java 时账号已切换</source>
             <translation>Account switched while preparing Java</translation>
-        </message>
-        <message>
-            <source>无法释放游戏内提问模组（%1），将照常启动游戏。</source>
-            <translation>Couldn't extract the in-game questions mod (%1). The game will launch without it.</translation>
         </message>
         <message>
             <source>游戏进程未启动</source>

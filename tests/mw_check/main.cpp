@@ -3140,6 +3140,9 @@ int main(int argc, char *argv[]) {
     header("AG. 左下角那枚运行图标：走产品那条启动路，黄的那一态真的亮起来");
     if (const int result = MwRunStateLifecycleChecks(root, versionsDir); result != 0) return result;
 
+    header("BM. 启动那一刻按需下 WTFML Bridge 模组：下到了带参数、等着能取消、下不动照常启动");
+    if (const int result = MwBridgeModLaunchChecks(root, versionsDir); result != 0) return result;
+
     header("Y. 下载页「模组加载器」那组钮的接线");
     if (const int result = MwInstalledVersionsChecks(versionsDir, window, gameStack, installNameEdit, installNameError, installBtn, installBackBtn, windowJava, pinGlobalJava, unpinGlobalJava, fakeNet); result != 0) return result;
 

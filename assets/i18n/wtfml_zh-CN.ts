@@ -6798,7 +6798,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>启动游戏时附带辅助模组，在游戏中输入 /wtf 或按「`」键提问。按键可在游戏的「按键绑定」中修改。</source>
+            <source>启动游戏时自动下载并附带 WTFML Bridge 模组，在游戏中输入 /wtf 或按「`」键提问。按键可在游戏的「按键绑定」中修改。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -11478,6 +11478,29 @@
         </message>
     </context>
     <context>
+        <name>BridgeMod</name>
+        <message>
+            <source>连接超时</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务器返回 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>网络连接失败</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>文件校验未通过</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法写入磁盘</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
         <name>ChromeDialog</name>
         <message>
             <source>最小化</source>
@@ -11493,37 +11516,6 @@
         </message>
         <message>
             <source>还原</source>
-            <translation type="unfinished"></translation>
-        </message>
-    </context>
-    <context>
-        <name>CompanionMod</name>
-        <message>
-            <source>没有要释放的模组 jar。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法读取模组 jar：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>模组 jar 是空的。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>模组文件名不是 .jar：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法创建模组目录：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法写入模组 jar：%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>写入模组 jar 失败：%1</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -20269,6 +20261,14 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>正在下载游戏内提问模组…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法下载游戏内提问模组（%1），本次将照常启动游戏。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>已开始启动游戏，正在执行 JVM 参数...</source>
             <translation type="unfinished"></translation>
         </message>
@@ -20421,10 +20421,6 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>准备 Java 时账号已切换</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法释放游戏内提问模组（%1），将照常启动游戏。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
