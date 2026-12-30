@@ -434,7 +434,7 @@ void runDependencyAndBatchTests() {
         check(on.depPromptButtons.size() == 2 &&
                   on.depPromptButtons.at(0) == ModDependencies::dependencyOnlyThisButtonText() &&
                   on.depPromptButtons.at(1) == ModDependencies::dependencyCompleteButtonText(),
-              "★ T31.1 两颗按钮是「仅下载此项」「补全依赖」（顺序 = 左边那颗是「不」，默认落它上头）",
+              "★ T31.1 两颗按钮是「仅下载此项」「补全前置」（顺序 = 左边那颗是「不」，默认落它上头）",
               on.depPromptButtons.join(QStringLiteral(" / ")));
 
         // 「一起下载」按下去之后：前置那一份**真的被排进了这一批**（它的地址出现在请求里）。

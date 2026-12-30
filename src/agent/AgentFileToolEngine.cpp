@@ -74,7 +74,7 @@ QString pathProblem(const QString &problem, const QString &relative, const QStri
                               "AgentFileToolEngine",
                               "fs.* 的根目录就是当前锁定实例目录（versions/%1/），"
                               "不需要也不能再从 versions/ 往上访问；"
-                              "要读别的实例，先在智能体页顶部的「实例」处换一个锁定实例。")
+                              "如需读取其他实例，请先在智能体页顶部的「实例」处更换锁定的实例。")
                               .arg(instance);
         }
     }
@@ -111,7 +111,7 @@ bool resolveWorkspaceRoot(const AgentToolContext &context, const QString &worksp
     if (!workspaces.load(workspaceId, &workspace, &problem)) {
         *error = errorResult(Agent::ErrorKind::ToolError,
                              problem.isEmpty()
-                                 ? QCoreApplication::translate("AgentFileToolEngine", "找不到这个工作区。")
+                                 ? QCoreApplication::translate("AgentFileToolEngine", "找不到该工作区。")
                                  : problem,
                              QStringLiteral("not_found"));
         return false;
@@ -129,7 +129,7 @@ bool resolveWorkspaceRoot(const AgentToolContext &context, const QString &worksp
             *error = errorResult(
                 Agent::ErrorKind::ToolError,
                 QCoreApplication::translate("AgentFileToolEngine",
-                                            "这个工作区不属于当前活动事务，不能读。"),
+                                            "该工作区不属于当前活动事务，无法读取。"),
                 QStringLiteral("transaction_conflict"));
             return false;
         }
@@ -473,7 +473,7 @@ AgentToolResult AgentFileToolEngine::handleRead(const Agent::ToolCall &call,
     if (verdict.action == AgentApprovalPolicy::Action::AskUser) {
         AgentToolResult asked = approvalRequired(
             pending, pending.summary, AgentRedaction::preview(egress.redactedContent, 4000), QString(),
-            QCoreApplication::translate("AgentFileToolEngine", "确认后只发送脱敏片段，不提供本会话的目录放行。"),
+            QCoreApplication::translate("AgentFileToolEngine", "确认后仅发送脱敏片段，不提供本会话的目录放行。"),
             pending.egress);
         annotateApprovalReason(verdict, &asked);
         return asked;
@@ -551,7 +551,7 @@ AgentToolResult AgentFileToolEngine::handleWrite(const Agent::ToolCall &call,
                 plan.error.message +
                     QCoreApplication::translate(
                         "AgentFileToolEngine",
-                        "这是事务工作区里的副本：先用 fs.read 带上同一个 workspaceId 重读工作区里的这份文件，再用它返回的 fileIdentityToken 写入。"),
+                        "该文件是事务工作区中的副本：请先用 fs.read 和同一 workspaceId 重新读取该文件，再用返回的 fileIdentityToken 写入。"),
                 plan.errorCode);
         }
         return errorResult(plan.error.kind,
@@ -622,7 +622,7 @@ AgentToolResult AgentFileToolEngine::handleListArchive(const Agent::ToolCall &ca
     if (status != ZipUtil::EntryStatus::Ok) {
         return errorResult(Agent::ErrorKind::ToolError,
                            zipProblem.isEmpty()
-                               ? QCoreApplication::translate("AgentFileToolEngine", "列不出压缩包条目。")
+                               ? QCoreApplication::translate("AgentFileToolEngine", "无法列出压缩包条目。")
                                : zipProblem,
                            QStringLiteral("unknown"));
     }
@@ -694,7 +694,7 @@ AgentToolResult AgentFileToolEngine::handleReadArchiveEntry(const Agent::ToolCal
     if (listStatus != ZipUtil::EntryStatus::Ok) {
         return errorResult(Agent::ErrorKind::ToolError,
                            zipProblem.isEmpty()
-                               ? QCoreApplication::translate("AgentFileToolEngine", "列不出压缩包条目。")
+                               ? QCoreApplication::translate("AgentFileToolEngine", "无法列出压缩包条目。")
                                : zipProblem,
                            QStringLiteral("unknown"));
     }
@@ -718,7 +718,7 @@ AgentToolResult AgentFileToolEngine::handleReadArchiveEntry(const Agent::ToolCal
         return errorResult(
             Agent::ErrorKind::ToolError,
             QCoreApplication::translate("AgentFileToolEngine",
-                                        "归档里没有这个条目；用 fs.listArchive 看看有哪些。"),
+                                        "归档中没有该条目；请用 fs.listArchive 查看可用的条目。"),
             QStringLiteral("not_found"));
     }
     // 归档炸弹：单条目大小与压缩比两头都卡。
@@ -751,7 +751,7 @@ AgentToolResult AgentFileToolEngine::handleReadArchiveEntry(const Agent::ToolCal
         return errorResult(
             Agent::ErrorKind::ToolError,
             QCoreApplication::translate("AgentFileToolEngine",
-                                        "归档里没有这个条目；用 fs.listArchive 看看有哪些。"),
+                                        "归档中没有该条目；请用 fs.listArchive 查看可用的条目。"),
             QStringLiteral("not_found"));
     }
     if (readStatus == ZipUtil::EntryStatus::NotAnArchive) {
@@ -763,7 +763,7 @@ AgentToolResult AgentFileToolEngine::handleReadArchiveEntry(const Agent::ToolCal
     if (readStatus != ZipUtil::EntryStatus::Ok) {
         return errorResult(Agent::ErrorKind::ToolError,
                            zipProblem.isEmpty()
-                               ? QCoreApplication::translate("AgentFileToolEngine", "读不了这个条目。")
+                               ? QCoreApplication::translate("AgentFileToolEngine", "无法读取该条目。")
                                : zipProblem,
                            QStringLiteral("unknown"));
     }
@@ -847,7 +847,7 @@ AgentToolResult AgentFileToolEngine::deliverArchive(const Agent::ToolCall &call,
     if (verdict.action == AgentApprovalPolicy::Action::AskUser) {
         AgentToolResult asked = approvalRequired(
             pending, summary, preview, QString(),
-            QCoreApplication::translate("AgentFileToolEngine", "确认后只发送脱敏片段，不提供本会话的目录放行。"),
+            QCoreApplication::translate("AgentFileToolEngine", "确认后仅发送脱敏片段，不提供本会话的目录放行。"),
             pending.egress);
         annotateApprovalReason(verdict, &asked);
         return asked;
@@ -907,7 +907,7 @@ AgentToolResult AgentFileToolEngine::handleArtifactRead(const Agent::ToolCall &c
     if (verdict.action == AgentApprovalPolicy::Action::AskUser) {
         AgentToolResult asked = approvalRequired(
             pending, pending.summary, AgentRedaction::preview(egress.redactedContent, 4000), QString(),
-            QCoreApplication::translate("AgentFileToolEngine", "确认后只发送脱敏片段，不提供本会话的目录放行。"),
+            QCoreApplication::translate("AgentFileToolEngine", "确认后仅发送脱敏片段，不提供本会话的目录放行。"),
             pending.egress);
         annotateApprovalReason(verdict, &asked);
         return asked;
@@ -1002,7 +1002,7 @@ AgentToolResult AgentFileToolEngine::handleArtifactSearch(const Agent::ToolCall 
     if (verdict.action == AgentApprovalPolicy::Action::AskUser) {
         AgentToolResult asked = approvalRequired(
             pending, pending.summary, AgentRedaction::preview(egress.redactedContent, 4000), QString(),
-            QCoreApplication::translate("AgentFileToolEngine", "确认后只发送脱敏片段，不提供本会话的目录放行。"),
+            QCoreApplication::translate("AgentFileToolEngine", "确认后仅发送脱敏片段，不提供本会话的目录放行。"),
             pending.egress);
         annotateApprovalReason(verdict, &asked);
         return asked;

@@ -312,7 +312,7 @@ void discardUnpublishedStaging(const Request &r) {
     if (QFileInfo(root + "/original").isDir() || QFileInfo(root + "/replaced").isDir()) return;
     removeTreeWithoutFollowingLinks(root);
 }
-/// 事务目录里没有回滚材料时，这份事务自己打的快照也没有回滚价值：删掉，别让重试一次多一份。
+/// 事务目录里没有回滚数据时，这份事务自己打的快照也没有回滚价值：删掉，别让重试一次多一份。
 /// 只认**名字里带这个事务编号**的那一份（`writeBackup()` 撞名时会换一个名字，后缀照旧）。
 void removeOrphanSnapshot(const QString &gameDir, const QString &transactionId) {
     if (!QRegularExpression("^[A-Za-z0-9-]{1,80}$").match(transactionId).hasMatch()) return;
@@ -903,7 +903,7 @@ namespace {
 /// 副本模式：源实例只读，候选目录是唯一会被写的东西。
 ///
 /// 和原地升级的取舍（见头文件）：**不做 ZIP 快照**。理由是源实例一个字节都不动 ——
-/// 它就是回滚材料；再为副本打一份完整 ZIP 只是把同一份内容第五次写进磁盘。
+/// 它就是回滚数据；再为副本打一份完整 ZIP 只是把同一份内容第五次写进磁盘。
 /// 反过来，校验必须一样严：复制后、发布前、发布后各对一遍路径/大小/SHA-1。
 static Result prepareCopyAndCommitImpl(Request r, const Core &core, const QString &sourceDir,
                                        const std::function<void(Stage)> &progress,
@@ -1207,14 +1207,14 @@ static Result rollbackImpl(const Request &r, bool verifyRetained,
     }
     if (!QDir().rename(retained, original)) {
         const bool putBack = !hadCurrent || QDir().rename(displaced, original);
-        result.problem = QCoreApplication::translate("InstanceUpgrade", "原目录未能恢复，恢复材料保留在 %1。%2")
+        result.problem = QCoreApplication::translate("InstanceUpgrade", "原目录未能恢复，恢复数据保留在 %1。%2")
             .arg(retained, putBack ? QString() : QCoreApplication::translate("InstanceUpgrade", "当前版本也保留在 replaced 目录中。"));
         return result;
     }
     result.rolledBack = true;
     result.rollbackAvailable = false;
     result.ok = writeJournal(r, "rolled_back", result.snapshotZip);
-    if (!result.ok) result.problem = QCoreApplication::translate("InstanceUpgrade", "原实例已恢复，但回滚记录未能更新；未删除恢复材料。");
+    if (!result.ok) result.problem = QCoreApplication::translate("InstanceUpgrade", "原实例已恢复，但回滚记录未能更新；未删除恢复数据。");
     return result;
 }
 
@@ -1440,7 +1440,7 @@ static Result commitPreparedImpl(const Request &r, const std::function<void(Stag
         abandonSnapshot();
         return result;
     }
-    // 从这一刻起快照就是回滚材料（事务记录里记着它），失败也不能删。
+    // 从这一刻起快照就是回滚数据（事务记录里记着它），失败也不能删。
     const auto keptSnapshotNote = [&] {
         if (result.snapshotZip.isEmpty()) return;
         result.problem += QCoreApplication::translate("InstanceUpgrade", " 完整快照保留在 %1（%2），可手动删除。")
@@ -1567,7 +1567,7 @@ QStringList recoverInterrupted(const QString &gameDir) {
             continue;
         }
         const QString state = json.value("state").toString();
-        // 副本模式（2.1.1）：源实例没被动过，所以**没有**回滚材料；这里只负责
+        // 副本模式（2.1.1）：源实例没被动过，所以**没有**回滚数据；这里只负责
         // 识别并收掉自己留下的暂存。不认识的目录一律不碰。
         if (state == QLatin1String("copy_prepared")) {
             const bool published = QFileInfo(originalDir(r)).isDir();
@@ -1579,14 +1579,14 @@ QStringList recoverInterrupted(const QString &gameDir) {
             continue;
         }
         if (state == QLatin1String("copy_rejected")) {
-            messages.append(QCoreApplication::translate("InstanceUpgrade", "更新副本发布后校验失败，材料保留在：%1")
+            messages.append(QCoreApplication::translate("InstanceUpgrade", "更新副本发布后校验失败，数据保留在：%1")
                                 .arg(transactionDir(r) + QStringLiteral("/rejected")));
             continue;
         }
         if (state == QLatin1String("committed")
             && !QFileInfo(transactionDir(r) + "/original").isDir()
             && !QFileInfo(transactionDir(r) + "/replaced").isDir()) {
-            // 副本模式那次已成功提交：没有回滚材料，事务目录只剩一份记录，不必再留。
+            // 副本模式那次已成功提交：没有回滚数据，事务目录只剩一份记录，不必再留。
             if (removeTreeWithoutFollowingLinks(transactionDir(r))) {
                 messages.append(QCoreApplication::translate("InstanceUpgrade", "已清理副本升级记录：%1").arg(r.instanceId));
             }

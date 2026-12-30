@@ -11,6 +11,7 @@
 #include "agent/AgentCommandTools.hpp"
 #include "agent/AgentCompositeToolEngine.hpp"
 #include "agent/AgentFileToolEngine.hpp"
+#include "agent/AgentGameToolEngine.hpp"
 #include "agent/AgentInstanceLock.hpp"
 #include "agent/AgentRedaction.hpp"
 #include "agent/AgentLauncherTools.hpp"
@@ -385,12 +386,15 @@ void runAgentToolTests() {
         AgentWorkflowEngine workflowEngine(nullptr);
         AgentSkillToolEngine skillEngine;
         AgentPlayToolEngine playTools(nullptr);
+        // 游戏内提问（#204）：三个 `game.*` 只读工具，宿主没接上时一律报「宿主未接入」。
+        AgentGameToolEngine gameTools(nullptr);
         AgentWebTools webTools(nullptr);
         AgentCommandTools commandTools;
         AgentOperationReportTools operationReportTools(nullptr, {});
         const QList<AgentToolEngine *> engines{&fileEngine, &launcherTools, &modTools, &repairTools,
                                               &testLaunch, &workflowEngine, &skillEngine, &playTools,
-                                              &webTools, &commandTools, &operationReportTools};
+                                              &gameTools, &webTools, &commandTools,
+                                              &operationReportTools};
         QStringList unhandled;
         for (const AgentToolSpec &spec : AgentToolRegistry::builtins()) {
             bool handled = false;

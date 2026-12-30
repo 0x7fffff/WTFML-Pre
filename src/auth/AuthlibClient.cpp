@@ -226,7 +226,7 @@ bool AuthlibClient::resolveServer(QNetworkAccessManager *manager, const QString 
             return fail(tr("认证服务器返回的内容过大，已停止读取。"), Failure::Other);
         }
         if (!reply.networkError.isEmpty()) {
-            return fail(networkFailure(reply, current, tr("连不上认证服务器")),
+            return fail(networkFailure(reply, current, tr("无法连接认证服务器")),
                         Failure::Network);
         }
         if (reply.status == HttpClient::kStatusTooManyRequests || reply.status >= 500) {
@@ -290,7 +290,7 @@ bool AuthlibClient::login(QNetworkAccessManager *manager, const AuthlibServer &s
     }
     if (!reply.networkError.isEmpty()) {
         if (error != nullptr) {
-            *error = networkFailure(reply, url, tr("连不上认证服务器"));
+            *error = networkFailure(reply, url, tr("无法连接认证服务器"));
         }
         if (failure != nullptr) {
             *failure = Failure::Network;
@@ -325,7 +325,7 @@ bool AuthlibClient::login(QNetworkAccessManager *manager, const AuthlibServer &s
         if (error != nullptr) {
             *error = (answer.contains(QStringLiteral("availableProfiles")) &&
                       answer.value(QStringLiteral("availableProfiles")).toArray().isEmpty())
-                         ? tr("该账号在这个认证服务器上还没有角色，请先到服务器网页创建角色。")
+                         ? tr("该账号在此认证服务器上尚无角色，请先到服务器网页创建角色。")
                          : tr("认证服务器返回的登录信息不完整。");
         }
         if (failure != nullptr) {
@@ -360,7 +360,7 @@ bool AuthlibClient::refresh(QNetworkAccessManager *manager, const AuthlibServer 
     }
     if (!reply.networkError.isEmpty()) {
         if (error != nullptr) {
-            *error = networkFailure(reply, url, tr("连不上认证服务器"));
+            *error = networkFailure(reply, url, tr("无法连接认证服务器"));
         }
         if (failure != nullptr) {
             *failure = Failure::Network;
@@ -429,7 +429,7 @@ bool AuthlibClient::validate(QNetworkAccessManager *manager, const AuthlibServer
     }
     if (!reply.networkError.isEmpty()) {
         if (error != nullptr) {
-            *error = networkFailure(reply, url, tr("连不上认证服务器"));
+            *error = networkFailure(reply, url, tr("无法连接认证服务器"));
         }
         if (failure != nullptr) {
             *failure = Failure::Network;

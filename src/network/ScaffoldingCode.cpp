@@ -21,8 +21,6 @@ const QString &alphabet() {
 constexpr int kSymbolCount = 16;
 constexpr int kGroupSize = 4;
 
-QString tr(const char *text) { return QCoreApplication::translate("Network", text); }
-
 /// 16 个符号按小端序拼成的大整数对 7 取模；基数 = 符号表大小（34）。
 int littleEndianMod7(const QString &symbols) {
     const int base = alphabet().size();
@@ -76,7 +74,7 @@ QString ScaffoldingCode::generate(QString *problem) {
     const int last = prefix % 7;  // 0..6，都是合法符号
     symbols += alphabet().at(last);
     if (littleEndianMod7(symbols) != 0) {
-        if (problem) *problem = tr("房间码生成失败");
+        if (problem) *problem = QCoreApplication::translate("Network", "房间码生成失败");
         return {};
     }
     return QStringLiteral("U/") + group(symbols);
@@ -86,22 +84,22 @@ bool ScaffoldingCode::validate(const QString &code, QString *problem) {
     if (problem) problem->clear();
     const QString normalized = normalize(code);
     if (!normalized.startsWith(QStringLiteral("U/"))) {
-        if (problem) *problem = tr("邀请码应以 U/ 开头");
+        if (problem) *problem = QCoreApplication::translate("Network", "邀请码应以 U/ 开头");
         return false;
     }
     const QString symbols = normalized.mid(2).remove(QLatin1Char('-'));
     if (symbols.size() != kSymbolCount) {
-        if (problem) *problem = tr("邀请码长度不正确");
+        if (problem) *problem = QCoreApplication::translate("Network", "邀请码长度不正确");
         return false;
     }
     for (const QChar ch : symbols) {
         if (!alphabet().contains(ch)) {
-            if (problem) *problem = tr("邀请码包含无效字符");
+            if (problem) *problem = QCoreApplication::translate("Network", "邀请码包含无效字符");
             return false;
         }
     }
     if (littleEndianMod7(symbols) != 0) {
-        if (problem) *problem = tr("邀请码校验未通过");
+        if (problem) *problem = QCoreApplication::translate("Network", "邀请码校验未通过");
         return false;
     }
     return true;

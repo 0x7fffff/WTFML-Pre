@@ -131,7 +131,7 @@ void AgentAttachmentStrip::rebuild() {
         remove->move(kTile + 4 - 18, 0);
         remove->setIcon(VersionIcons::line(QStringLiteral("close"), 12, tokens.secondary, 1.8));
         remove->setIconSize(QSize(12, 12));
-        remove->setToolTip(QCoreApplication::translate("AgentAttachmentStrip", "移除这个附件"));
+        remove->setToolTip(QCoreApplication::translate("AgentAttachmentStrip", "移除此附件"));
         remove->setAccessibleName(remove->toolTip());
         Theme::markButton(remove, Theme::ButtonKind::Ghost);
         const int index = i;

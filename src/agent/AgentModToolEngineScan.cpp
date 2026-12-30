@@ -330,7 +330,7 @@ bool AgentModToolEngine::loadWorkspaceModEntries(const QString &workspaceId,
     if (!workspaces.load(workspaceId, &workspace, &problem)) {
         return fail(withHint(errorResult(
             Agent::ErrorKind::ToolError,
-            problem.isEmpty() ? QCoreApplication::translate("AgentModToolEngine", "没有这个工作区。")
+            problem.isEmpty() ? QCoreApplication::translate("AgentModToolEngine", "找不到该工作区。")
                               : problem,
             QStringLiteral("not_found"))));
     }
@@ -439,8 +439,8 @@ AgentToolResult AgentModToolEngine::handleDependencyGraph(const Agent::ToolCall 
         return errorResult(Agent::ErrorKind::ToolError,
                            QCoreApplication::translate(
                                "AgentModToolEngine",
-                               "这张图已经过期（模组清单变了，现在的 graphRef 是 %1）。"
-                               "请重新用返回的图。")
+                               "该依赖图已过期（模组清单已变化，当前 graphRef 为 %1）。"
+                               "请使用新返回的依赖图。")
                                .arg(AgentModGraph::refFor(graph.hash)),
                            QStringLiteral("invalid_arguments"));
     }
@@ -870,7 +870,7 @@ AgentModToolEngine::LocalScan AgentModToolEngine::scanMods(const QString &modsDi
         const QFileInfo info(mod.path);
         file.bytes = info.size();
         if (mod.path.isEmpty() || !info.isFile()) {
-            file.readProblem = QCoreApplication::translate("AgentModToolEngine", "文件不存在或读不动");
+            file.readProblem = QCoreApplication::translate("AgentModToolEngine", "文件不存在或无法读取");
             scan.files.append(file);
             continue;
         }
@@ -892,7 +892,7 @@ AgentModToolEngine::LocalScan AgentModToolEngine::scanMods(const QString &modsDi
             } else {
                 file.sha1 = sha1OfFile(mod.path);
                 if (file.sha1.isEmpty()) {
-                    file.readProblem = QCoreApplication::translate("AgentModToolEngine", "算不出 SHA-1（文件读不动）");
+                    file.readProblem = QCoreApplication::translate("AgentModToolEngine", "无法计算 SHA-1（文件无法读取）");
                 } else {
                     ++scan.hashed;
                 }
@@ -1150,7 +1150,7 @@ void AgentModToolEngine::finishVerify(Run run, const LocalScan &scan,
             ++corrupt;
         } else if (file.declaration.declarations.isEmpty()) {
             status = QStringLiteral("unknown");
-            detail = QCoreApplication::translate("AgentModToolEngine", "JAR 里没有可识别的模组声明");
+            detail = QCoreApplication::translate("AgentModToolEngine", "JAR 中没有可识别的模组声明");
             ++unknown;
         }
         files.append(QJsonObject{{QStringLiteral("fileName"), file.fileName},

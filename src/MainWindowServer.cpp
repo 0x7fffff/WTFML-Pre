@@ -792,7 +792,7 @@ int MainWindow::serverJavaMajor(const QString &gameVersion) {
         // GlobalJavaSettings::javaMajorForGameVersion）。表里查不到才返回 0。
         const int fallback = GlobalJavaSettings::javaMajorForGameVersion(gameVersion);
         if (fallback > 0) {
-            appendLog(tr("读不到 Minecraft %1 的版本信息，按官方对照表使用 Java %2。")
+            appendLog(tr("无法读取 Minecraft %1 的版本信息，已按官方对照表使用 Java %2。")
                           .arg(gameVersion)
                           .arg(fallback));
         }

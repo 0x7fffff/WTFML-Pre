@@ -385,7 +385,7 @@ void runAgentWorkflowTests() {
                          QJsonObject{{QStringLiteral("$from"),
                                       QStringLiteral("step:0.result.data.workspaceId")}}}}));
         check(direct.status == AgentToolResult::Status::Error &&
-                  direct.summary.contains(QStringLiteral("占位符只在计划步骤里由启动器解析")) &&
+                  direct.summary.contains(QStringLiteral("占位符仅在计划步骤中由启动器解析")) &&
                   direct.data.value(QStringLiteral("errorCode")).toString() ==
                       QStringLiteral("missing_required_context") &&
                   writeStub.calls == 0,
@@ -715,7 +715,7 @@ void runAgentWorkflowTests() {
         };
         AgentToolResult verifyFailed;
         verifyFailed.status = AgentToolResult::Status::Error;
-        verifyFailed.summary = QStringLiteral("事务验证没有达到目标");
+        verifyFailed.summary = QStringLiteral("事务验证未达到目标");
         verifyFailed.error.kind = Agent::ErrorKind::ToolError;
         verifyFailed.error.message = verifyFailed.summary;
         verifyFailed.data = QJsonObject{
@@ -1457,7 +1457,7 @@ void runAgentWorkflowTests() {
 
         AgentToolResult cancelled;
         cancelled.status = AgentToolResult::Status::Cancelled;
-        cancelled.summary = QStringLiteral("用户拒绝了这次操作");
+        cancelled.summary = QStringLiteral("用户拒绝了本次操作");
         wf.recordResult(callFor(QStringLiteral("repair.begin"), beginArgs), cancelled);
         check(wf.nextStepIndex() == 0 && wf.stage() == AgentWorkflowStage::Execute &&
                   wf.haltedSteps() == 1 && !wf.haltedReason().isEmpty() &&
@@ -1466,7 +1466,7 @@ void runAgentWorkflowTests() {
 
         AgentToolResult conflict;
         conflict.status = AgentToolResult::Status::Error;
-        conflict.summary = QStringLiteral("这个实例已有活动事务");
+        conflict.summary = QStringLiteral("该实例已有活动事务");
         conflict.data =
             QJsonObject{{QStringLiteral("errorCode"), QStringLiteral("transaction_conflict")}};
         wf.recordResult(callFor(QStringLiteral("repair.begin"), beginArgs), conflict);

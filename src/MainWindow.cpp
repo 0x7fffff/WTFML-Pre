@@ -2,7 +2,10 @@
 #include "controllers/AgentController.hpp"
 #include "controllers/MultiplayerController.hpp"
 #include "controllers/AgentLauncherHostImpl.hpp"
+#include "controllers/AgentGameHostImpl.hpp"
+#include "controllers/GameAskController.hpp"
 #include "controllers/AgentPlayHostImpl.hpp"
+#include "agent/GameBridge.hpp"
 #include "controllers/PlayAfterInstall.hpp"
 #include "AgentPage.hpp"
 #include "agent/AgentInstanceLock.hpp"
@@ -32,6 +35,9 @@
 #include "controllers/ResourceInstallController.hpp"
 #include "manage/UpdatePolicy.hpp"
 #include "launcher/LaunchScriptExport.hpp"
+#include "launcher/BridgeModFetcher.hpp"
+#include "agent/AgentSettings.hpp"
+#include "net/HttpClient.hpp"
 #include "util/SecretRedactor.hpp"
 #include "util/LaunchScriptCredentials.hpp"
 #include "manage/BackupFiles.hpp"
@@ -333,6 +339,10 @@ MainWindow::MainWindow(QWidget *parent)
     // 没有页面时控制器不建 —— 但产品里 MainWindowUI 总是会建第五页。
     if (m_ui->getAgentPage() != nullptr) {
         m_agentController = new AgentController(m_ui->getAgentPage(), m_ui->overlay(), this);
+        // 游戏内提问的模组按需下载（步 148）：设置页把开关由关改开并保存时当场取一次清单；
+        // 启动后那一次在构造末尾（见 `refreshBridgeModManifest()` 的调用点）。
+        connect(m_agentController, &AgentController::bridgeModRequested, this,
+                &MainWindow::refreshBridgeModManifest);
         // Stage 2：启动器工具（诊断/设置/模组/备份/升级检查）走这一层；智能体核心只认
         // `AgentLauncherHost` 那张纯虚表，不认识 VersionManager / MainWindow。
         m_agentLauncherHost = std::make_unique<AgentLauncherHostImpl>(this);
@@ -1255,6 +1265,9 @@ MainWindow::MainWindow(QWidget *parent)
     // 主页那一行到这一步才决定：盘上关着就什么都不发；开着先显示缓存 / 池 / 兜底，
     // 网络回来再替换（不阻塞首帧）。
     m_dailyQuote->refresh();
+    // 游戏内提问（#204，步 148）：开关开着就在后台取一次模组清单（取不到用盘上那份，不提示）。
+    // 放在这里：设置已经读进内存（`applySettingsToUi()` 在上面），窗口也还没忙起来。
+    refreshBridgeModManifest();
     // 上次用的是个**离线账号**：把名字接回 AuthManager。**必须在下面 updateBottomBar()
     // 之前** —— AuthManager 构造函数只读活动槽，而离线账号在盘上**没有凭据**，它读出来的
     // 是占位的 "Player"：不接回来的话底栏和 --username 里是个假名字。
@@ -1274,7 +1287,7 @@ MainWindow::MainWindow(QWidget *parent)
     applyCurrentFolderToPaths();
     // #471 / #519：启动时保守回收当前游戏目录里「确定没人要」的缓存 —— 已结束事务留下的
     // 智能体工作区副本（默认留 7 天）、过期的 UUID 暂存，以及（设置开着时）程序自己做的
-    // 旧备份。后台跑，只写日志，不弹窗。升级回滚材料不在这一档：那是原地升级的回滚依据，
+    // 旧备份。后台跑，只写日志，不弹窗。升级回滚数据不在这一档：那是原地升级的回滚依据，
     // 只由用户在设置里点名删。
     //
     // 放在这一句之后：`applyCurrentFolderToPaths()` 刚把上次没关的游戏进程接回来
@@ -1364,6 +1377,14 @@ MainWindow::MainWindow(QWidget *parent)
     // 还是「启动实例」要看"那一份实例还在不在已安装列表里"，列表空着的时候问它只会得到
     // "不在"，卡片就会显示成降级的那一档（明明能玩）。
     m_launchHistory->load();
+    // 启动器关着的时候结束的那几局：账上还写着「游玩中」，可游戏早没了 —— 收成 `Unknown`
+    // （结束了，只是当时启动器没开着，没看到结局也不编）。位置有两处讲究：
+    // · 排在 `load()` **之后**（改的是刚读回来的那一份）；
+    // · 名单取**会话账**而不是 `runningGames()` —— `applyCurrentFolderToPaths()` 已经跑过
+    //   `adoptRecordedSessions()`，账上只剩还活着的那些，别的游戏目录起的也在里面；只看会话表
+    //   会把别人那些还活着的误判成"已经结束"。
+    // 只在启动时做这一次：切游戏文件夹时账上的记录还留着，下一趟启动照旧收得到。
+    m_launchHistory->closeStaleRunning(m_launcherManager->recordedStartTimes());
     // 主页问候：先拿旧的「上次打开日期」和这一刻有没有实例定好，再把今天写回去
     // （下面 updateBottomBar() 里第一次算出来的就是这次该说的那句）。
     m_greetingLastOpened = m_settings->lastOpenedDate();
@@ -1504,6 +1525,29 @@ void MainWindow::showStartNotice(const QString &text) {
         m_startNotice->setObjectName(QStringLiteral("startNoticeToast"));
     }
     m_startNotice->ping(text);
+}
+
+void MainWindow::refreshBridgeModManifest() {
+    // 游戏内提问（#204，步 148）：模组不再编进程序，按需从 GitHub Release 下。清单的用处只有
+    // 启动那一刻（见 LaunchController），平时取一次是为了让"开关关着→打开→下次启动"之间不用
+    // 现等；取不到就用盘上那份，这里一句话都不给用户。
+    if (!AgentSettings::gameAskEnabled()) return;
+    if (m_bridgeFetch == nullptr) {
+        auto *downloads = m_versionManager != nullptr ? m_versionManager->downloads() : nullptr;
+        if (downloads == nullptr || downloads->networkAccess() == nullptr) return;
+        m_bridgeFetch = new BridgeMod::Fetcher(downloads->networkAccess(), this);
+    }
+    // 后台取，不赶时间：跟启动器别的元数据请求同一个超时。
+    m_bridgeFetch->fetchManifest(
+        HttpClient::kDefaultTimeoutMs,
+        [](const BridgeMod::Manifest &manifest, const QString &problem) {
+            if (!problem.isEmpty()) {
+                qInfo() << "Bridge mod manifest refresh failed:" << problem;
+                return;
+            }
+            qInfo() << "Bridge mod manifest ready: version" << manifest.version << "entries"
+                    << manifest.files.size();
+        });
 }
 
 // ---------- 实例树 / 已安装版本 / «启动» 那一行 ----------

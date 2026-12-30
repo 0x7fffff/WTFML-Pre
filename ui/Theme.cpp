@@ -1722,6 +1722,15 @@ QString textRolePropertyName() { return QString::fromLatin1(kTextRoleProperty); 
 QString pageTitleTextRoleValue() { return QString::fromLatin1(kTextRolePageTitle); }
 QString sectionTitleTextRoleValue() { return QString::fromLatin1(kTextRoleSectionTitle); }
 QString secondaryTextRoleValue() { return QString::fromLatin1(kTextRoleSecondary); }
+void setTextRole(QWidget *label, const QString &role) {
+    if (label->property(kTextRoleProperty).toString() == role) return;
+    label->setProperty(kTextRoleProperty, role.isEmpty() ? QVariant() : QVariant(role));
+    if (!label->testAttribute(Qt::WA_WState_Polished)) return;  // 还没上过样式，第一次上时自然按新角色算
+    const QFont font = label->font();
+    label->style()->unpolish(label);
+    label->style()->polish(label);
+    if (label->font() != font) label->setFont(font);  // 重算会冲掉控件自己的字体，见 repolishWidgets()
+}
 QString displayPropertyName() { return QStringLiteral("wtfmlDisplay"); }
 
 QString refreshActionPropertyName() { return QStringLiteral("wtfmlRefreshAction"); }

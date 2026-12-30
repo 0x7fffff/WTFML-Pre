@@ -31,10 +31,13 @@
 #include "agent/AgentModToolEngine.hpp"
 #include "agent/AgentPlayHost.hpp"
 #include "agent/AgentPlayToolEngine.hpp"
+#include "agent/AgentGameHost.hpp"
+#include "agent/AgentGameToolEngine.hpp"
 #include "agent/AgentRepairToolEngine.hpp"
 #include "agent/AgentSkillToolEngine.hpp"
 #include "agent/AgentOperationReportTools.hpp"
 #include "agent/AgentToolDetailText.hpp"
+#include "agent/AgentWebPictures.hpp"
 #include "agent/McpTypes.hpp"
 
 #include "AgentMcpPage.hpp"
@@ -175,15 +178,23 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
     }
     m_mcpTools = new AgentMcpToolEngine(
         m_mcpManager, [this](QString *problem) { return toolContext(problem); }, this);
-    // Stage 3：联网与固定诊断命令。联网工具强制直连 + pinned-IP；诊断命令默认关闭。
+    // 联网与固定诊断命令。联网默认可用，搜索服务按设置选；诊断命令默认关闭。
     m_webTransport = new QtAgentWebTransport(this);
     m_webTools = new AgentWebTools(
         m_webTransport, [this](QString *problem) { return toolContext(problem); }, this);
+    m_webTools->setHistoryProvider([this] { return m_session.messages; });
+    // 游戏内卡片的教程图片（#204）：挑图、下载、解码。另起一条传输 —— 取消一轮提问会对
+    // 联网工具那条调 `abortAll()`，共用会把正在下的图一起掐掉。
+    m_pictureTransport = new QtAgentWebTransport(this);
+    m_pictures = new AgentWebPictures(m_pictureTransport, this);
+    m_webTools->setPictures(m_pictures);
     m_commandTools = new AgentCommandTools(
         [this](QString *problem) { return toolContext(problem); }, this);
     // 「启动游戏」（HUD 的 play 技能）：7 个工具只认宿主那张表，宿主由主窗口事后接上
     // （`setPlayHost()`）。不接上时工具调用一律回「宿主未接入」，不会偷偷降级。
     m_playTools = new AgentPlayToolEngine(nullptr);
+    // 游戏内提问（#204）：3 个只读查询，宿主由主窗口事后接上（`setGameHost()`）。
+    m_gameTools = new AgentGameToolEngine(nullptr);
     m_permissionMode = AgentSettings::permissionMode();
     m_compositeEngine = new AgentCompositeToolEngine;
     m_compositeEngine->addEngine(m_toolEngine);
@@ -198,6 +209,7 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
     m_compositeEngine->addEngine(m_webTools);
     m_compositeEngine->addEngine(m_commandTools);
     m_compositeEngine->addEngine(m_playTools);
+    m_compositeEngine->addEngine(m_gameTools);
     // #498：「正在写回实例文件」由引擎现答 —— 停在审批卡上、回滚时任务中心照样能取消。
     m_taskLedger->setCommittingProvider([this] {
         return m_compositeEngine != nullptr && m_compositeEngine->committing();
@@ -294,6 +306,10 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
         // 「忙」只认循环自己的定义（含工具执行、等确认），别在这里另写一份：
         // 否则每次调工具都会发一次「不忙」，HUD 小方收起、完整页「发送」亮起。
         setPageStreaming(m_loop->busy());
+        if (!m_webCallId.isEmpty() &&
+            (state == AgentLoop::State::AwaitingApproval || state == AgentLoop::State::ExecutingTool)) {
+            refreshWebCard(m_webCallId, QStringLiteral("web.search"));
+        }
         if (state == AgentLoop::State::Preparing || state == AgentLoop::State::Compacting ||
             state == AgentLoop::State::Requesting) {
             refreshApiState();
@@ -385,6 +401,8 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
     connect(m_loop, &AgentLoop::messageAdded, this, [this](const Agent::Message &message) {
         if (message.role == Agent::Role::Tool) {
             m_session.messages.append(message);
+            if (m_webCallId == message.toolCallId) m_webCallId.clear();
+            refreshWebCard(message.toolCallId, message.toolName);  // 停止、中断时只有这一处
             scheduleSave();
             return;
         }
@@ -404,6 +422,10 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
         m_session.meta.toolCalls += 1;
         scheduleSave();
         if (m_page == nullptr) return;
+        if (refreshWebCard(call.id, call.name)) {
+            m_webCallId = call.id;
+            return;
+        }
         AgentView::ToolCard card;
         card.id = call.id;
         card.afterMessageId = anchorForToolCall(m_session.messages, call.id);
@@ -421,7 +443,7 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
     });
     connect(m_loop, &AgentLoop::toolCallFinished, this,
             [this](const Agent::ToolCall &call, const AgentToolResult &result) {
-                if (m_page == nullptr) return;
+                if (m_page == nullptr || refreshWebCard(call.id, call.name)) return;
                 AgentView::ToolCard card;
                 card.id = call.id;
                 card.afterMessageId = anchorForToolCall(m_session.messages, call.id);
@@ -468,8 +490,8 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
                         {QStringLiteral("text"),
                          QCoreApplication::translate(
                              "AgentController",
-                             "这个文件夹当前只有读权限：点「允许」后 Windows 会弹一次管理员确认，"
-                             "授权后一直有效。")}};
+                             "该文件夹当前仅有读取权限。选择「允许」后，Windows 会显示一次管理员确认，"
+                             "授权长期有效。")}};
                     m_session.pendingApproval.insert(QStringLiteral("elevation"), elevation);
                 }
                 flushSave(true);
@@ -486,11 +508,21 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
 
     loadInitialSession();
     syncAutoSafeForPermissionMode();
-    refreshChipBar();
+    refreshComposerChips();
     refreshApiState();
 }
 
 AgentController::~AgentController() { shutdown(); }
+
+void AgentController::loadWebPicture(const QString &id,
+                                     std::function<void(const QImage &image, const QString &site)> done) {
+    // 已经 shutdown（挑图器删掉了）：照样回一次空图，调用方不用另外判。
+    if (m_pictures == nullptr) {
+        if (done) done(QImage(), QString());
+        return;
+    }
+    m_pictures->load(id, std::move(done));
+}
 
 
 void AgentController::wirePage() {
@@ -641,13 +673,6 @@ void AgentController::wirePage() {
                                  result.summary.left(300), encrypted)));
                 if (tool == QStringLiteral("repair.begin") &&
                     result.status == AgentToolResult::Status::Ok && m_autoSafe.enabled()) {
-                    if (m_page != nullptr) {
-                        m_page->showNotice(
-                            QCoreApplication::translate(
-                                "AgentController",
-                                "Auto-safe 已绑定事务 %1：隔离副本内的修改与测试启动不再逐步确认。")
-                                .arg(result.data.value(QStringLiteral("transactionId")).toString()));
-                    }
                     refreshExecutionUi();
                 }
                 if (tool == QStringLiteral("repair.finish")) {
@@ -657,14 +682,6 @@ void AgentController::wirePage() {
                         result.data.value(QStringLiteral("autoSafeAudit")).toObject();
                     if (m_autoSafe.enabled() || !audit.isEmpty()) {
                         m_autoSafe.bindTransaction(QString(), QString());
-                        if (m_page != nullptr && audit.contains(QStringLiteral("path"))) {
-                            m_page->showNotice(
-                                QCoreApplication::translate(
-                                    "AgentController",
-                                    "事务已结束，Auto-safe 保持开启；审计已写入 %1（启动 %2 次）。")
-                                    .arg(audit.value(QStringLiteral("path")).toString())
-                                    .arg(audit.value(QStringLiteral("launches")).toInt()));
-                        }
                         refreshExecutionUi();
                     }
                 }
@@ -702,6 +719,7 @@ void AgentController::shutdown() {
         if (m_testLaunchTools != nullptr) m_testLaunchTools->cancelPending();
         if (m_repairTools != nullptr) m_repairTools->cancelPending();
         if (m_modTools != nullptr) m_modTools->cancelPending();
+        if (m_gameTools != nullptr) m_gameTools->cancelPending();
         if (m_loop != nullptr) m_loop->setToolEngine(nullptr);
         delete m_execution;
         m_execution = nullptr;
@@ -725,10 +743,17 @@ void AgentController::shutdown() {
         m_mcpTools = nullptr;
         delete m_webTools;
         m_webTools = nullptr;
+        // 顺序要紧：`m_webTools` 在途的取图回调还会用 `m_pictures`，所以先删它，再删挑图器与它那条传输。
+        delete m_pictures;
+        m_pictures = nullptr;
+        delete m_pictureTransport;
+        m_pictureTransport = nullptr;
         delete m_commandTools;
         m_commandTools = nullptr;
         delete m_playTools;
         m_playTools = nullptr;
+        delete m_gameTools;
+        m_gameTools = nullptr;
         delete m_toolEngine;
         m_toolEngine = nullptr;
     }
@@ -808,8 +833,8 @@ void AgentController::ensureGameRootWritable(const QString &root, std::function<
             QCoreApplication::translate("AgentController", "需要管理员权限"),
             QCoreApplication::translate(
                 "AgentController",
-                "「%1」现在写不进去，而这块盘不支持单独给文件夹授权。\n"
-                "可以把游戏目录换到本机 NTFS 盘上的文件夹，或者关掉启动器后用「以管理员身份运行」重新打开。")
+                "「%1」当前无法写入，且所在磁盘不支持为单个文件夹授权。\n"
+                "可将游戏目录改到本机 NTFS 磁盘上的文件夹，或关闭启动器后以管理员身份重新运行。")
                 .arg(shown));
         AgentSessionLog::append(m_session.meta.id, QStringLiteral("elevation"),
                                 QStringLiteral("unsupported-volume root=%1").arg(shown));
@@ -821,8 +846,8 @@ void AgentController::ensureGameRootWritable(const QString &root, std::function<
         QCoreApplication::translate("AgentController", "需要管理员权限"),
         QCoreApplication::translate(
             "AgentController",
-            "「%1」现在只有读权限：启动器建不了目录，也写不进文件。\n"
-            "点「授予」后 Windows 会弹一次管理员确认，授权写进这个文件夹的权限，之后一直有效。")
+            "「%1」当前仅有读取权限，启动器无法创建目录或写入文件。\n"
+            "选择「授予」后，Windows 会显示一次管理员确认，授权将写入该文件夹的权限设置并长期有效。")
             .arg(shown),
         QStringList{QCoreApplication::translate("AgentController", "授予"),
                     QCoreApplication::translate("AgentController", "取消")},

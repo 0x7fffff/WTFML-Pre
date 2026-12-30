@@ -351,7 +351,7 @@ WriteResult writeFilesBackupFromDisk(const Manifest &manifest, const QString &so
 bool readFilesPayload(const QString &backupDir, QList<FilePayload> *files, QString *problemOut);
 
 /// 当前游戏文件夹里的 Files 备份（@p instanceId 为空 = 全部），按时间从新到旧。
-/// 暂存中的、清单读不动的目录不列。
+/// 暂存中的、无法读取清单的目录不列。
 struct FilesBackup {
     QString path;
     Manifest manifest;

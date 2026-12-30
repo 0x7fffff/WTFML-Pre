@@ -32,7 +32,7 @@ bool copyTree(const QString &from, const QString &to, int *filesLeft, qint64 *by
     QDir source(from);
     if (!source.exists()) return true;
     if (!QDir().mkpath(to)) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentModToolEngine", "建不出快照目录。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentModToolEngine", "无法创建快照目录。");
         return false;
     }
     const QFileInfoList entries =
@@ -48,14 +48,14 @@ bool copyTree(const QString &from, const QString &to, int *filesLeft, qint64 *by
         }
         if (*filesLeft <= 0 || entry.size() > *bytesLeft) {
             if (problem != nullptr) {
-                *problem = QCoreApplication::translate("AgentModToolEngine", "config/ 超过快照上限（5000 个文件 / 200 MB）。");  // i18n-ignore
+                *problem = QCoreApplication::translate("AgentModToolEngine", "config/ 超过快照上限（5000 个文件 / 200 MB）。");
             }
             return false;
         }
         --(*filesLeft);
         *bytesLeft -= entry.size();
         if (!QFile::copy(entry.absoluteFilePath(), target)) {
-            if (problem != nullptr) *problem = QCoreApplication::translate("AgentModToolEngine", "复制 config/ 失败。");  // i18n-ignore
+            if (problem != nullptr) *problem = QCoreApplication::translate("AgentModToolEngine", "复制 config/ 失败。");
             return false;
         }
     }
@@ -73,7 +73,7 @@ AgentToolResult AgentModToolEngine::startBisect(const Pending &pending) {
     }
     if (m_launchHost == nullptr) {
         return errorResult(Agent::ErrorKind::ToolError,
-                           QCoreApplication::translate("AgentModToolEngine", "测试启动宿主未接入。"),  // i18n-ignore
+                           QCoreApplication::translate("AgentModToolEngine", "测试启动宿主未接入。"),
                            QStringLiteral("missing_required_context"));
     }
     m_active = true;
@@ -149,14 +149,14 @@ AgentToolResult AgentModToolEngine::startBisect(const Pending &pending) {
         const Run run = m_run;
         post([this, run] {
             finishWithError(run, Agent::ErrorKind::ToolError,
-                            QCoreApplication::translate("AgentModToolEngine", "复制 options.txt 快照失败，未开始二分。"));  // i18n-ignore
+                            QCoreApplication::translate("AgentModToolEngine", "复制 options.txt 快照失败，未开始二分。"));
         });
         return pendingResult(QCoreApplication::translate("AgentModToolEngine", "正在准备二分…"));
     }
     if (!snapshotOk) {
         const Run run = m_run;
         const QString err = snapshotProblem.isEmpty()
-                                ? QCoreApplication::translate("AgentModToolEngine", "准备快照目录失败，未开始二分。")  // i18n-ignore
+                                ? QCoreApplication::translate("AgentModToolEngine", "准备快照目录失败，未开始二分。")
                                 : snapshotProblem;
         post([this, run, err] {
             finishWithError(run, Agent::ErrorKind::ToolError, err);
@@ -201,17 +201,17 @@ bool AgentModToolEngine::applyBisectEnabledSet(const QStringList &enabledFiles) 
         if (file.fileName() == target) continue;
         const QString targetPath = m_bisectState.modsDir + QLatin1Char('/') + target;
         if (QFileInfo::exists(targetPath)) {
-            m_bisectState.problem = QCoreApplication::translate("AgentModToolEngine", "工作区里有重名文件：%1").arg(target);  // i18n-ignore
+            m_bisectState.problem = QCoreApplication::translate("AgentModToolEngine", "工作区里有重名文件：%1").arg(target);
             return false;
         }
         if (!QFile::rename(file.absoluteFilePath(), targetPath)) {
-            m_bisectState.problem = QCoreApplication::translate("AgentModToolEngine", "改不了模组文件名：%1").arg(base);  // i18n-ignore
+            m_bisectState.problem = QCoreApplication::translate("AgentModToolEngine", "无法重命名模组文件：%1").arg(base);
             return false;
         }
     }
     for (const QString &base : desired) {
         if (!seen.contains(base)) {
-            m_bisectState.problem = QCoreApplication::translate("AgentModToolEngine", "工作区里找不到模组：%1").arg(base);  // i18n-ignore
+            m_bisectState.problem = QCoreApplication::translate("AgentModToolEngine", "工作区里找不到模组：%1").arg(base);
             return false;
         }
     }
@@ -232,7 +232,7 @@ bool AgentModToolEngine::resetBisectWorkspace() {
     if (m_bisectState.optionsExisted &&
         !QFile::copy(m_bisectState.stagingDir + QStringLiteral("/options.txt"),
                      m_bisectState.optionsPath)) {
-        m_bisectState.problem = QCoreApplication::translate("AgentModToolEngine", "恢复 options.txt 失败。");  // i18n-ignore
+        m_bisectState.problem = QCoreApplication::translate("AgentModToolEngine", "恢复 options.txt 失败。");
         return false;
     }
     clearBisectLogs();
@@ -299,7 +299,7 @@ void AgentModToolEngine::onBisectLaunchDone(const AgentTestLaunchSummary &summar
     if (!problem.isEmpty() || summary.runs.isEmpty()) {
         outcome.completed = false;
         detail = problem.isEmpty()
-                     ? QCoreApplication::translate("AgentModToolEngine", "测试启动没有开始")  // i18n-ignore
+                     ? QCoreApplication::translate("AgentModToolEngine", "测试启动未能开始")
                      : problem;
     } else {
         const AgentTestLaunchRunResult &run = summary.runs.constFirst();
@@ -308,7 +308,7 @@ void AgentModToolEngine::onBisectLaunchDone(const AgentTestLaunchSummary &summar
         detail = run.detail;
         if (!outcome.completed) {
             detail = run.detail.isEmpty()
-                         ? QCoreApplication::translate("AgentModToolEngine", "进程没有起来")  // i18n-ignore
+                         ? QCoreApplication::translate("AgentModToolEngine", "进程没有起来")
                          : run.detail;
         }
     }
@@ -371,7 +371,7 @@ void AgentModToolEngine::finishBisect() {
                      {QStringLiteral("repeatPerCandidate"), m_run.pending.repeatPerCandidate},
                      {QStringLiteral("timeoutSeconds"), m_run.pending.timeoutSeconds}}}};
     const QString summary =
-        QCoreApplication::translate("AgentModToolEngine", "二分结果：%1（%2 次启动）")  // i18n-ignore
+        QCoreApplication::translate("AgentModToolEngine", "二分结果：%1（%2 次启动）")
             .arg(result.result)
             .arg(result.launches);
     m_bisect.reset();

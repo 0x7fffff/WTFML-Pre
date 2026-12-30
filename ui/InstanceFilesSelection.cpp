@@ -396,7 +396,7 @@ void InstanceFilesPage::buildActionPanel() {
                 });
             }
             menu.addSeparator();
-            auto *inspect = menu.addAction(menuIcon(7), tr("依赖与冲突"));
+            auto *inspect = menu.addAction(menuIcon(7), tr("前置与冲突"));
             inspect->setObjectName(QStringLiteral("modInspectDependencies"));
             inspect->setEnabled(!paths.isEmpty());
             connect(inspect, &QAction::triggered, this, [this, paths] { emit inspectDependenciesRequested(paths); });

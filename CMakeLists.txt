@@ -184,6 +184,9 @@ set(HEADER_FILES
     src/controllers/InstancePagesController.hpp
     src/controllers/ServerListController.hpp
     src/launcher/LauncherManager.hpp
+    # 游戏内提问（#204）的客户端模组：清单解析、Maven 目录里的 jar、拼启动参数。
+    src/launcher/BridgeMod.hpp
+    src/launcher/BridgeModFetcher.hpp
     src/launcher/LibraryRules.hpp
     # 「导出启动脚本」那份 .bat 的正文（纯值进、文本出，验证工程逐条钉住）。
     src/launcher/LaunchScriptExport.hpp
@@ -220,6 +223,13 @@ set(HEADER_FILES
     src/agent/AgentLaunchHost.hpp
     src/agent/AgentPlayHost.hpp
     src/agent/AgentPlayToolEngine.hpp
+    # 游戏内提问（#204）：通信服务、答案切分、现场行与三个只读工具的宿主接口。
+    src/agent/GameBridge.hpp
+    src/agent/AgentAnswerSteps.hpp
+    src/agent/GameAskDeck.hpp
+    src/agent/AgentGameAsk.hpp
+    src/agent/AgentGameHost.hpp
+    src/agent/AgentGameToolEngine.hpp
     src/agent/AgentTestLaunch.hpp
     src/agent/AgentTestLaunchToolEngine.hpp
     src/agent/AgentRepairHost.hpp
@@ -271,8 +281,11 @@ set(HEADER_FILES
     src/agent/AgentModToolEngine.hpp
     src/agent/AgentModToolEngineInternals.hpp
     src/agent/AgentWebPolicy.hpp
+    src/agent/AgentWebSearch.hpp
     src/agent/AgentWebTransport.hpp
     src/agent/QtAgentWebTransport.hpp
+    src/agent/AgentWebGet.hpp
+    src/agent/AgentWebPictures.hpp
     src/agent/AgentWebTools.hpp
     src/agent/AgentCommandTools.hpp
     src/controllers/AgentController.hpp
@@ -302,6 +315,8 @@ set(HEADER_FILES
     ui/AgentApprovalCard.hpp
     ui/AgentMcpPage.hpp
     src/net/HttpClient.hpp
+    src/net/LauncherProxyFactory.hpp
+    src/net/LocalHost.hpp
     src/network/NetworkTypes.hpp
     src/network/NetworkBackend.hpp
     src/network/NetworkSecurityPolicy.hpp
@@ -323,6 +338,7 @@ set(HEADER_FILES
     src/manage/FolderManager.hpp
     src/manage/InstanceFiles.hpp
     src/manage/InstanceIconLookup.hpp
+    src/manage/ItemIcons.hpp
     src/manage/ModpackImport.hpp
     src/manage/ModpackExport.hpp
     src/manage/InstanceExport.hpp
@@ -617,6 +633,8 @@ set(SOURCE_FILES
     src/controllers/InstancePagesController.cpp
     src/controllers/ServerListController.cpp
     src/launcher/LauncherManager.cpp
+    src/launcher/BridgeMod.cpp
+    src/launcher/BridgeModFetcher.cpp
     src/launcher/AsciiPathAlias.cpp
     src/launcher/LaunchWrapper.cpp
     src/launcher/ProcessPathLimit.cpp
@@ -650,6 +668,12 @@ set(SOURCE_FILES
     src/agent/AgentTestLaunch.cpp
     src/agent/AgentTestLaunchToolEngine.cpp
     src/agent/AgentPlayToolEngine.cpp
+    # 游戏内提问（#204）：通信服务、答案切分、现场行与三个 `game.*` 工具。
+    src/agent/GameBridge.cpp
+    src/agent/AgentAnswerSteps.cpp
+    src/agent/GameAskDeck.cpp
+    src/agent/AgentGameAsk.cpp
+    src/agent/AgentGameToolEngine.cpp
     src/agent/AgentRepairTransaction.cpp
     src/agent/AgentRepairToolEngine.cpp
     src/agent/AgentRepairCases.cpp
@@ -712,13 +736,17 @@ set(SOURCE_FILES
     src/agent/AgentModToolEngineBisect.cpp
     src/agent/AgentModToolEngineVersion.cpp
     src/agent/AgentWebPolicy.cpp
+    src/agent/AgentWebSearch.cpp
     src/agent/QtAgentWebTransport.cpp
+    src/agent/AgentWebGet.cpp
+    src/agent/AgentWebPictures.cpp
     src/agent/AgentWebTools.cpp
     src/agent/AgentCommandTools.cpp
     src/controllers/AgentController.cpp
     src/controllers/MultiplayerController.cpp
     # AgentController 的七份实现：接线与审批、会话、实例与崩溃、发送、技能、MCP、模型设置。
     src/controllers/AgentControllerSessions.cpp
+    src/controllers/AgentWebCard.cpp
     src/controllers/AgentControllerInstances.cpp
     src/controllers/AgentControllerSend.cpp
     src/controllers/AgentControllerAttachments.cpp
@@ -729,6 +757,10 @@ set(SOURCE_FILES
     src/controllers/AgentLauncherHostImpl.cpp
     src/controllers/AgentLauncherHostResources.cpp
     src/controllers/AgentPlayHostImpl.cpp
+    # 游戏内提问（#204）：`game.*` 工具的宿主，包着 GameBridge。
+    src/controllers/AgentGameHostImpl.cpp
+    src/controllers/GameAskController.cpp
+    src/controllers/GameWindowTracker.cpp
     src/controllers/PlayAfterInstall.cpp
     src/controllers/AgentModPlatform.cpp
     # 升级预检（`upgrade.preflight`）：只读算目标版本下的替换发行版与依赖闭包。
@@ -736,6 +768,7 @@ set(SOURCE_FILES
     src/controllers/AgentTestLaunchRunner.cpp
     src/controllers/AgentRepairRunner.cpp
     src/net/HttpClient.cpp
+    src/net/LauncherProxyFactory.cpp
     src/network/NetworkSecurityPolicy.cpp
     src/network/NetworkStatusMonitor.cpp
     src/network/EasyTierBackend.cpp
@@ -755,6 +788,7 @@ set(SOURCE_FILES
     src/manage/FolderManager.cpp
     src/manage/InstanceFiles.cpp
     src/manage/InstanceIconLookup.cpp
+    src/manage/ItemIcons.cpp
     src/manage/InstanceGroupStore.cpp
     src/manage/ModpackImport.cpp
     src/manage/ModpackInstallReport.cpp
@@ -1041,6 +1075,9 @@ qt_add_executable(WTFMinecraftLauncher
 # 英文翻译编进 exe（资源路径 `:/i18n/wtfml_en.qm`，见 ui/UiLanguage.hpp）。
 wtfml_embed_translations(WTFMinecraftLauncher)
 
+# 游戏内提问（#204）的模组 jar 不编进程序：源码与发版在公开仓库 WTFML-Bridge，
+# 启动器按需从 GitHub Release 下（见 src/launcher/BridgeMod.hpp / BridgeModFetcher.hpp）。
+
 # .rc 引用的图标和 manifest 变化时需要重编资源。
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/res/wtfml.rc PROPERTIES
     OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/app/wtfml.ico;${CMAKE_CURRENT_SOURCE_DIR}/res/wtfml.manifest")
@@ -1196,6 +1233,8 @@ endif()
 #   * windowscodecs  —— WIC 本体（IWICImagingFactory 那些）
 # 三个都是系统 DLL（Vista 起就在），**不发任何东西**：见 ImageDecode 文件头那段。
 #
+# winhttp 是 src/net/LauncherProxyFactory.cpp 要的：读系统代理设置。系统 DLL，不发任何东西。
+#
 # dwmapi 是外框那一份要的（ui/WindowChrome.cpp 里的 DwmSetWindowAttribute，把圆角明说一遍）。
 # 同样是系统 DLL（Vista 起就有）。
 #
@@ -1203,7 +1242,7 @@ endif()
 # IFileOperation / SHCreateItemFromParsingName / IID_IFileOperation 这些符号）。
 # 两个都是系统库，**不发任何东西**。
 if(WIN32)
-    target_link_libraries(WTFMinecraftLauncher PRIVATE crypt32 advapi32 ole32 shlwapi windowscodecs dwmapi shell32 uuid)
+    target_link_libraries(WTFMinecraftLauncher PRIVATE crypt32 advapi32 ole32 shlwapi windowscodecs dwmapi shell32 uuid winhttp)
 endif()
 
 if(WTFML_BUILD_TESTS)

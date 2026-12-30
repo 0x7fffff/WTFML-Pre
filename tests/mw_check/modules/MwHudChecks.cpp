@@ -12,6 +12,7 @@
 #include "ActivityPopover.hpp"
 #include "AgentPage.hpp"
 #include "HudConversation.hpp"
+#include "HudScale.hpp"
 #include "HudWindow.hpp"
 #include "InlineMessage.hpp"
 #include "MicrosoftLoginPrompt.hpp"
@@ -38,6 +39,8 @@
 #include <QPointer>
 #include <QScreen>
 #include <QSystemTrayIcon>
+
+void runGameAskChecks(MainWindow &window);  // GameAskChecks.cpp
 
 namespace {
 
@@ -184,6 +187,8 @@ int MwHudChecks(QApplication &app) {
     if (!startupNetwork.start()) return 2;
     installFakeNetworkSettings(startupNetwork);
     QSettings().setValue(QStringLiteral("Launcher/DailyQuote"), false);
+    // 离屏平台的屏幕只有 800×800：按 2560×1440 算大小，HUD 才是原尺寸。
+    HudScale::setScreensForTest({{QRect(0, 0, 2560, 1440), QGuiApplication::primaryScreen()->availableGeometry()}});
     MainWindow window;
     HudWindow *hud = window.hudWindow();
     OverlayHost *overlay = window.ui()->overlay();
@@ -615,7 +620,7 @@ int MwHudChecks(QApplication &app) {
                   agent->page() != nullptr && agent->page()->currentSessionId() == createdFromEmpty,
               "E6-4 无会话时 HUD 新建会话，且即为智能体页当前会话", createdFromEmpty);
 
-        // (5) 当前会话不可用（已归档）时：另建空会话并切过去，HUD 出一行「已新建对话。」。
+        // (5) 当前会话不可用（已归档）时：另建空会话并切过去，HUD 出一行「已新建会话。」。
         {
             const QString metaPath = agent->sessionStore()->sessionsDir() + QLatin1Char('/') +
                                      createdFromEmpty + QStringLiteral(".meta.json");
@@ -635,8 +640,8 @@ int MwHudChecks(QApplication &app) {
             check(loopIs(AgentLoop::State::Completed), "E6-5 不可用会话回退后请求跑完");
             check(!agent->currentSessionId().isEmpty() && agent->currentSessionId() != createdFromEmpty &&
                       !conv->endLine()->isHidden() &&
-                      conv->endLine()->text() == QCoreApplication::translate("AgentController", "已新建对话。"),
-                  "E6-5 不可用会话自动新建并切换，HUD 提示「已新建对话。」",
+                      conv->endLine()->text() == QCoreApplication::translate("AgentController", "已新建会话。"),
+                  "E6-5 不可用会话自动新建并切换，HUD 提示「已新建会话。」",
                   agent->currentSessionId() + QLatin1Char('|') + conv->endLine()->text());
         }
 
@@ -1234,6 +1239,8 @@ int MwHudChecks(QApplication &app) {
 
         launch->setStartingForTest(false);
     }
+
+    runGameAskChecks(window);
 
     window.expandToFull();
     settle();

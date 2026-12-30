@@ -2146,6 +2146,26 @@ void testServerLink() {    section("N18. 服务端端口联动");
     check(!problem.isEmpty(), "N18 带原因");
 }
 
+void testUdpSocketsIgnoreApplicationProxy() {
+    section("N41. 进程级 HTTP 代理下的 UDP 套接字");
+    // 设置 → 下载 → 代理 填手动 HTTP 代理时，QUdpSocket 建不出套接字：取 UDP 端口、局域网监听与广播
+    // 都得直连。用例放在最后跑，跑完把进程级代理恢复原样。
+    const QNetworkProxy saved = QNetworkProxy::applicationProxy();
+    QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"), 7897));
+
+    QString portProblem;
+    const quint16 port = NetworkSecurityPolicy::pickUdpPort(&portProblem);
+
+    Network::LanWorldListener listener;
+    QString listenProblem;
+    const bool listening = listener.start(0, &listenProblem);
+
+    QNetworkProxy::setApplicationProxy(saved);
+
+    check(port != 0, "N41 手动 HTTP 代理下也能取到 UDP 端口", portProblem);
+    check(listening, "N41 手动 HTTP 代理下局域网监听也能起", listenProblem);
+}
+
 }  // namespace
 
 void runNetworkTests() {
@@ -2182,4 +2202,5 @@ void runNetworkTests() {
     testProbe();
     testServerLink();
     testReviewFixes();
+    testUdpSocketsIgnoreApplicationProxy();
 }

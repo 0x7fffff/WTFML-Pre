@@ -284,7 +284,7 @@ bool AgentSessionStore::writeAtomic(const QString &path, const QByteArray &bytes
         return false;
     }
     if (file.write(bytes) != bytes.size() || !file.commit()) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentSessionStore", "写盘失败：%1").arg(path);
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentSessionStore", "写入磁盘失败：%1").arg(path);
         return false;
     }
     return true;

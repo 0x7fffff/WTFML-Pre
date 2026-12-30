@@ -723,11 +723,11 @@ void MainWindow::onClearGameDirCache() {
                                             .arg(plan.filesBackups.size())
                                             .arg(BackupFiles::sizeText(sumCacheBytes(plan.filesBackups))),
                                         tr("删除备份"), [askThen, showSkipped, plan] {
-                                            askThen(plan.rollback, tr("删除回滚材料"),
-                                                    tr("另有 %1 项升级回滚材料，占 %2。删除后无法回滚这些原地升级。")
+                                            askThen(plan.rollback, tr("删除回滚数据"),
+                                                    tr("另有 %1 项升级回滚数据，占 %2。删除后无法回滚这些原地升级。")
                                                         .arg(plan.rollback.size())
                                                         .arg(BackupFiles::sizeText(sumCacheBytes(plan.rollback))),
-                                                    tr("删除回滚材料"), [showSkipped, plan] {
+                                                    tr("删除回滚数据"), [showSkipped, plan] {
                                                         showSkipped(plan.skipped);
                                                     });
                                         });

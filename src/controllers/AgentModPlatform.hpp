@@ -61,7 +61,7 @@ struct ProjectListResult {
 
 /// 阻塞：按项目号批量问项目身份（标题、slug、支持的加载器与游戏版本）。
 /// Modrinth 走 `GET {root}/projects?ids=[…]`（每批 ≤100），CurseForge 走 `POST {root}/mods`。
-/// 平台没回的项目号也各占一条，`problem` 写明"平台没有这个项目号"。
+/// 平台没回的项目号也各占一条，`problem` 写明"平台中没有该项目号"。
 ProjectListResult lookupProjects(const ProjectQuery &query);
 
 struct CurseForgeFingerprintQuery {

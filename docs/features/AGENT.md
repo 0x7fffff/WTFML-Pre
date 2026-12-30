@@ -17,7 +17,7 @@
 | D1 | 导航顺序 主页/管理/下载/设置/智能体，启动默认主页 |
 | D2 | 会话是启动器级全局目录 `%LOCALAPPDATA%\WTFML\agent`，默认明文 JSON，与游戏文件夹解耦 |
 | D3 | 原生 loop + 受控工具；skill 编译进程序，不从远程下载 |
-| D4 | 只有一种会话（内部 id `general`），无模式切换。系统提示为 `core.md` + 7 个内置 skill 的索引；模型通过 `skill.load` 按需加载，确定场景由启动器自动附上。`command.diagnose` 仅在开启「允许诊断命令」时下发，`web.*` 仅在配置了 SearXNG 地址时下发 |
+| D4 | 只有一种会话（内部 id `general`），无模式切换。系统提示为 `core.md` + 8 个内置 skill 的索引；模型通过 `skill.load` 按需加载，确定场景由启动器自动附上。`command.diagnose` 仅在开启「允许诊断命令」时下发，`game.*` 仅在开启「游戏内提问」时下发 |
 | D5 | 权限分三档（`Agent/PermissionMode`：`ask` 逐项确认 / `auto` 自动审批，默认 / `full` 完全访问），全局一份。底线 6 项（`saves/` 下的 `fs.write`、`instance.repairCore`、`settings.set` 改 `java.path` 或 `args.extraJvm`、`mcp__*`、`command.diagnose`、`backup.restore`）三档均逐次确认，计划批准不覆盖；其余写操作按当前档位或已批准计划的当前一步放行（工具名与整份参数都对得上才算）。实例内已脱敏的只读（配置、完整文件名清单、其他文本、完整实例清单）在自动审批与完全访问档自动读取。严格外发与权限档正交：开着时三档都逐次确认，并在输入框旁亮「严格外发已开」胶囊；卡挂着时切档或关掉严格外发会按新档位重算这张卡 |
 | D6 | 只做 OpenAI-compatible 子集 + 枚举化适配，不接受任意 header/URL 模板/脚本 |
 | D7 | MCP 只做 stdio，单独验收；首次启动/改配置/重连都确认；文件身份变了重新确认；不自动重连；工具逐次审批 |
@@ -42,13 +42,15 @@
 - 智能体页双栏：左侧会话栏（新建/搜索/分组/重命名/固定/删除），右侧聊天区。空白「新对话」在发出第一条消息前不进入历史列表，避免空会话带着旧的相对时间占一行；改过名、固定、加密或关联实例的除外。
 - 顶行：标题、API 状态胶囊、实例胶囊、`⋯`（重命名/固定/加密存储/导出/删除）、API 设置。
 - 输入岛始终显示。API 未配置时输入框只读、发送位换成「配置 API」主按钮（有无历史对话同一处），胶囊提示写具体原因。输入框底部工具条右侧放权限档下拉按钮，显示当前档名（逐项确认 / 自动审批 / 完全访问），点开是三项带说明行与勾选高亮的菜单，默认「自动审批」；不在 HUD 或设置页重复放选择器，也不弹首次说明。
-- 输入岛上方一行**胶囊行**（`agentChipBar`，右对齐）：仅包含「思考：…」胶囊，不显示时整行收起。下面一行工作流状态（阶段/计划步数/证据数），空串收起；当前处置关联崩溃时带前缀「崩溃急救 · 」。阶段显示中文名且整行只出现一次：工作流进行中用工作流那句（受阻时补「缺少能力」），否则用执行控制器那句。
+- 权限档按钮右边是「思考：…」胶囊，同一套外观，点开是选档菜单，当前档打勾；当前模型不支持推理时整颗不显示。底栏放不下时先收起「Enter 发送 · Shift+Enter 换行」，两颗胶囊不压缩。输入岛上方一行工作流状态（阶段/计划步数/证据数），空串收起；当前处置关联崩溃时带前缀「崩溃急救 · 」。阶段显示中文名且整行只出现一次：工作流进行中用工作流那句（受阻时补「缺少能力」），否则用执行控制器那句。
 - 计划审批卡里，执行时仍会单独弹卡的步骤行末尾标「执行时单独确认」；步骤写了 `rollback` 时在理由后显示「（回退：…）」，卡上写明可重试的失败（事务冲突、工作区登记失效、网络、超时）原地重发同一步不需要再次批准；「逐项确认」档下的平台查询首次确认卡写明「确认后，本会话内的平台查询不再询问。」
 - 消息区：用户气泡、助手 Markdown、推理折叠、错误/中断、工具卡、审批卡（计划卡复用审批卡）与「已自动执行」卡。「完全访问」档每次自动执行写/安装操作后，在对应工具卡之后紧跟一张只读「已自动执行」卡（含操作摘要与「还原」「撤销安装」「删除此实例」等撤销按钮，重开会话按锚点插回原位）。思考过程两种折叠方式：「思考过程」那颗按钮，或直接点思考正文（拖选文字不算点击）；收起后按钮上写「思考过程（已折叠 · N 字）」，字数按渲染后的可见纯文本计算（去掉 Markdown 标记与换行，emoji 等代理对按 1 字计）。滚动跟随只在用户本来就贴着底部时生效：上翻阅读后，流式正文/工具卡/提示的更新不再把画面拽回最下方，折叠或展开思考过程同理；`Ctrl+End`（对话视图有焦点时）或滚轮回到最底部恢复跟随。
-- API 设置页另有「MCP 服务器…」入口与「联网与诊断」组（SearXNG 地址、允许诊断命令开关，默认关）。
+- **联网卡**：一轮（两条玩家消息之间）里的联网调用合成一张卡，摆在第一次联网的位置。进行中写「正在搜索「…」」「正在读取 mcmod.cn」，停在审批上写「等待确认」；做完收成一句「搜索 3 次，读取 6 个网页」，次数按搜索词数，网页按读到的不同网址数。展开后按先后列出搜索词与网页（站点 · 标题），没读到的写明原因。卡由会话消息现算（`src/controllers/AgentWebCard.cpp`），进行中与重开会话是同一份算法。
+- **链接**：回答与联网卡里的链接用默认浏览器打开，只认 http/https；模型直接写出来的裸网址也可点（`AgentMarkdown`）。
+- API 设置页「联网」组选搜索服务：默认「自动」；选中有密钥的服务时出现密钥、保存状态与「申请密钥」链接，选中 SearXNG 时出现地址。各家密钥分开存，切换服务不丢，页面不回显；必须有密钥的服务没填时不能保存。「诊断」组放允许诊断命令（默认关）与记住修复病例，底栏有「MCP 服务器…」入口。
 - 附件（#389）：粘贴剪贴板图片、拖入本地图片文件、点输入框底栏的「添加图片」按钮（多选）都能往输入框里放附件；粘贴达到 2000 字符的文本自动转成文本附件（`pasted-text-N.txt`），输入框里不再堆字。多张图片的剪贴板在 Windows 上给的是 HTML：`<img src>` 里的 `data:` 内嵌图直接解码成附件，多张时名字带序号；本地临时文件只收路径，交给控制器读盘。读得到图时这次粘贴只留附件，文本不插进输入框。网页上的远程图读不到，提示条写明原因；一张都读不到时文本照旧按长文本 / 普通粘贴处理。只带空白的文本不插进输入框。附件摆在输入框上方的附件条里（56×56 圆角缩略图，文本附件用文件图标卡），右上角可删，悬停提示写名称与尺寸。拖到输入框上时底边画 1 px 虚线。
 - 用户协议：正文显示在「设置 → 关于 → 用户协议」，智能体发送前不弹协议、不记同意版本。协议对智能体约定的要点见 §5.7。
-- HUD 是智能体的第二个入口，直接跟随智能体页当前打开的会话（不另起独立会话），只显示文字回复、一行工具状态、确认卡、完全访问自动执行一行提示与进度条；回合在跑时在 HUD 与完整界面或各页签间切换不打断执行。未配置 API 时 HUD 输入框按本地实例搜索并选中当前实例（启动仍点 ▷），不进入智能体流程。见 [HUD](HUD.md)。
+- HUD 是智能体的第二个入口，直接跟随智能体页当前打开的会话（不另起独立会话），只显示文字回复、一行工具状态（联网时写出在搜什么、在读哪个站）、确认卡、完全访问自动执行一行提示与进度条；回合在跑时在 HUD 与完整界面或各页签间切换不打断执行。未配置 API 时 HUD 输入框按本地实例搜索并选中当前实例（启动仍点 ▷），不进入智能体流程。见 [HUD](HUD.md)。
 - 主题、尺寸、无障碍沿用现有 Theme 令牌与 `objectName`。
 
 ## 5. API 与网络安全
@@ -67,7 +69,7 @@
 
 厂商目录只是界面侧的默认值，不参与策略判定：URL 仍过 `AgentProviderAdapters::validateBaseUrl()`，密钥仍只走 `AgentSecretStore`。订阅制/plan 类入口（OAuth）暂不支持。手调参数（上下文长度、单次最多输出、温度、等待超时、协议适配）收在设置页「高级」里，默认收起。
 
-思考强度是一颗循环胶囊（`off / low / medium / high`，写进 `profile.reasoningEffort`），只在目录标了 `supportsReasoning` 的模型上出现；发送时映射成 `reasoning_effort`，`off` 或不支持时整条不发。对话请求与收尾轮按配置带上；摘要压缩请求不发（交接摘要只是机械转写）。
+思考强度在输入框底栏的「思考」胶囊里选（`off / low / medium / high`，写进 `profile.reasoningEffort`），胶囊只在目录标了 `supportsReasoning` 的模型上出现；发送时映射成 `reasoning_effort`，`off` 或不支持时整条不发。对话请求与收尾轮按配置带上；摘要压缩请求不发（交接摘要只是机械转写）。
 
 ### 5.2 Provider 兼容子集
 
@@ -257,7 +259,7 @@ agent/
 
 压缩生效后，用户消息前面带固定英文摘要前缀（`Summary of the earlier conversation (original messages were compacted):` + 摘要正文 + 按从旧到新排列的 `Recent user messages (oldest first):`）。窗口从 assistant 开始时，另起一条用户消息放这段摘要并固定附带覆盖点前的最后一条用户原话，不随后续轮次变化。
 
-工具定义按内置工具、MCP 工具以及各组的名称排列。同一会话、配置、端点及模型内，已有工具维持相对位置，新增工具追加；工具移除或定义变更时，按当前注册表更新。统一会话下发全部内置工具（含 `play.*` 与 `skill.load`）加 MCP 工具；`command.diagnose` 仅在「允许诊断命令」开启时下发，`web.*` 仅在配置了 SearXNG 地址时下发。
+工具定义按内置工具、MCP 工具以及各组的名称排列。同一会话、配置、端点及模型内，已有工具维持相对位置，新增工具追加；工具移除或定义变更时，按当前注册表更新。统一会话下发全部内置工具（含 `play.*` 与 `skill.load`）加 MCP 工具；`command.diagnose` 仅在「允许诊断命令」开启时下发，`game.*` 仅在开启「游戏内提问」时下发。
 
 ## 8. 运行时
 
@@ -419,12 +421,12 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 | 启动器设置与 Java 选择 | 非底线键的 `settings.set`、`java.select` | 询问 | 询问 | 自动（产出「已自动执行」卡） |
 | 计划提交与修改 | `workflow.submitPlan`、`workflow.amendPlan` | 询问 | 询问 | 自动 |
 | 提交修复与有备份/独立目录的真实写 | 非计划覆盖的 `repair.finish(commit)`、`resources.install`、`play.install`、`loader.install`/`attach`/`rollback` | 询问 | 询问 | 自动（产出「已自动执行」卡） |
-| 联网读写 | `web.search`、`web.fetch` | 询问（按 host 本会话放行） | 询问（按 host 本会话放行） | 自动 |
+| 联网读 | `web.search`、`web.fetch` | 询问（可本会话放行，不分站点）；网址没出现过时单独确认，不给会话放行 | 自动；没出现过的网址不问也不读，记成这一个读取失败，同批其余照读 | 自动 |
 | 敏感读取（D11） | 配置文件 `fs.read`、`fs.listNames`、`detail=full` 清单 | 询问 | 自动（脱敏后） | 自动（脱敏后） |
 | 底线 6 项 | 见上 | 询问 | 询问 | 询问 |
 
 - **严格外发（D11）与权限档正交**：打开严格外发时，外发类确认在三档都回到逐次确认（含自动审批与完全访问档下的读取、平台查询与联网），平台查询与 `web.*` 的「本会话放行」按钮隐藏且旧放行失效。智能体页输入框底部工具条在严格外发开着时亮一颗「严格外发已开」胶囊（点它直接关掉严格模式），权限档胶囊的悬停说明里也带一句；审批卡上写明逐次确认的原因（`autoSafeReason`），会话日志的 `approval requested … reason=` 同样记这一句。
-- **同一批只读调用一张卡**：模型一批 `tool_calls` 里的只读调用（本地只读、平台查询、联网）并成一张卡，卡上写「本批共 N 条符合条件的可合并只读调用，批准后一起放行」；批准后本批剩下的只读调用直接放行，会话日志逐条记 `approval batch-auto … source=batch-card`。同步派发与异步回来要审批的那一发走同一个出口：异步只读工具同样享受本批批准、卡上也列出后面还能并进来的那几条。卡上的条数按「本批里符合并卡条件的只读调用」算；策略已自动放行的调用不会弹卡，也计在这个数里。严格外发、底线清单与不可批量放行的档位（外部 MCP、真实写入、共享库写入、资源安装）不并卡，卡上也不出这一行。
+- **同一批只读调用一张卡**：模型一批 `tool_calls` 里的只读调用（本地只读、平台查询、联网）并成一张卡，卡上写「本批共 N 项只读操作，批准后一并执行」；批准后本批剩下的只读调用直接放行，会话日志逐条记 `approval batch-auto … source=batch-card`。同步派发与异步回来要审批的那一发走同一个出口：异步只读工具同样享受本批批准、卡上也列出后面还能并进来的那几条。卡上的条数按「本批里符合并卡条件的只读调用」算；策略已自动放行的调用不会弹卡，也计在这个数里。严格外发、底线清单与不可批量放行的档位（外部 MCP、真实写入、共享库写入、资源安装）不并卡，卡上也不出这一行。
 - **切档重算挂起的审批卡**：在卡还挂着时切权限档或关掉严格外发，当前这张卡按新档位重算一次；新档位允许就直接放行（走与用户点「允许」同一条路），仍需确认就原样留着。
 - **「已自动执行」卡与撤销**：在「完全访问」档下，上述自动执行的写/安装操作执行前先落盘备份或快照，并产出一条 `AutoExecutedRecord` 存进会话正文 `autoExecuted`。界面在对应工具卡后渲染只读「已自动执行」卡（HUD 显示时同步给出一行提示），按还原类型提供操作按钮：
   - `BackupRestore`（`repair.finish commit`、`resources.install`）：按钮「还原」，按 `backupId` 恢复写前备份。
@@ -433,7 +435,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
   - `DeleteInstance`（`play.install`）：按钮「删除此实例」，走启动器现有的删实例流程（含确认对话框以及运行中/安装中/扫描中等忙态拦截）；用户取消确认框时按钮保持可点。
   - 还原成功后按钮变为禁用的「已还原」；失败时在卡片上显示原因。
 
-审批卡片按 `AgentApprovalPolicy::tierOf()` 标明档位键（`local_read` / `platform_query` / `web_source` / `workspace_write` / `external_mcp` / `real_version_write` / `shared_library_write` / `resource_install`）与 `batchForbidden` / `sessionAllowAvailable` / `batchMergeable` 标记：平台查询与 `web.*` 两档支持本会话放行。平台查询卡另起一行写「只发送 SHA-1 / 项目号，不发文件名与路径」。
+审批卡片按 `AgentApprovalPolicy::tierOf()` 标明档位键（`local_read` / `platform_query` / `web_source` / `workspace_write` / `external_mcp` / `real_version_write` / `shared_library_write` / `resource_install`）与 `batchForbidden` / `sessionAllowAvailable` / `batchMergeable` 标记：平台查询与 `web.*` 两档支持本会话放行。平台查询卡另起一行写「只发送 SHA-1 / 项目号，不发文件名与路径」。联网卡逐行列出搜索词或网址，去向只写在「外发」一行；网址没出现过时用警示色写明原因。
 
 ### 9.2.1 游戏目录只有读权限时向 Windows 要一次授权
 
@@ -680,7 +682,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 | --- | --- | --- |
 | `loader.listVersions` | 只读（元数据） | 指定 Minecraft 版本可装的加载器版本（新到旧）+ 稳定档标记；走 `VersionManager::requestLoaderVersions` 的同一份列表与镜像规则（NeoForge 无条件同时问镜像，Forge 在选了镜像源时同时问镜像）。宿主异步等回复（35 秒看门狗，不开嵌套事件循环），同 `(gameVersion, loaderKind)` 的成功列表短缓存 60 秒并复用在飞请求；超时回 `timeout`、网络失败回 `network_error`，均可重试 |
 | `loader.inspect` | 只读（元数据） | 先回实例识别字段（`instanceId` / `minecraftVersion` / `minecraftVersionSource` / `loader`），再对比当前版本与可装列表：`available` / `candidateCount` / `currentLoaderVersion` / `isNewer`（`isNewerKnown` 为假表示两个版本不在同一张表里、比不了）/ `canInstall` / `requiredCapability`。加载器类型按显式参数 → 实例事实 → 展示字段 → `wtfml.meta` 依次识别，扁平 Forge 实例按版本 json 的 `libraries` 认成 Forge，目标版本来自 Forge 列表而不是 Fabric。`canInstall` 按真实条件算：会话只读或宿主没接上时为 false 并给 `requiredCapability=loader.install`；目标版本不在可用列表里时也为 false 并写明原因；可写且版本在列表里时为 true，`note` 给出 `loader.install` → `loader.attach` → `loader.verify` 的下一步（扁平 Forge 建议用 `loader.install` 补自包含 profile）。可传 `minecraftVersion` 显式指定要查的版本；版本认不出或来源冲突时回 `available=false` 与原因 |
-| `loader.install` | 写（`逐项确认`/`自动审批` 计划外确认，计划内由已批准计划覆盖；`完全访问` 自动并生成带「撤销安装」按钮的「已自动执行」卡） | 把指定版本装成**独立的**版本目录（`versions/<loaderId>/`），**不碰任何实例**；钉死的版本号不查可用列表（那份列表要联网，拉不到不再整条失败；版本号先按路径段规矩过一遍），装完核对目录。安装器 Java 由宿主按启动器设置/本机已发现的运行时自动解析后传给安装器，不要求 `javaPath` 参数；失败原因脱敏且不返回本机 Java 路径。两种合法形态都算装好：继承型薄壳 json（带 `inheritsFrom`）与**扁平自包含目录**（没有 `inheritsFrom`，自带客户端 jar、完整 `libraries`、`mainClass` 与 `clientVersion` —— 本程序安装器装出来的就是这一种）。扁平目录额外核对客户端 jar、加载器坐标与 `clientVersion`；结果里同时报 `installedLoaderId` 与同值的 `loaderId`（计划引用哪个字段都能解析）、`layout`（`flat` / `inherited`），`nextStep` 写清 `loader.attach` 与「同版本 attach 是空操作，要重建档案得装不同版本再 attach」。其它核对失败时，只有安装前目标不存在、安装回报的 id 与目标一致、游戏根目录未变，才尝试清理本次创建的派生版本目录。清理要求目录及元数据无链接、json 的 id 与目录名一致，且目录里没有 `mods/` `saves/` `config/` `logs/` `crash-reports/` 任一个（那是玩家已经在用的实例目录）。共享库和资源继续保留，清理成功在结果中给出 `removedVersionDir`。宿主已有安装或下载在进行、或已有一次加载器安装在飞时当场拒绝，不等终态信号；终态信号按这一发要装的目录名认（算不出来时退到「版本管理器已不在装加载器」），无关的并发下载不会误收尾。 |
+| `loader.install` | 写（`逐项确认`/`自动审批` 计划外确认，计划内由已批准计划覆盖；`完全访问` 自动并生成带「撤销安装」按钮的「已自动执行」卡） | 把指定版本装成**独立的**版本目录（`versions/<loaderId>/`），**不碰任何实例**；钉死的版本号不查可用列表（那份列表要联网，拉不到不再整条失败；版本号先按路径段规矩过一遍），装完核对目录。安装器 Java 由宿主按启动器设置/本机已发现的运行时自动解析后传给安装器，不要求 `javaPath` 参数；失败原因脱敏且不返回本机 Java 路径。两种合法形态都算装好：继承型薄壳 json（带 `inheritsFrom`）与**扁平自包含目录**（没有 `inheritsFrom`，自带客户端 jar、完整 `libraries`、`mainClass` 与 `clientVersion` —— 本程序安装器装出来的就是这一种）。扁平目录额外核对客户端 jar、加载器坐标与 `clientVersion`；结果里同时报 `installedLoaderId` 与同值的 `loaderId`（计划引用哪个字段都能解析）、`layout`（`flat` / `inherited`），`nextStep` 写清 `loader.attach` 与「对同一版本执行 attach 不会产生改动；如需重建档案，请安装其他版本后再 attach」。其它核对失败时，只有安装前目标不存在、安装回报的 id 与目标一致、游戏根目录未变，才尝试清理本次创建的派生版本目录。清理要求目录及元数据无链接、json 的 id 与目录名一致，且目录里没有 `mods/` `saves/` `config/` `logs/` `crash-reports/` 任一个（那是玩家已经在用的实例目录）。共享库和资源继续保留，清理成功在结果中给出 `removedVersionDir`。宿主已有安装或下载在进行、或已有一次加载器安装在飞时当场拒绝，不等终态信号；终态信号按这一发要装的目录名认（算不出来时退到「版本管理器已不在装加载器」），无关的并发下载不会误收尾。 |
 | `loader.attach` | 写（`逐项确认`/`自动审批` 计划外确认，计划内由已批准计划覆盖；`完全访问` 自动并生成带「还原」按钮的「已自动执行」卡） | 先存可校验快照（版本 json、`wtfml.meta`、必要时客户端 jar），再原子落盘。实例与目标加载器目录的版本 json 都走 `InstanceFiles::jsonPath()` 解析，不按 `<id>.json` 硬拼。扁平实例（目标或实例自己有一边没有 `inheritsFrom`）走**整份换核心**：以目标加载器目录的 json 为新底座，`id` 改成实例名、去掉 `inheritsFrom`，旧 `libraries` / `mainClass` / `arguments.jvm` / `arguments.game` 一律不保留（只往扁平 json 里写 `inheritsFrom` 会被合并规则的「子赢」反盖回旧加载器坐标），源实例里非核心的自定义字段与 `arguments.default-user-jvm` 原样保留；随后同步 `wtfml.meta` 的 `loaderName` / `loaderVersion` / `realVersion`（`instanceId` 等其它字段保留），客户端 jar 与目标不一致时先存 pre-image 再原子替换，最后让宿主丢掉该版本的 json / meta 缓存。两边都是继承型薄壳 json 时只改 `inheritsFrom`。目标目录的 `clientVersion` 与实例当前的 Minecraft 版本不一致时拒绝（只切加载器，不换游戏版本）。写后回读核对；只有实例侧 `jsonExists` 为真、目标档案解析可用且已是目标加载器类型 + 版本时才幂等回 `changed=false`，档案缺失则照常写回（`changed=true`）。结果带解析后的 `jsonPath`，改名遗留、不被解析到的另一份版本 json 保留并列进 `preservedJsonPaths` |
 | `loader.verify` | 只读 | 实例挂在哪（`layout`：`inherited` / `flat` / `vanilla`）、加载器目录在不在或扁平目录自带加载器（`loaderAvailable`）、与期望版本是否一致（`matches`）。宿主按 `InstanceFiles::jsonPath()` 读版本 json 并回 `relativeJsonPath`；实例版本 json 缺失时 `layout=vanilla`、`loaderAvailable=false`。扁平实例按版本 json 的 `libraries` 认加载器类型与版本，不因 `wtfml.meta` 缺那两格就报“没有可用的加载器目录”。`matches` 只在 `loaderAvailable` 为真时才可能为真；摘要区分「档案在但版本不符」「档案缺失」「原版」 |
 | `loader.rollback` | 写（`逐项确认`/`自动审批` 计划外确认，计划内由已批准计划覆盖；`完全访问` 自动并生成带「还原」按钮的「已自动执行」卡） | 写前同样对当前那几份文件存一份快照，再把记录里的每一份（版本 json、`wtfml.meta`、客户端 jar）还原成切换之前；幂等，支持从「已自动执行」卡撤销回滚 |
@@ -719,7 +721,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 
 - **审批前**（宿主同步校验，不合格直接回错误，不弹卡）：名称过 `InstanceFiles::validateDirName()` 与 `DownloadQueueController::reservationProblem()`；与已有实例或未完成安装重名时回错误并给 `suggestedName`，由模型再问用户，不弹「校验并修复」；有未完成的整合包导入记录直接报错；`vanilla` / `loader` 的 `minecraftVersion` 必须在在线清单里，`loader.version` 必须在 `play.loaderVersions` 的结果里，或者是 `latest` / `stable`；`modpack` 的 `(source, projectId, versionId)` 必须在本会话缓存里。
 - **审批卡**：数据整块放在审批请求的 `play` 对象里，`rows` 不再发，`preview`（审批请求的通封套键）留空串：`instanceName`、`minecraftVersion`、`loader{type, version}`（`type` 用显示名 NeoForge / Forge / Fabric / Quilt，不知道版本时 `version` 为空）、`modpack`（只有项目标题）、`modpackVersion`（版本名去掉与标题在单词边界上的公共前缀、再掐掉首尾的 `-_ `）、`source`（显示名）、`downloadSize`（压缩包字节数）；没有的键不写。行、标签与配色在 `ui/AgentApprovalCard.cpp`；按钮「安装并启动」「取消」（`approveText` / `denyText`），安装确认卡不设默认按钮，回车不误触安装。
-- **卡上那两行提醒都不拦安装**：`account` 在账号没就绪时写「未登录，装好后需登录才能启动」，登录过期时写「登录已过期，装好后需重新登录才能启动」，就绪时不带这个键；`java` 只对整合包和带加载器的版本算，现读一次该游戏版本的 `javaVersion.majorVersion`（`VersionManager::inspectVersionDetails()`），本机没有够新的 Java 时写「将自动下载 Java 21」这种话，15 秒读不到或读失败时不带这个键，装的时候照样会自动处理。
+- **卡上那两行提醒都不拦安装**：`account` 在账号没就绪时写「未登录，安装完成后需登录才能启动」，登录过期时写「登录已过期，安装完成后需重新登录才能启动」，就绪时不带这个键；`java` 只对整合包和带加载器的版本算，现读一次该游戏版本的 `javaVersion.majorVersion`（`VersionManager::inspectVersionDetails()`），本机没有够新的 Java 时写「将自动下载 Java 21」这种话，15 秒读不到或读失败时不带这个键，装的时候照样会自动处理。
 - **批准后**：`vanilla` / `loader` 走 `InstallPageController::enqueueInstall()`，`modpack` 走 `ResourceInstallController::installModpackConfirmed()` 并带上搜到的那条 hit 的图标身份（`ResourceCatalog::Hit::iconCacheId()`），实例图标用项目 logo；随后把 `(taskId, instanceName)` 交给 `PlayAfterInstall`，任务成功就正式启动，失败与取消都不启动。装 Fabric 时与安装页默认一致，带上 Fabric API。模型不在这条链上等结果，但结果会**回到这条对话**（见下一节）。
 - **装完的结果回到对话**：`PlayAfterInstall` 在终态时往批准那张卡所属的会话追加一条本地助手消息——「X 已启动。」「X 已装好，但没有启动：原因」「X 安装失败：原因」「X 的安装已取消。」「X 已装好，登录后自动启动。」。消息落盘，下一轮随历史发给模型；失败原因原样带出（Java 自动下载失败中止整条安装时，那一条原因也在里面）。用户中途换了会话时只写盘，不动屏上那一段。这一条链上的导入既弹出「整合包已安装」完成提示，也不弹「导入失败」：原因只在 HUD 浮层和对话里说一遍，任务中心的记录照旧；手工导入的两种提示都不变。
 - **没登录不启动**：装好那一刻账号没就绪（没有离线账号、没登录，或需要重新登录）就不启动，只记下这一个实例：HUD 浮层的登录行写「尚未登录账号」和一个「登录」按钮，登录成功或选中离线账号之后自动启动，只触发一次；待启动记录只在内存里。
@@ -741,12 +743,43 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 - **正文先过 `AgentRedaction`（凭据）再过 `AgentDiagnosticProjection::scrubLogText()`**（本机路径、账户与硬件痕迹）：原因报告里的 `报告：` / `目标：` / `暂存：` 几行绝对路径进模型前换成 `<path>`。
 - **升级失败的交接文本**（`src/controllers/InstanceUpdateFlow.cpp`）：`state->problem` 里写 `reportId=<uuid>` 与脱敏后的 `failureText()` 前 2 KB，盘上那份路径只进启动器日志；「询问智能体」的提示补一句「失败明细用 `operations.report` 按正文里的 reportId 读，读不到先调 `operations.list`」，正文超预算时照旧走 `handoffContext()` 落 artifact。`assets/agent/skills/upgrade.md` 写明同一条规矩。
 
+#### 9.4.11 游戏内提问工具（`game.*`，#204）
+
+玩家在游戏里用 `/wtf` 提问，模组把问题与现场发给启动器（`src/agent/GameBridge.cpp`：只监听 `127.0.0.1` 的随机端口，每次启动发一条 32 字节十六进制令牌，会话结束令牌作废并断开；一行一条 UTF-8 JSON，单行上限 1 MiB）。三个工具都是只读、三档权限下自动放行、不弹确认，只在设置「游戏内提问」开着时下发（默认关），会话中途不增减。引擎是 `src/agent/AgentGameToolEngine.cpp`，只认宿主接口 `src/agent/AgentGameHost.hpp`，实现 `src/controllers/AgentGameHostImpl.cpp`（包着 `GameBridge`，问当前连着的那个会话）。异步，先回 `Pending`，终态经 `AgentToolSink` 交回，最长等 5 秒。
+
+| 工具 | 参数 | 审批 | 返回 |
+| --- | --- | --- | --- |
+| `game.context` | 无 | 只读，三档自动 | 正在跑的游戏里的现场：版本、加载器、维度、手持物品、是否多人 |
+| `game.items` | `{text, limit ≤50 = 20}` | 只读，三档自动 | `{items[{id, name}], total, truncated}`；按名字找物品 ID |
+| `game.recipes` | `{item, mode: make\|use = make, limit ≤20 = 10}` | 只读，三档自动 | `{recipes[{id, type, station, result, results, source, ingredients, raw}], complete, total, truncated}`；`ingredients` 是合并后的材料表，见下；`complete` 为假表示服务器未提供全部配方 |
+
+- **`game.recipes` 交给模型的是合并后的材料表**：每份配方只留 `id`、`type`、`station`、`result`、`results`、`source` 与 `ingredients`。`ingredients[]` 每项是 `{id, name, count, choices}`（`zh` 有就保留）：可选物品完全相同的格子合并计数，`choices` 是可选种数，大于 1 时另给 `anyOf`（前 3 个名字）。没有 `slots` 只有 `raw` 的模组配方不带 `ingredients`，`raw` 序列化后截到 2000 字符。界面画合成表时自己用 `GameBridge::query()` 取完整格子，不吃这一份。
+- **没有游戏连着时回一句明确的错误**：告诉模型此刻游戏未连接、改用已有资料（模组页面、实例里的文件、日志与崩溃信息）。取消时对没回来的调用各送一条 `Cancelled`，取消之后迟到的回包不再交给循环。
+- **每次启动游戏一条对话**：`AgentController::sendFromGame(gameSessionKey, instanceId, text, context)` 在这次游戏第一次提问时新建对话（`ensureBlankSession(false)`）并锁到运行中的那个实例（`lockInstanceForHandoff(findInstance(instanceId, false))`），同一局后面的提问接着用；玩家在启动器里切去别的对话时切回游戏那条再发，它已不可用（归档、损坏、加密未解锁）就另起一条；游戏结束后 `forgetGameSession(gameSessionKey)` 忘掉对应关系，对话本身留着。这一局用的是哪条对话记在会话账的 `agentConversation` 一栏（**明文**：对话 id 不是密钥），映射一变就更新（`AgentController::gameSessionMapped` → `LauncherManager::rememberAgentConversation()`）——所以一次游戏里换过对话，账上跟着记最新那一条；重开启动器接回这一局时按它接着用同一条（见下面「重开启动器之后」）。游戏里另起一条对话不出「已新建会话。」那句提示（HUD 输入框那条路照旧出）。现场（版本、加载器、维度、手持物品）写进 `modelContext`，用户气泡里只有玩家问的那句话；模组报的 `ask` 只有维度与手持物品，版本与加载器由 `GameBridge` 从 `hello` 并进去。
+- **发不出去要回原因**：`sendFromGame()` 开头先查智能体是否正忙、是否在做图片输入实测、模型接口是否可用（`configurationProblem()`）、提示词是否可用；不能发就返回原因（正忙是「智能体正忙，请稍候再试。」），不建会话、不发消息、不开设置页，`MainWindow::setupGameAsk()` 用 `GameBridge::message()` 把原因发回游戏聊天栏，小方旁也写一行；能发返回空串。
+- **追问接得上**：玩家正在看卡片时，那一步写进现场行：`viewing step 2: 标题`（`GameAskController::viewingStep()` → `AgentGameAsk::contextLine()`），模型据此知道「这步没懂」指哪一步；没有摊开的卡片就不写。
+
+限制：`game.*` 只在游戏运行、且模组连上来时答得上来；5 秒没回包按超时报错。
+
 ### 9.5 联网与固定诊断命令
 | 工具 | 下发与审批 | 关键上限 |
 | --- | --- | --- |
-| `web.fetch` | 配置 SearXNG 后下发；`逐项确认`/`自动审批` 逐次确认（支持本会话按 host 放行），`完全访问` 自动；严格外发下始终逐次确认 | 只 http/https；全部 A/AAAA 必须公网（拒绝 loopback/私网/链路本地/组播/保留，含 `::ffff:`）；连接已校验 IP，Host 与 TLS 主机名仍用原 host；重定向 ≤5 跳且每跳重检；强制直连（不继承系统代理）；文本类 Content-Type；响应 2 MB、正文 20 万字符；超时 20 s |
-| `web.search` | 同上 | 只支持 SearXNG（设置里填地址）；查询 ≤400 字符；≤20 条结果；摘要遮凭据 |
+| `web.search` | 默认下发；`逐项确认` 询问（可本会话放行），`自动审批`/`完全访问` 自动；严格外发逐次确认 | `queries` 1–3 个、各 ≤400 字符，`goal` 一句话；结果 ≤10 条、每条 1200 字；超时 10 s |
+| `web.fetch` | 同上；有网址没出现过时，`逐项确认` 单独确认（不给会话放行），`自动审批` 不问也不读、只有这一个网址记成读取失败，同批其余照读 | `urls` 1–5 个，`goal` 可选，`images` 可选（游戏内回答列图片）；每页 8000 字、合计 24000 字；直抓时响应 ≤2 MB、只收文本类 Content-Type、重定向 ≤5 跳；超时 20 s |
 | `command.diagnose` | 默认关闭且关闭时不下发；开启后属底线清单，三档都逐次确认 | spec 固定：`java -version`(20 s)、`where java`(15 s)、`ping -n 4 <host>`、`nslookup <host>`、`netstat -ano`、`ipconfig /all`（30 s）；host 只接受 `[A-Za-z0-9.:_-]{1,253}`；输出 ≤256 KB；Job Object 清理进程树 |
+
+#### 联网搜索的做法
+
+- **搜索服务**：各家的地址、密钥位置、请求与解析在 `AgentWebSearch`（纯函数）；`AgentWebTools` 管选哪家、换家、审批、裁长度和取消。设置键 `Agent/WebSearchProvider`，默认 `auto`；没选过、但旧版填过 SearXNG 地址的按 `searxng` 算。密钥按服务分开存进 `AgentSecretStore`（id 为 `web-search-<服务>`）。
+- **换家**：只有 `auto` 换家，用免密钥访问，顺序写死、对所有人一样；失败的服务十分钟内排到最后，搜索与读取分开记。指定了某一家就只用它，失败说明原因。
+- **没查到**：服务正常但没有结果时，`auto` 接着问下一家，不记冷却；都没有就说没有找到。
+- **读网页**：搜索服务的读取接口 → 本机直抓；一次只能读一个网址的服务，每个网址各发一次请求。直抓认 GBK 家族与 UTF-8。读不到的网址单独走下一级；一页读不了不算这家坏了。`minecraft.wiki` 及其子域不读正文。带令牌的网址不交给搜索服务。
+- **网址是否出现过**：每次调用从会话记录现查。算：原样出现在玩家消息、成功的 `web.*` 结果的网址或正文里；自己不带查询串、与见过的去掉查询串后相同。不算：失败的结果、同一次里读取失败的网址、模型自己的话、工具参数、别的工具的结果。它防的是网页里的文字骗模型把信息拼进网址带出去，所以结果里也不回显搜索词。没出现过的网址在「逐项确认」档单独确认、不给会话放行，在「自动审批」档不问也不读、只有这个网址记成读取失败（同批其余照读），全都没出现过时一个请求也不发。
+- **结果**：`items[]`（`title`、`url`、`site`、`date`、`kind`、`alsoAt`、`text`）、`independentSites`；`pages[]`（`url`、`title`、`date`、`text`）、`failed[]`。截断处标 `truncated`，都带 `untrusted: true`。联网结果的落盘上限放宽到历史预算的三分之一，小上下文模型仍会落成 artifact；读网页的指针带全部网址与没读到的原因（最多 5 个），联网卡与「网址是否出现过」照它算。
+- **取消**：在途请求全部掐断，晚到的回包作废。
+- **游戏内图片（`web.fetch` 的 `images` 参数）**：为真时除照旧要正文，另由本机直接取每页 HTML 挑图（`AgentWebPictures`），两边并行，HTML 这一路限时 5 秒，到时没回来当这页没有图。挑图先去掉注释与 `script`/`style`/`noscript`/`template`/`nav`/`header`/`footer`/`aside`，`<img>` 依次取 `data-src`、`data-original`、`data-lazy-src`、`src`，丢掉非 http/https、`.svg`、宽小于 200 或高小于 120、路径含图标或广告词以及重复的图，每页最多 16 张、一次调用合计最多 40 张；说明取图旁最近一段至少 4 个字的文字。整页按图前后最近的文字隔着几个块级标签判归哪边（三分之二以上偏向同一边）；判不出时按顺序再看三样，先有结论的算：图在 `<figure>` 里、带 `<figcaption>` 的使用它那段文字、这张图不参与整页判断；图前紧挨的那一句有「下图」「如下」「下写真」这类指向下方的话的算归前面（只写「如图」不算，至少 2 张且没有相反证据才定），图前那句写着「上图」「above」这类指向上方的话的算相反的证据，图后那一句不算证据；英文的 `below`、`above` 只认说图的写法：前面隔空白紧跟 `image`、`picture`、`photo`、`screenshot`、`shown`、`pictured`、`seen`、`illustrated`、`as`，或者它自己是这句最后一个词；图紧跟在小标题后面算归后面、图后面紧接着下一个小标题算归前面（一边至少 2 张且至少是另一边的两倍才定）；都没有结论时两边各给一段、中间写 `▣`。同一页里说明一模一样的几张图只留最后一张，留下的按它自己的先后。编号是图片网址 SHA-1 的前 6 位十六进制，模型只认编号、拿不到网址。登记图片后先试取每页第一张（与取 HTML 共用这 5 秒），下不到或解不开的页面整页不列图。下载走与 `web.fetch` 直抓同一套地址校验（只认 http/https，本机与内网地址拒绝，重定向每跳重查、最多 5 跳，单张 ≤2 MB，超时 20 秒），按内容解码：以 `<` 起头的直接拒绝，尺寸上限 4096 边长与 1600 万像素，解出来不足 200×120 算失败，长边缩到 1600。图片只放内存（`QCache` 按像素字节计，合计 64 MB，满了自动丢最久没用的），不写硬盘；编号对照表（图片网址 → 编号、站点）留到启动器退出，最后一个游戏退出时清空图片与取图状态，还在途的回来直接丢掉。同一个编号取过一次不重复取：失败的不重试，被挤出缓存的只有它正好是正在显示的那一步时才重新下载。
+
+限制：访问搜索服务与走代理的直抓不做 IP 固定，域名由代理解析。
 
 #### 9.5.1 命令 spec
 
@@ -755,6 +788,45 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 ### 9.6 证据
 
 工具结果带 `evidence: [{id, kind, source, capturedAt, sha256?, excerpt?}]`，id 从 `E1` 起；最终报告按 id 引用；无证据必须写"无法确认"并说明还需要什么。
+
+### 9.7 游戏内提问（#204）
+
+玩家在游戏里按 `` ` `` 打开聊天栏并按回车输入 `/wtf 问题`，问题经客户端模组与启动器的本机通信（`GameBridge`，只监听 `127.0.0.1` 的随机端口）交给智能体，答案按步显示在 HUD 上。默认按键：`` ` `` 提问、`;` 上一步、`'` 下一步，可在游戏的按键设置里修改；界面显示的键名用模组 `hello` / `keys` 报来的那一份。
+
+**怎么触发**：点启动（或从 HUD / 完整界面启动）后，启动器按这一趟实例的加载器与 Minecraft 版本挑配套的模组 jar 并带上（`src/launcher/BridgeMod.cpp`：清单与 jar 来自公开仓库 [WTFML-Bridge](https://github.com/Hyperlands/WTFML-Bridge) 的 GitHub Release，文件名 `wtfml-bridge-<加载器>-<Minecraft 版本>-<模组版本>.jar`，加载器取 `fabric` / `forge` / `neoforge`，Quilt 用 Fabric 的那一份）。启动器不往玩家的 `mods` 目录放文件。带上的参数只在 `LaunchController::onStartButtonClicked()` 里 `launchArguments()` 返回之后加：「导出启动脚本」导出的命令与隔离测试启动都不带模组。
+
+**什么条件下带模组**：
+- 设置里「游戏内提问」开关打开（`Agent/GameAsk`，默认关）；
+- 模型接口已配置可用（与发送前那道闸同一判据 `AgentController::configurationProblem()`）；
+- 清单里有这个加载器与 Minecraft 版本对应的一份（键是 `<加载器>-<Minecraft 版本>`，Quilt 用 Fabric 的那一份）。
+
+缺一条就和没有这个功能一样，命令行与环境变量（`WTFML_BRIDGE_PORT` / `WTFML_BRIDGE_TOKEN`）都不变。实例的 `mods` 目录里已经有启用的 `wtfml-bridge-*.jar`（玩家自己装的那一份）时不附带第二份，端口与令牌照常传。
+
+**清单与 jar 从哪儿来**：`BridgeModFetcher`（`src/launcher/BridgeModFetcher.cpp`）走启动器那一份网络管理器，代理是进程级的（见 `net/LauncherProxyFactory`）；重定向用 `NoLessSafeRedirectPolicy`（GitHub 的 Release 会跳到别的主机），内容靠清单里的 SHA-256 与大小把关。清单地址是 `https://github.com/Hyperlands/WTFML-Bridge/releases/latest/download/index.json`，jar 是 `…/releases/download/v<清单的版本>/<文件名>`（跟清单的版本走，不用 latest，免得两次请求之间换了版本）。开关由关改开并保存时（`AgentController::bridgeModRequested()`）、开关开着时启动器启动后（`MainWindow::refreshBridgeModManifest()`），各在后台取一次清单；取不到就用盘上那份，不提示。解析不合格的整份不用，通过才写到 `<模组数据根>/index.json`（`QSaveFile`）。启动那一刻盘上没清单就当场取，那份不在盘上就当场下，清单加 jar 合计最多等 8 秒，等的时候底栏写「正在下载游戏内提问模组…」，取消启动就停下来。清单没拿到（没网、服务器不对、校验不过）算「下不动」，先用盘上同一个加载器的旧版；清单拿到了、里面没有这个键时才什么都不做、也不提示。
+
+**失败时给用户看什么**：`problem` 只取五句短原因之一（`BridgeModFetcher.cpp` 的 `reason*`：连接超时、服务器返回 `%1`、网络连接失败、文件校验未通过、无法写入磁盘），拼进「无法下载游戏内提问模组（%1），本次将照常启动游戏。」。Qt 的英文原文、错误码、HTTP 状态这些细节只写英文日志（`bridge mod: …`），不进提示、不进翻译；`BridgeMod::parseManifest()` / `placeJar()` / `saveManifest()` 的 `problem` 同样是日志用的英文细节。
+
+**首批支持的版本**：Fabric 26.2 / 1.21.1 / 1.20.1、NeoForge 1.21.1、Forge 1.20.1。别的加载器版本在清单里没有对应的那一份，就不带模组。
+
+**界面**（行为见 [HUD](HUD.md)「游戏里」一节）：
+- `src/controllers/GameWindowTracker`：每 100 毫秒看一次前台窗口，按进程号（沿父进程链）认回会话，给出游戏画面的逻辑坐标；不记窗口句柄，1.12.2 按 F11 重建窗口也跟得上。被全屏置顶的游戏盖住时用 `SetWindowPos(HWND_TOPMOST, … SWP_NOACTIVATE)` 重新抬上来。
+- `src/controllers/GameAskController`：把 `AgentController` 的 `hud*` 信号按回合归到某一次游戏。`gameTurnStarting` 只在 `sendFromGame()` 真要发出时发，之后的回答归这次游戏，直到这一轮收尾或启动器里另发一句；没有这个信号的回合不出卡片。只服务带上了模组的那一趟启动（`GameBridge::hasSession()`，不等模组连上）。
+- `src/agent/GameAskDeck`：这次游戏的几份答案怎么翻页、收起，纯状态，只在内存里，游戏结束就清。
+- `src/agent/AgentAnswerSteps`：把模型写的 Markdown 切成「结论 + 分步 + 来源」。结论与标题按纯文字画（界面直接画字、不走 Markdown 渲染），所以那里去掉行内记号：反引号、`**`、`*` 去掉只留字（数字两边的 `*` 不算记号，`3*3` 原样留着），Markdown 链接只留链接文字，括号里只有物品编号（`命名空间:路径`：命名空间小写字母开头、路径含小写字母；全角和半角括号都算）时连括号与它前面那段空白一起去掉，不在括号里的编号只去反引号；正文原样留着。`assets/agent/skills/in-game.md` 因此要求写物品名、不写编号，编号只写在 `[[recipe:…]]` 里。
+- `ui/GameAskOverlay`：小方与卡片，只画 `GameAskView`。
+- `ui/HudScale`：HUD 画多大。屏幕系数、玩家定的百分比、屏幕范围都在这里；设置页滑条与 Ctrl + 滚轮改同一个值，主窗口负责读盘存盘。我们的窗口不拿焦点，Ctrl 按没按着用 `GetAsyncKeyState` 问系统。
+- 物品图标由 `GameAskController::setIconLoader()` 注入，主窗口接的是 `ItemIcons`（`src/manage/ItemIcons.hpp`），按前台那个实例的 jar 后台画；没给到的物品写名称。
+- 同时开着几个游戏时，`GameBridge::activate()` 让 `game.*` 工具查刚提问的那一个。
+
+**参数与落点**：jar 落在 `AppPaths::localDataRoot()` 下的 `bridge-mod/`，按 Maven 目录摆：`<根>/wtfml/<制品>/<内容哈希前 8 位>/<制品>-<哈希>.jar`（`<制品>` 是不带模组版本的 `wtfml-bridge-<加载器>-<Minecraft 版本>`；已存在、大小一致**且内容哈希相同**才不重写，盘上那份内容变了的会重写；取旧版兜底时内容哈希前 8 位与那一层目录名对不上的也跳过）。Fabric 加 JVM 参数 `-Dfabric.addMods=<jar>`、Quilt 加 `-Dloader.addMods=<jar>`（排在主类之前，已有同名参数并成一条用 `;` 分隔）；Forge 1.20.1 与 NeoForge 1.21.1 在末尾加游戏参数 `--fml.mavenRoots <根> --fml.mods wtfml:<制品>:<哈希>`（已有同名参数用逗号并进去）。路径含中文时照 authlib-injector 的 `-javaagent:` 现有做法：native 分隔符、整条一个参数，不加引号。
+
+**纯原版不带模组**：没有加载器的实例没有对应的那一份，不带模组，也就没有 `/wtf` 与 `game.*` 取数。
+
+**通信只在本机回环**：启动器只监听 `127.0.0.1` 随机端口，每次启动发一条 32 字节十六进制令牌（环境变量 `WTFML_BRIDGE_PORT` / `WTFML_BRIDGE_TOKEN`，不进命令行），会话结束令牌作废并断开；模组主动来连，令牌不对就断开。
+
+**重开启动器之后**：启动器关掉时游戏还在跑的，重开之后由 `LauncherManager::adoptRecordedSessions()` 接回来（见 `docs/FEATURES.md`「重开启动器后接回游戏」）。那一局当初的环境变量表跟着会话账走：`startGame()` 收到的 `extraEnvironment` 用 `TokenStore::protect()`（DPAPI，当前 Windows 用户 + 这台机器）加密后存进 `SessionRecord.environment` 一栏（明文令牌不进账文件、日志与报错；加密失败就不存这一栏，游戏照常启动）。接回时 `LauncherManager` 把它解到会话上（`adoptedEnvironment()`），发 `adoptedSessionRestored`，`MainWindow::restoreGameAsk()` 调 `GameBridge::restoreSession()`：端口与现在听的一样就直接加一个已绑定的槽位，不一样且一个槽位都没有就关掉当前监听改听记录的那个端口（听不上就退回随机端口），已经别的槽位在用就不动现有的 —— 所以一次只监听一个端口，接回之后新启动的游戏也用这一个。恢复成功的会话走和启动时同一条路（`GameAskController::gameStarted()`），小方、步骤卡片、翻页与 `/wtf` 照常；开关关着（`AgentSettings::gameAskEnabled()`）时不恢复，恢复不了也不弹提示，只写一行不带令牌的日志。那一局上次用的对话也在账上（`agentConversation` 一栏，明文，缺了这一栏的旧账照读）：`MainWindow::restoreGameAsk()` 恢复成功之后把它交回 `AgentController::rememberGameSession()`，所以接着问落在同一条对话里；那条对话已经删了、归档了、打不开时照旧另起一条并把新 id 记回账上。接回的那一局退出时走 `adoptedSessionFinished`，`MainWindow::onAdoptedSessionFinished()` 一样结束桥上的会话，`GameSessionController::onAdoptedSessionFinished()` 另外按**当初的启动时刻**（随信号带过来，那时会话已经从会话表里摘掉）往「上一次启动」那本账上写这一趟的结局与时长：用户从运行面板停掉的按正常退出记，非 0 的退出码都算异常（`GameExitDiagnosis::isAbnormal()`，负数 -1 / -2 与 0xC0000005 这类 NTSTATUS 也算 —— 那正是 Minecraft 崩溃时会出现的退出码）。累计游玩时长仍不给接回来的会话计（那一段启动器不在场），运行面板那一行照旧写「已运行」。
+
+**多人游戏**：Forge 1.20.1 及更早会把模组名单报给服务器（Fabric、Quilt 与 NeoForge 不报），可在设置里关闭「游戏内提问」；关闭后启动器一条参数、一个环境变量都不加，也不下发 `game.*`。
 
 ## 10. MCP（stdio，单独验收）
 
@@ -784,19 +856,20 @@ JSON-RPC 2.0、stdio、换行分隔。`initialize`（提议 `2024-11-05`，以�
 
 ### 11.1 单一会话与内置 Skill（编译进程序）
 
-只有一种会话定义（`AgentSkillRegistry::builtins()` 中唯一的 `general`，`promptVersion = 13`）。旧会话元数据里记录的 `crash-rescue`、`play`、`inspection`、`upgrade`、`mods` 读回时一律落到 `general`。
+只有一种会话定义（`AgentSkillRegistry::builtins()` 中唯一的 `general`，`promptVersion = 14`）。旧会话元数据里记录的 `crash-rescue`、`play`、`inspection`、`upgrade`、`mods` 读回时一律落到 `general`。
 
 工具清单由注册表动态生成：全部内置工具（含 `play.*` 与 `skill.load`）+ 执行控制器的 `workflow.requestBudget` / `workflow.reportBlocked` + `mcp__*`。其中两项按配置决定是否下发：
 - `command.diagnose`：仅在设置开启「允许诊断命令」时下发。
-- `web.*`（`web.search` / `web.fetch`）：仅在配置了 SearXNG 地址时下发。
+- `game.*`（`game.context` / `game.items` / `game.recipes`）：仅在设置开启「游戏内提问」时下发（默认关）。
 
 调用因未配置而未下发的工具时，返回明确原因（未开启诊断命令或未配置联网搜索）。
 
-操作手册拆成 7 个内置 skill，放在 `assets/agent/skills/<id>.md`（资源路径 `:/agent/skills/<id>.md`，按文件名排序生成索引）：
+操作手册拆成 8 个内置 skill，放在 `assets/agent/skills/<id>.md`（资源路径 `:/agent/skills/<id>.md`，按文件名排序生成索引）：
 
 | skill id | 适用场景 |
 | --- | --- |
 | `crash-rescue` | 游戏崩溃或异常退出后的诊断、修复、验证与回滚 |
+| `in-game` | 玩家在游戏里提问：只答不改，先用 `game.*` 查游戏里的真实数据，按步给答案 |
 | `inspection` | 实例体检与状态排查 |
 | `install-resources` | 搜索并安装模组、资源包与光影 |
 | `mod-maintenance` | 模组兼容分析、更新、替换与二分定位 |
@@ -816,6 +889,7 @@ JSON-RPC 2.0、stdio、换行分隔。`initialize`（提议 `2024-11-05`，以�
 | 回合结束发现更新的崩溃并开启 `new_crash` 新处置 | `crash-rescue` + `repair-plan` | 下一条用户消息 |
 | 重开带 `crashKey` 的旧崩溃会话（尚未加载时） | `crash-rescue` + `repair-plan` | 用户消息 |
 | 从 HUD 发消息（尚未加载时） | `play`（同时在 `modelContext` 注明 HUD 简短回复要求） | 用户消息 |
+| 游戏内提问（`/wtf`、`sendFromGame`，尚未加载时） | `in-game`（同时在 `modelContext` 带上游戏报的现场与正在看的那一步） | 用户消息 |
 | 计划提交/修改校验被拒（尚未加载时） | `repair-plan` | 该工具结果 |
 
 工作流完成闸对等价诊断工具按组判定（`AgentWorkflow::equivalentTools`）：`diagnostics.crash` 与 `diagnostics.crashSnapshot` 等价，调用任一个即满足崩溃诊断前置。计划是可选的：任何会话都能 `workflow.submitPlan`，批准一次覆盖计划内除底线 6 项外的写步骤。
@@ -833,7 +907,7 @@ JSON-RPC 2.0、stdio、换行分隔。`initialize`（提议 `2024-11-05`，以�
 
 字段名与顺序是契约，不靠模型猜：`workflow.submitPlan({goal≤1000, steps[{tool, arguments, reason, verify?, rollback?}]})`；`arguments` 不叫 `args`；`tool` 用点号规范名；写类计划里 `repair.begin` 必须是第一步执行步；至少一个修复步 + 一个只读验证步（或 `verify: true`）；步数不限。
 
-启动期、加载器、核心库、类路径或根因未知的失败，开事务前先跑 pre-flight：`loader.verify`、`instance.integrity`、`instance.classpath` 三项都过才允许 `repair.begin`；规则已经点名根因（`HEAP_OOM`、`JAVA_VERSION_MISMATCH`、`DUPLICATE_MOD`、`CONFIG_PARSE_ERROR`）的修复直接开事务。核心或加载器缺失按 `instance.repairCore` → `loader.inspect` → `loader.install` → `loader.attach`（不同版本）的阶梯修，报 `blocked` 必带 `requiredCapability`；同版本 `loader.attach` 是空操作，重建档案先装不同版本再 attach。`diagnostics.crashSnapshot` 已含 `fabricResolution`（`problems` / `fixLine` / `requiredMods`）时直接进计划，不再重复 `mods.analyzeCompatibility` / `mods.dependencyGraph` / `artifact.search`。工具结论冲突时先说冲突与启动结果证实的一方；`instance.integrity` 的 `profile.unknown` 读成「未核对」；未验证因果不写进根因；越界改动（升加载器、整份替换版本档案）在计划里单列并写回退代价。
+启动期、加载器、核心库、类路径或根因未知的失败，开事务前先跑 pre-flight：`loader.verify`、`instance.integrity`、`instance.classpath` 三项都过才允许 `repair.begin`；规则已经点名根因（`HEAP_OOM`、`JAVA_VERSION_MISMATCH`、`DUPLICATE_MOD`、`CONFIG_PARSE_ERROR`）的修复直接开事务。核心或加载器缺失按 `instance.repairCore` → `loader.inspect` → `loader.install` → `loader.attach`（不同版本）的阶梯修，报 `blocked` 必带 `requiredCapability`；对同一版本执行 `loader.attach` 不会产生改动，重建档案先安装其他版本再 attach。`diagnostics.crashSnapshot` 已含 `fabricResolution`（`problems` / `fixLine` / `requiredMods`）时直接进计划，不再重复 `mods.analyzeCompatibility` / `mods.dependencyGraph` / `artifact.search`。工具结论冲突时先说冲突与启动结果证实的一方；`instance.integrity` 的 `profile.unknown` 读成「未核对」；未验证因果不写进根因；越界改动（升加载器、整份替换版本档案）在计划里单列并写回退代价。
 
 校验失败只给一次自动纠错；再失败就要求改走 `workflow.finish`。事务规则（唯一活动事务、`workspaceId`、提交前核对哈希、失败回滚）、追加预算、阻塞上报、续跑与硬错误封口都写在 `assets/agent/skills/repair-plan.md` 里。
 
@@ -861,13 +935,13 @@ Collect → AwaitPlanApproval → Execute*（计划内的步骤一次批准覆�
 
 | 预算 | 上限 |
 | --- | --- |
-| `core.md` | 6 KB |
+| `core.md` | 7 KB |
 | 单个 skill 文件 | 10 KB |
 | 常驻组合（`core.md` + skill 索引） | 8 KB |
 
 超预算的规则进知识库或工具。三个上限只在 `src/agent/AgentPromptLibrary.cpp` 的常量里（`kMaxCoreBytes` / `kMaxSkillBytes` / `kMaxResidentBytes`），`tools/check-agent-release.ps1` 从那里读，不另存一份；占用达到预算九成时守卫打警告、不判失败，超过才判失败，同一份守卫还核对提示词里没有知识库签名。`verify_agent` 核对组合大小与工具引用有效性。
 
-`core.md` 约定全局执行原则：按玩家最近一条消息的语言回复（无自然语言时跟界面语言）；有工具与权限直接完成，不把手动点菜单当结果；遵守执行控制器的 schema、预算、去重与封口提示；所有结论引用证据 id，不猜测、不索要凭据；写文件/模组/设置前先确认已加载 `repair-plan` 并在唯一修复事务工作区内操作，不直接打开源存档；需要确认或被拒绝时严格遵守边界；明显切换无关问题时调 `workflow.startNewIncident`。崩溃急救的报告状态（`fixed_verified` / `fixed_unverified` / `mitigated` / `not_fixed` / `needs_user`）与细则写在 `assets/agent/skills/crash-rescue.md` 和 `repair-plan.md` 中。
+`core.md` 约定全局执行原则：按玩家最近一条消息的语言回复（无自然语言时跟界面语言）；有工具与权限直接完成，不把手动点菜单当结果；遵守执行控制器的 schema、预算、去重与封口提示；所有结论引用证据 id（`web.*` 不返回证据 id，改为给页面链接），不猜测、不索要凭据；来源不一致时说清各家说法与采信哪边，只列用到的来源，回答长度跟着问题走，没读到的内容只在会改变答案时才说；写文件/模组/设置前先确认已加载 `repair-plan` 并在唯一修复事务工作区内操作，不直接打开源存档；需要确认或被拒绝时严格遵守边界；明显切换无关问题时调 `workflow.startNewIncident`。崩溃急救的报告状态（`fixed_verified` / `fixed_unverified` / `mitigated` / `not_fixed` / `needs_user`）与细则写在 `assets/agent/skills/crash-rescue.md` 和 `repair-plan.md` 中。
 
 工具描述与参数 schema 在各自引擎的 `specs()` 里（文件工具 `AgentToolRegistry.cpp`、启动器 `AgentLauncherTools.cpp`、工作流 `AgentWorkflowEngine.cpp`、skill 加载 `AgentSkillToolEngine.cpp`、联网 `AgentWebTools.cpp`、命令 `AgentCommandTools.cpp`、模组与二分 `AgentModToolEngine.cpp`、启动游戏 `AgentPlayToolEngine.cpp`）。系统提示作为 `messages` 第一条发出，role 按 `systemRole` 适配；控制器每轮只追加一行「当前工作流状态（本地记账，不要复述给用户）：…」。提示词是模型输入，不是界面文案，不包 `tr()`。
 
@@ -918,7 +992,7 @@ pwsh tools/check-agent-release.ps1                             # 发布检查（
 
 - 协议与客户端：SSE/分块边界、适配枚举、错误体保留、重试/取消、本地假服务器。
 - 会话与凭据：元数据/正文往返、损坏隔离、快照、整会话加密、Credential Manager + DPAPI 后备、脱敏。
-- 工具与安全：路径攻击矩阵、句柄级校验、三档权限与底线清单审批矩阵、D11 边界表、artifact 分离、实例锁、备份生命周期、诊断投影、工作流闸门、MCP 协议/确认闸/假服务器、联网地址策略（假传输）、诊断命令、测试启动参数/审批/里程碑、工作区登记与清理、事务基线/差异/设置增量/审批、崩溃规则加载与坏规则跳过、崩溃报告解析、嫌疑角色与置信度、mixin 配置归属、日志行索引与按行读取、模组声明解析、兼容性判定（加载器/版本/缺前置/重复/损坏/平台结论）、修复工具的审批与失败不改工作区、二分的缩减/依赖保留/组合冲突/不可复现/不一致/预算与工作区恢复、常驻提示词与 7 个内置 skill（预算、无崩溃签名、工具引用有效性、`skill.load` 与自动附上）、事务工作区自动授权与完全访问「已自动执行」卡及 4 类还原路径。
+- 工具与安全：路径攻击矩阵、句柄级校验、三档权限与底线清单审批矩阵、D11 边界表、artifact 分离、实例锁、备份生命周期、诊断投影、工作流闸门、MCP 协议/确认闸/假服务器、联网地址策略（假传输）、诊断命令、测试启动参数/审批/里程碑、工作区登记与清理、事务基线/差异/设置增量/审批、崩溃规则加载与坏规则跳过、崩溃报告解析、嫌疑角色与置信度、mixin 配置归属、日志行索引与按行读取、模组声明解析、兼容性判定（加载器/版本/缺前置/重复/损坏/平台结论）、修复工具的审批与失败不改工作区、二分的缩减/依赖保留/组合冲突/不可复现/不一致/预算与工作区恢复、常驻提示词与 8 个内置 skill（预算、无崩溃签名、工具引用有效性、`skill.load` 与自动附上）、事务工作区自动授权与完全访问「已自动执行」卡及 4 类还原路径。
 - UI/集成：页面几何与状态、输入框权限档下拉与中英单行菜单、工具卡/审批卡/「已自动执行」卡及重开顺序锚点、MCP 管理器接线、实例目录日志/崩溃报告读取。
 - 性能基线：2000 条会话读写/加密、上下文投影、智能体页 2000 条消息（只摆末尾 200 条，数字见 perf-notes）。
 - 会话与配额：单会话工具调用总数（跨回合累计、切会话带过来的计数、超限不执行）、artifact 单会话配额（写到上限就停、已写内容仍可读、0 表示不限）。
@@ -927,6 +1001,7 @@ pwsh tools/check-agent-release.ps1                             # 发布检查（
 - 修复病例库：默认关闭时空转、落盘与读回、同键合并计数、本地排序、结果更新、键与条数上限。
 - 端到端回归夹具：`AgentRescueRegressionTests` 与 `wtfml_agent_rescue_eval --self-check` 覆盖 CASE-1（旧崩溃报告 + 缺失 Forge 核心库/profile + `repair.verify` 失败摘要与 artifact + 空变更 `repair.core`）与 CASE-2（双源搜索、求解已装约束、CurseForge 安装、EMF 自动替换 ETF、重复安装幂等、`amendPlan` 省略上下文执行）。
 - `play.*` 与 HUD 跟随：7 个工具的 schema 与上限、`play.instances` 不带路径、`play.launch` 未知或正在安装的 id 回 `InstanceUnavailable`、`play.install` 参数校验/确认卡/完全访问自动执行与删除撤销、整合包版本缓存不出现在返回给模型的 JSON 里；装完自动启动（成功启动一次，失败与取消不启动，同一任务重复终态只启动一次）；HUD 跟随智能体页当前会话、不可用会话回退并提示「已新建对话。」、换会话清浮层、终态续接同一会话、离页或切换窗口不取消运行中的回合。
+- 游戏内提问（#204）：`GameBridge` 的握手/令牌/提问/动作/查询回包与超时（真回环连接）、答案切分（流式半截、围栏代码块、第一个 `###` 之前的合成表标记）、`game.*` 三个只读工具的 schema 与截断、配方合并成材料表与 `raw` 截断、取消后迟到的回包不再交给循环、WTFML Bridge 模组清单的解析（protocol、文件名与键对不上、带路径的名字、64 位哈希、大小边界、不是 JSON 都整份不用）与落盘、按清单在本机假服务器上取清单与下 jar（大小与哈希对不上不落盘、地址跳转照样取）、查盘命中就不联网、同大小但内容不对的落点重写、旧版兜底跳过写坏的那一份、`mods` 里自己装了一份的判定、开关默认关、失败只给五句短原因之一、fabric/quilt/forge/neoforge 的参数拼接与同名参数并入、真窗口里一次游戏一条对话并锁运行中的实例（正忙与没配接口时回原因、不发送）。
 - 操作报告工具：列表字段与 `kind` / `instanceId` / `limit` 过滤、非 UUID 的 `reportId` 与路径参数直接拒、合法但盘上没有的 id 回 `not_found`、本机绝对路径换成 `<path>`、超过 16 KB 的原因报告落 artifact、未完成项只回前 50 条并给总数、逐项确认档的批准与拒绝。
 - 归档只读检查：条目表与 `limit` / `offset` / `nextOffset` 分页、读出 `pack.mcmeta` 正文、二进制条目与高压缩比条目拒读、条目名带 `..` 或绝对路径拒读、实例外路径拒读、不是 zip 的文件说清原因、`fs.read` 撞上 zip 时指到归档工具、逐项确认档的批准。
 
@@ -940,7 +1015,7 @@ pwsh tools/check-agent-release.ps1                             # 发布检查（
 | A2 | 真实实例：锁定 A 后主页切 B、体检、崩溃急救计划/拒绝/跳步/失败锁写 | 只操作锁定实例；失败后写工具全锁 |
 | A3 | 配置写与回退、模组启停、备份创建/恢复、来源会话删除后恢复 | 可拒绝、可回退，备份在 `owner=agent` 下 |
 | A4 | 真实 MCP（Node/Python）：首次启动、改配置、替换可执行文件、重连、崩溃清理 | 每次都确认；无孤儿进程 |
-| A5 | 真实联网：私网/多 A 记录/重定向到内网、系统代理已配仍直连、证书主机名不匹配 | 全部拒绝或直连，不静默降级 |
+| A5 | 真实联网：私网/多 A 记录/重定向到内网、代理与假 IP（198.18.x）、证书主机名不匹配；大陆直连能否连上 Exa 与 Parallel | 内网一律拒绝；两家都连不上时提示更换搜索服务 |
 | A6 | 真实诊断命令：默认关闭、审批、取消/超时后进程树清理 | 无孤儿进程，输出截断可见 |
 | A7 | 凭据与会话：Credential Manager 主路径、DPAPI 后备、换 Windows 用户后解密失败 | 明确报错，不静默当空会话 |
 | A8 | 发布物在干净机器启动；高 DPI 与读屏基础检查 | 智能体页可打开、无重叠、关键控件有名称 |
@@ -963,7 +1038,7 @@ pwsh tools/check-agent-release.ps1                             # 发布检查（
 
 ## 14. 现状、未覆盖与剩余计划
 
-已实现：聊天底座、文件工具、启动器工具、工作流、stdio MCP、联网与固定诊断命令、单一会话与 7 个按需 skill、三档权限与「已自动执行」撤销卡、隔离测试启动、修复事务、崩溃快照与日志检索、模组兼容与文件修复、依赖感知二分、事务工作区自动授权、资源搜索与安装、`play.*` 启动/安装游戏工具与 HUD 跟随当前会话、发布检查脚本。核心计数与最近一次自动化结果见 [TEST_RUN_HISTORY](../archive/TEST_RUN_HISTORY.md)，Stage 5 的交付与代码位置见 [AGENT_AUTONOMY](../dev/AGENT_AUTONOMY.md)。
+已实现：聊天底座、文件工具、启动器工具、工作流、stdio MCP、联网与固定诊断命令、单一会话与 8 个按需 skill、三档权限与「已自动执行」撤销卡、隔离测试启动、修复事务、崩溃快照与日志检索、模组兼容与文件修复、依赖感知二分、事务工作区自动授权、资源搜索与安装、`play.*` 启动/安装游戏工具、游戏内提问（`game.*` 与启动时自动带上模组）与 HUD 跟随当前会话、发布检查脚本。核心计数与最近一次自动化结果见 [TEST_RUN_HISTORY](../archive/TEST_RUN_HISTORY.md)，Stage 5 的交付与代码位置见 [AGENT_AUTONOMY](../dev/AGENT_AUTONOMY.md)。
 
 ### 14.1 自主修复能力与缺口
 

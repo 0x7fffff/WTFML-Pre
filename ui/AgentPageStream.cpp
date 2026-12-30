@@ -318,6 +318,7 @@ void AgentPage::showApproval(const QJsonObject &request) {
 void AgentPage::hideApproval() {
     if (m_approvalCard == nullptr) return;
     m_messageLayout->removeWidget(m_approvalCard);
+    m_approvalCard->hide();
     m_approvalCard->deleteLater();
     m_approvalCard = nullptr;
 }

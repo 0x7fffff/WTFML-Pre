@@ -234,7 +234,7 @@ bool AgentLauncherHostImpl::lookupModPlatform(const QString &instanceId,
     Q_UNUSED(instanceId);
     Q_UNUSED(loaderVersion);
     if (m_owner == nullptr) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");
         return false;
     }
     const quint64 jobId = beginPlatformQuery();
@@ -266,7 +266,7 @@ bool AgentLauncherHostImpl::lookupCurseForgeModFile(const QString &instanceId,
                                                     QString *problem) {
     Q_UNUSED(instanceId);
     if (m_owner == nullptr) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");
         return false;
     }
     if (filePath.trimmed().isEmpty()) {
@@ -311,7 +311,7 @@ bool AgentLauncherHostImpl::resolveModTarget(const QString &instanceId, const QS
                                              const ResolveCompletion &done, QString *problem) {
     Q_UNUSED(instanceId);
     if (m_owner == nullptr) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");
         return false;
     }
     const QString sourceKey = source.trimmed().isEmpty() ? QStringLiteral("modrinth")
@@ -319,7 +319,7 @@ bool AgentLauncherHostImpl::resolveModTarget(const QString &instanceId, const QS
     ResourceCatalog::Source platformSource = ResourceCatalog::Source::Modrinth;
     if (!ResourceCatalog::sourceFromKey(sourceKey, &platformSource)) {
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("AgentLauncherHostImpl", "认不出来源「%1」。")
+            *problem = QCoreApplication::translate("AgentLauncherHostImpl", "无法识别来源「%1」。")
                            .arg(source);
         }
         return false;
@@ -380,7 +380,7 @@ bool AgentLauncherHostImpl::listModVersions(const QString &instanceId, const QSt
                                             const QString &loader) {
     if (m_owner == nullptr) {
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");  // i18n-ignore
+            *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");
         }
         return false;
     }
@@ -389,7 +389,7 @@ bool AgentLauncherHostImpl::listModVersions(const QString &instanceId, const QSt
     ResourceCatalog::Source platformSource = ResourceCatalog::Source::Modrinth;
     if (!ResourceCatalog::sourceFromKey(sourceKey, &platformSource)) {
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("AgentLauncherHostImpl", "认不出来源「%1」。")
+            *problem = QCoreApplication::translate("AgentLauncherHostImpl", "无法识别来源「%1」。")
                            .arg(source);
         }
         return false;
@@ -491,7 +491,7 @@ bool AgentLauncherHostImpl::lookupModProjects(const QString &instanceId, const Q
                                               const ProjectCompletion &done, QString *problem) {
     Q_UNUSED(instanceId);
     if (m_owner == nullptr) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");
         return false;
     }
     const QString sourceKey = source.trimmed().isEmpty() ? QStringLiteral("modrinth")
@@ -499,7 +499,7 @@ bool AgentLauncherHostImpl::lookupModProjects(const QString &instanceId, const Q
     ResourceCatalog::Source platformSource = ResourceCatalog::Source::Modrinth;
     if (!ResourceCatalog::sourceFromKey(sourceKey, &platformSource)) {
         if (problem != nullptr) {
-            *problem = QCoreApplication::translate("AgentLauncherHostImpl", "认不出来源「%1」。")
+            *problem = QCoreApplication::translate("AgentLauncherHostImpl", "无法识别来源「%1」。")
                            .arg(source);
         }
         return false;
@@ -544,7 +544,7 @@ bool AgentLauncherHostImpl::upgradePreflight(const QString &instanceId, const QS
         return false;
     };
     if (m_owner == nullptr) {
-        return fail(QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。"),  // i18n-ignore
+        return fail(QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。"),
                     QStringLiteral("missing_required_context"));
     }
     const QString target = targetId.trimmed();
@@ -566,7 +566,7 @@ bool AgentLauncherHostImpl::upgradePreflight(const QString &instanceId, const QS
         parts, m_owner->m_versionManager, &targetLoaderVersion);
     if (targetGame.isEmpty()) {
         return fail(QCoreApplication::translate("AgentLauncherHostImpl",
-                                                "认不出目标版本的 Minecraft 版本，无法预检。"),
+                                                "无法识别目标版本对应的 Minecraft 版本，不能预检。"),
                     QStringLiteral("missing_required_context"));
     }
     const quint64 jobId = beginPlatformQuery();
@@ -692,7 +692,7 @@ bool AgentLauncherHostImpl::downloadModFile(const AgentHostModTarget &target,
                                             const QString &stagingDir,
                                             const DownloadCompletion &done, QString *problem) {
     if (m_owner == nullptr) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");
         return false;
     }
     if (m_modDownloadJob) {
@@ -768,7 +768,7 @@ bool AgentLauncherHostImpl::repairCoreFiles(const QString &instanceId,
                                             const QStringList &flaggedPaths,
                                             const RepairCompletion &done, QString *problem) {
     if (m_owner == nullptr || m_owner->m_versionManager == nullptr) {
-        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");  // i18n-ignore
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。");
         return false;
     }
     if (const QString reason = m_owner->m_importController->downloadBlockReason(); !reason.isEmpty()) {
@@ -1164,7 +1164,7 @@ bool AgentLauncherHostImpl::classpathEntries(const QString &instanceId,
     if (json.isEmpty()) {
         if (problem != nullptr) {
             *problem = QCoreApplication::translate("AgentLauncherHostImpl",
-                                                  "读不到实例的版本 json，无法列出类路径。");
+                                                  "无法读取实例的版本 json，不能列出类路径。");
         }
         return false;
     }
@@ -1932,7 +1932,7 @@ bool AgentLauncherHostImpl::installLoaderVersion(const QString &minecraftVersion
         finishLoaderInstall(false, QString(),
                             QCoreApplication::translate(
                                 "AgentLauncherHostImpl",
-                                "加载器安装没能开始（版本管理器正忙，或这种加载器暂不支持）。"));
+                                "加载器安装未能开始（版本管理器正忙，或暂不支持该加载器）。"));
     }
     return true;
 }
@@ -2064,9 +2064,9 @@ bool AgentLauncherHostImpl::loaderVersionsAsync(const QString &instanceId, const
                 state->ok = ok;
                 if (!ok) {
                     state->failure = errorMessage;
-                    state->errorCode = errorMessage.contains(QStringLiteral("暂不支持"))  // i18n-ignore
-                                           ? QStringLiteral("unsupported_operation")
-                                           : QStringLiteral("network_error");
+                    state->errorCode = VersionManager::loaderInstallSupported(kind)
+                                           ? QStringLiteral("network_error")
+                                           : QStringLiteral("unsupported_operation");
                 } else {
                     for (const LoaderMeta::LoaderVersionEntry &entry : list) {
                         state->versions.append(entry.version);

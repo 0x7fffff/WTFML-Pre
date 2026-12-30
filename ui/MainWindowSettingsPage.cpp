@@ -49,6 +49,7 @@ using SettingsParts::ExpandSection;
 using SettingsParts::Placement;
 using SettingsParts::RowSpec;
 using SettingsParts::SettingsGroup;
+using SettingsParts::sliderWithValue;
 
 QWidget *MainWindowUI::setupSettingsTab() {
     QWidget *settingsTab = new ThemeBackground(Theme::Part::PageBackground, tabWidget);
@@ -122,26 +123,6 @@ SettingsParts::SettingsRow *addSwitch(SettingsGroup *group, QCheckBox *check, co
     Theme::markSwitch(check);
     check->setAccessibleDescription(help.isEmpty() ? tip : help);  // 给读屏与测试：这一项的按需说明
     return addRow(group, label, check, Placement::Natural, help, tip);
-}
-
-/// 「滑块 + 数值」：滑块吃剩余宽度，数值 44px 右对齐。
-QWidget *sliderWithValue(QSlider *slider, QLabel *value, QWidget *parent) {
-    auto *box = new QWidget(parent);
-    auto *layout = new QHBoxLayout(box);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(10);
-    slider->setMinimumWidth(0);
-    slider->setMaximumWidth(QWIDGETSIZE_MAX);
-    slider->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    layout->addWidget(slider, 1);
-    value->setFixedWidth(44);
-    value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    QFont font = value->font();
-    font.setPixelSize(Theme::textSize(Theme::TextRole::Caption));
-    value->setFont(font);
-    markTextRole(value, Theme::secondaryTextRoleValue());
-    layout->addWidget(value, 0);
-    return box;
 }
 
 /// 按行摆一串控件（无外边距横排）。
@@ -697,7 +678,7 @@ void MainWindowUI::setupSettingsLookPanel(QStackedWidget *stack) {
             const auto fit = static_cast<Theme::ImageFit>(i);
             widgets.fit->addItem(Theme::imageFitName(fit), Theme::imageFitKey(fit));
         }
-        addRow(group, QCoreApplication::translate("MainWindowSettingsPage", "窗口布局"), widgets.fit);
+        addRow(group, QCoreApplication::translate("MainWindowSettingsPage", "显示方式"), widgets.fit);
         widgets.opacity = new QSlider(Qt::Horizontal, form);
         widgets.opacity->setObjectName(themeImageOpacityName(key));
         widgets.opacity->setRange(0, 100);
@@ -964,7 +945,7 @@ void MainWindowUI::setupSettingsDownloadPanel(QStackedWidget *stack) {
     warnMissingDependenciesCheck = new QCheckBox(warnMissingDependenciesCheckText(), form);
     warnMissingDependenciesCheck->setObjectName(warnMissingDependenciesCheckName());
     addSwitch(onDownload, warnMissingDependenciesCheck, warnMissingDependenciesRowText(),
-              QCoreApplication::translate("MainWindowSettingsPage", "关闭依赖检查后，安装的模组可能因缺少依赖而无法运行。"));
+              QCoreApplication::translate("MainWindowSettingsPage", "关闭前置检查后，安装的模组可能因缺少前置而无法运行。"));
     panel.layout->addStretch(1);
 }
 

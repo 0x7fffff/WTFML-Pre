@@ -198,7 +198,7 @@ void PresetModInstaller::start(const QList<ModReference> &references, const QStr
             } else {
                 const QString projectKey = platform + QLatin1Char(':') + project;
                 if (!m_answers.contains(projectKey) && m_answers.size() >= 256) {
-                    finish(tr("模组依赖超过本次安全检查上限（256 项）。")); return;
+                    finish(tr("模组前置超过本次安全检查上限（256 项）。")); return;
                 }
                 // Enrich only identities backed by this exact release response.
                 // Keep all release alternatives; the planner still merges exact pins.
@@ -280,7 +280,7 @@ void PresetModInstaller::start(const QList<ModReference> &references, const QStr
                 return;
             }
             m_continuation.insert("modTargets", targets);
-            m_activity->tasks()->setDetail(m_taskId, tr("正在检查已安装模组与预设依赖…"));
+            m_activity->tasks()->setDetail(m_taskId, tr("正在检查已安装模组与预设的前置…"));
             readInventory();
         });
         watcher->setFuture(QtConcurrent::run([root = m_root, cancel = m_scanCancel] {
@@ -459,7 +459,7 @@ void PresetModInstaller::resolveNext() {
     }
     for (const auto &row : m_plan.rows) {
         if (row.key.isEmpty() || m_answers.contains(row.key)) continue;
-        if (m_answers.size() >= 256) { finish(tr("模组依赖超过本次安全检查上限（256 项）。")); return; }
+        if (m_answers.size() >= 256) { finish(tr("模组前置超过本次安全检查上限（256 项）。")); return; }
         ModResolveInput answer;
         answer.reference = row.reference;
         m_answers.insert(row.key, answer);

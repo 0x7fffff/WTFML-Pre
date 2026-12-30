@@ -336,7 +336,7 @@ Result run(const Request &request, const Platform &platform) {
                       .arg(gameVersion, loader.isEmpty() ? tr("原版") : loader);
     }
     if (!unidentified.isEmpty()) {
-        notes.append(tr("%1 个文件平台没认出项目号，升级向导里按未识别处理（保留或禁用）。")
+        notes.append(tr("平台未能识别 %1 个文件的项目号，升级向导将按未识别处理（保留或禁用）。")
                          .arg(unidentified.size()));
     }
 

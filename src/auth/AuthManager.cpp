@@ -1471,7 +1471,7 @@ bool AuthManager::refreshAuthlibSession(QString *errorMessage) {
         const QJsonObject updated = AuthlibClient::payload(server, session);
         if (!TokenStore::writeJson(TokenStore::minecraftKey(), updated, &error)) {
             m_lastRefreshFailureKind = RefreshFailureKind::Other;
-            return fail(tr("新令牌没能写入本地（%1）。").arg(error));
+            return fail(tr("新令牌未能写入本地（%1）。").arg(error));
         }
         // 列表里那份副本跟着换（切走再切回来用的是它）。写不进去只记一行：活动槽是好的，
         // 游戏照常能启动，为"备份没更新"拦住启动不值得。

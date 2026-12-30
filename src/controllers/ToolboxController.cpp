@@ -523,7 +523,7 @@ ToolboxPage::AnvilView describeAnvilPlan(const Anvil::Plan &plan, const QList<An
     int stepNumber = 0;
     for (const Anvil::Step &step : plan.steps) {
         ++stepNumber;
-        QString line = QCoreApplication::translate("ToolboxController", "第 %1 步：左槽 %2 + 右槽 %3 → %4（代价 %5 级")
+        QString line = QCoreApplication::translate("ToolboxController", "第 %1 步：左槽 %2 + 右槽 %3 → %4（费用 %5 级")
                            .arg(stepNumber)
                            .arg(nodeText(step, true), nodeText(step, false),
                                 unitText(step.result, step.resultIsBook, step.resultItemType))
@@ -534,7 +534,7 @@ ToolboxPage::AnvilView describeAnvilPlan(const Anvil::Plan &plan, const QList<An
         if (step.cost.incompatible > 0) {
             line.append(QCoreApplication::translate("ToolboxController", "，含不兼容 +%1").arg(step.cost.incompatible));
         }
-        line.append(QChar(')'));
+        line.append(QCoreApplication::translate("ToolboxController", "）"));
         if (step.cost.tooExpensive) {
             line.append(ToolboxController::tr(" · 过于昂贵"));
         }
@@ -579,7 +579,7 @@ ToolboxPage::AnvilView describeAnvilPlan(const Anvil::Plan &plan, const QList<An
     if (plan.renameCost > 0) {
         view.notes.append(plan.renameStep >= 0
                               ? ToolboxController::tr("第 %1 步同时重命名，费用额外加 1 级。").arg(plan.renameStep + 1)
-                              : ToolboxController::tr("合并前先单独重命名成品的底子，费用 %1 级。").arg(plan.renameCost));
+                              : ToolboxController::tr("合并前先单独重命名主物品，费用 %1 级。").arg(plan.renameCost));
     }
     return view;
 }
@@ -650,7 +650,7 @@ void ToolboxController::runAnvilPlan() {
                                          .arg(routes.baseIndex + 1).arg(removed.join(tr("、"))));
             views.append(view);
         }
-        views.append(describeAnvilPlan(routes.direct, units, tr("直接用铁砧")));
+        views.append(describeAnvilPlan(routes.direct, units, tr("仅使用铁砧")));
         page->setAnvilPlanning(false);
         page->setAnvilViews(views);
         if (m_host.log) {
@@ -749,7 +749,7 @@ void ToolboxController::convertCoordinates(int dimensionIndex, double x, double 
                         .arg(CoordConvert::dimensionText(to),
                              CoordConvert::positionText(converted)));
     };
-    rows.append(QCoreApplication::translate("ToolboxController", "%1 中的坐标：%2")
+    rows.append(QCoreApplication::translate("ToolboxController", "%1坐标：%2")
                     .arg(CoordConvert::dimensionText(from), CoordConvert::positionText(position)));
     for (CoordConvert::Dimension to :
          {CoordConvert::Dimension::Overworld, CoordConvert::Dimension::Nether,
@@ -761,7 +761,7 @@ void ToolboxController::convertCoordinates(int dimensionIndex, double x, double 
             show(to);
         } else {
             rows.append(QCoreApplication::translate("ToolboxController",
-                                                    "%1：末地不进行比例换算（两侧坐标之间无 8:1 的对应关系）。")
+                                                    "%1：不进行比例换算（末地与其他维度之间没有 8:1 的对应关系）。")
                             .arg(CoordConvert::dimensionText(to)));
         }
     }

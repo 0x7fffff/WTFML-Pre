@@ -10,7 +10,7 @@
 
 // 设置「启动器数据」那一组（#519）：
 // 1. 「清理缓存…」按类别分堆、一堆问一次 —— 判据在 `LauncherCacheJanitor::planForPrompt()`，
-//    界面照它的次序问（工作区 / 暂存 / 报告 → 实例快照 → 智能体文件备份 → 升级回滚材料）；
+//    界面照它的次序问（工作区 / 暂存 / 报告 → 实例快照 → 智能体文件备份 → 升级回滚数据）；
 // 2. 新加的「自动清理旧备份」开关：摆在哪、是不是那一套开关的样子、默认开、存得下来。
 //
 // 真正弹框那一半在 MainWindow（要覆盖层与后台扫描），这一层只钉「怎么分堆」和「摆出来的是什么」。
@@ -46,7 +46,7 @@ int UiCacheCleanCheck() {
     const PromptPlan plan = LauncherCacheJanitor::planForPrompt(items);
     check(plan.safe.size() == 3 && plan.snapshots.size() == 2 && plan.filesBackups.size() == 2 &&
               plan.rollback.size() == 1,
-          "清理缓存：可回收的按类别分成四堆（工作区 / 暂存 / 报告、实例快照、智能体文件备份、升级回滚材料）",
+          "清理缓存：可回收的按类别分成四堆（工作区 / 暂存 / 报告、实例快照、智能体文件备份、升级回滚数据）",
           QStringLiteral("%1/%2/%3/%4")
               .arg(plan.safe.size()).arg(plan.snapshots.size())
               .arg(plan.filesBackups.size()).arg(plan.rollback.size()));
@@ -66,7 +66,7 @@ int UiCacheCleanCheck() {
               order.at(2).size() == 2 && order.at(3).size() == 1 &&
               order.at(1).constFirst().id == QStringLiteral("snapshot-user") &&
               order.at(2).constFirst().id == QStringLiteral("files-1"),
-          "清理缓存：问的次序是 工作区 / 暂存 / 报告 → 实例快照 → 智能体文件备份 → 升级回滚材料");
+          "清理缓存：问的次序是 工作区 / 暂存 / 报告 → 实例快照 → 智能体文件备份 → 升级回滚数据");
 
     check(plan.skipped.size() == 2 && plan.skipped.at(0).id == QStringLiteral("snapshot-blocked") &&
               plan.skipped.at(1).id == QStringLiteral("files-blocked") &&
