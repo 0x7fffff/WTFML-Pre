@@ -47,8 +47,6 @@ PNG、BMP、WebP 等格式的头部信息可能声明超大分辨率，引发解
 | `InstanceFilesPage::directoryThumbnail`（存档卡片） | 存档目录内的 `icon.png` | 1024 / 1 MP |
 | `InstanceSettingsLifecycle`（截图缩略图） | `screenshots/` 目录内的截图 | 16384 / 64 MP |
 
-打开实例设置时，自动识别默认只读取包内图标和已有缓存，过期图标也不联网核对。关闭「仅使用本地图标与缓存」后，未命中的文件可按 SHA-1 向 Modrinth 查询，再按文件指纹向 CurseForge 或配置的镜像查询。
-
 ---
 
 ## 3. 基础执行与归档安全

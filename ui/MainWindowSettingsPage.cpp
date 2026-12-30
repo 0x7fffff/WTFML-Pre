@@ -750,15 +750,6 @@ void MainWindowUI::setupSettingsLookPanel(QStackedWidget *stack) {
                                                                         "不附带个人信息；关闭后不发起请求。"));
         dailyQuoteCheck = quote;
     }
-    {
-        const QString label = QCoreApplication::translate("MainWindowSettingsPage", "仅使用本地图标与缓存");
-        localInstanceIconsCheck = new QCheckBox(label, form);
-        localInstanceIconsCheck->setObjectName(QStringLiteral("localInstanceIconsCheck"));
-        localInstanceIconsCheck->setChecked(true);
-        addSwitch(look, localInstanceIconsCheck, label,
-                  QCoreApplication::translate("MainWindowSettingsPage",
-                      "关闭后，打开实例设置时可向 Modrinth 发送文件 SHA-1，向 CurseForge 或其镜像发送文件指纹，并联网下载图标。"));
-    }
 
     // NOTE: 「版本名格式」那一组（自定义名 / 版本名 / 加载器名 / 加载器版本四个开关）在
     // UI 问题 #14 里撤掉了：显示名固定按出厂那一份拼（见 manage/VersionDisplay.hpp）。

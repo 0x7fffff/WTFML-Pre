@@ -25428,14 +25428,6 @@ Exit details: %4
             <translation>Daily quote</translation>
         </message>
         <message>
-            <source>仅使用本地图标与缓存</source>
-            <translation>Use only local and cached icons</translation>
-        </message>
-        <message>
-            <source>关闭后，打开实例设置时可向 Modrinth 发送文件 SHA-1，向 CurseForge 或其镜像发送文件指纹，并联网下载图标。</source>
-            <translation>When off, opening instance settings may send file SHA-1 hashes to Modrinth and file fingerprints to CurseForge or its mirror, and download icons.</translation>
-        </message>
-        <message>
             <source>主页快速启动</source>
             <translation>Home quick launch</translation>
         </message>
