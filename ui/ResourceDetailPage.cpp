@@ -5,6 +5,7 @@
  */
 
 #include "ResourceDetailPage.hpp"
+#include "util/RegionPolicy.hpp"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -312,7 +313,11 @@ ResourceDetailPage::ResourceDetailPage(QWidget *parent) : QDialog(parent) {
     m_mcmod->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     m_mcmod->setVisible(false);
     connect(m_mcmod, &QPushButton::clicked, this,
-            [this] { emit openExternalRequested(m_header.mcmodUrl); });
+            [this] {
+                if (!RegionPolicy::restricted() && !m_header.mcmodUrl.isEmpty()) {
+                    emit openExternalRequested(m_header.mcmodUrl);
+                }
+            });
     buttonRow->addWidget(m_mcmod);
 
     m_copyName = new QPushButton(tr("复制名称"), card);
@@ -492,7 +497,7 @@ void ResourceDetailPage::setHeader(const Header &header) {
         // 子控件跟着一起 isVisible()=false，那样答出来的空串是假的。
         m_open->setText(QString());
     }
-    m_mcmod->setVisible(!header.mcmodUrl.isEmpty());
+    m_mcmod->setVisible(!RegionPolicy::restricted() && !header.mcmodUrl.isEmpty());
     m_mcmod->setText(header.mcmodDirect ? tr("转到 MC 百科") : tr("在 MC 百科搜索"));
     m_platformMenu->setVisible(header.platformLinks.size() > 1);
     m_copyName->setVisible(!header.nameToCopy.isEmpty());

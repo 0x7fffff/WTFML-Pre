@@ -9,6 +9,7 @@
 #include "AuthlibClient.hpp"
 #include "TokenStore.hpp"
 #include "util/SettingsSyncRetry.hpp"
+#include "util/RegionPolicy.hpp"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -31,6 +32,40 @@ constexpr const char kMinecraftField[] = "minecraft";
 constexpr const char kOfflineField[] = "offline";
 // 刷新令牌失效标记（例如微软返回 invalid_grant）。
 constexpr const char kNeedsReloginField[] = "needs_relogin";
+
+bool verifiedJavaAccount(const QJsonObject &item) {
+    if (item.value(QLatin1String(kOfflineField)).toBool()) return false;
+    const auto mc = item.value(QLatin1String(kMinecraftField)).toObject();
+    const auto ms = item.value(QLatin1String(kMicrosoftField)).toObject();
+    const QString uuid = item.value(QLatin1String(kUuidField)).toString();
+    return !uuid.isEmpty() && mc.value(QLatin1String(kUuidField)).toString() == uuid &&
+           !AuthlibClient::isAuthlibPayload(mc) &&
+           !ms.value(QStringLiteral("refresh_token")).toString().isEmpty() &&
+           !mc.value(QStringLiteral("access_token")).toString().isEmpty() &&
+           mc.value(AccountStore::javaEntitlementField).toBool();
+}
+
+// 第三方角色的 UUID 由认证服务器提供，离线 UUID 由名字生成，两者都不能替换已验证的微软凭据。
+bool conflictsWithVerifiedAccount(const QJsonObject &existing, QString *errorOut) {
+    if (!RegionPolicy::restricted() || !verifiedJavaAccount(existing)) return false;
+    if (errorOut != nullptr) {
+        *errorOut = QCoreApplication::translate(
+            "AccountStore", "此角色的 UUID 与已验证的微软账号相同。原账号已保留，请选择其他角色。");
+    }
+    return true;
+}
+
+bool offlineAllowed(const QJsonArray &accounts) {
+    if (!RegionPolicy::restricted()) return true;
+    for (const auto &entry : accounts) {
+        if (verifiedJavaAccount(entry.toObject())) return true;
+    }
+    return false;
+}
+
+QString offlineReason() {
+    return QCoreApplication::translate("AccountStore", "请先登录拥有 Minecraft Java 版的微软账号，完成验证后将该账号保留在本机，即可使用离线账号。");
+}
 
 /// 读列表（整份 JSON）。
 ///
@@ -121,6 +156,7 @@ bool compatibleIdentity(const QJsonArray &accounts, const QString &uuid, bool of
         const QJsonObject entry = value.toObject();
         const QString saved = entry.value(QLatin1String(kUuidField)).toString();
         if (QString(saved).remove(QLatin1Char('-')).compare(compact, Qt::CaseInsensitive) != 0) continue;
+        if ((offline || !apiRoot.isEmpty()) && conflictsWithVerifiedAccount(entry, errorOut)) return false;
         const QJsonObject mc = entry.value(QLatin1String(kMinecraftField)).toObject();
         const bool thirdParty = AuthlibClient::isAuthlibPayload(mc);
         if (saved == uuid && entry.value(QLatin1String(kOfflineField)).toBool() == offline &&
@@ -159,6 +195,12 @@ bool stageOnlineAccount(QJsonArray &accounts, const QJsonObject &minecraft,
         if (existing.value(QLatin1String(kNeedsReloginField)).toBool()) {
             entry.insert(QLatin1String(kNeedsReloginField), true);
         }
+        // 只有同一微软账号本次未查询权益时，才沿用上次的肯定结果。
+        if (!authlib && !minecraft.contains(AccountStore::javaEntitlementField) && verifiedJavaAccount(existing)) {
+            auto verified = minecraft;
+            verified.insert(AccountStore::javaEntitlementField, true);
+            entry.insert(QLatin1String(kMinecraftField), verified);
+        }
         accounts.replace(i, entry);
         return true;
     }
@@ -183,6 +225,11 @@ QJsonObject accountList(const QJsonArray &accounts) {
     return QJsonObject{{QLatin1String(kAccountsField), accounts}};
 }
 }  // namespace
+
+QString AccountStore::offlineRestriction() {
+    if (!RegionPolicy::restricted() || offlineAllowed(readAccounts())) return {};
+    return offlineReason();
+}
 
 QList<SavedAccount> AccountStore::accounts() {
     const QString current = activeUuid();
@@ -316,7 +363,8 @@ QString AccountStore::activeUuid() {
     if (entry.isEmpty() || !entry.value(QLatin1String(kOfflineField)).toBool()) {
         return QString();
     }
-    return recorded;
+    // 地区转换或删除最后一个已验证账号后，不恢复旧的离线选择。离线条目仍可管理。
+    return offlineRestriction().isEmpty() ? recorded : QString();
 }
 
 bool AccountStore::acceptsIdentity(const QString &uuid, const QString &apiRoot, QString *errorOut) {
@@ -381,6 +429,10 @@ bool AccountStore::activate(const QString &uuid, QString *errorOut) {
             const auto entry = value.toObject();
             if (entry.value(QLatin1String(kUuidField)).toString() != uuid) continue;
             if (entry.value(QLatin1String(kOfflineField)).toBool()) {
+                if (!offlineAllowed(accounts)) {
+                    if (errorOut) *errorOut = offlineReason();
+                    return false;
+                }
                 return TokenStore::writeAccountState({}, {}, uuid, errorOut, accountList(accounts));
             }
             const auto mc = entry.value(QLatin1String(kMinecraftField)).toObject();
@@ -404,7 +456,8 @@ bool AccountStore::remove(const QString &uuid, QString *errorOut) {
     // 收尾：离线账号的"当前"是靠列表里那一项证实的（见 activeUuid() 第二档），列表一改
     // 就问不出来了 —— 于是活动槽（本来就空的）和 `CurrentAccountUuid` 都不会被清，
     // 盘上留下一个指向不存在账号的孤儿键。
-    const bool wasCurrent = activeUuid() == uuid;
+    const QString current = activeUuid();
+    const bool wasCurrent = current == uuid;
     bool readable = false;
     const QJsonArray array = readAccounts(&readable);
     if (!readable) {
@@ -424,8 +477,11 @@ bool AccountStore::remove(const QString &uuid, QString *errorOut) {
     if (!found) {
         return false;
     }
-    if (!wasCurrent) return writeAccounts(kept, errorOut);
+    const bool dropOfflineSelection = !wasCurrent && !current.isEmpty() &&
+                                      !offlineAllowed(kept) && isOffline(current);
+    if (!wasCurrent && !dropOfflineSelection) return writeAccounts(kept, errorOut);
     if (!TokenStore::writeAccountState({}, {}, {}, errorOut, accountList(kept))) return false;
+    if (dropOfflineSelection) return true;
     qInfo().noquote() << QCoreApplication::translate("AccountStore", "已移除当前账号并清除其登录信息。");
     return true;
 }
@@ -498,9 +554,14 @@ bool AccountStore::addOffline(const QString &name, QString *errorOut) {
     if (!prepareSwitch(array, errorOut) || !compatibleIdentity(array, uuid, true, {}, errorOut)) {
         return false;
     }
+    if (!offlineAllowed(array)) {
+        if (errorOut != nullptr) *errorOut = offlineReason();
+        return false;
+    }
     bool replaced = false;
     for (int i = 0; i < array.size(); ++i) {
-        if (array.at(i).toObject().value(QLatin1String(kUuidField)).toString() == uuid) {
+        const QJsonObject existing = array.at(i).toObject();
+        if (existing.value(QLatin1String(kUuidField)).toString() == uuid) {
             array.replace(i, entry);
             replaced = true;
             break;

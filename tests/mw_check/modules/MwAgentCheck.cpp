@@ -40,7 +40,9 @@
 #include "controllers/AgentLauncherHostImpl.hpp"
 #include "controllers/AgentPlayHostImpl.hpp"
 #include "controllers/AgentRepairRunner.hpp"
+#include "controllers/AgentTestLaunchRunner.hpp"
 #include "controllers/CrashReportController.hpp"
+#include "support/RegionScope.hpp"
 #include "agent/AgentLauncherTools.hpp"
 #include "controllers/TaskDetailController.hpp"
 #include "agent/AgentBackupIndex.hpp"
@@ -2125,6 +2127,20 @@ int MwAgentChecks(QApplication &app) {
         controller->applyProfileForTest(profile, secret);
 
         QDir(gameRoot).removeRecursively();
+    }
+
+    // 实例目录故意不存在，地区限制应先于实例检查返回，避免进入工作区复制与启动流程。
+    {
+        const RegionScope region(u"US");
+        const QString restriction = AccountStore::offlineRestriction();
+        const QString missingInstance = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QString launchProblem;
+        bool completed = false;
+        AgentTestLaunchRunner runner(&window);
+        const bool started = runner.start(missingInstance, {}, {},
+                                          [&](const AgentTestLaunchSummary &) { completed = true; }, &launchProblem);
+        check(!restriction.isEmpty() && !started && !completed && launchProblem == restriction,
+              "未验证微软账号时，隔离离线试启动在检查实例前同步拒绝", launchProblem);
     }
 
     // ---- #446 返工②：启动失败的原因只认「这次启动」建出来的任务 ----

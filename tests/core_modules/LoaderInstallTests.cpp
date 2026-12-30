@@ -1,6 +1,7 @@
 #include "Support.hpp"
 #include "manage/ModpackImport.hpp"
 #include "manage/VersionManagerInternals.hpp"
+#include "support/RegionScope.hpp"
 
 void runLoaderInstallTests() {
     section("V. 加载器安装（纯函数：地址 / 挑版本 / profile 检查 / 下标翻译）");
@@ -585,6 +586,16 @@ void runLoaderInstallTests() {
                   base + QStringLiteral("/maven/net/minecraftforge/forge/maven-metadata.xml"),
               "V6k Forge 清单的镜像地址就是 /maven/ 那条标准布局",
               DownloadManager::mirrorUrl(LoaderMeta::forgeMavenMetadataUrl()));
+
+        const RegionScope region(u"HK");
+        check(!VersionManager::loaderVersionListWantsMirror(Kind::NeoForge, false) &&
+                  !VersionManager::loaderVersionListWantsMirror(Kind::NeoForge, true) &&
+                  !VersionManager::loaderVersionListWantsMirror(Kind::Forge, true),
+              "V6k 非大陆地区即使曾优先镜像，也只向官方查询 Forge 和 NeoForge 版本");
+        for (const auto &url : {LoaderMeta::forgeMavenMetadataUrl(), LoaderMeta::neoforgeMavenMetadataUrl(),
+                                LoaderMeta::forgePromotionsUrl()}) {
+            check(DownloadManager::mirrorUrl(url) == url, "V6k 非大陆地区保留加载器的官方地址", url);
+        }
     }
 
     // --- V6c. 安装器命令行（--mirror 把安装器自己那条下载路钉到一个明确的根上）-----

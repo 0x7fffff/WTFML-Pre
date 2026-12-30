@@ -4,6 +4,7 @@
  */
 
 #include "DownloadDiagnostics.hpp"
+#include "RegionPolicy.hpp"
 
 #include "AppPaths.hpp"
 
@@ -212,6 +213,7 @@ void logEffectiveProxy() {
     if (!enabled()) return;
     for (const char *urlText : {"https://launchermeta.mojang.com", "https://bmclapi2.bangbang93.com"}) {
         const QUrl url(QString::fromLatin1(urlText));
+        if (RegionPolicy::blocksMirror(url)) continue;
         QStringList parts;
         for (const QNetworkProxy &proxy : QNetworkProxyFactory::proxyForQuery(QNetworkProxyQuery(url))) {
             parts << proxyText(proxy);
@@ -274,6 +276,7 @@ void logEnvironment() {
                                 "https://xsts.auth.xboxlive.com",
                                 "https://api.minecraftservices.com"}) {
         const QUrl url(QString::fromLatin1(urlText));
+        if (RegionPolicy::blocksMirror(url)) continue;
         const QList<QNetworkProxy> proxies =
             QNetworkProxyFactory::systemProxyForQuery(QNetworkProxyQuery(url));
         QStringList parts;

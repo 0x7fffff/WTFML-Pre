@@ -3,6 +3,7 @@
 // 输入失焦或回车即存，右上淡出「已保存」；折叠行用于「高级」和关于页的详细信息。
 // 部件在 SettingsPageParts.*；这里只摆控件。
 #include "MainWindowUI.hpp"
+#include "util/RegionPolicy.hpp"
 #include "HomeQuickLimit.hpp"
 #include <QCoreApplication>
 #include "InputSizing.hpp"
@@ -863,8 +864,11 @@ void MainWindowUI::setupSettingsDownloadPanel(QStackedWidget *stack) {
     downloadSourceCombo->setObjectName(downloadSourceComboName());
     WheelGuard::install(downloadSourceCombo);
     addRow(source, QCoreApplication::translate("MainWindowSettingsPage", "来源"), downloadSourceCombo, Placement::Column,
-           QCoreApplication::translate("MainWindowSettingsPage", "优先源速度缓慢时，自动改用另一个源。"),
-           QCoreApplication::translate("MainWindowSettingsPage", "镜像服务由 BMCLAPI 提供。"));
+           RegionPolicy::restricted()
+               ? QCoreApplication::translate("MainWindowSettingsPage", "根据 Windows 的国家或地区设置，仅使用官方源。")
+               : QCoreApplication::translate("MainWindowSettingsPage", "优先源速度缓慢时，自动改用另一个源。"),
+           RegionPolicy::restricted() ? QString()
+               : QCoreApplication::translate("MainWindowSettingsPage", "镜像服务由 BMCLAPI 提供。"));
     downloadConcurrencyCombo = new QComboBox(form);
     downloadConcurrencyCombo->setObjectName(downloadConcurrencyComboName());
     WheelGuard::install(downloadConcurrencyCombo);
@@ -896,7 +900,9 @@ void MainWindowUI::setupSettingsDownloadPanel(QStackedWidget *stack) {
     curseForgeApiKeyEdit = new QLineEdit(form);
     curseForgeApiKeyEdit->setObjectName(curseForgeApiKeyEditName());
     InputSizing::longValue(curseForgeApiKeyEdit, QStringLiteral("API 密钥：约 60 个字符，明文显示便于核对"));  // i18n-ignore
-    curseForgeApiKeyEdit->setPlaceholderText(curseForgeApiKeyPlaceholder());
+    curseForgeApiKeyEdit->setPlaceholderText(RegionPolicy::restricted()
+        ? QCoreApplication::translate("MainWindowSettingsPage", "使用 CurseForge 官方接口需要 API 密钥")
+        : curseForgeApiKeyPlaceholder());
     addRow(source, curseForgeApiKeyRowText(), curseForgeApiKeyEdit);
 
     // ---------- 下载的文件 ----------
@@ -1030,8 +1036,13 @@ void MainWindowUI::setupSettingsAboutPanel(QStackedWidget *stack) {
     addRow(runtime, QCoreApplication::translate("MainWindowSettingsPage", "许可证"),
            linkButton(viewLicense, aboutLicenseButtonName(), aboutLicenseUrl()), Placement::Natural,
            QCoreApplication::translate("MainWindowSettingsPage", "以 GNU GPL v3 发布。"));
-    auto *encyclopedia = linkButton(QCoreApplication::translate("MainWindowSettingsPage", "MC 百科"),
-        QStringLiteral("aboutModNameSource"), QStringLiteral("https://www.mcmod.cn/"));
+    const QString credit = QCoreApplication::translate("MainWindowSettingsPage", "MC 百科");
+    QWidget *encyclopedia = nullptr;
+    if (RegionPolicy::restricted()) {
+        encyclopedia = new QLabel(credit, form);
+    } else {
+        encyclopedia = linkButton(credit, QStringLiteral("aboutModNameSource"), QStringLiteral("https://www.mcmod.cn/"));
+    }
     auto *nameLicense = linkButton(QStringLiteral("CC BY-NC-SA 3.0"),
         QStringLiteral("aboutModNameLicense"), QStringLiteral("https://creativecommons.org/licenses/by-nc-sa/3.0/"));
     addRow(runtime, QCoreApplication::translate("MainWindowSettingsPage", "模组名称"),
