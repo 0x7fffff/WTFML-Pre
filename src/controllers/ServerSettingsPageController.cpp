@@ -215,6 +215,9 @@ void ServerSettingsPageController::open(const QString &serverId) {
             m_owner.activateServerRow(m_serverId);
         });
         connect(m_page, &ServerSettingsPage::stopRequested, this, [this] { m_owner.m_serverRun->stop(m_serverId); });
+        connect(m_page, &ServerSettingsPage::companionClientRequested, this, [this] {
+            m_owner.createCompanion(m_serverId, false);
+        });
         connect(m_page, &ServerSettingsPage::openDirectoryRequested, this, [this] {
             if (!m_serverId.isEmpty())
                 QDesktopServices::openUrl(QUrl::fromLocalFile(ServerRegistry::describe(m_serverId).dirPath));

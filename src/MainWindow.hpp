@@ -2496,8 +2496,11 @@ private:
      */
     /// @param instanceFiles 随服务端一起下进 `mods/` 的附带文件（如 Fabric API，#167）；
     /// `mods/` 里已经有 Fabric API 时不再下（日志说一句）。
-    void installServer(const QString &serverId, const ServerInstall::Request &request,
-                       QList<VersionManager::ResourceFile> instanceFiles = {});
+    Tasks::TaskId installServer(const QString &serverId, const ServerInstall::Request &request,
+                                QList<VersionManager::ResourceFile> instanceFiles = {},
+                                const QString *approvedJava = nullptr,
+                                std::function<bool()> targetStillReserved = {});
+    void createCompanion(QString sourceId, bool targetIsServer);
     /// 跑安装器要哪个 java（**判据和装加载器那条路同一套**：版本 json 说要哪个主版本，
     /// 就用那个）。回 false = 已经弹过窗说清楚为什么了，调用方别再往下走。
     /// 这一档不跑安装器时不碰 java，直接回 true（`*out` 留空）。

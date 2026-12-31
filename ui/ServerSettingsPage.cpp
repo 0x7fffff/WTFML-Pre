@@ -748,6 +748,11 @@ ServerSettingsPage::ServerSettingsPage(QWidget *parent) : QDialog(parent) {
         m_overviewFacts->setVerticalSpacing(12);
         m_overviewFacts->setHorizontalSpacing(24);
         layout->addLayout(m_overviewFacts);
+        auto *companion = new QPushButton(tr("生成配套客户端…"));
+        companion->setObjectName(QStringLiteral("serverCompanionClient"));
+        Theme::markButton(companion, Theme::ButtonKind::Neutral);
+        connect(companion, &QPushButton::clicked, this, &ServerSettingsPage::companionClientRequested);
+        layout->addWidget(companion, 0, Qt::AlignRight);
         layout->addStretch();
     }
     {

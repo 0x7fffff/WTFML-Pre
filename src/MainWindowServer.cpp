@@ -697,10 +697,11 @@ void MainWindow::leaveNewServerPage() {
     }
 }
 
-void MainWindow::installServer(const QString &serverId, const ServerInstall::Request &request,
-                               QList<VersionManager::ResourceFile> instanceFiles) {
+Tasks::TaskId MainWindow::installServer(const QString &serverId, const ServerInstall::Request &request,
+                               QList<VersionManager::ResourceFile> instanceFiles,
+                               const QString *approvedJava, std::function<bool()> targetStillReserved) {
     if (m_serverInstall == nullptr || serverId.isEmpty()) {
-        return;
+        return Tasks::invalidTaskId();
     }
     // 下载那一层只有一份批次状态，同时开两批会让两边的收尾互相算错 —— 所以忙的时候
     // 排进共享下载器队列（#355），排到它时共享下载器必然空闲（`sharedDownloaderIdle()`）。
@@ -709,20 +710,21 @@ void MainWindow::installServer(const QString &serverId, const ServerInstall::Req
     if (!ServerInstallRun::flavorSupported(request.flavor)) {
         InlineMessage::warning(m_ui->overlay(), tr("暂不支持此选项"),
                                ServerInstallRun::unsupportedReason(request.flavor));
-        return;
+        return Tasks::invalidTaskId();
     }
     const ServerInstall::Plan plan = ServerInstall::planFor(request);
     if (!plan.ok) {
         // `planFor()` 给的 `problem` 就是给用户看的那句话（那一层承诺过），别再另编一句。
         InlineMessage::critical(m_ui->overlay(), tr("无法安装此服务端"), plan.problem);
-        return;
+        return Tasks::invalidTaskId();
     }
     // 跑安装器的那三档（Forge / NeoForge / Quilt）才要 java。**在记账之前**问：
     // 问不到就什么都没排（不往任务中心里塞一项注定会失败的活）。
     const QString initialRoot = AppPaths::minecraftDir();
-    QString java;
-    if (!pickServerInstallerJava(request, &java) || QDir(initialRoot) != QDir(AppPaths::minecraftDir())) {
-        return;
+    QString java = approvedJava ? *approvedJava : QString();
+    if ((!approvedJava && !pickServerInstallerJava(request, &java)) ||
+        QDir(initialRoot) != QDir(AppPaths::minecraftDir())) {
+        return Tasks::invalidTaskId();
     }
     // 「修复」一个已经有 Fabric API 的服务端：不再下第二份（两份会让服务端因重复模组起不来），
     // 也不替用户换版本。
@@ -740,7 +742,11 @@ void MainWindow::installServer(const QString &serverId, const ServerInstall::Req
     job.reservedLabel = job.title;  // 同一个服务端只排一趟
     const QString gameRoot = AppPaths::minecraftDir();
     const int stepCount = static_cast<int>(names.size());
-    job.start = [this, serverId, request, java, gameRoot, stepCount, instanceFiles](Tasks::TaskId id) {
+    job.start = [this, serverId, request, java, gameRoot, stepCount, instanceFiles, targetStillReserved](Tasks::TaskId id) {
+        if (targetStillReserved && !targetStillReserved()) {
+            finishTask(id, false, tr("目标目录已变化，已取消安装。"));
+            return;
+        }
         // 开始时只静默复核（#160）：游戏目录换了就记失败，不弹框。
         if (QDir(AppPaths::minecraftDir()) != QDir(gameRoot)) {
             const QString reason = tr("游戏目录已切换，未开始安装服务端。");
@@ -759,9 +765,10 @@ void MainWindow::installServer(const QString &serverId, const ServerInstall::Req
     };
     QString problem;
     bool waiting = false;
-    if (m_downloadQueue->enqueue(std::move(job), &problem, &waiting) == Tasks::invalidTaskId()) {
+    const auto task = m_downloadQueue->enqueue(std::move(job), &problem, &waiting);
+    if (task == Tasks::invalidTaskId()) {
         InlineMessage::information(m_ui->overlay(), tr("无法加入任务队列"), problem);
-        return;
+        return Tasks::invalidTaskId();
     }
     showStartNotice((waiting ? tr("服务端「%1」已加入队列，轮到后开始安装。")
                              : tr("已开始安装服务端「%1」，可在任务中心查看进度。"))
@@ -769,6 +776,7 @@ void MainWindow::installServer(const QString &serverId, const ServerInstall::Req
     // 起手先切到服务端那一页：用户刚点的就是那儿，而"装到哪个实例里"这件事在这一页上
     // （任务中心那一条也带 targetId，点「打开目标位置」就是它的目录）。
     setInstanceMode(MainWindowUI::InstanceMode::Server);
+    return task;
 }
 
 int MainWindow::serverJavaMajor(const QString &gameVersion) {

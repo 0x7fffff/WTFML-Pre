@@ -347,6 +347,7 @@ signals:
     void consoleRequested();
     void openDirectoryRequested();
     void closeWithChangesRequested();
+    void companionClientRequested();
     void worldChanged();
     void activateWorldRequested();
     void addWorldRequested();
