@@ -11946,7 +11946,7 @@ Pre-restore snapshot saved at:
         <name>CompanionMods</name>
         <message>
             <source>运行端声明互相矛盾，请确认。</source>
-            <translation>Conflicting support information. Please review.</translation>
+            <translation>Conflicting support information. Review this mod.</translation>
         </message>
         <message>
             <source>声明不支持服务端。</source>
@@ -11966,7 +11966,7 @@ Pre-restore snapshot saved at:
         </message>
         <message>
             <source>未找到明确的运行端声明，请确认。</source>
-            <translation>No client or server info. Please review.</translation>
+            <translation>Client and server support unknown. Review this mod.</translation>
         </message>
         <message>
             <source>读取模组文件失败，请检查文件。</source>
@@ -25436,6 +25436,54 @@ Exit details: %4
             <source>服务端「%1」%2了 %3 / %4 个文件。</source>
             <translation>Server "%1" — %2 completed for %3 of %4 files.</translation>
         </message>
+        <message>
+            <source>部分文件未能恢复，原文件保留在「%1」。</source>
+            <translation>Some files could not be restored. The originals are in “%1”.</translation>
+        </message>
+        <message>
+            <source>下载的「%1」未通过完整性校验，原文件未改变。</source>
+            <translation>The download for “%1” failed verification. The original file is unchanged.</translation>
+        </message>
+        <message>
+            <source>请检查所选世界和内容目录。</source>
+            <translation>Check the selected world and content folder.</translation>
+        </message>
+        <message>
+            <source>%1（请选择普通 %2 文件）</source>
+            <translation>%1 (select a regular %2 file)</translation>
+        </message>
+        <message>
+            <source>%1（%2）</source>
+            <translation>%1 (%2)</translation>
+        </message>
+        <message>
+            <source>更新服务端模组</source>
+            <translation>Update server mods</translation>
+        </message>
+        <message>
+            <source>更新「%1」的 %2 个模组？请确认新版本所需的前置已安装。
+
+%3</source>
+            <translation>Update %2 mods on “%1”? Make sure the dependencies required by the new versions are installed.
+
+%3</translation>
+        </message>
+        <message>
+            <source>更新清单已变化</source>
+            <translation>Update list changed</translation>
+        </message>
+        <message>
+            <source>检测结果或本地文件在确认期间发生变化，请重新查看清单。</source>
+            <translation>The update results or local files changed during confirmation. Review the list again.</translation>
+        </message>
+        <message>
+            <source>无法替换「%1」，请检查文件是否被占用。</source>
+            <translation>Could not replace “%1”. Check if the file is in use.</translation>
+        </message>
+        <message>
+            <source>无法暂存「%1」，请检查文件是否被占用。</source>
+            <translation>Could not back up “%1”. Check if the file is in use.</translation>
+        </message>
     </context>
     <context>
         <name>MainWindowDownloadPage</name>
@@ -38288,6 +38336,10 @@ Wait a minute or two and retry.</translation>
             <translation>
 Calculating disk space for the in-place upgrade…</translation>
         </message>
+        <message>
+            <source>核心已准备。请重新确认当前迁移方案。</source>
+            <translation>The game files are ready. Confirm the current transfer plan again.</translation>
+        </message>
     </context>
     <context>
         <name>QtAgentWebTransport</name>
@@ -41193,6 +41245,22 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>此服务端的最大内存为 %1 MB。</source>
             <translation>This server can use up to %1 MB of memory.</translation>
+        </message>
+        <message>
+            <source>选择本地文件，也可以将文件拖到这里。</source>
+            <translation>Select local files or drop them here.</translation>
+        </message>
+        <message>
+            <source>共 %1 个模组</source>
+            <translation>%1 mods</translation>
+        </message>
+        <message>
+            <source>共 %1 个数据包</source>
+            <translation>%1 data packs</translation>
+        </message>
+        <message>
+            <source>共 %1 个插件</source>
+            <translation>%1 plugins</translation>
         </message>
     </context>
     <context>

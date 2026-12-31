@@ -24939,6 +24939,52 @@ Minecraft 版本：%3
             <source>服务端「%1」%2了 %3 / %4 个文件。</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>部分文件未能恢复，原文件保留在「%1」。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>下载的「%1」未通过完整性校验，原文件未改变。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>请检查所选世界和内容目录。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1（请选择普通 %2 文件）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1（%2）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>更新服务端模组</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>更新「%1」的 %2 个模组？请确认新版本所需的前置已安装。
+
+%3</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>更新清单已变化</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>检测结果或本地文件在确认期间发生变化，请重新查看清单。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法替换「%1」，请检查文件是否被占用。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法暂存「%1」，请检查文件是否被占用。</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>MainWindowDownloadPage</name>
@@ -37685,6 +37731,10 @@ Minecraft %2 / %3
 正在计算原地升级所需空间…</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>核心已准备。请重新确认当前迁移方案。</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>QtAgentWebTransport</name>
@@ -40576,6 +40626,22 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>此服务端的最大内存为 %1 MB。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>选择本地文件，也可以将文件拖到这里。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>共 %1 个模组</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>共 %1 个数据包</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>共 %1 个插件</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
