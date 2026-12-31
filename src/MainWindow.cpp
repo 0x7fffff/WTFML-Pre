@@ -1394,10 +1394,24 @@ MainWindow::MainWindow(QWidget *parent)
     m_greetingLastOpened = m_settings->lastOpenedDate();
     m_greetingHadInstances = m_ui->getInstalledVersionCombo()->count() > 0;
     m_settings->setLastOpenedDate(QDate::currentDate());
-    // 开着窗跨了时段（下午 → 晚上），切回来时换一句。不挂定时器。
-    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
-        if (state == Qt::ApplicationActive) updateHomeGreeting();
+    // 短暂切去别的程序时保留热缓存。持续在后台才清理可从磁盘恢复的图片，不打断下载和索引查询。
+    auto *idleImages = new QTimer(this);
+    idleImages->setSingleShot(true);
+    idleImages->setInterval(30000);
+    connect(idleImages, &QTimer::timeout, this, [this] {
+        if (QGuiApplication::applicationState() == Qt::ApplicationActive) return;
+        if (m_resourceStore) m_resourceStore->releaseMemoryCache();
+        Theme::releaseCachedImages();
     });
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this, idleImages](Qt::ApplicationState state) {
+        if (state == Qt::ApplicationActive) {
+            idleImages->stop();
+            updateHomeGreeting();
+        } else {
+            idleImages->start();
+        }
+    });
+    if (QGuiApplication::applicationState() != Qt::ApplicationActive) idleImages->start();
     // 底栏那三格的初始值：登录名可能已经从存下来的令牌里恢复了，进度两格先藏起来，
     // 运行状态也要等第一次真的启动才有内容。
     updateBottomBar();

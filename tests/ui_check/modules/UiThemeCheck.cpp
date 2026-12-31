@@ -13,6 +13,7 @@
 #include <QEventLoop>
 #include <QHoverEvent>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStyleOptionButton>
@@ -952,6 +953,36 @@ int UiThemeCheck(QApplication &app) {
                     return img;
                 };
                 const QImage home = shoot(MainWindowUI::homeTabIndex());
+                if (c.brightImage) {
+                    const auto background = [&](bool hero) {
+                        QImage image(backdrop->size(), QImage::Format_RGB32);
+                        image.fill(Qt::black);
+                        QPainter painter(&image);
+                        backdrop->paintBase(painter, backdrop, true, hero);
+                        painter.end();
+                        return image;
+                    };
+                    backdrop->snapHeroToTarget();
+                    const QImage sharp = background(true);
+                    const QImage frost = background(false);
+                    const auto range = backdrop->colorsUnderAnyPage(logo);
+                    window.hide();
+                    Theme::releaseCachedImages();
+                    window.show();
+                    app.processEvents();
+                    backdrop->snapHeroToTarget();
+                    expect(sharp != frost && sharp == background(true) && frost == background(false) &&
+                               range == backdrop->colorsUnderAnyPage(logo),
+                           "隐藏并清空缓存后，自定义清晰背景、磨砂背景和取色均能恢复");
+                    QImage replacement(48, 400, QImage::Format_RGB32);
+                    replacement.fill(Qt::black);
+                    const bool replaced = replacement.save(brightPath);
+                    backdrop->rebuildNow();
+                    expect(replaced && background(true) != sharp && background(false) != frost,
+                           "同路径换成窄图后，清晰背景和磨砂背景都不再使用旧图");
+                    expect(bright.save(brightPath), "恢复亮背景夹具");
+                    backdrop->rebuildNow();
+                }
                 const QList<QColor> homeUnder = backdrop->colorsUnder(logo);  // 主页此刻真正的底（清晰风景）
                 // 主页两颗窗口按钮共用一份墨色：取两颗字形里最实的那一点（最小化那一横落在半像素上，
                 // 单看它会被抗锯齿压淡），叠到每颗按钮底下实测的两端上量对比度。
