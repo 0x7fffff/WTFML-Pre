@@ -9,9 +9,21 @@
 #include "agent/AgentContextCompactor.hpp"
 #include "agent/AgentProviderAdapters.hpp"
 
-#include <QJsonDocument>
-
 void runAgentProviderAdapterTests() {
+    AgentProviderProfile first;
+    first.baseUrl = QStringLiteral("https://API.example.com:443/V1/");
+    auto second = first;
+    second.baseUrl = QStringLiteral("https://api.example.com/V1");
+    using AgentProviderAdapters::modelSecretId;
+    check(!modelSecretId(first).isEmpty() && modelSecretId(first) == modelSecretId(second),
+          "模型密钥：标准端口、主机大小写与末尾斜杠等价");
+    for (const QString &changed : {QStringLiteral("https://api.example.com/v1"),
+                                   QStringLiteral("https://api.example.com:444/V1"),
+                                   QStringLiteral("https://other.example.com/V1")}) {
+        second.baseUrl = changed;
+        check(!AgentProviderAdapters::sameEndpoint(first.baseUrl, changed) &&
+                  modelSecretId(first) != modelSecretId(second), "模型密钥：地址变化后不复用");
+    }
     QString problem;
     bool localOrLan = false;
     check(!AgentProviderAdapters::validateBaseUrl("http://api.example.com/v1", &localOrLan, &problem) &&
@@ -244,6 +256,9 @@ void runAgentProviderAdapterTests() {
           "#207 「不支持流式用量」随配置落盘并读回");
     check(roundTrip.modelLimitsManual, "模型上限：手动配置标记随 profile 保存");
     QJsonObject legacy = profile.toJson();
+    legacy.remove(QStringLiteral("endpointBoundSecret"));
+    check(roundTrip.endpointBoundSecret && !AgentProviderProfile::fromJson(legacy).endpointBoundSecret,
+          "模型密钥：已绑定接口的新配置不再迁移旧凭据");
     legacy.remove(QStringLiteral("modelLimitsManual"));
     legacy.insert(QStringLiteral("contextWindow"), 65536);
     legacy.insert(QStringLiteral("maxOutput"), 4098);
@@ -307,22 +322,14 @@ void runAgentProviderAdapterTests() {
               "#389 附件：只带文本附件时 content 仍是字符串");
 
         Agent::Message unresolved = bare;
-        unresolved.attachments = {image, file};
+        unresolved.attachments = {image};
         const QJsonArray fallback =
             AgentProviderAdapters::buildMessages(plain, {unresolved}, QStringLiteral("sys"));
         const QJsonValue fallbackContent = fallback.at(1).toObject().value(QStringLiteral("content"));
         check(fallbackContent.isString() &&
-                  fallbackContent.toString().contains(QStringLiteral("[Image attachment unavailable]")) &&
-                  fallbackContent.toString().contains(QStringLiteral("[Text attachment unavailable]")) &&
-                  !fallbackContent.toString().contains(image.fileName) &&
-                  !fallbackContent.toString().contains(file.fileName),
-              "#521 附件：缺少载荷时占位文本只说明类型，不带文件名");
-        unresolved.inlinePayloads = {QString(), QString()};
-        const QJsonObject missingRequest = AgentProviderAdapters::buildRequest(
-            plain, {unresolved}, QStringLiteral("sys"), {});
-        const QByteArray serialized = QJsonDocument(missingRequest).toJson(QJsonDocument::Compact);
-        check(!serialized.contains(image.fileName.toUtf8()) && !serialized.contains(file.fileName.toUtf8()),
-              "#521 附件：逐项读取失败的请求也不含文件名");
+                  fallbackContent.toString().contains(QStringLiteral("[Image attachment #1 not sent]")) &&
+                  !fallbackContent.toString().contains(image.fileName),
+              "#389 附件：读取失败时只给出类型和序号，隐藏本地文件名");
 
         // 前缀诊断：data URL 换成摘要后哈希稳定，换一张图哈希跟着变（摘要对内容敏感）。
         const QJsonObject payload = AgentProviderAdapters::buildRequest(

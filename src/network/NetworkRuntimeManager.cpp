@@ -6,6 +6,7 @@
 #include "NetworkRuntimeManager.hpp"
 
 #include "util/ZipUtil.hpp"
+#include "util/SecretProtector.hpp"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -41,9 +42,10 @@ QString hexSha256OfFile(const QString &path) {
     QCryptographicHash hash(QCryptographicHash::Sha256);
     while (!file.atEnd()) {
         const QByteArray chunk = file.read(1024 * 1024);
-        if (chunk.isEmpty()) break;
+        if (chunk.isEmpty()) return {};
         hash.addData(chunk);
     }
+    if (file.error() != QFileDevice::NoError || file.size() <= 0) return {};
     return QString::fromLatin1(hash.result().toHex());
 }
 
@@ -87,11 +89,19 @@ QString readCurrentVersion(const QString &root) {
     return QString::fromUtf8(file.readAll()).trimmed();
 }
 
-InstalledRuntime runtimeFromDir(const QString &dir) {
+const QByteArray kRuntimeMagic = QByteArrayLiteral("WTFML-EASYTIER-1\n");
+
+QByteArray runtimeRecord(const QString &version, const QString &archive, const QString &core,
+                         const QString &cli) {
+    return QByteArrayLiteral("easytier:") + version.toUtf8() + ':' + archive.toLatin1() + ':' +
+           core.toLatin1() + ':' + cli.toLatin1();
+}
+
+InstalledRuntime runtimeFromDir(const QString &dir, bool verifyFiles = true) {
     InstalledRuntime runtime;
     QFile file(QDir(dir).filePath(QStringLiteral("runtime.json")));
-    if (!file.open(QIODevice::ReadOnly)) return runtime;
-    const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 16384 || QFileInfo(file).isSymLink()) return {};
+    const QJsonObject root = QJsonDocument::fromJson(file.read(16384)).object();
     runtime.version = root.value(QStringLiteral("version")).toString();
     runtime.archiveSha256 = root.value(QStringLiteral("archive_sha256")).toString();
     runtime.installedAt = QDateTime::fromString(root.value(QStringLiteral("installed_at")).toString(),
@@ -102,14 +112,24 @@ InstalledRuntime runtimeFromDir(const QString &dir) {
     if (!runtimeFileNameLooksSafe(coreName)) return runtime;
     if (!cliName.isEmpty() && !runtimeFileNameLooksSafe(cliName)) return runtime;
     const QFileInfo rootInfo(dir);
-    if (rootInfo.isSymLink()) return runtime;
+    if (rootInfo.isSymLink() || rootInfo.isJunction() || rootInfo.fileName() != runtime.version ||
+        coreName != NetworkRuntimeManager::coreBinaryName() ||
+        cliName != NetworkRuntimeManager::cliBinaryName()) return {};
     runtime.coreBinary = QDir(dir).filePath(coreName);
     if (!cliName.isEmpty()) runtime.cliBinary = QDir(dir).filePath(cliName);
     const QFileInfo coreInfo(runtime.coreBinary);
     const QFileInfo cliInfo(runtime.cliBinary);
-    runtime.valid = !runtime.version.isEmpty() && versionLooksSafe(runtime.version) &&
-                    !runtime.archiveSha256.isEmpty() && coreInfo.isFile() && !coreInfo.isSymLink() &&
-                    (runtime.cliBinary.isEmpty() || (cliInfo.isFile() && !cliInfo.isSymLink()));
+    const QString coreHash = root.value(QStringLiteral("core_sha256")).toString();
+    const QString cliHash = root.value(QStringLiteral("cli_sha256")).toString();
+    const QByteArray receipt = QByteArray::fromBase64(root.value(QStringLiteral("receipt")).toString().toLatin1());
+    if (!versionLooksSafe(runtime.version) || runtime.archiveSha256.size() != 64 ||
+        !coreInfo.isFile() || coreInfo.isSymLink() || !cliInfo.isFile() || cliInfo.isSymLink() ||
+        coreHash.size() != 64 || cliHash.size() != 64 ||
+        SecretProtector::unprotect(receipt, kRuntimeMagic) !=
+            runtimeRecord(runtime.version, runtime.archiveSha256, coreHash, cliHash)) return {};
+    if (verifyFiles && (!NetworkRuntimeManager::verifySha256(runtime.coreBinary, coreHash) ||
+                        !NetworkRuntimeManager::verifySha256(runtime.cliBinary, cliHash))) return {};
+    runtime.valid = true;
     return runtime;
 }
 
@@ -177,17 +197,24 @@ InstalledRuntime NetworkRuntimeManager::byVersion(const QString &version, QStrin
 
 InstalledRuntime NetworkRuntimeManager::current(QString *problem) const {
     if (problem) problem->clear();
+    const QString wanted = readCurrentVersion(m_root);
+    if (versionLooksSafe(wanted)) {
+        const auto selected = byVersion(wanted);
+        if (selected.valid) return selected;
+    }
     const QList<InstalledRuntime> all = installed();
     if (all.isEmpty()) {
         if (problem) *problem = QCoreApplication::translate("Network", "联机组件未安装");
         return {};
     }
-    const QString wanted = readCurrentVersion(m_root);
-    for (const InstalledRuntime &runtime : all) {
-        if (runtime.version == wanted) return runtime;
-    }
     // current.txt 丢了或指向已删除的版本：退回最新一份，不让调用方停在没有运行时上。
     return all.last();
+}
+
+QString NetworkRuntimeManager::displayVersion() const {
+    const QString wanted = readCurrentVersion(m_root);
+    if (versionLooksSafe(wanted) && runtimeFromDir(versionDir(wanted), false).valid) return wanted;
+    return current().version;
 }
 
 RuntimePackage NetworkRuntimeManager::defaultPackage() {
@@ -275,38 +302,56 @@ bool NetworkRuntimeManager::installFromArchive(const QString &archivePath, const
     if (!QFileInfo(QDir(staging).filePath(coreBinaryName())).isFile() && folders.size() == 1) {
         content = QDir(staging).filePath(folders.first());
     }
-    const QString core = QDir(content).filePath(coreBinaryName());
-    if (!QFileInfo(core).isFile()) {
-        cleanup();
-        if (problem) *problem = QCoreApplication::translate("Network", "联机组件包内缺少 %1").arg(coreBinaryName());
-        return false;
+    for (const QString &name : {coreBinaryName(), cliBinaryName()}) {
+        const QFileInfo binary(QDir(content).filePath(name));
+        if (!binary.isFile() || binary.isSymLink()) {
+            cleanup();
+            if (problem) *problem = QCoreApplication::translate("Network", "联机组件包内缺少 %1").arg(name);
+            return false;
+        }
     }
+    const QString core = QDir(content).filePath(coreBinaryName());
     const QString cli = QDir(content).filePath(cliBinaryName());
     const auto executablePermissions = QFileDevice::ReadOwner | QFileDevice::WriteOwner |
                                        QFileDevice::ExeOwner | QFileDevice::ReadGroup |
                                        QFileDevice::ExeGroup | QFileDevice::ReadOther |
                                        QFileDevice::ExeOther;
     if (!QFile::setPermissions(core, executablePermissions) ||
-        (QFileInfo(cli).isFile() && !QFile::setPermissions(cli, executablePermissions))) {
+        !QFile::setPermissions(cli, executablePermissions)) {
         cleanup();
         if (problem) *problem = QCoreApplication::translate("Network", "无法设置联机组件的执行权限");
         return false;
     }
 
+    const QString coreHash = hexSha256OfFile(core);
+    const QString cliHash = hexSha256OfFile(cli);
+    const QByteArray receipt = SecretProtector::protect(
+        runtimeRecord(package.version, package.sha256.toLower(), coreHash, cliHash), kRuntimeMagic);
+    if (coreHash.isEmpty() || cliHash.isEmpty() || receipt.isEmpty()) {
+        cleanup();
+        if (problem) *problem = QCoreApplication::translate("Network", "无法写入联机组件校验记录");
+        return false;
+    }
     QJsonObject record;
     record.insert(QStringLiteral("version"), package.version);
     record.insert(QStringLiteral("archive_sha256"), package.sha256.toLower());
     record.insert(QStringLiteral("installed_at"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
     record.insert(QStringLiteral("core"), coreBinaryName());
-    if (QFileInfo(cli).isFile()) record.insert(QStringLiteral("cli"), cliBinaryName());
-    QFile manifest(QDir(content).filePath(QStringLiteral("runtime.json")));
-    if (!manifest.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    record.insert(QStringLiteral("cli"), cliBinaryName());
+    record.insert(QStringLiteral("core_sha256"), coreHash);
+    record.insert(QStringLiteral("cli_sha256"), cliHash);
+    record.insert(QStringLiteral("receipt"), QString::fromLatin1(receipt.toBase64()));
+    const QByteArray data = QJsonDocument(record).toJson(QJsonDocument::Indented);
+    // 失败时先让 QSaveFile 关闭临时文件，Windows 才能删掉它所在的暂存目录。
+    const auto writeManifest = [&] {
+        QSaveFile manifest(QDir(content).filePath(QStringLiteral("runtime.json")));
+        return manifest.open(QIODevice::WriteOnly) && manifest.write(data) == data.size() && manifest.commit();
+    };
+    if (!writeManifest()) {
         cleanup();
         if (problem) *problem = QCoreApplication::translate("Network", "无法写入联机组件校验记录");
         return false;
     }
-    manifest.write(QJsonDocument(record).toJson(QJsonDocument::Indented));
-    manifest.close();
 
     const bool published = publish(content, package, problem);
     cleanup();

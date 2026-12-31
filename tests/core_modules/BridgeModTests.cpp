@@ -334,9 +334,12 @@ void runBridgeModTests() {
         written.close();
 
         // 盘上有清单里那一份（大小与哈希都对）：直接用，不用联网。
+        check(QFile::remove(expected + QStringLiteral(".verified")) && BridgeMod::latestJar(artifact).isEmpty(),
+              "bridge 旧缓存：只有短哈希时不允许离线回退");
         const QString installed = BridgeMod::installedJar(artifact, file);
         check(installed == expected && !installed.isEmpty(),
               "bridge 查盘：清单里那份已在盘上就用它（不联网）", installed);
+        check(BridgeMod::latestJar(artifact) == expected, "bridge 旧缓存：完整校验后可再次离线使用");
 
         // 已存在、大小一致、内容也对：不重写（看修改时间没动）。
         const QDateTime stamp = QDateTime::currentDateTime().addSecs(-120);
@@ -417,6 +420,14 @@ void runBridgeModTests() {
         check(sha256Hex(brokenBytes).left(8) != brokenHash, "bridge 旧版兜底：前提：内容哈希对不上目录名");
         const QString afterBroken = BridgeMod::latestJar(artifact);
         check(afterBroken == newPath, "bridge 旧版兜底：写坏的那一份跳过，仍取好的那一份", afterBroken);
+        QFile receipt(newPath + QStringLiteral(".verified"));
+        check(receipt.open(QIODevice::WriteOnly) && receipt.write("invalid") == 7,
+              "bridge 生成一份损坏的校验记录");
+        receipt.close();
+        check(BridgeMod::latestJar(artifact) == oldPath,
+              "bridge 短哈希目录仍匹配，完整校验记录损坏时跳过");
+        check(BridgeMod::placeJar(artifact, oldBytes, sha256Hex(newBytes)).isEmpty(),
+              "bridge 拒绝给内容不匹配的制品写校验记录");
 
         check(BridgeMod::latestJar(QStringLiteral("wtfml-bridge-fabric-1.20.1")).isEmpty(),
               "bridge 旧版兜底：一份都没有时回空串");

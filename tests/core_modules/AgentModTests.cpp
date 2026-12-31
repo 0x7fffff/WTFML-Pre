@@ -1196,8 +1196,8 @@ version="1.0.0"
                 pathOk = false;
             }
         }
-        check(pathOk && sawApiKey,
-              "双平台解析：断连后发送层退避重试成功，请求路径、加载器参数与 x-api-key 保持",
+        check(pathOk && !sawApiKey,
+              "双平台解析：重试保留路径与加载器参数，自定义接口不带官方密钥",
               QStringLiteral("requests=%1 elapsed=%2ms last=%3")
                   .arg(requestLines.size())
                   .arg(retryElapsed)
@@ -1233,7 +1233,7 @@ version="1.0.0"
                   target.target.requiredProjectIds == QStringList{QStringLiteral("456")} &&
                   requestLines.size() == 1 &&
                   requestLines.constFirst().contains("/mods/1380105/files/12345") &&
-                  sawApiKey,
+                  !sawApiKey,
               "双平台解析：指定 versionId 走单文件接口，不再拉整张版本列表",
               target.problem);
 

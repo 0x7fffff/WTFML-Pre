@@ -9,9 +9,11 @@
 #include "controllers/GameAskController.hpp"
 #include "controllers/GameSessionController.hpp"
 #include "controllers/ResourcePageController.hpp"
+#include "controllers/ServerWorkspaceController.hpp"
 #include "launcher/QuickPlay.hpp"
 #include "manage/LaunchHistory.hpp"
 #include "util/LauncherInstance.hpp"
+#include <QAction>
 #include <QDateTime>
 #include <QFile>
 #include <QJsonArray>
@@ -79,7 +81,7 @@ public:
 
 protected:
     void run() override {
-        *m_answered = LauncherInstance::requestShow(m_root, m_file, 2000, 1);
+        *m_answered = LauncherInstance::requestShow(m_root, m_file, 0, 2000, 1);
         m_finished->store(true);
     }
 
@@ -114,14 +116,10 @@ void runShutdownTests() {
           "T43.0 第二台假接口（只 listen、一个字节都不发）也起来了");
 
     QSettings sandbox;
-    const QString iconsKey = QStringLiteral("Launcher/LocalInstanceIconsOnly");
-    const QVariant iconsBefore = sandbox.value(iconsKey);
     const QVariant foldersBefore = sandbox.value(QStringLiteral("Launcher/Folders"));
     const QVariant currentBefore = sandbox.value(QStringLiteral("Launcher/CurrentFolder"));
     const QVariant modrinthBefore = sandbox.value(QStringLiteral("Launcher/ModrinthApiBase"));
     const auto restoreSettings = [&] {
-        if (iconsBefore.isValid()) sandbox.setValue(iconsKey, iconsBefore);
-        else sandbox.remove(iconsKey);
         sandbox.setValue(QStringLiteral("Launcher/Folders"), foldersBefore);
         sandbox.setValue(QStringLiteral("Launcher/CurrentFolder"), currentBefore);
         sandbox.setValue(QStringLiteral("Launcher/ModrinthApiBase"), modrinthBefore);
@@ -134,8 +132,6 @@ void runShutdownTests() {
     sandbox.setValue(QStringLiteral("Launcher/Folders"), QStringList({root.path()}));
     sandbox.setValue(QStringLiteral("Launcher/CurrentFolder"), root.path());
     sandbox.setValue(QStringLiteral("Launcher/ModrinthApiBase"), api.base());
-    // T43.3 要让识别请求停在本机假接口上，再验证关窗时等待后台线程。
-    sandbox.setValue(iconsKey, false);
     sandbox.sync();
     AppPaths::setMinecraftDir(root.path());
 
@@ -233,8 +229,18 @@ void runShutdownTests() {
         QApplication::processEvents();
         auto *manager = window.findChild<LauncherManager *>();
         auto *sessions = window.findChild<GameSessionController *>();
-        check(manager && sessions, "T43.2b 前提：主窗口接入了启动与日志控制器");
-        if (manager && sessions) {
+        auto *workspace = window.findChild<ServerWorkspaceController *>();
+        auto *runLabel = window.findChild<QLabel *>(MainWindowUI::runStateLabelName());
+        check(manager && sessions && workspace && runLabel, "T43.2b 前提：主窗口接入了启动、日志与服务端控制器");
+        if (manager && sessions && workspace && runLabel) {
+            const QString serverId = QStringLiteral("live-log-server");
+            const QString serverDir = AppPaths::serverDir(serverId);
+            check(QDir().mkpath(serverDir), "T43.2b 创建托管服务端目录");
+            auto *server = workspace->ensureProcess(serverId);
+            server->startManaged(serverId, serverDir, QCoreApplication::applicationFilePath(),
+                                 {QStringLiteral("--fake-server"), QStringLiteral("normal")}, 4000);
+            check(pumpUntil([server] { return server->status() == ServerModel::Status::Running; }, 8000),
+                  "T43.2b 前提：托管服务端正在运行");
             EffectiveJavaSettings holderSettings;
             holderSettings.javaPath = QCoreApplication::applicationFilePath();
             const int session = manager->startGame(
@@ -282,14 +288,25 @@ void runShutdownTests() {
                   }, 5000),
                   "T43.2b 主窗口关闭后，同一日志窗口收到游戏的新 stdout 和 stderr");
 
-            // 第二份启动器进程把界面叫回来（转交）：窗口重新可见、旗子复位。
-            window.showFromAnotherInstance(QString());
-            QApplication::processEvents();
+            // 从独立日志窗返回后，仍在运行的托管服务端重新进入计数。
+            QAction *openLauncher = log ? log->openLauncherAction() : nullptr;
+            check(openLauncher && openLauncher->isVisible(), "T43.2b 实时日志提供返回完整界面的操作");
+            if (openLauncher) openLauncher->trigger();
             check(window.isVisible() && !sessions->isKeepingLiveLogs() && window.trayIcon() != nullptr,
-                  "T43.2b 另一份进程把界面叫回来：主窗重新可见，「保留实时日志」复位",
+                  "T43.2b 从日志窗叫回主窗口，「保留实时日志」复位",
                   QStringLiteral("windowVisible=%1 keeping=%2")
                       .arg(window.isVisible())
                       .arg(sessions->isKeepingLiveLogs()));
+            check(pumpUntil([server, runLabel] {
+                      return server->status() == ServerModel::Status::Running &&
+                             runLabel->text() == MainWindowUI::runStateRunningCountText(2);
+                  }, 8000), "T43.2b 重开的主窗口将游戏和仍在运行的服务端一并计数");
+            check(server->requestStop(), "T43.2b 恢复连接后仍可正常停止服务端");
+            check(pumpUntil([server, runLabel] {
+                      return !server->isRunning() &&
+                             runLabel->text() == MainWindowUI::runStateRunningCountText(1);
+                  }, 8000), "T43.2b 服务端停止后进程数立即减为一");
+            if (server->isRunning()) server->forceKill();
 
             // 叫回来之后再关一次（这回另开一扇文件查看器）：不再实时的那几扇跟着主窗一起收掉。
             const QString viewerPath = AppPaths::versionDir(idV) + QStringLiteral("/viewer.log");
@@ -329,23 +346,26 @@ void runShutdownTests() {
         check(LauncherInstance::listen({channelRoot}, [](const QString &) {}),
               "T43.2c 同一把锁重复起通道算成功（不撞上自己）");
 
-        std::atomic<bool> finished{false};
-        bool answered = false;
         // 客户端那一头是**阻塞**的（waitForConnected / waitForReadyRead），所以放在工作线程里，
         // 主线程继续转事件循环 —— 服务端那头（同一个进程里的 QLocalServer）要靠它接连接。
-        ShowRequestThread client(channelRoot, QStringLiteral("D:/probe.mrpack"), &finished, &answered);
-        client.start();
-        pumpUntil([&] { return finished.load(); }, 10000);
-        client.wait();
-        pumpUntil([&] { return shownCount > 0; }, 3000);
-        check(answered && shownCount == 1 && shownFile == QStringLiteral("D:/probe.mrpack"),
-              "T43.2c 第二份进程请第一份把界面摆出来：对方应答，并收到转过来的关联文件",
-              QStringLiteral("answered=%1 count=%2 file=%3")
-                  .arg(answered).arg(shownCount).arg(shownFile));
+        for (int i = 1; i <= 8; ++i) {
+            std::atomic<bool> finished{false};
+            bool answered = false;
+            const QString path = QStringLiteral("D:/probe-%1.mrpack").arg(i);
+            ShowRequestThread client(channelRoot, path, &finished, &answered);
+            client.start();
+            pumpUntil([&] { return finished.load(); }, 10000);
+            client.wait();
+            pumpUntil([&] { return shownCount >= i; }, 3000);
+            check(answered && shownCount == i && shownFile == path,
+                  "T43.2c 每次转交关联文件都应收到回执，且只打开一次",
+                  QStringLiteral("round=%1 answered=%2 count=%3 file=%4")
+                      .arg(i).arg(answered).arg(shownCount).arg(shownFile));
+        }
         check(!LauncherInstance::requestShow(
                   QDir::temp().filePath(QStringLiteral("wtfml-instance-channel-none-%1")
                                             .arg(QCoreApplication::applicationPid())),
-                  QString(), 200, 1),
+                  QString(), 0, 200, 1),
               "T43.2c 没有通道时转交失败（照旧走拒开提示）");
     }
 

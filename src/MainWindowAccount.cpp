@@ -601,8 +601,7 @@ void MainWindow::onAccountRemoveRequested(const QString &uuid) {
     }
     QString removeError;
     if (!AccountStore::remove(uuid, &removeError)) {
-        // 两种失败：列表里本来就没有它；或者列表项删了、但活动槽那几个键没清干净
-        // （R13，removeError 里写着原因）。
+        // 账号不存在时没有底层错误，读写失败则展示具体原因。
         InlineMessage::warning(m_ui->overlay(), tr("删除账号失败"),
                              removeError.isEmpty() ? tr("此账号不在已保存的列表中。")
                                                    : removeError);
@@ -869,6 +868,8 @@ void MainWindow::onDeviceCodeReady(const QString &userCode, const QUrl &verifica
 }
 
 void MainWindow::onLoginSucceeded(const QString &playerName) {
+    // 刷新账号时可能进入嵌套事件循环，先收起旧卡片，避免成功后仍能点「取消」。
+    if (m_loginPrompt != nullptr) m_loginPrompt->close();
     // 底栏左下的用户名和头像都换成真名 —— 这是"启动器有反应"里最该看见的那一下
     updateBottomBar();
     // 外观也要跟着换成**这个账号**的：底下那行名字已经变了，右栏还画着上一个人的
@@ -896,7 +897,6 @@ void MainWindow::onLoginSucceeded(const QString &playerName) {
         m_skinStore->refreshForUuid(m_authManager->playerUuid(), m_authManager->savedAccessToken());
     }
 #endif
-    if (m_loginPrompt != nullptr) m_loginPrompt->close();
     // 装好了、就等着登录的那一个（HUD 修复 #2）：HUD 那一行收掉，接着自动启动，只这一次。
     const bool installWaiting =
         m_playAfterInstall != nullptr && !m_playAfterInstall->waitingForLogin().isEmpty();

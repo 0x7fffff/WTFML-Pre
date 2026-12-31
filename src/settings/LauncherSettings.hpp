@@ -325,8 +325,8 @@ public:
     /// 用户自己填的 CurseForge API key。**空 = 走那台不要 key 的社区镜像**。
     QString curseForgeApiKey() const { return m_curseForgeApiKey; }
 
-    /// 设置 CurseForge 的 key 并立刻落盘。传空串 = 回到默认那条路（社区镜像）。
-    void setCurseForgeApiKey(const QString &apiKey);
+    /// 用当前用户的 DPAPI 单独保存密钥；空串清除。失败时保留内存里的旧值。
+    bool setCurseForgeApiKey(const QString &apiKey);
 
     /// 把 CurseForge 的接口指到别的地址上（如 `http://127.0.0.1:8080/v1`）。
     ///
@@ -376,10 +376,6 @@ public:
 
     /// 设置「每日一言」并立刻落盘。
     void setDailyQuote(bool enabled);
-
-    /// 实例设置自动识别默认只读本地文件和缓存。手动检查更新另行触发。
-    bool localInstanceIconsOnly() const { return m_localInstanceIconsOnly; }
-    void setLocalInstanceIconsOnly(bool enabled);
 
     /// 上次打开启动器的本地日期（主页问候用，见 util/HomeGreeting）。没记录时无效。
     QDate lastOpenedDate() const { return m_lastOpenedDate; }
@@ -573,7 +569,6 @@ private:
     ServerConsoleStyle m_serverConsoleStyle = ServerConsoleStyle::LauncherBuiltin;
     ServerConsoleBehavior m_serverConsoleBehavior = ServerConsoleBehavior::Manual;
     bool m_dailyQuote = true;
-    bool m_localInstanceIconsOnly = true;
     QDate m_lastOpenedDate;
     /// 默认**小窗**：启动器发的是"照下面那两个数开一个普通窗口" ——
     /// 默认值取这一档的意思是"谁都不动这一项时，行为一个字都不变"。

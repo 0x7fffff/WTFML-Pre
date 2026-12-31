@@ -165,6 +165,9 @@ struct ExtractLimits {
     double maxRatio = 10000.0;                          ///< 压缩比上限（只判 > 1 MiB 的条目）
 };
 
+/// 元数据默认读入上限。写备份清单时也按此限制，保证还原能读回来。
+inline constexpr qint64 kDefaultReadEntryBytes = 16LL * 1024 * 1024;
+
 struct ExtractOptions {
     QStringList excludePrefixes;
     std::function<void(int done, int total)> progress;

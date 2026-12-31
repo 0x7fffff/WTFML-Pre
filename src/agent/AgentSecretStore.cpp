@@ -235,6 +235,10 @@ ReadResult read(const QString &profileId) {
 }
 
 bool clear(const QString &profileId, QString *problem) {
+    if (profileId.isEmpty()) {
+        if (problem != nullptr) *problem = QCoreApplication::translate("AgentSecretStore", "配置 id 为空。");
+        return false;
+    }
     bool ok = true;
     QString firstProblem;
 // Linux 移植：此分支只在 Windows 目标或指定的 Windows 工具链启用。

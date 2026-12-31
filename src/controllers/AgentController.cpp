@@ -274,6 +274,25 @@ AgentController::AgentController(AgentPage *page, OverlayHost *overlay, QObject 
     if (!m_profile.isValid() && !profiles.isEmpty()) {
         m_profile = profiles.constFirst();
     }
+    // 只迁移从盘上读到的配置。不能把历史密钥绑定给默认地址或尚未保存的草稿。
+    if (m_profile.isValid() && !m_profile.endpointBoundSecret &&
+        !m_profile.id.startsWith(QLatin1String("model-"), Qt::CaseInsensitive) &&
+        !m_profile.id.startsWith(QLatin1String("web-search-"), Qt::CaseInsensitive)) {
+        const QString slot = AgentProviderAdapters::modelSecretId(m_profile);
+        if (!slot.isEmpty()) {
+            bool bound = AgentSecretStore::hasSecret(slot);
+            if (!bound) {
+                const auto legacy = AgentSecretStore::read(m_profile.id);
+                bound = legacy.ok && AgentSecretStore::write(slot, legacy.secret) &&
+                        AgentSecretStore::read(slot).secret == legacy.secret;
+            }
+            if (bound) {
+                m_profile.endpointBoundSecret = true;
+                if (AgentSettings::saveProfile(m_profile) && !AgentSecretStore::clear(m_profile.id))
+                    qWarning() << "Could not clear legacy model credential";
+            }
+        }
+    }
     if (m_profile.isValid() && !m_profile.modelLimitsManual && !m_profile.modelLimitsFromInterface) {
         QString baseUrl = m_profile.baseUrl.trimmed();
         while (baseUrl.endsWith(QLatin1Char('/'))) baseUrl.chop(1);

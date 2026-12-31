@@ -47,8 +47,6 @@ PNG、BMP、WebP 等格式的头部信息可能声明超大分辨率，引发解
 | `InstanceFilesPage::directoryThumbnail`（存档卡片） | 存档目录内的 `icon.png` | 1024 / 1 MP |
 | `InstanceSettingsLifecycle`（截图缩略图） | `screenshots/` 目录内的截图 | 16384 / 64 MP |
 
-打开实例设置时，自动识别默认只读取包内图标和已有缓存，过期图标也不联网核对。关闭「仅使用本地图标与缓存」后，未命中的文件可按 SHA-1 向 Modrinth 查询，再按文件指纹向 CurseForge 或配置的镜像查询。
-
 ---
 
 ## 3. 基础执行与归档安全
@@ -73,8 +71,9 @@ PNG、BMP、WebP 等格式的头部信息可能声明超大分辨率，引发解
 - 不跟随重定向，不忽略 TLS 证书错误；API Key 只进认证头，不进 URL、日志、会话或错误。
 - 认证、皮肤和带 `x-api-key` 的请求使用同源重定向策略；跨源 3xx 拒绝，凭据头和 POST 正文不会转发到其他主机。资源 API 的同源校验范围见 `HttpClient`、`SkinApi`、`ResourceStore` 与 `ModrinthCompatibility` 的请求构造。
 - Linux 通过系统密钥环保存加密密钥，API Key 加密后写入配置；密钥环不可用时拒绝保存并保留旧值，不降级为明文或 QSettings 明文。
-- API Key 只落 Windows 凭据管理器，主路径不可用时用 DPAPI 后备；两条路都失败拒绝保存并保留旧值，不降级为明文或 QSettings 明文。
-- 界面默认星号遮挡，不主动回显；换用户或换机器后凭据读不到，需要重新输入。
+- 智能体密钥保存到 Windows 凭据管理器，主路径不可用时用 DPAPI 后备。模型密钥按配置与接口地址隔离。
+- CurseForge 密钥从旧版明文设置迁移到 DPAPI，无法解密时不发送。每次选择请求地址时核对 HTTPS、官方主机 `api.curseforge.com` 与端口 443，切到镜像后移除密钥。
+- 界面默认星号遮挡，不主动回显；换 Windows 用户或换机器后凭据读不到，需要重新输入。
 
 ### 4.2 外发与脱敏
 
@@ -83,7 +82,7 @@ PNG、BMP、WebP 等格式的头部信息可能声明超大分辨率，引发解
 - 逐次确认：配置文件、完整文件名清单、其他文本、全局实例完整列表；没有会话级目录放行。
 - 硬阻断：凭据文件、凭据存储、二进制内容。
 - 严格模式把自动读取类别改为逐次确认，硬阻断不变。
-- 严格模式的首条消息默认不附实例概况。通过实例菜单预览并加入输入框的字段作为用户草稿发送。无法读取的附件只留类型与不可用状态，文件名仅在本机提示。
+- 严格模式的首条消息默认不附实例概况。通过实例菜单预览并加入输入框的字段作为用户草稿发送。
 - `AgentRedaction` 当前方案：键名按 `_`、`-`、`.` 和小写/数字后接大写切词根；命中 `password/passwd/pwd/secret/token/credential(s)/cookie/csrf/session/apikey` 或相邻 `api/key`、`private/key`、`access/key` 时遮值；值少于 6 字符不遮；固定形态覆盖 Bearer、`sk-`、JWT、`AKIA…`、PEM 私钥块。完整说明见 [AGENT.md](AGENT.md) §5.6.2.1。
 - 凭据文件名按 dotenv 家族（`.env`、`*.env`、`*.env.*`）、证书后缀（`pem/key/p12/pfx/jks`）和 `credential`/`secret`/`token`/`apikey`/`api_key`/`api-key` 词根判定；不命中的文件名进入普通文本审批。
 
@@ -163,6 +162,12 @@ PNG、BMP、WebP 等格式的头部信息可能声明超大分辨率，引发解
 - artifact 单会话配额 64 MB（按会话目录密文总字节）：到上限后新的 artifact 写不进去，已写内容照旧可读；删会话一并清掉。
 - 日志与崩溃报告进模型、进 artifact 前过 `AgentDiagnosticProjection::scrubLogText()`：凭据、本机绝对路径、启动参数里的账户字段、MAC、Windows 用户 SID、`HWID`/`MachineGuid`/`serial` 一类硬件标识、本机账户名都换成占位符。显卡/驱动/音频型号保留（判断驱动问题要用）；自造字段名不在规则里。
 
+### 分享诊断信息
+
+启动器、下载、游戏、崩溃、服务端和联机日志导出，以及游戏日志「复制全部」、完整性报告、任务和联机摘要复制，统一在副本上调用 `DiagnosticRedaction`。规则覆盖已登记凭据、常见敏感字段、认证请求头、链接查询参数、私钥、邮箱、已知身份、个人目录、设备标识、IP 和邀请码。启动器和下载日志按导出开始时的文件长度分块读取，拼齐一行再过滤。读取失败时放弃写入。
+
+本地日志、显式发送的附件和正常启动参数保持原样。自定义字段、聊天和模组自由文本可能包含规则无法识别的隐私，分享前请检查。
+
 ## 5. 验证入口
 
 自动化范围与断言数见 [docs/dev/TESTING.md](../dev/TESTING.md)；智能体专项为 `verify_agent`、`ui_check_agent`、`main-window-agent`。
@@ -177,6 +182,8 @@ PNG、BMP、WebP 等格式的头部信息可能声明超大分辨率，引发解
 | 自造字段名与显卡/音频型号的遮挡 | 只遮固定形态；型号保留作证据 |
 
 ## 7. 微软登录（设备代码流程）
+
+设备代码和令牌轮询的单次响应各限 256 KiB。超过上限即终止登录。
 
 - 登录走 OAuth 2.0 设备代码流程（RFC 8628）：启动器向 `devicecode` 端点申请一组代码，用户到 `verification_uri` 输入 `user_code`，启动器按 `interval` 轮询令牌端点。启动器**不**开本机监听，也不收任何回调。
 - 授权不再使用 PKCE 和 `state`：设备代码流程没有重定向那一步，`device_code` 本身就是一次性凭据。它只在内存里活着，取消或收尾时立刻清掉，并登记进脱敏表，不进日志。
@@ -195,10 +202,12 @@ PNG、BMP、WebP 等格式的头部信息可能声明超大分辨率，引发解
 
 ## 8. 第三方认证登录（Yggdrasil / authlib-injector）
 
+验证与刷新令牌前，重新解析的 API 根必须与保存值一致。账号表与活动凭据一起写入，失败时尝试恢复原值。跨账号类型、跨认证根的 UUID 冲突会中止写入。
+
 - 只接受 HTTPS 的 API 根。地址缺协议按 `https://` 补，拒绝 userinfo、query、fragment，不降级到 HTTP。
 - 服务器发现按 `X-Authlib-Injector-API-Location` 逐跳跟，最多 3 跳，每跳重新校验。最终 API 根与用户填写的不一致时，先在登录表单里摆出最终地址，用户再点一次「确认登录」才把密码发出去。登录前会再解析一遍核对元数据，那一遍再跳到别的地址就停手，不发密码。
 - 元数据必须有 PEM 签名公钥。标准字段从 `meta` 读取，也兼容早期根级字段。没有声明 `feature.enable_mojang_anti_features: true` 的服务器可以登录 MUA、SJMC 这类兼容 Yggdrasil 的服务，但确认页会明确提示：authlib-injector 可能在本地代答 Minecraft 的多人游戏 / Realms 权限并关掉 Mojang 服务器黑名单。每次启动都重新读取元数据，不能把登录那一刻的结论当永久许可。
-- 每次启动重验元数据这一条在网络类失败时有例外：元数据、validate、refresh 或 agent 下载连不上时，启动器按盘上那份令牌和已核对过哈希的 authlib-injector 继续启动，启动日志写一行原因。凭据被服务器判为失效时仍然要求重新登录。
+- 获取元数据、验证令牌或下载 agent 遇到网络错误时，可以沿用尚未被拒绝的令牌和已核对过哈希的本地 authlib-injector。服务器已拒绝令牌时，即使续期断网也不能再用该令牌。
 - 密码只存在于登录表单和那一发 `/authserver/authenticate` 请求里，不落盘、不写日志、不进智能体上下文；表单收起时随控件一起释放。
 - 盘上只存 `access_token` / `client_token` / 角色 UUID 与名字 / `api_root` / `server_name`，和微软凭据一样交给系统密钥环加密。活动槽里 `kind: authlib` 是它和微软账号的分界。
 - 令牌只对该认证服务器有效：披风、皮肤上传、换披风这几条官方接口按账号类型分流，第三方账号不向 `api.minecraftservices.com` 发送任何请求。

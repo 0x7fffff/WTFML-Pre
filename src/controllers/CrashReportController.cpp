@@ -1,5 +1,4 @@
 #include "controllers/CrashReportController.hpp"
-#include "DiagnosticExport.hpp"
 #include "TextMarks.hpp"
 
 #include "agent/AgentCrashSnapshot.hpp"
@@ -9,6 +8,7 @@
 #include "OverlayHost.hpp"
 #include "util/AppPaths.hpp"
 #include "util/ErrorReport.hpp"
+#include "util/DiagnosticRedaction.hpp"
 #include "util/SystemMemory.hpp"
 #include "settings/GlobalJavaSettings.hpp"
 
@@ -17,6 +17,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QTimer>
@@ -303,23 +304,19 @@ void CrashReportController::exportFullLog(const QString &key) {
         return;
     }
     const QDateTime now = QDateTime::currentDateTime();
-    ErrorReport::Facts facts;
-    facts.startedAt = record.startedAt;
-    facts.finished = true;
-    facts.crashed = record.facts.crashed;
-    facts.exitCode = record.facts.exitCode;
-    // latest.log 可能已被下一次启动覆盖。分享副本只使用退出时截取的内容。
-    const QString share = ErrorReport::gameShareText(facts, now, record.fullLog);
-    const auto choice = DiagnosticExport::preview(m_dialogParent, share, completeLog);
-    if (choice == DiagnosticExport::Choice::Cancel) return;
-    const bool full = choice == DiagnosticExport::Choice::Full;
-    const QString suggested = QDir(exportDirectory()).filePath(
-        full ? ErrorReport::suggestedLogFileName(record.facts.instanceName, now) : ErrorReport::shareFileName(now));
+    const QString suggested = QDir(exportDirectory())
+                                  .filePath(ErrorReport::suggestedLogFileName(
+                                      {}, now));
     const QString path = QFileDialog::getSaveFileName(
         m_dialogParent, tr("导出完整日志"), suggested,
         tr("日志文件 (*.log *.txt);;所有文件 (*)"));
     if (path.isEmpty()) return;
-    const QString error = writeExportFile(path, full ? completeLog : share);
+    if (QFileInfo(path) == QFileInfo(latestLog)) {
+        InlineMessage::warning(m_overlay, tr("导出失败"), tr("请另选文件，保留原始日志。"));
+        return;
+    }
+    const QString error = writeExportFile(path, DiagnosticRedaction::text(completeLog,
+        {record.accountName, record.facts.instanceName, record.facts.instanceId}));
     if (!error.isEmpty()) {
         log(tr("导出完整日志失败：%1").arg(error));
         InlineMessage::warning(m_overlay, tr("导出失败"),
@@ -379,17 +376,13 @@ void CrashReportController::exportReport(const QString &key) {
     }
     facts.hints = GameExitDiagnosis::hints(record.facts);
     const QDateTime now = QDateTime::currentDateTime();
-    const QString share = ErrorReport::gameShareText(facts, now, record.errorExcerpt + QLatin1Char('\n') + record.logTail);
-    const QString report = ErrorReport::text(facts, now, record.errorExcerpt, record.logTail);
-    const auto choice = DiagnosticExport::preview(m_dialogParent, share, report);
-    if (choice == DiagnosticExport::Choice::Cancel) return;
-    const bool full = choice == DiagnosticExport::Choice::Full;
     const QString suggested = QDir(exportDirectory()).filePath(
-        full ? ErrorReport::suggestedFileName(record.facts.instanceName, now) : ErrorReport::shareFileName(now));
+        ErrorReport::suggestedFileName({}, now));
     const QString path = QFileDialog::getSaveFileName(m_dialogParent, tr("导出错误报告"),
                                                       suggested, tr("文本文件 (*.txt);;所有文件 (*)"));
     if (path.isEmpty()) return;
-    const QString error = writeExportFile(path, full ? report : share);
+    const QString error = writeExportFile(path, ErrorReport::text(
+        facts, now, record.errorExcerpt, record.logTail));
     if (!error.isEmpty()) {
         log(tr("导出错误报告失败：%1").arg(error));
         InlineMessage::warning(m_overlay, tr("导出失败"),

@@ -219,30 +219,6 @@
             <translation>Can't decrypt the saved account list. Nothing was overwritten so your accounts stay safe. Try again on the original device under the Windows account that saved the list.</translation>
         </message>
         <message>
-            <source>切换离线账号前，保存当前账号失败：</source>
-            <translation>Couldn't save the current account before switching to an offline account:</translation>
-        </message>
-        <message>
-            <source>无法保存当前账号（%1），已取消切换。
-
-当前账号的登录凭据已保留。</source>
-            <translation>Can't save the current account (%1); switch canceled.
-
-The current account's sign-in credentials were kept.</translation>
-        </message>
-        <message>
-            <source>切换离线账号时清除当前登录信息失败：</source>
-            <translation>Couldn't clear current sign-in info when switching to an offline account:</translation>
-        </message>
-        <message>
-            <source>无法清除当前登录信息（%1），已取消切换。
-
-请重试。若仍失败，请检查启动器设置的写入权限。</source>
-            <translation>Can't clear current sign-in info (%1); switch canceled.
-
-Try again. If it still fails, check write permissions for launcher settings.</translation>
-        </message>
-        <message>
             <source>未能保存当前账号设置（%1）。</source>
             <translation>Couldn't save current account settings (%1).</translation>
         </message>
@@ -299,10 +275,6 @@ Select the account again. If it still fails, check write permissions for launche
             <translation>This account's sign-in credentials are incomplete. Sign in again.</translation>
         </message>
         <message>
-            <source>无法清除上一个账号的登录信息（%1），已取消切换。</source>
-            <translation>Can't clear the previous account's sign-in info (%1); switch canceled.</translation>
-        </message>
-        <message>
             <source>切换账号时无法保存新凭据，也未能恢复原账号的凭据（%1）。
 
 请在此设备上重新登录。</source>
@@ -311,24 +283,8 @@ Select the account again. If it still fails, check write permissions for launche
 Sign in again on this device.</translation>
         </message>
         <message>
-            <source>
-
-已恢复原账号及其登录状态。</source>
-            <translation>
-
-The previous account and its sign-in session were restored.</translation>
-        </message>
-        <message>
-            <source>已移除当前账号，清除登录信息失败：</source>
-            <translation>Removed the current account, but couldn't clear its sign-in info:</translation>
-        </message>
-        <message>
-            <source>账号已从列表移除，但未能清除登录信息（%1）。
-
-请选择「退出登录」重试。</source>
-            <translation>Removed the account from the list, but couldn't clear its sign-in info (%1).
-
-Select "Sign out" to try again.</translation>
+            <source>此角色 UUID 已用于其他类型的账号或其他认证服务器。请核对账号后重试。</source>
+            <translation>This player UUID is already in use by a different account type or authentication server. Check the account and try again.</translation>
         </message>
         <message>
             <source>已移除当前账号并清除其登录信息。</source>
@@ -357,18 +313,6 @@ Select "Sign out" to try again.</translation>
         <message>
             <source>第三方认证凭据缺少角色 UUID。</source>
             <translation>Third-party auth credentials are missing a profile UUID.</translation>
-        </message>
-        <message>
-            <source>无法保存当前账号（%1），已取消添加。
-
-当前账号的登录凭据已保留。</source>
-            <translation>Can't save the current account (%1); canceled adding the account.
-
-The current account's sign-in credentials were kept.</translation>
-        </message>
-        <message>
-            <source>无法清除上一个账号的登录信息（%1），已取消添加。</source>
-            <translation>Can't clear the previous account's sign-in info (%1); canceled adding the account.</translation>
         </message>
     </context>
     <context>
@@ -1468,8 +1412,12 @@ This server runs with your Windows user privileges and can access local files an
             <translation>(Agent data folder)</translation>
         </message>
         <message>
-            <source>（不继承）</source>
-            <translation>(Not inherited)</translation>
+            <source>仅系统必需项（SystemRoot、PATH）</source>
+            <translation>System variables only (SystemRoot and PATH)</translation>
+        </message>
+        <message>
+            <source>系统必需项（SystemRoot、PATH）及 %1</source>
+            <translation>System variables (SystemRoot and PATH) and %1</translation>
         </message>
         <message>
             <source>重新连接 MCP 服务器</source>
@@ -1630,6 +1578,10 @@ This server runs with your Windows user privileges and can access local files an
         <message>
             <source>尚未填写搜索服务密钥。</source>
             <translation>Enter the search service key.</translation>
+        </message>
+        <message>
+            <source>接口地址已更改，请填写新密钥或清除已存密钥。</source>
+            <translation>The endpoint has changed. Enter a new API key or clear the saved key.</translation>
         </message>
         <message>
             <source>已保存。</source>
@@ -9952,6 +9904,10 @@ Have the app administrator submit the application (client) ID at https://aka.ms/
             <translation>Microsoft sign-in service didn't return a token.</translation>
         </message>
         <message>
+            <source>微软登录响应过大，已停止登录。</source>
+            <translation>The Microsoft sign-in response was too large. Sign-in stopped.</translation>
+        </message>
+        <message>
             <source>登录凭据无法续期，请重新登录。</source>
             <translation>Sign-in credentials can't be renewed; sign in again.</translation>
         </message>
@@ -10000,10 +9956,6 @@ Sign in with an account that owns the game and has a profile.</translation>
         <message>
             <source>Minecraft 游戏档案缺少玩家名称。</source>
             <translation>Minecraft profile is missing a player name.</translation>
-        </message>
-        <message>
-            <source>认证服务器在确认之后又跳到了别的地址（%1），已停止登录。</source>
-            <translation>The auth server redirected to a different address (%1) after confirmation; sign-in stopped.</translation>
         </message>
         <message>
             <source>第三方账号的登录信息不完整，请重新登录。</source>
@@ -10067,6 +10019,10 @@ Sign in with an account that owns the game and has a profile.</translation>
         <message>
             <source>无法连接认证服务器</source>
             <translation>Can't connect to the auth server</translation>
+        </message>
+        <message>
+            <source>认证服务器地址已变更，请重新确认地址并登录。</source>
+            <translation>The authentication server address has changed. Confirm the address and sign in again.</translation>
         </message>
         <message>
             <source>该账号在此认证服务器上尚无角色，请先到服务器网页创建角色。</source>
@@ -12003,6 +11959,10 @@ Pre-restore snapshot saved at:
     <context>
         <name>CrashReportController</name>
         <message>
+            <source>请另选文件，保留原始日志。</source>
+            <translation>Choose another file to keep the original log.</translation>
+        </message>
+        <message>
             <source>游戏异常退出</source>
             <translation>Game exited abnormally</translation>
         </message>
@@ -12214,41 +12174,6 @@ Reports may not exist if the process was force-stopped or exited before generati
         <message>
             <source>客户端 JAR 中无 %1。</source>
             <translation>%1 isn't in the client JAR.</translation>
-        </message>
-    </context>
-    <context>
-        <name>DiagnosticExport</name>
-        <message>
-            <source>预览导出内容</source>
-            <translation>Preview export</translation>
-        </message>
-        <message>
-            <source>导出完整诊断，仅供本地排障</source>
-            <translation>Export full diagnostics for local troubleshooting</translation>
-        </message>
-        <message>
-            <source>取消</source>
-            <translation type="unfinished">Cancel</translation>
-        </message>
-        <message>
-            <source>完整内容可能包含玩家名、账号标识、地址、路径和日志正文。请勿直接公开。</source>
-            <translation>Full diagnostics may include player names, account IDs, addresses, paths, and log text. Keep this file private.</translation>
-        </message>
-        <message>
-            <source> 这里只预览末尾部分。</source>
-            <translation> Only the end is shown here.</translation>
-        </message>
-        <message>
-            <source>保存完整内容…</source>
-            <translation>Save full details…</translation>
-        </message>
-        <message>
-            <source>分享副本只包含下方字段。请检查后再分享，保存不会上传文件。</source>
-            <translation>The share copy contains only the fields below. Review them before sharing. Saving does not upload the file.</translation>
-        </message>
-        <message>
-            <source>保存分享副本…</source>
-            <translation>Save share copy…</translation>
         </message>
     </context>
     <context>
@@ -13002,38 +12927,6 @@ Instance is ready; preset partially applied:
         <message>
             <source>生成时间</source>
             <translation>Generated</translation>
-        </message>
-        <message>
-            <source>错误类别</source>
-            <translation>Error categories</translation>
-        </message>
-        <message>
-            <source>未识别</source>
-            <translation type="unfinished">Unknown</translation>
-        </message>
-        <message>
-            <source>WTFML · 单次游戏会话</source>
-            <translation>WTFML · One game session</translation>
-        </message>
-        <message>
-            <source>（异常终止）</source>
-            <translation> (abnormal exit)</translation>
-        </message>
-        <message>
-            <source>WTFML · 下载诊断日志末尾</source>
-            <translation>WTFML · End of download diagnostics</translation>
-        </message>
-        <message>
-            <source>WTFML · 最近一次游戏启动以来的主日志</source>
-            <translation>WTFML · Launcher log since the latest game launch</translation>
-        </message>
-        <message>
-            <source>WTFML · 启动器主日志末尾</source>
-            <translation>WTFML · End of launcher log</translation>
-        </message>
-        <message>
-            <source>代理类型</source>
-            <translation>Proxy type</translation>
         </message>
         <message>
             <source>启动器版本</source>
@@ -13940,6 +13833,14 @@ Files already moved can be restored from the Recycle Bin.</translation>
             <translation>Export error report…</translation>
         </message>
         <message>
+            <source>导出全部游戏输出并遮盖常见隐私信息（含已筛除的级别，最多 %1 行）。分享前请检查。</source>
+            <translation>Export all game output with common private details masked (including hidden log levels, up to %1 lines). Review before sharing.</translation>
+        </message>
+        <message>
+            <source>导出脱敏报告，含启动器版本、系统、退出码、错误行与完整日志。分享前请检查。</source>
+            <translation>Export a redacted report with the launcher version, system info, exit code, error lines, and full log. Review before sharing.</translation>
+        </message>
+        <message>
             <source>搜索日志</source>
             <translation>Search logs…</translation>
         </message>
@@ -13962,14 +13863,6 @@ Files already moved can be restored from the Recycle Bin.</translation>
         <message>
             <source>等待游戏输出…</source>
             <translation>Waiting for game output…</translation>
-        </message>
-        <message>
-            <source>默认预览分享副本。完整日志含筛除的级别，最多 %1 行。</source>
-            <translation>Preview a share copy by default. The full log includes filtered levels, up to %1 lines.</translation>
-        </message>
-        <message>
-            <source>默认分享错误类别、时间和退出码。完整报告可能含账号、路径和游戏输出。</source>
-            <translation>The default copy lists error categories, timestamps, and the exit code. Full reports may include accounts, paths, and game output.</translation>
         </message>
         <message>
             <source>当前筛选无日志。勾选要查看的日志级别。</source>
@@ -14245,6 +14138,10 @@ Files already moved can be restored from the Recycle Bin.</translation>
     </context>
     <context>
         <name>GameSessionController</name>
+        <message>
+            <source>请另选文件，保留原始日志。</source>
+            <translation>Choose another file to keep the original log.</translation>
+        </message>
         <message>
             <source>打开文件</source>
             <translation>Open file</translation>
@@ -17871,6 +17768,10 @@ Use a different instance name to keep the existing progress. To resume that impo
     <context>
         <name>InstanceSettingsDialog</name>
         <message>
+            <source>自动选择</source>
+            <translation>Automatically select</translation>
+        </message>
+        <message>
             <source>钻石</source>
             <translation>Diamond</translation>
         </message>
@@ -21463,6 +21364,14 @@ Change its Java path in Instance settings or switch to Global.</translation>
             <translation>Download selected version only; skip dependency check.</translation>
         </message>
         <message>
+            <source>无法保存密钥</source>
+            <translation>Can't save the API key</translation>
+        </message>
+        <message>
+            <source>无法安全保存 CurseForge 密钥，已保留原设置。</source>
+            <translation>The CurseForge API key could not be saved securely. Your previous settings were kept.</translation>
+        </message>
+        <message>
             <source>已保存垃圾回收器：%1</source>
             <translation>Garbage collector saved: %1</translation>
         </message>
@@ -21829,6 +21738,10 @@ Change its Java path in Instance settings or switch to Global.</translation>
         <message>
             <source>启动脚本</source>
             <translation>Start script</translation>
+        </message>
+        <message>
+            <source>脚本中的 Java 路径（仅供参考）</source>
+            <translation>Java path in script (reference only)</translation>
         </message>
         <message>
             <source>未知</source>
@@ -23099,10 +23012,6 @@ Delete it?</translation>
         <message>
             <source>无法启动此服务端</source>
             <translation>Can't start this server</translation>
-        </message>
-        <message>
-            <source>按启动脚本 %1 使用 Java：%2</source>
-            <translation>Using Java from start script %1: %2</translation>
         </message>
         <message>
             <source>无法获取启动此服务端所需的 Java：%1</source>
@@ -24433,16 +24342,16 @@ Path: %5</translation>
             <translation>Couldn't export</translation>
         </message>
         <message>
-            <source>选择要预览的日志。</source>
-            <translation>Choose a log to preview.</translation>
-        </message>
-        <message>
             <source>启动器主日志</source>
             <translation>Launcher log</translation>
         </message>
         <message>
             <source>下载诊断</source>
             <translation>Download diagnostics</translation>
+        </message>
+        <message>
+            <source>选择要导出的日志。</source>
+            <translation>Choose the log to export.</translation>
         </message>
         <message>
             <source>无法读取日志</source>
@@ -25396,6 +25305,14 @@ Exit details: %4
             <translation>Theme</translation>
         </message>
         <message>
+            <source>导出日志…</source>
+            <translation>Export log…</translation>
+        </message>
+        <message>
+            <source>反馈问题时请附上此文件。</source>
+            <translation>Attach this file when you report a problem.</translation>
+        </message>
+        <message>
             <source>清理智能体工作区副本、过期暂存和旧报告；实例快照与智能体备份会单独询问。</source>
             <translation>Clears Agent workspace copies, expired temp files and old reports; instance snapshots and Agent backups are asked about separately.</translation>
         </message>
@@ -25508,16 +25425,8 @@ Exit details: %4
             <translation>Log colors</translation>
         </message>
         <message>
-            <source>预览并导出…</source>
-            <translation>Preview and export…</translation>
-        </message>
-        <message>
             <source>启动器日志</source>
             <translation>Launcher log</translation>
-        </message>
-        <message>
-            <source>反馈问题时请先检查分享副本。完整日志可能包含个人信息。</source>
-            <translation>Review the share copy before reporting an issue. Full logs may contain personal information.</translation>
         </message>
         <message>
             <source>清理缓存…</source>
@@ -25546,14 +25455,6 @@ Exit details: %4
         <message>
             <source>每日一言</source>
             <translation>Daily quote</translation>
-        </message>
-        <message>
-            <source>仅使用本地图标与缓存</source>
-            <translation>Use only local and cached icons</translation>
-        </message>
-        <message>
-            <source>关闭后，打开实例设置时可向 Modrinth 发送文件 SHA-1，向 CurseForge 或其镜像发送文件指纹，并联网下载图标。</source>
-            <translation>When off, opening instance settings may send file SHA-1 hashes to Modrinth and file fingerprints to CurseForge or its mirror, and download icons.</translation>
         </message>
         <message>
             <source>主页快速启动</source>
@@ -25622,10 +25523,6 @@ Exit details: %4
         <message>
             <source>对之后发起的请求生效。</source>
             <translation>Applies to new requests.</translation>
-        </message>
-        <message>
-            <source>使用 CurseForge 官方接口需要 API 密钥</source>
-            <translation>An API key is required for the official CurseForge API</translation>
         </message>
         <message>
             <source>下载的文件</source>
@@ -25784,8 +25681,8 @@ Exit details: %4
             <translation>Server console</translation>
         </message>
         <message>
-            <source>根据 Windows 的国家或地区设置，仅使用官方源。</source>
-            <translation>Your Windows country or region setting limits downloads to official sources.</translation>
+            <source>游戏版本使用官方源，模组等资源仍可使用 MCIM 镜像。</source>
+            <translation>Game versions use official sources. Mods and other resources can still use the MCIM mirror.</translation>
         </message>
     </context>
     <context>
@@ -27314,6 +27211,10 @@ You can still remove online players with "Kick…"; output appears in the consol
             <translation>Executable doesn't exist.</translation>
         </message>
         <message>
+            <source>无法创建智能体工作目录。</source>
+            <translation>Can't create the agent working directory.</translation>
+        </message>
+        <message>
             <source>服务器进程无法启动。</source>
             <translation>Server process couldn't start.</translation>
         </message>
@@ -28078,6 +27979,10 @@ Installed dependencies in this instance haven't been checked. Download them toge
             <translation>Screenshots (excluded unless checked)</translation>
         </message>
         <message>
+            <source>实例目录是链接，无法安全导出。</source>
+            <translation>The instance folder is a link and cannot be exported safely.</translation>
+        </message>
+        <message>
             <source>启动器保存的实例设置</source>
             <translation>Launcher instance settings</translation>
         </message>
@@ -28762,6 +28667,18 @@ How to complete: Open the project page above, find the file matching the game ve
             <translation>The game is running. Leaving the room disconnects the current game from it.</translation>
         </message>
         <message>
+            <source>未选择实例</source>
+            <translation>No instance selected</translation>
+        </message>
+        <message>
+            <source>先在联机页选一个实例，再启动游戏。</source>
+            <translation>Pick an instance on the multiplayer page, then launch the game.</translation>
+        </message>
+        <message>
+            <source>无法更新房间信息</source>
+            <translation>Can't update the room info</translation>
+        </message>
+        <message>
             <source>切换实例</source>
             <translation>Switch instance</translation>
         </message>
@@ -28847,7 +28764,7 @@ How to complete: Open the project page above, find the file matching the game ve
         </message>
         <message>
             <source>文本文件 (*.log *.txt);;所有文件 (*)</source>
-            <translation type="unfinished">Text files (*.log *.txt);;All files (*)</translation>
+            <translation>Text files (*.log *.txt);;All files (*)</translation>
         </message>
         <message>
             <source>已保存至 %1。</source>
@@ -28986,6 +28903,22 @@ How to complete: Open the project page above, find the file matching the game ve
         <message>
             <source>取消</source>
             <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>联机实例</source>
+            <translation>Multiplayer instance</translation>
+        </message>
+        <message>
+            <source>暂无已安装的实例</source>
+            <translation>No installed instances</translation>
+        </message>
+        <message>
+            <source>实例</source>
+            <translation>Instance</translation>
+        </message>
+        <message>
+            <source>建房、加入和启动游戏都用它，不跟随主页选中的实例。</source>
+            <translation>Used for hosting, joining and launching the game. It doesn't follow the instance selected on the home page.</translation>
         </message>
         <message>
             <source>创建房间</source>
@@ -29138,6 +29071,30 @@ How to complete: Open the project page above, find the file matching the game ve
         <message>
             <source>在线人数</source>
             <translation>Players online</translation>
+        </message>
+        <message>
+            <source>在线玩家</source>
+            <translation>Online players</translation>
+        </message>
+        <message>
+            <source>已连接的房客 %1</source>
+            <translation>Connected guests: %1</translation>
+        </message>
+        <message>
+            <source>暂时无法获取在线玩家。</source>
+            <translation>The player list is temporarily unavailable.</translation>
+        </message>
+        <message>
+            <source>暂无玩家在线。</source>
+            <translation>No players are online.</translation>
+        </message>
+        <message>
+            <source>服务端未公开玩家名单。</source>
+            <translation>The server does not share player names.</translation>
+        </message>
+        <message>
+            <source>（仅显示部分玩家）</source>
+            <translation> (partial list)</translation>
         </message>
         <message>
             <source>网络详情</source>
@@ -29590,6 +29547,10 @@ How to complete: Open the project page above, find the file matching the game ve
         <message>
             <source>未能加入局域网列表，可在游戏中直接连接右侧地址</source>
             <translation>Couldn't add it to the LAN list. In the game, use Direct Connection with the address on the right.</translation>
+        </message>
+        <message>
+            <source>在游戏的「直接连接」中填这个地址，房主的虚拟 IP 连不上。</source>
+            <translation>Enter this address in the game's Direct Connection. The host's virtual IP can't be reached.</translation>
         </message>
         <message>
             <source>共享世界</source>
@@ -30095,6 +30056,10 @@ How to complete: Open the project page above, find the file matching the game ve
             <translation>Can't listen for LAN broadcasts: %1</translation>
         </message>
         <message>
+            <source>无法发送局域网广播：%1</source>
+            <translation>Can't send LAN broadcasts: %1</translation>
+        </message>
+        <message>
             <source>本机映射端口无效</source>
             <translation>The local mapped port is invalid</translation>
         </message>
@@ -30412,6 +30377,10 @@ How to complete: Open the project page above, find the file matching the game ve
         <message>
             <source>已找到房主，但双方网络无法直连</source>
             <translation>The host was found, but the two networks can't connect directly</translation>
+        </message>
+        <message>
+            <source>30 秒内未连上任何发现节点</source>
+            <translation>No discovery node was reached within 30 seconds</translation>
         </message>
         <message>
             <source>30 秒内未找到房主</source>
@@ -36897,6 +36866,10 @@ Previous folder before restore is at: %1</translation>
             <translation>Can't read backup manifest. Make sure this backup format is supported.</translation>
         </message>
         <message>
+            <source>备份超过还原上限（单个文件 %1，合计 %2，清单 %3），未生成备份。</source>
+            <translation>The backup exceeds the restore limits (%1 per file, %2 total, %3 for the manifest). No backup was created.</translation>
+        </message>
+        <message>
             <source>还原已取消或超时，原有文件已保留。</source>
             <translation>Restore canceled or timed out; existing files were kept.</translation>
         </message>
@@ -37767,10 +37740,6 @@ Paths must stay inside the instance folder and not end with a dot or space. Impo
             <translation>CurseForge API key is invalid or expired. Check your key in Download settings.</translation>
         </message>
         <message>
-            <source>请在「设置 → 下载」中填写 CurseForge API 密钥以使用官方接口。</source>
-            <translation>Enter your CurseForge API key in Settings → Download to use the official API.</translation>
-        </message>
-        <message>
             <source>社区镜像请求失败。请稍后重试，或在「设置 → 下载」中填写自己的 CurseForge API 密钥以使用官方接口。</source>
             <translation>Community mirror request failed. Try again later, or add your own CurseForge API key in Settings → Download to use the official API.</translation>
         </message>
@@ -38009,8 +37978,8 @@ Wait a minute or two and retry.</translation>
     <context>
         <name>RegionPolicy</name>
         <message>
-            <source>当前地区不使用镜像源，请改用官方地址。</source>
-            <translation>Mirrors are unavailable in this region. Use the official download URL.</translation>
+            <source>当前地区不使用此镜像源，请改用官方地址。</source>
+            <translation>This mirror isn't available in your region. Use the official address instead.</translation>
         </message>
     </context>
     <context>
@@ -40307,6 +40276,10 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Several recognized start scripts in the root folder (%1). Keep only one.</translation>
         </message>
         <message>
+            <source>发现多个 Forge 或 NeoForge 启动入口。请保留对应的启动脚本或指定加载器版本。</source>
+            <translation>Multiple Forge or NeoForge launch entries were found. Keep the corresponding start script or specify a loader version.</translation>
+        </message>
+        <message>
             <source>启动脚本未识别：%1</source>
             <translation>Start script not recognized: %1</translation>
         </message>
@@ -40547,6 +40520,18 @@ Close the app using the port, or change the port in General.</translation>
     <context>
         <name>ServerSettingsPage</name>
         <message>
+            <source>选择本机 Java</source>
+            <translation>Select local Java</translation>
+        </message>
+        <message>
+            <source>跟随全局</source>
+            <translation>Global</translation>
+        </message>
+        <message>
+            <source>自定义</source>
+            <translation>Custom</translation>
+        </message>
+        <message>
             <source>请选择版本</source>
             <translation>Choose a version</translation>
         </message>
@@ -40691,6 +40676,10 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Use global settings</translation>
         </message>
         <message>
+            <source>%1 MB（服务端自带）</source>
+            <translation>%1 MB (server default)</translation>
+        </message>
+        <message>
             <source>最大内存</source>
             <translation>Max memory</translation>
         </message>
@@ -40816,6 +40805,10 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>脚本里的这条命令含有无法识别的参数。</source>
             <translation>This command in the script contains arguments that cannot be recognized.</translation>
+        </message>
+        <message>
+            <source>变量展开后的启动命令超过 %1 个字符。</source>
+            <translation>The launch command exceeds %1 characters after variable expansion.</translation>
         </message>
         <message>
             <source>脚本里的 % 没有成对出现。</source>
@@ -44951,10 +44944,6 @@ Installer output:
         <message>
             <source>无法获取 %1 %2 的下载地址（%3）。请检查网络后重试。</source>
             <translation>Couldn't get %1 %2 download URL (%3). Check your network and try again.</translation>
-        </message>
-        <message>
-            <source>未能在 %1 的广告页中识别出 %2 的下载地址，未安装。请稍后重试；若持续失败，请尝试在设置中切换下载源。</source>
-            <translation>Couldn't find %2 download link on %1 page; not installed. Retry later or switch download source in Settings.</translation>
         </message>
         <message>
             <source>%1 %2 的安装器生成了目录 %3，但其中无 %4.json，未安装。</source>

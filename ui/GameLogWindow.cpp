@@ -21,8 +21,6 @@
 
 #include <QApplication>
 #include <QAction>
-#include <QGuiApplication>
-#include <QClipboard>
 #include <QMenu>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -314,6 +312,9 @@ GameLogWindow::GameLogWindow(const QString &instanceName, QWidget *parent, int i
         Theme::markButton(m_moreButton, Theme::ButtonKind::Ghost);
         auto *menu = new QMenu(m_moreButton);
         Popups::suppressAnchorReplay(menu, m_moreButton);
+        m_openLauncherAction = menu->addAction(QCoreApplication::translate("HudWindow", "打开完整界面"),
+                                               this, &GameLogWindow::openLauncherRequested);
+        m_openLauncherAction->setVisible(false);
         m_copyAction = menu->addAction(tr("复制全部"));
         m_exportLogAction = menu->addAction(exportLogButtonText());
         m_exportLogAction->setToolTip(exportLogButtonTooltip());
@@ -524,8 +525,7 @@ GameLogWindow::GameLogWindow(const QString &instanceName, QWidget *parent, int i
     connect(m_exportReportAction, &QAction::triggered, this, &GameLogWindow::exportReportRequested);
     connect(m_externalAction, &QAction::triggered, this,
             [this] { emit openExternalRequested(m_filePath); });
-    connect(m_copyAction, &QAction::triggered, this,
-            [this]() { QGuiApplication::clipboard()->setText(allLogText()); });
+    // 「复制全部」和导出一样，由创建窗口的控制器脱敏后写出。
 
     // 「清空」清的是**这个窗看到的东西**：模型、计数、那半行一起清（视图只是模型的投影，
     // 只清视图的话按钮上会留着「ERROR 12」而底下一行都没有 —— 看着像坏的）。游戏进程一个
@@ -1339,12 +1339,14 @@ QString GameLogWindow::exportLogButtonText() { return QCoreApplication::translat
 QString GameLogWindow::exportReportButtonText() { return QCoreApplication::translate("GameLogWindow", "导出错误报告…"); }
 
 QString GameLogWindow::exportLogButtonTooltip() {
-    return QCoreApplication::translate("GameLogWindow", "默认预览分享副本。完整日志含筛除的级别，最多 %1 行。")
+    // 这句话（和下面那句）唯一的用途就是把两颗键**分开**：它们只差"要不要给别人的那一份
+    // 环境信息"，而这一点从键上的字看不出来。所以两句都写成"你会拿到什么"。
+    return QCoreApplication::translate("GameLogWindow", "导出全部游戏输出并遮盖常见隐私信息（含已筛除的级别，最多 %1 行）。分享前请检查。")
         .arg(maxLogBlocks());
 }
 
 QString GameLogWindow::exportReportButtonTooltip() {
-    return QCoreApplication::translate("GameLogWindow", "默认分享错误类别、时间和退出码。完整报告可能含账号、路径和游戏输出。");
+    return QCoreApplication::translate("GameLogWindow", "导出脱敏报告，含启动器版本、系统、退出码、错误行与完整日志。分享前请检查。");
 }
 
 QString GameLogWindow::emptyPlaceholderText() { return QCoreApplication::translate("GameLogWindow", "等待游戏输出…"); }

@@ -219,26 +219,6 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>切换离线账号前，保存当前账号失败：</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法保存当前账号（%1），已取消切换。
-
-当前账号的登录凭据已保留。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>切换离线账号时清除当前登录信息失败：</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法清除当前登录信息（%1），已取消切换。
-
-请重试。若仍失败，请检查启动器设置的写入权限。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>未能保存当前账号设置（%1）。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -293,29 +273,13 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>无法清除上一个账号的登录信息（%1），已取消切换。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>切换账号时无法保存新凭据，也未能恢复原账号的凭据（%1）。
 
 请在此设备上重新登录。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>
-
-已恢复原账号及其登录状态。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>已移除当前账号，清除登录信息失败：</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>账号已从列表移除，但未能清除登录信息（%1）。
-
-请选择「退出登录」重试。</source>
+            <source>此角色 UUID 已用于其他类型的账号或其他认证服务器。请核对账号后重试。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -344,16 +308,6 @@
         </message>
         <message>
             <source>第三方认证凭据缺少角色 UUID。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法保存当前账号（%1），已取消添加。
-
-当前账号的登录凭据已保留。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>无法清除上一个账号的登录信息（%1），已取消添加。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -1428,7 +1382,11 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>（不继承）</source>
+            <source>仅系统必需项（SystemRoot、PATH）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>系统必需项（SystemRoot、PATH）及 %1</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -1589,6 +1547,10 @@
         </message>
         <message>
             <source>尚未填写搜索服务密钥。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>接口地址已更改，请填写新密钥或清除已存密钥。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -9889,6 +9851,10 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>微软登录响应过大，已停止登录。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>登录凭据无法续期，请重新登录。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -9935,10 +9901,6 @@
         </message>
         <message>
             <source>Minecraft 游戏档案缺少玩家名称。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>认证服务器在确认之后又跳到了别的地址（%1），已停止登录。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -10002,6 +9964,10 @@
         </message>
         <message>
             <source>无法连接认证服务器</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>认证服务器地址已变更，请重新确认地址并登录。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -11894,6 +11860,10 @@
     <context>
         <name>CrashReportController</name>
         <message>
+            <source>请另选文件，保留原始日志。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>游戏异常退出</source>
             <translation type="unfinished"></translation>
         </message>
@@ -12091,41 +12061,6 @@
         </message>
         <message>
             <source>客户端 JAR 中无 %1。</source>
-            <translation type="unfinished"></translation>
-        </message>
-    </context>
-    <context>
-        <name>DiagnosticExport</name>
-        <message>
-            <source>预览导出内容</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>导出完整诊断，仅供本地排障</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>取消</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>完整内容可能包含玩家名、账号标识、地址、路径和日志正文。请勿直接公开。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source> 这里只预览末尾部分。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>保存完整内容…</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>分享副本只包含下方字段。请检查后再分享，保存不会上传文件。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>保存分享副本…</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -12867,38 +12802,6 @@
         </message>
         <message>
             <source>生成时间</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>错误类别</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>未识别</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>WTFML · 单次游戏会话</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>（异常终止）</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>WTFML · 下载诊断日志末尾</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>WTFML · 最近一次游戏启动以来的主日志</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>WTFML · 启动器主日志末尾</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>代理类型</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -13785,6 +13688,14 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>导出全部游戏输出并遮盖常见隐私信息（含已筛除的级别，最多 %1 行）。分享前请检查。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>导出脱敏报告，含启动器版本、系统、退出码、错误行与完整日志。分享前请检查。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>搜索日志</source>
             <translation type="unfinished"></translation>
         </message>
@@ -13806,14 +13717,6 @@
         </message>
         <message>
             <source>等待游戏输出…</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>默认预览分享副本。完整日志含筛除的级别，最多 %1 行。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>默认分享错误类别、时间和退出码。完整报告可能含账号、路径和游戏输出。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -14090,6 +13993,10 @@
     </context>
     <context>
         <name>GameSessionController</name>
+        <message>
+            <source>请另选文件，保留原始日志。</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>打开文件</source>
             <translation type="unfinished"></translation>
@@ -17564,6 +17471,10 @@ Minecraft %2 / %3 %4</source>
     </context>
     <context>
         <name>InstanceSettingsDialog</name>
+        <message>
+            <source>自动选择</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>钻石</source>
             <translation type="unfinished"></translation>
@@ -21098,6 +21009,14 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>无法保存密钥</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法安全保存 CurseForge 密钥，已保留原设置。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>已保存垃圾回收器：%1</source>
             <translation type="unfinished"></translation>
         </message>
@@ -21463,6 +21382,10 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>启动脚本</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>脚本中的 Java 路径（仅供参考）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -22678,10 +22601,6 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>无法启动此服务端</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>按启动脚本 %1 使用 Java：%2</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -23957,15 +23876,15 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>选择要预览的日志。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>启动器主日志</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>下载诊断</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>选择要导出的日志。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -24891,6 +24810,14 @@ Minecraft 版本：%3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>导出日志…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>反馈问题时请附上此文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>清理智能体工作区副本、过期暂存和旧报告；实例快照与智能体备份会单独询问。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -25003,15 +24930,7 @@ Minecraft 版本：%3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>预览并导出…</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>启动器日志</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>反馈问题时请先检查分享副本。完整日志可能包含个人信息。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -25040,14 +24959,6 @@ Minecraft 版本：%3
         </message>
         <message>
             <source>每日一言</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>仅使用本地图标与缓存</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>关闭后，打开实例设置时可向 Modrinth 发送文件 SHA-1，向 CurseForge 或其镜像发送文件指纹，并联网下载图标。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -25116,10 +25027,6 @@ Minecraft 版本：%3
         </message>
         <message>
             <source>对之后发起的请求生效。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>使用 CurseForge 官方接口需要 API 密钥</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -25279,7 +25186,7 @@ Minecraft 版本：%3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>根据 Windows 的国家或地区设置，仅使用官方源。</source>
+            <source>游戏版本使用官方源，模组等资源仍可使用 MCIM 镜像。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -26803,6 +26710,10 @@ Minecraft 版本：%3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>无法创建智能体工作目录。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>服务器进程无法启动。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -27553,6 +27464,10 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>实例目录是链接，无法安全导出。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>启动器保存的实例设置</source>
             <translation type="unfinished"></translation>
         </message>
@@ -28216,6 +28131,18 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>未选择实例</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>先在联机页选一个实例，再启动游戏。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法更新房间信息</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>切换实例</source>
             <translation type="unfinished"></translation>
         </message>
@@ -28442,6 +28369,22 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>联机实例</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>暂无已安装的实例</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>建房、加入和启动游戏都用它，不跟随主页选中的实例。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>创建房间</source>
             <translation type="unfinished"></translation>
         </message>
@@ -28591,6 +28534,30 @@ SHA-256：%2
         </message>
         <message>
             <source>在线人数</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>在线玩家</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已连接的房客 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>暂时无法获取在线玩家。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>暂无玩家在线。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务端未公开玩家名单。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>（仅显示部分玩家）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -29043,6 +29010,10 @@ SHA-256：%2
         </message>
         <message>
             <source>未能加入局域网列表，可在游戏中直接连接右侧地址</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>在游戏的「直接连接」中填这个地址，房主的虚拟 IP 连不上。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -29549,6 +29520,10 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>无法发送局域网广播：%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>本机映射端口无效</source>
             <translation type="unfinished"></translation>
         </message>
@@ -29865,6 +29840,10 @@ SHA-256：%2
         </message>
         <message>
             <source>已找到房主，但双方网络无法直连</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>30 秒内未连上任何发现节点</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -36301,6 +36280,10 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>备份超过还原上限（单个文件 %1，合计 %2，清单 %3），未生成备份。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>还原已取消或超时，原有文件已保留。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -37158,10 +37141,6 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>请在「设置 → 下载」中填写 CurseForge API 密钥以使用官方接口。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>社区镜像请求失败。请稍后重试，或在「设置 → 下载」中填写自己的 CurseForge API 密钥以使用官方接口。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -37399,7 +37378,7 @@ Minecraft %2 / %3
     <context>
         <name>RegionPolicy</name>
         <message>
-            <source>当前地区不使用镜像源，请改用官方地址。</source>
+            <source>当前地区不使用此镜像源，请改用官方地址。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -39685,6 +39664,10 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>发现多个 Forge 或 NeoForge 启动入口。请保留对应的启动脚本或指定加载器版本。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>启动脚本未识别：%1</source>
             <translation type="unfinished"></translation>
         </message>
@@ -39924,6 +39907,18 @@ Minecraft %2 / %3
     <context>
         <name>ServerSettingsPage</name>
         <message>
+            <source>选择本机 Java</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>跟随全局</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>自定义</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>请选择版本</source>
             <translation type="unfinished"></translation>
         </message>
@@ -40068,6 +40063,10 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>%1 MB（服务端自带）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>最大内存</source>
             <translation type="unfinished"></translation>
         </message>
@@ -40192,6 +40191,10 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>脚本里的这条命令含有无法识别的参数。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>变量展开后的启动命令超过 %1 个字符。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -44225,10 +44228,6 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>无法获取 %1 %2 的下载地址（%3）。请检查网络后重试。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>未能在 %1 的广告页中识别出 %2 的下载地址，未安装。请稍后重试；若持续失败，请尝试在设置中切换下载源。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

@@ -18,8 +18,7 @@
   <a href="https://discord.gg/FUWDcnDGVp"><img src="https://img.shields.io/badge/Discord-5865F2?logo=discord&amp;logoColor=white" alt="Discord"></a>
   <a href="https://x.com/WTFML_mc"><img src="https://img.shields.io/badge/@WTFML__mc-000000?logo=x&amp;logoColor=white" alt="X：@WTFML_mc"></a>
   <a href="https://www.youtube.com/@WTFML-mc"><img src="https://img.shields.io/badge/YouTube-FF0000?logo=youtube&amp;logoColor=white" alt="YouTube"></a>
-  </br>
-  QQ群：249962555
+  <a href="https://qm.qq.com/q/s9nXqNlyeI"><img src="https://img.shields.io/badge/QQ-12B7F5?logo=qq&logoColor=white" alt="QQ"></a>
 </p>
 
 <br>
@@ -108,7 +107,7 @@ Windows 上，`%LOCALAPPDATA%\WTFML\agent` 独立于游戏文件夹。会话菜�
 
 ## <img src="assets/readme/h-contributing.svg" alt="参与开发" height="40">
 
-欢迎提 Issue 和 PR。反馈问题时，打开设置中的「启动器数据 → 启动器日志 → 预览并导出」，检查分享副本后再附到 Issue。游戏日志窗口和崩溃报告也提供分享副本。完整日志可能含个人信息，请留在本机排障。
+欢迎提 Issue 和 PR。反馈问题时，请在设置的「启动器数据 → 启动器日志」中导出日志，附到 Issue 中。游戏崩溃时，请一并附上崩溃报告中导出的错误报告。
 
 - 构建、运行与目录结构：[docs/dev/BUILDING.md](docs/dev/BUILDING.md)
 - 测试怎么跑：[docs/dev/TESTING.md](docs/dev/TESTING.md)

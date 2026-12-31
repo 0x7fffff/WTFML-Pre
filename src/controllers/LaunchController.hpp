@@ -20,6 +20,10 @@ public:
     bool confirmLaunchWhileRunning(const QString &versionId);
     QStringList launchArguments(const QString &versionId, const QJsonObject &versionJson, const EffectiveJavaSettings &javaSettings, const QString &token, bool offlineMode, const QuickPlay::Target &quickPlay) const;
     void onStartButtonClicked();
+    /// 启动指定的实例，走的仍是 `onStartButtonClicked()` 那一条路（令牌 / Java / 启动提醒那几道闸
+    /// 一道不绕），只是**不动主页「已安装版本」下拉框**。联机页用它启动自己选的那个实例。
+    /// @p versionId 为空时与 `onStartButtonClicked()` 相同。
+    void startInstance(const QString &versionId);
     void appendLaunchRecord(const QString &versionId, const QuickPlay::Target &quickPlay, qint64 startedAtMs,
                             const QString &accountKey = QString());
     /// 这一条启动路**此刻还走在半路**（见 `m_startInProgress`）。关窗那一问要用它：
@@ -52,6 +56,8 @@ public:
     /// 它们等的是别的模块的同步调用，没有可退出的循环。
     void startAborted();
 private:
+ /// 启动路本体：@p requestedId 为空时启动主页下拉框选中的那个，否则启动它。
+ void start(const QString &requestedId);
  /// 启动前校验的结果：界面上那句（截断的）提示 + 转发给智能体要的全量事实。
  struct StartupFilesResult {
      QString problem;      ///< 非空 = 没通过（界面那句提示）

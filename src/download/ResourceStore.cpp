@@ -3,7 +3,7 @@
  * @brief ResourceStore 的实现。发请求、认钥匙、把正文交给 ResourceCatalog 那一层去读。
  */
 #include "ResourceStore.hpp"
-#include "util/RegionPolicy.hpp"
+#include "net/CurseForgeAuth.hpp"
 #include "DownloadRetryPolicy.hpp"
 #include <QCoreApplication>
 
@@ -126,6 +126,8 @@ QNetworkRequest ResourceStore::resourceRequest(const QString &url,
         request.setHeader(QNetworkRequest::ContentTypeHeader, contentType);
     }
     for (const QPair<QByteArray, QByteArray> &header : headers) {
+        if (header.first.compare("x-api-key", Qt::CaseInsensitive) == 0 &&
+            !CurseForgeAuth::allowsKey(request.url())) continue;
         request.setRawHeader(header.first, header.second);
     }
     // 这条 transferTimeout 现在**由作业再写一次**（`ControlGet` 拿"整项剩余时间"盖上去，
@@ -382,7 +384,7 @@ void ResourceStore::startResourceGet(const QString &requestKey, const QNetworkRe
                                      bool fallbackAttempt, int maxBodyBytes) {
     QUrl fallback;
     const QUrl url = request.url();
-    if (!RegionPolicy::restricted() && !fallbackAttempt && m_modrinthApiBaseOverride.isEmpty() &&
+    if (!fallbackAttempt && m_modrinthApiBaseOverride.isEmpty() &&
         url.scheme() == QLatin1String("https") &&
         url.host() == QLatin1String("api.modrinth.com") && url.path().startsWith(QLatin1String("/v2/"))) {
         fallback = url;
@@ -1118,7 +1120,7 @@ void ResourceStore::answerIcon(const QString &iconId) {
     emit iconReady(iconId, QPixmap());
 }
 
-void ResourceStore::requestIcon(const ResourceCatalog::Hit &hit, bool cacheOnly) {
+void ResourceStore::requestIcon(const ResourceCatalog::Hit &hit) {
     if (hit.projectId.isEmpty()) {
         return; // 没有 id 就认不了这一格（缓存路径也拼不出来）
     }
@@ -1158,7 +1160,7 @@ void ResourceStore::requestIcon(const ResourceCatalog::Hit &hit, bool cacheOnly)
             // * 这一批已经不问了（网络不通那阵子）。**核不了就不核**，别把这一发记进
             // m_iconRevalidated：用户把代理打开、又点一下刷新重搜，那时候该给它一次机会
             // （重搜会清掉 m_iconGaveUp，见成员那段）。
-            if (cacheOnly || m_iconRevalidated.contains(iconId) || m_iconGaveUp) {
+            if (m_iconRevalidated.contains(iconId) || m_iconGaveUp) {
                 return;
             }
             // 记账**在发之前**：这一趟运行对它的那一次核对就是下面这一发（成了不成、要不要
@@ -1168,7 +1170,6 @@ void ResourceStore::requestIcon(const ResourceCatalog::Hit &hit, bool cacheOnly)
         }
     }
 
-    if (cacheOnly) return;
     if (m_iconGaveUp) {
         // 见成员那段：这一批已经不问了。盘上那张（上面那一段）该发的已经发过。
         if (!m_icons.contains(iconId)) {

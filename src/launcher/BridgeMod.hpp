@@ -105,7 +105,7 @@ bool installedInMods(const QString &modsDir);
 QString installedJar(const QString &artifact, const File &file);
 
 /// Maven 目录里同一个制品最近写入的那一份 jar（下不动时拿它兜底），没有就回空串。
-/// 内容哈希前 8 位与那一层的目录名对不上的（写坏了的）跳过。
+/// 每个候选必须同时匹配制品名和当前用户缓存的完整 SHA-256 校验记录。
 QString latestJar(const QString &artifact);
 
 /// 把已经校验过的 @p bytes 落到 `<根>/wtfml/<制品>/<哈希前 8 位>/<制品>-<哈希>.jar`。

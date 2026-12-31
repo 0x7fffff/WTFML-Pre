@@ -44,6 +44,8 @@ struct AuthlibSession {
     QString name;
     /// 角色 UUID，32 位十六进制、不带横线（游戏命令行那边再补横线）。
     QString uuid;
+    /// 登录时确认的地址，随会话保存，续期和撤销时都得匹配。
+    QUrl apiRoot;
 };
 
 class AuthlibClient {
@@ -62,6 +64,7 @@ public:
 
     /// 元数据正文的读取上限（一台认证服务器的 `/api/yggdrasil` 不过几 KB）。
     static constexpr int kMaxMetadataBytes = 512 * 1024;
+    enum class Resolution { Discover, Confirmed };
 
     // ---------- 地址与服务器 ----------
 
@@ -79,10 +82,11 @@ public:
      * 先 GET 用户给的地址，按 `X-Authlib-Injector-API-Location` 逐跳跟（最多 3 跳，每一跳都
      * 重新按上面那套规则校验）；然后读最终地址的元数据，交给 parseServerMetadata() 判。
      * @param input 用户填的地址（`littleskin.cn` 这种也收）。
+     * @param mode 仅首次发现允许变更地址，确认后必须沿用原地址。
      */
     static bool resolveServer(QNetworkAccessManager *manager, const QString &input,
                               AuthlibServer *out, QString *error = nullptr,
-                              Failure *failure = nullptr);
+                              Failure *failure = nullptr, Resolution mode = Resolution::Discover);
 
     /**
      * @brief 校验一份 `/api/yggdrasil` 元数据（纯函数，验证工程直接喂字节）。
@@ -158,4 +162,8 @@ public:
 
     /// HTTP 失败 → 一句能直接给用户看的中文（Yggdrasil 的 `errorMessage` 会带出来）。
     static QString errorText(int status, const QByteArray &raw, Failure *failure = nullptr);
+
+private:
+    static bool matchesSession(const AuthlibServer &server, const AuthlibSession &session,
+                               QString *error, Failure *failure);
 };

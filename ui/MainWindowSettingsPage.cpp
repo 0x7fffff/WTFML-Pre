@@ -481,12 +481,12 @@ void MainWindowUI::setupSettingsLaunchPanel(QStackedWidget *stack) {
                                        "在 Java 命令前插入。含空格的路径要加双引号，留空表示不包装。"));
 
     SettingsGroup *data = addGroup(panel, QCoreApplication::translate("MainWindowSettingsPage", "启动器数据"));
-    exportLauncherLogButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "预览并导出…"), form);
+    exportLauncherLogButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "导出日志…"), form);
     exportLauncherLogButton->setObjectName(QStringLiteral("exportLauncherLogButton"));
     Theme::markButton(exportLauncherLogButton, Theme::ButtonKind::Accent);
     addRow(data, QCoreApplication::translate("MainWindowSettingsPage", "启动器日志"), exportLauncherLogButton,
            Placement::Natural, QCoreApplication::translate("MainWindowSettingsPage",
-               "反馈问题时请先检查分享副本。完整日志可能包含个人信息。"));
+               "反馈问题时请附上此文件。"));
     clearLauncherCacheButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "清除缓存…"), form);
     clearLauncherCacheButton->setObjectName(QStringLiteral("clearLauncherCacheButton"));
     Theme::markButton(clearLauncherCacheButton, Theme::ButtonKind::Accent);
@@ -750,15 +750,6 @@ void MainWindowUI::setupSettingsLookPanel(QStackedWidget *stack) {
                                                                         "不附带个人信息；关闭后不发起请求。"));
         dailyQuoteCheck = quote;
     }
-    {
-        const QString label = QCoreApplication::translate("MainWindowSettingsPage", "仅使用本地图标与缓存");
-        localInstanceIconsCheck = new QCheckBox(label, form);
-        localInstanceIconsCheck->setObjectName(QStringLiteral("localInstanceIconsCheck"));
-        localInstanceIconsCheck->setChecked(true);
-        addSwitch(look, localInstanceIconsCheck, label,
-                  QCoreApplication::translate("MainWindowSettingsPage",
-                      "关闭后，打开实例设置时可向 Modrinth 发送文件 SHA-1，向 CurseForge 或其镜像发送文件指纹，并联网下载图标。"));
-    }
 
     // NOTE: 「版本名格式」那一组（自定义名 / 版本名 / 加载器名 / 加载器版本四个开关）在
     // UI 问题 #14 里撤掉了：显示名固定按出厂那一份拼（见 manage/VersionDisplay.hpp）。
@@ -865,7 +856,7 @@ void MainWindowUI::setupSettingsDownloadPanel(QStackedWidget *stack) {
     WheelGuard::install(downloadSourceCombo);
     addRow(source, QCoreApplication::translate("MainWindowSettingsPage", "来源"), downloadSourceCombo, Placement::Column,
            RegionPolicy::restricted()
-               ? QCoreApplication::translate("MainWindowSettingsPage", "根据 Windows 的国家或地区设置，仅使用官方源。")
+               ? QCoreApplication::translate("MainWindowSettingsPage", "游戏版本使用官方源，模组等资源仍可使用 MCIM 镜像。")
                : QCoreApplication::translate("MainWindowSettingsPage", "优先源速度缓慢时，自动改用另一个源。"),
            RegionPolicy::restricted() ? QString()
                : QCoreApplication::translate("MainWindowSettingsPage", "镜像服务由 BMCLAPI 提供。"));
@@ -896,13 +887,11 @@ void MainWindowUI::setupSettingsDownloadPanel(QStackedWidget *stack) {
         boxLayout->addWidget(downloadProxyManualEdit);
         addRow(source, downloadProxyRowText(), box, Placement::Column, QCoreApplication::translate("MainWindowSettingsPage", "对之后发起的请求生效。"));
     }
-    // CurseForge API key：明文显示（贴错了要能一眼看见；它本来就明文躺在配置里），可以留空（走社区镜像）。
+    // CurseForge 官方密钥可留空，所有地区均可使用社区镜像。
     curseForgeApiKeyEdit = new QLineEdit(form);
     curseForgeApiKeyEdit->setObjectName(curseForgeApiKeyEditName());
     InputSizing::longValue(curseForgeApiKeyEdit, QStringLiteral("API 密钥：约 60 个字符，明文显示便于核对"));  // i18n-ignore
-    curseForgeApiKeyEdit->setPlaceholderText(RegionPolicy::restricted()
-        ? QCoreApplication::translate("MainWindowSettingsPage", "使用 CurseForge 官方接口需要 API 密钥")
-        : curseForgeApiKeyPlaceholder());
+    curseForgeApiKeyEdit->setPlaceholderText(curseForgeApiKeyPlaceholder());
     addRow(source, curseForgeApiKeyRowText(), curseForgeApiKeyEdit);
 
     // ---------- 下载的文件 ----------

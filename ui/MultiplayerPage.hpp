@@ -88,7 +88,6 @@ public:
     void setSharedServer(const QString &name);
     /// 就地更新：同一个成员沿用同一行，悬停、焦点和打开的菜单不受影响。
     void setMembers(const QList<Network::MemberInfo> &members);
-    void setSelfFace(const QPixmap &face);
     void setWorlds(const QList<World> &worlds);
     void addJoinRequest(const Network::JoinRequest &request);
     void removeJoinRequest(const QString &id);
@@ -111,7 +110,8 @@ public:
     // ---- 建房与加入 ----
     void setDefaults(const QString &accessMode, int maxPlayers);
     void setServers(const QList<Server> &servers);
-    void setInstance(const Instance &instance);
+    /// 联机页自己的实例列表与选中项；@p currentId 不在列表里就是没选中。不跟随主页的版本。
+    void setInstances(const QList<Instance> &instances, const QString &currentId);
     void setLaunching(bool launching);
     /// 房客用的是离线账号：房间在局域网列表里时不给直连地址（游戏会拒绝离线账号直连）。
     void setOfflineAccount(bool offline);
@@ -143,6 +143,8 @@ signals:
     void leaveRequested();
     void launchRequested();
     void switchInstanceRequested();
+    /// 空闲页的实例下拉框换了选项。
+    void instanceChosen(const QString &id);
     void worldChosen(quint16 port);
     void manualPortRequested();
     void pickServerRequested();
@@ -175,7 +177,8 @@ private:
     void buildError();
     void buildEnded();
     QWidget *makeInstanceLine(QWidget *parent, QPushButton *action, QLabel **icon, ElidedLabel **name,
-                              ElidedLabel **meta);
+                              ElidedLabel **meta, QPushButton *before = nullptr);
+    void applyInstance(const Instance &instance);
     void showMore();
     void syncHeader();
     void syncBadge();
@@ -197,7 +200,6 @@ private:
     Instance m_instance;
     QString m_sharedServer;
     QString m_offer;
-    QPixmap m_selfFace;
     bool m_launching = false;
     bool m_offlineAccount = false;
     bool m_codeHidden = false;
@@ -223,6 +225,7 @@ private:
     QPushButton *m_cancelInstall = nullptr;
 
     // 空闲
+    QComboBox *m_instanceCombo = nullptr;
     QList<QPushButton *> m_sources;
     QWidget *m_serverRow = nullptr;
     QWidget *m_portRow = nullptr;
@@ -283,6 +286,7 @@ private:
     QWidget *m_addressDot = nullptr;
     QLabel *m_addressText = nullptr;
     QLabel *m_address = nullptr;
+    QLabel *m_addressHint = nullptr;
     QPushButton *m_copyAddress = nullptr;
     QWidget *m_factsRow = nullptr;
     QLabel *m_factCaption = nullptr;
@@ -291,6 +295,8 @@ private:
     QLabel *m_onlineValue = nullptr;
     ElidedLabel *m_onlineNote = nullptr;
     QWidget *m_roomGroup = nullptr;
+    QWidget *m_playerBox = nullptr;
+    QLabel *m_playerNames = nullptr;
     QWidget *m_memberBox = nullptr;
     QLabel *m_memberCount = nullptr;
     QVBoxLayout *m_memberRows = nullptr;

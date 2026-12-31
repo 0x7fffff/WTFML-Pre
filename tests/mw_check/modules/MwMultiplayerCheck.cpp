@@ -9,7 +9,6 @@
 #include "SignalWiring.hpp"
 
 #include "InlineMessage.hpp"
-#include "DiagnosticExport.hpp"
 #include "MultiplayerPage.hpp"
 #include "MultiplayerSettingsPage.hpp"
 #include "OverlayHost.hpp"
@@ -25,9 +24,10 @@
 #include "util/ZipUtil.hpp"
 
 #include <QClipboard>
-#include <QDialogButtonBox>
-#include <QPlainTextEdit>
+#include <QComboBox>
 #include <QCryptographicHash>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLineEdit>
 
 using Network::SessionState;
@@ -104,11 +104,15 @@ struct Fixture {
         });
     }
 
-    /// 网络就绪。
+    /// 网络就绪，节点表里连着一个发现节点（房主要等节点才进运行中）。
     void ready() {
         Network::NetworkSnapshot snapshot;
         snapshot.state = Network::RoomState::NetworkReady;
         snapshot.localVirtualIp = QStringLiteral("10.144.0.1");
+        Network::PeerInfo node;
+        node.hostname = QStringLiteral("PublicServer");
+        node.state = Network::PeerState::P2p;
+        snapshot.peers.append(node);
         if (engine) engine->push(snapshot);
         QCoreApplication::processEvents();
     }
@@ -130,9 +134,29 @@ void writeServer(const QString &id, const QString &name, int port) {
           "夹具：写服务端端口");
 }
 
+/// 一个「看起来已安装」的实例：名字、实际版本和加载器写在 wtfml.meta 里。
+void writeInstance(const QString &id, const QString &name, const QString &realVersion, const QString &loader) {
+    const QString dir = AppPaths::versionDir(id);
+    QDir().mkpath(dir);
+    writeFileAt(dir + QLatin1Char('/') + id + QStringLiteral(".json"),
+                QJsonDocument(QJsonObject{{QStringLiteral("id"), id},
+                                          {QStringLiteral("type"), QStringLiteral("release")}})
+                    .toJson(QJsonDocument::Compact));
+    writeFileAt(dir + QLatin1Char('/') + id + QStringLiteral(".jar"), QByteArrayLiteral("mp-jar"));
+    writeFileAt(dir + QStringLiteral("/wtfml.meta"),
+                QJsonDocument(QJsonObject{{QStringLiteral("name"), name},
+                                          {QStringLiteral("realVersion"), realVersion},
+                                          {QStringLiteral("loaderName"), loader}})
+                    .toJson(QJsonDocument::Compact));
+}
+
 }  // namespace
 
 int MwMultiplayerCheck(QApplication &) {
+    const QString idA = QStringLiteral("mp-inst-a");
+    const QString idB = QStringLiteral("mp-inst-b");
+    writeInstance(idA, QStringLiteral("甲包"), QStringLiteral("1.21.4"), QStringLiteral("Fabric"));
+    writeInstance(idB, QStringLiteral("乙包"), QStringLiteral("1.20.1"), QString());
     Fixture f;
     writeServer(QStringLiteral("mp-server"), QStringLiteral("生存服"), 25571);
     // MainWindow 构造时会获取游戏版本清单。给测试窗口接上本机接口，关闭每日一言。
@@ -144,35 +168,6 @@ int MwMultiplayerCheck(QApplication &) {
     window.resize(1280, 800);
     window.show();
     settle();
-
-    {
-        const QString summary = QStringLiteral("state=active role=guest");
-        const QString local = QStringLiteral("local diagnostic details");
-        QTimer::singleShot(0, &window, [&] {
-            auto *dialog = window.findChild<QDialog *>(QStringLiteral("diagnosticExportPreview"));
-            if (!dialog) return;
-            auto *box = dialog->findChild<QCheckBox *>(QStringLiteral("diagnosticFullCheck"));
-            auto *text = dialog->findChild<QPlainTextEdit *>(QStringLiteral("diagnosticPreviewText"));
-            check(box && !box->isChecked() && text && text->isReadOnly() && text->toPlainText() == summary,
-                  "#521 导出默认只预览分享字段");
-            if (box && text) {
-                box->setChecked(true);
-                check(text->toPlainText() == local, "#521 明确选择完整诊断后才显示正文");
-                box->setChecked(false);
-                check(text->toPlainText() == summary, "#521 切回分享版移除正文");
-            }
-            dialog->accept();
-        });
-        check(DiagnosticExport::preview(&window, summary, local) == DiagnosticExport::Choice::Share,
-              "#521 预览结果与选择一致");
-        QTimer::singleShot(0, &window, [&] {
-            if (auto *dialog = window.findChild<QDialog *>(QStringLiteral("diagnosticExportPreview")))
-                dialog->reject();
-        });
-        check(DiagnosticExport::preview(&window, summary, local) == DiagnosticExport::Choice::Cancel,
-              "#521 取消预览不保存");
-    }
-
 
     auto *controller = window.findChild<MultiplayerController *>();
     auto *page = window.findChild<MultiplayerPage *>();
@@ -213,6 +208,16 @@ int MwMultiplayerCheck(QApplication &) {
               "剪贴板：夹在句子里、不完整、空的和很长的都不提示");
         check(offer(code, false).isEmpty() && offer(code, true, {code}).isEmpty(), "剪贴板：输入框有字或处理过的码不提示");
 
+        using Reason = Network::EndReason;
+        check(!MultiplayerController::showsEndedPage(Reason::HostClosedBySelf) &&
+                  !MultiplayerController::showsEndedPage(Reason::LeftBySelf) &&
+                  !MultiplayerController::showsEndedPage(Reason::GameExited) &&
+                  MultiplayerController::showsEndedPage(Reason::HostClosed) &&
+                  MultiplayerController::showsEndedPage(Reason::InviteReset) &&
+                  MultiplayerController::showsEndedPage(Reason::Kicked) &&
+                  MultiplayerController::showsEndedPage(Reason::Banned),
+              "结束页：自己结束的不摆，别人结束的才摆出来说明原因");
+
         auto *box = page->findChild<QWidget *>(QStringLiteral("multiplayerClipboardOffer"));
         clipboard = code;
         settle();
@@ -242,6 +247,56 @@ int MwMultiplayerCheck(QApplication &) {
         edit->clear();
     }
 
+    // ---- 联机页自己选实例：不跟随主页，建房和房间里换实例都用它 ----
+    {
+        QComboBox *home = window.ui()->getInstalledVersionCombo();
+        auto *combo = page->findChild<QComboBox *>(QStringLiteral("multiplayerInstanceCombo"));
+        window.refreshInstalledVersionsForTest();
+        tabs->setCurrentIndex(MainWindowUI::homeTabIndex());
+        tabs->setCurrentIndex(MainWindowUI::multiplayerTabIndex());
+        settle();
+        const int rowA = home->findData(idA);
+        const int rowB = home->findData(idB);
+        check(combo != nullptr && rowA >= 0 && rowB >= 0 && combo->count() >= 2 &&
+                  combo->currentData().toString() == home->currentData().toString(),
+              "实例：联机页默认选中主页那一个",
+              combo != nullptr ? combo->currentData().toString() : QStringLiteral("没有下拉框"));
+        if (combo != nullptr && rowA >= 0 && rowB >= 0) {
+            combo->setCurrentIndex(combo->findData(idB));
+            settle();
+            home->setCurrentIndex(rowA);
+            settle();
+            check(combo->currentData().toString() == idB && session()->state() == SessionState::Idle,
+                  "实例：主页换版本，联机页的选中项不变", combo->currentData().toString());
+            page->findChild<QWidget *>(QStringLiteral("multiplayerSources"))->findChildren<QPushButton *>().at(2)->click();
+            settle();
+            click("multiplayerCreate");
+            f.ready();
+            check(session()->state() == SessionState::HostActive &&
+                      session()->roomInfo().game.instanceName == home->itemText(rowB),
+                  "实例：建房带上联机页选的实例", session()->roomInfo().game.instanceName);
+            emit page->instanceChosen(idA);
+            settle();
+            check(session()->state() == SessionState::HostActive &&
+                      session()->roomInfo().game.instanceName == home->itemText(rowA),
+                  "实例：房主在房间里换实例，房间的游戏信息跟着变", session()->roomInfo().game.instanceName);
+            // 再选同一个：房间信息可能不是按联机页选的实例算出来的（建房时共享的是本地服务端、之后换了
+            // 来源；选中的实例被删掉后回到了主页那个），这一下是把它改回来的唯一办法。
+            int pushed = 0;
+            const QMetaObject::Connection link =
+                QObject::connect(session(), &Network::MultiplayerSessionController::roomInfoUpdated, &window,
+                                 [&pushed](const Network::RoomInfo &) { ++pushed; });
+            emit page->instanceChosen(idA);
+            settle();
+            QObject::disconnect(link);
+            check(pushed > 0 && session()->roomInfo().game.instanceName == home->itemText(rowA),
+                  "实例：再选同一个实例也把房间信息推给房客", QString::number(pushed));
+            click("multiplayerLeave");
+            check(session()->state() == SessionState::Idle && page->currentPane() == MultiplayerPage::IdlePane,
+                  "实例：收尾回到空闲");
+        }
+    }
+
     // ---- 共享本地服务端：建房、复制、关闭房间要确认 ----
     const auto host = [&](int source) {
         page->findChild<QWidget *>(QStringLiteral("multiplayerSources"))->findChildren<QPushButton *>().at(source)->click();
@@ -250,6 +305,7 @@ int MwMultiplayerCheck(QApplication &) {
     };
     host(1);
     check(session()->state() == SessionState::HostPreparing && session()->roomInfo().gamePort == 25571 &&
+              session()->roomInfo().source == Network::HostSource::Server &&
               nav != nullptr && nav->navDot() == Dot::Busy,
           "建房：本地服务端用 server.properties 里的端口，导航点为准备中", QString::number(session()->roomInfo().gamePort));
     f.ready();
@@ -266,6 +322,9 @@ int MwMultiplayerCheck(QApplication &) {
               page->findChild<QLabel *>(QStringLiteral("multiplayerFact"))->text() == QStringLiteral("生存服"),
           "建房：网络就绪后运行中，写出共享的服务端");
     check(page->findChild<QWidget *>(QStringLiteral("multiplayerServerNotice"))->isVisible(), "服务端没在运行时提示");
+    check(page->findChild<QLabel *>(QStringLiteral("multiplayerOnline"))->text() == QStringLiteral("—") &&
+              page->findChild<QLabel *>(QStringLiteral("multiplayerMemberCount"))->text().contains(QLatin1Char('2')),
+          "建房：没有服务端状态时不把房主与两名房客当作游戏在线玩家");
     {
         const QString before = QApplication::clipboard()->text();
         click("multiplayerCopyInvite");
@@ -336,13 +395,9 @@ int MwMultiplayerCheck(QApplication &) {
     check(session()->state() == SessionState::HostActive, "服务端停止：别的服务端不影响房间");
     emit workspace->exited(QStringLiteral("mp-server"), 0);
     settle();
-    check(session()->state() == SessionState::Ended && page->currentPane() == MultiplayerPage::EndedPane &&
-              page->findChild<QLabel *>(QStringLiteral("multiplayerEndedTitle"))->text() == QStringLiteral("本地服务端已停止") &&
+    check(session()->state() == SessionState::Idle && page->currentPane() == MultiplayerPage::IdlePane &&
               nav->navDot() == Dot::None,
-          "服务端停止：开着自动关房时关闭房间，结束页写明原因",
-          page->findChild<QLabel *>(QStringLiteral("multiplayerEndedTitle"))->text());
-    click("multiplayerEndedBack");
-    check(session()->state() == SessionState::Idle && page->currentPane() == MultiplayerPage::IdlePane, "结束页返回空闲");
+          "服务端停止：开着自动关房时关闭房间，直接回空闲页，不摆结束页");
 
     // ---- 准备阶段取消不问；没有其他人时关闭不问 ----
     host(2);
@@ -354,9 +409,10 @@ int MwMultiplayerCheck(QApplication &) {
     f.ready();
     {
         const auto asked = answered(0, [&] { click("multiplayerLeave"); });
-        check(asked.isEmpty() && session()->state() == SessionState::Ended, "关闭房间：只有自己时不确认");
+        check(asked.isEmpty() && session()->state() == SessionState::Idle &&
+                  page->currentPane() == MultiplayerPage::IdlePane,
+              "关闭房间：只有自己时不确认，关房后直接回空闲页");
     }
-    click("multiplayerEndedBack");
 
     // ---- 设置子页：改动存盘并回填建房默认值 ----
     {
@@ -386,7 +442,7 @@ int MwMultiplayerCheck(QApplication &) {
     f.ready();
     check(session()->state() == SessionState::HostActive, "关窗前房间在运行");
     controller->shutdown();
-    check(session()->state() == SessionState::Ended && !controller->roomOpen(), "退出收尾：房间已关闭");
+    check(session()->state() == SessionState::Idle && !controller->roomOpen(), "退出收尾：房间已关闭");
     check(startupNetwork.hits.value(QStringLiteral("/version_manifest_v2.json")) > 0,
           "#521 窗口启动时从本机模拟服务获取版本列表");
     return 0;

@@ -10,6 +10,7 @@
 #include "../ui/UiLanguage.hpp"
 #include "util/ServerPing.hpp"
 #include "util/SettingsSyncRetry.hpp"
+#include "util/SecretProtector.hpp"
 #include <QHostAddress>
 
 #include <QDebug>
@@ -61,7 +62,6 @@ static constexpr const char kServerConsoleBehavior[] = "Launcher/ServerConsoleBe
 // 主页「每日一言」的开关（默认开）。和 ShowGameLog 同一个前缀：都是「启动器自己的一次
 // 动作要不要做」，不是某个游戏实例的属性。
 static constexpr const char kDailyQuote[] = "Launcher/DailyQuote";
-static constexpr const char kLocalInstanceIconsOnly[] = "Launcher/LocalInstanceIconsOnly";
 // 上次打开启动器的本地日期（ISO 串，主页问候判「首次 / 好久不见」用）。
 static constexpr const char kLastOpenedDate[] = "Launcher/LastOpenedDate";
 static constexpr const char kGameWindowWidth[] = "Launcher/WindowWidth";
@@ -87,6 +87,16 @@ static constexpr const char kWarnWorldLoss[] = "Launcher/WarnWorldLoss";
 static constexpr const char kAutoCleanProgramBackups[] = "Launcher/AutoCleanProgramBackups";
 /// 用户自己填的 CurseForge API key（空 = 走那台不要 key 的社区镜像）。
 static constexpr const char kCurseForgeApiKey[] = "Launcher/CurseForgeApiKey";
+const QByteArray kCurseForgeMagic = QByteArrayLiteral("WTFML-CURSEFORGE-1\n");
+
+bool persistCurseForgeKey(const QString &key) {
+    const QByteArray stored = SecretProtector::protect(key.toUtf8(), kCurseForgeMagic);
+    if (!key.isEmpty() && stored.isEmpty()) return false;
+    return SettingsSyncRetry::write([&](QSettings &settings) {
+        if (key.isEmpty()) settings.remove(kCurseForgeApiKey);
+        else settings.setValue(kCurseForgeApiKey, stored);
+    });
+}
 /// CurseForge 接口的地址覆盖。**只有验证工程会写它**（见 .hpp 里那条 NOTE）：
 /// 这里的 `load()` 读、`save()` **刻意不写**。
 static constexpr const char kCurseForgeApiBase[] = "Launcher/CurseForgeApiBase";
@@ -347,15 +357,12 @@ void LauncherSettings::setProxyManualText(const QString &text) {
     save();
 }
 
-void LauncherSettings::setCurseForgeApiKey(const QString &apiKey) {
-    // 存下来的就是用户打进去的那串，但两头的空白修掉（从网页上复制 key 时很容易带一个
-    // 尾随空格，而带空格的 key 会一路变成一个 403，看着像"key 不对"）。
+bool LauncherSettings::setCurseForgeApiKey(const QString &apiKey) {
     const QString trimmed = apiKey.trimmed();
-    if (m_curseForgeApiKey == trimmed) {
-        return;
-    }
+    if (m_curseForgeApiKey == trimmed && !trimmed.isEmpty()) return true;
+    if (!persistCurseForgeKey(trimmed)) return false;
     m_curseForgeApiKey = trimmed;
-    save();
+    return true;
 }
 
 void LauncherSettings::setDownloadAutoIntoInstance(bool autoIntoInstance) {
@@ -402,12 +409,6 @@ void LauncherSettings::setServerConsoleBehavior(ServerConsoleBehavior behavior) 
         return;
     }
     m_serverConsoleBehavior = behavior;
-    save();
-}
-
-void LauncherSettings::setLocalInstanceIconsOnly(bool enabled) {
-    if (m_localInstanceIconsOnly == enabled) return;
-    m_localInstanceIconsOnly = enabled;
     save();
 }
 
@@ -723,7 +724,6 @@ void LauncherSettings::load() {
     // 默认值取当前成员（构造时是 true）：盘上认不出来的值给 false = 关掉那一行，
     // 方向安全 —— 关着就没有任何外发请求。
     m_dailyQuote = settings.value(kDailyQuote, m_dailyQuote).toBool();
-    m_localInstanceIconsOnly = settings.value(kLocalInstanceIconsOnly, true).toBool();
     // 认不出来的串读成无效日期 = 没记录，最坏是多说一次「欢迎」。
     m_lastOpenedDate = QDate::fromString(settings.value(kLastOpenedDate).toString(), Qt::ISODate);
     // 宽高**读回来就钳位**：这两个数会原样进游戏命令行，盘上那份不能当成可信的。
@@ -759,8 +759,17 @@ void LauncherSettings::load() {
     // "少删一点"，不会替用户把备份清掉。
     m_autoCleanProgramBackups =
         settings.value(kAutoCleanProgramBackups, m_autoCleanProgramBackups).toBool();
-    // 两头的空白在**读回来的这一侧也修**：盘上那份可以是手改的（见 setCurseForgeApiKey()）。
-    m_curseForgeApiKey = settings.value(kCurseForgeApiKey, m_curseForgeApiKey).toString().trimmed();
+    // 旧版存的是 QString。二进制值解密失败时禁止当文本发送，其他设置保存时也不能覆盖它。
+    const QVariant storedKey = settings.value(kCurseForgeApiKey);
+    m_curseForgeApiKey.clear();
+    if (storedKey.typeId() == QMetaType::QByteArray) {
+        m_curseForgeApiKey = QString::fromUtf8(
+            SecretProtector::unprotect(storedKey.toByteArray(), kCurseForgeMagic)).trimmed();
+    } else if (storedKey.typeId() == QMetaType::QString) {
+        m_curseForgeApiKey = storedKey.toString().trimmed();
+        if (!m_curseForgeApiKey.isEmpty() && !persistCurseForgeKey(m_curseForgeApiKey))
+            qWarning() << "CurseForge credential migration failed";
+    }
     // NOTE: 这一项**只有验证工程会写**（见头里那条），产品从不写它（save() 里没有它）。
     m_curseForgeApiBaseOverride =
         settings.value(kCurseForgeApiBase, m_curseForgeApiBaseOverride).toString().trimmed();
@@ -839,7 +848,6 @@ QVariantMap LauncherSettings::persistedValues() const {
     values.insert(QString::fromLatin1(kServerConsoleBehavior),
                   serverConsoleBehaviorKey(m_serverConsoleBehavior));
     values.insert(QString::fromLatin1(kDailyQuote), QVariant(m_dailyQuote));
-    values.insert(QString::fromLatin1(kLocalInstanceIconsOnly), QVariant(m_localInstanceIconsOnly));
     values.insert(QString::fromLatin1(kLastOpenedDate),
                   m_lastOpenedDate.isValid() ? m_lastOpenedDate.toString(Qt::ISODate) : QString());
     values.insert(QString::fromLatin1(kGameWindowWidth), QVariant(clampWindowWidth(m_gameWindowWidth)));
@@ -855,7 +863,6 @@ QVariantMap LauncherSettings::persistedValues() const {
     values.insert(QString::fromLatin1(kWarnWorldLoss), QVariant(m_warnWorldLoss));
     values.insert(QString::fromLatin1(kAutoCleanProgramBackups),
                   QVariant(m_autoCleanProgramBackups));
-    values.insert(QString::fromLatin1(kCurseForgeApiKey), m_curseForgeApiKey);
     // NOTE: `kCurseForgeApiBase` / `kModrinthApiBase` / 那四个地址覆盖**刻意不在这里** ——
     // 那几个键是验证工程的口子，产品一写就等于把用户自己指的地址抹掉（见 .hpp 里那条 NOTE）。
     return values;

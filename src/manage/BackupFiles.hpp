@@ -233,8 +233,13 @@ struct WriteResult {
     /// 读不到、被跳过的源文件（只有 `skipUnreadable` 那一趟会有）。
     QStringList skipped;
 };
+/// 原地升级在同一事务内直接校验刚生成的快照。外部 ZIP 和普通备份一律走默认上限。
+enum class BackupPurpose { Standard, UpgradeSnapshot };
+bool fitsArchiveLimits(const QList<FileRecord> &files, qint64 manifestBytes,
+                       BackupPurpose purpose = BackupPurpose::Standard);
 WriteResult writeBackup(const Manifest &manifest, const QString &sourceDir,
-                        const QString &targetZip, const std::function<bool()> &cancelled = {});
+                        const QString &targetZip, const std::function<bool()> &cancelled = {},
+                        BackupPurpose purpose = BackupPurpose::Standard);
 
 /// 读一份备份的清单（从 zip 里那个根条目；Files 备份是目录，直接读目录里那份）。
 /// **不是我们做的包**和**读不动**在这里是两件事（两句话不一样），调用方只要看 `ok`。
@@ -310,7 +315,8 @@ qint64 backupSpaceNeeded(qint64 bytes);
 /// 宁可让它走下去、在解压那一步如实失败，也不要凭一个假数字把用户挡在门外。
 bool hasRoomFor(qint64 freeBytes, qint64 neededBytes);
 
-/// 对账：@p dir 底下那些文件跟 @p files 里记的名字/大小/sha1 对不对得上。
+/// 部分文件还原对账：@p dir 底下那些文件跟 @p files 里记的名字/大小/sha1 对不对得上。
+/// 整树还原由 restoreBackup 额外核验路径集合，并要求每个文件都有摘要。
 /// @return 对不上的条数（0 = 全对上）。**多出来的文件不算**（备份是"至少恢复这些"），
 /// 缺一个或内容不一样都算。
 int verifyTree(const QString &dir, const QList<FileRecord> &files,

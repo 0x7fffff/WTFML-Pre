@@ -11,9 +11,7 @@
 #include "LoadingState.hpp"
 #include "MainWindowPageLayout.hpp"
 #include "MultiplayerParts.hpp"
-#include "RoundAvatar.hpp"
 #include "SettingsPageParts.hpp"
-#include "SkinModel.hpp"
 #include "TaskProgressBar.hpp"
 #include "Theme.hpp"
 #include "VersionIcons.hpp"
@@ -22,6 +20,7 @@
 #include <QEnterEvent>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QLineEdit>
 #include <QLocale>
 #include <QPainter>
@@ -163,9 +162,6 @@ public:
         auto *h = new QHBoxLayout(this);
         h->setContentsMargins(14, 0, 14, 0);
         h->setSpacing(10);
-        m_face = new RoundAvatar::Label(this);
-        m_face->setFixedSize(32, 32);
-        h->addWidget(m_face);
         m_name = elided(this, 14, QFont::Medium);
         m_name->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
         h->addWidget(m_name);
@@ -191,18 +187,13 @@ public:
     }
 
     /// @p showLink 为 false 时连接方式和延迟留空：房客之间不一定直连，看到的状态与能不能玩无关。
-    void setMember(const Network::MemberInfo &m, const QPixmap &selfFace, bool canManage, bool showLink) {
+    void setMember(const Network::MemberInfo &m, bool canManage, bool showLink) {
         const QString name = memberName(m.name);
         const bool nameChanged = name != m_name->text();
         if (nameChanged) {
             m_name->setText(name);
             m_name->updateGeometry();
             menu->setAccessibleName(QCoreApplication::translate("MultiplayerPage", "%1 的成员操作").arg(name));
-        }
-        if (m.isSelf && !selfFace.isNull()) {
-            if (m_face->pixmap().cacheKey() != selfFace.cacheKey()) m_face->setPixmap(selfFace);
-        } else if (nameChanged || m_face->pixmap().isNull()) {
-            m_face->setPixmap(QPixmap::fromImage(SkinModel::letterAvatar(name, 64)));
         }
         m_host->show(m.isHost ? QCoreApplication::translate("MultiplayerPage", "房主") : QString(), BadgeTone::Accent);
         const BadgeTone tone = m.link == LinkMode::Direct         ? BadgeTone::Ok
@@ -274,7 +265,6 @@ private:
         m_motion->start();
     }
 
-    RoundAvatar::Label *m_face = nullptr;
     ElidedLabel *m_name = nullptr;
     ToneBadge *m_host = nullptr;
     ToneBadge *m_link = nullptr;
@@ -445,7 +435,7 @@ void MultiplayerPage::buildSetup() {
 }
 
 QWidget *MultiplayerPage::makeInstanceLine(QWidget *parent, QPushButton *action, QLabel **icon, ElidedLabel **name,
-                                           ElidedLabel **meta) {
+                                           ElidedLabel **meta, QPushButton *before) {
     auto *box = new QWidget(parent);
     auto *h = line(box);
     *icon = new QLabel(box);
@@ -459,6 +449,10 @@ QWidget *MultiplayerPage::makeInstanceLine(QWidget *parent, QPushButton *action,
     words->addWidget(*name);
     words->addWidget(*meta);
     h->addLayout(words, 1);
+    if (before != nullptr) {
+        before->setParent(box);
+        h->addWidget(before);
+    }
     action->setParent(box);
     h->addWidget(action);
     return box;
@@ -467,6 +461,18 @@ QWidget *MultiplayerPage::makeInstanceLine(QWidget *parent, QPushButton *action,
 void MultiplayerPage::buildIdle() {
     QVBoxLayout *v = addPane();
     QWidget *form = v->parentWidget();
+
+    // ---------- 联机实例 ----------
+    auto *instanceGroup = new SettingsGroup(tr("联机实例"), form);
+    v->addWidget(instanceGroup);
+    m_instanceCombo = new QComboBox(instanceGroup);
+    m_instanceCombo->setObjectName(QStringLiteral("multiplayerInstanceCombo"));
+    m_instanceCombo->setPlaceholderText(tr("暂无已安装的实例"));
+    m_instanceCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_instanceCombo->setMinimumContentsLength(16);
+    instanceGroup->addRow({tr("实例"), tr("建房、加入和启动游戏都用它，不跟随主页选中的实例。"), {},
+                           Placement::Natural, {}},
+                          m_instanceCombo);
 
     // ---------- 创建房间 ----------
     auto *host = new SettingsGroup(tr("创建房间"), form);
@@ -534,6 +540,7 @@ void MultiplayerPage::buildIdle() {
 
     m_create = button(host, "multiplayerCreate", tr("创建房间"), ButtonKind::Primary);
     addWide(host, makeInstanceLine(host, m_create, &m_createIcon, &m_createName, &m_createMeta));
+    m_createName->setObjectName(QStringLiteral("multiplayerCreateName"));
 
     // ---------- 加入房间 ----------
     auto *join = new SettingsGroup(tr("加入房间"), form);
@@ -598,6 +605,9 @@ void MultiplayerPage::buildIdle() {
 
     for (QPushButton *b : std::as_const(m_sources)) connect(b, &QPushButton::clicked, this, &MultiplayerPage::syncIdle);
     for (QPushButton *b : std::as_const(m_access)) connect(b, &QPushButton::clicked, this, &MultiplayerPage::syncIdle);
+    connect(m_instanceCombo, &QComboBox::currentIndexChanged, this, [this](int index) {
+        if (index >= 0) emit instanceChosen(m_instanceCombo->itemData(index).toString());
+    });
     connect(m_serverCombo, &QComboBox::currentIndexChanged, this, &MultiplayerPage::syncIdle);
     connect(m_port, &QSpinBox::valueChanged, this, &MultiplayerPage::syncIdle);
     connect(m_maxPlayers, &QSpinBox::valueChanged, this, &MultiplayerPage::syncIdle);
@@ -698,7 +708,9 @@ void MultiplayerPage::buildRoom() {
     m_waitLaunch = button(wait, "multiplayerWaitLaunch", tr("启动游戏"), ButtonKind::Primary);
     m_waitLaunch->setProperty("wtfmlPrimaryIcon", true);
     setButtonIcon(m_waitLaunch, QStringLiteral("play"));
-    addWide(wait, makeInstanceLine(wait, m_waitLaunch, &m_waitIcon, &m_waitName, &m_waitMeta));
+    auto *waitSwitch = button(wait, "multiplayerWaitSwitch", tr("切换实例"), ButtonKind::Ghost);
+    addWide(wait, makeInstanceLine(wait, m_waitLaunch, &m_waitIcon, &m_waitName, &m_waitMeta, waitSwitch));
+    m_waitName->setObjectName(QStringLiteral("multiplayerWaitName"));
     v->addWidget(wait);
 
     // ---------- 房间 ----------
@@ -746,11 +758,17 @@ void MultiplayerPage::buildRoom() {
     m_guestLaunch = button(guest, "multiplayerGuestLaunch", tr("启动游戏"), ButtonKind::Primary);
     m_guestLaunch->setProperty("wtfmlPrimaryIcon", true);
     setButtonIcon(m_guestLaunch, QStringLiteral("play"));
+    auto *guestSwitch = button(guest, "multiplayerGuestSwitch", tr("切换实例"), ButtonKind::Ghost);
+    guestLine->addWidget(guestSwitch);
     guestLine->addWidget(m_guestLaunch);
     m_guestRow = addWide(room, guest);
 
     auto *address = new QWidget(room);
-    auto *addressLine = line(address, 8);
+    auto *addressBox = new QVBoxLayout(address);
+    addressBox->setContentsMargins(0, 4, 0, 4);
+    addressBox->setSpacing(4);
+    auto *addressLine = new QHBoxLayout;
+    addressLine->setSpacing(8);
     m_addressDot = new StatusDot(address);
     addressLine->addWidget(m_addressDot);
     m_addressText = label(address, QString(), 13);
@@ -763,6 +781,11 @@ void MultiplayerPage::buildRoom() {
     addressLine->addWidget(m_address);
     m_copyAddress = button(address, "multiplayerCopyAddress", tr("复制地址"), ButtonKind::Ghost);
     addressLine->addWidget(m_copyAddress);
+    addressBox->addLayout(addressLine);
+    m_addressHint = caption(address, tr("在游戏的「直接连接」中填这个地址，房主的虚拟 IP 连不上。"));
+    m_addressHint->setObjectName(QStringLiteral("multiplayerAddressHint"));
+    m_addressHint->setWordWrap(true);
+    addressBox->addWidget(m_addressHint);
     m_addressRow = addWide(room, address);
 
     auto *facts = new QWidget(room);
@@ -802,10 +825,21 @@ void MultiplayerPage::buildRoom() {
     waitLine->addStretch(1);
     v->addWidget(m_waitActions);
 
+    auto *players = new SettingsGroup(tr("在线玩家"), form);
+    m_playerBox = players;
+    m_playerNames = label(players, QString(), 14, QFont::Normal);
+    m_playerNames->setObjectName(QStringLiteral("multiplayerServerPlayers"));
+    m_playerNames->setTextFormat(Qt::PlainText);
+    m_playerNames->setWordWrap(true);
+    m_playerNames->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    addWide(players, m_playerNames);
+    v->addWidget(players);
+
     // ---------- 成员 ----------
     auto *memberGroup = new SettingsGroup(tr("房间成员"), form);
     m_memberBox = memberGroup;
     m_memberCount = caption(m_memberBox);
+    m_memberCount->setObjectName(QStringLiteral("multiplayerMemberCount"));
     memberGroup->setHeaderNote(m_memberCount);
     m_memberRows = qobject_cast<QVBoxLayout *>(memberGroup->rowsHost()->layout());
     v->addWidget(m_memberBox);
@@ -814,6 +848,8 @@ void MultiplayerPage::buildRoom() {
     connect(reconnect, &QPushButton::clicked, this, &MultiplayerPage::reconnectRequested);
     connect(startServer, &QPushButton::clicked, this, &MultiplayerPage::startServerRequested);
     connect(switchInstance, &QPushButton::clicked, this, &MultiplayerPage::switchInstanceRequested);
+    connect(waitSwitch, &QPushButton::clicked, this, &MultiplayerPage::switchInstanceRequested);
+    connect(guestSwitch, &QPushButton::clicked, this, &MultiplayerPage::switchInstanceRequested);
     connect(m_waitLaunch, &QPushButton::clicked, this, &MultiplayerPage::launchRequested);
     connect(m_guestLaunch, &QPushButton::clicked, this, &MultiplayerPage::launchRequested);
     connect(m_reveal, &QPushButton::clicked, this, [this] {
@@ -1020,8 +1056,11 @@ void MultiplayerPage::setMembers(const QList<Network::MemberInfo> &members) {
     m_members = members;
     QHash<QString, MemberRow *> gone = m_memberById;
     const bool manage = isHost() && (m_state == SessionState::HostActive || m_state == SessionState::HostScanning);
-    for (int i = 0; i < members.size(); ++i) {
-        const Network::MemberInfo &m = members.at(i);
+    const bool server = m_room.source == Network::HostSource::Server;
+    int count = 0;
+    for (const Network::MemberInfo &m : members) {
+        // 本地服的名单只来自状态协议。另保留房主能管理的房客连接，不能按游戏名猜测踢谁。
+        if (server && (!isHost() || m.isHost || m.isSelf)) continue;
         MemberRow *row = m_memberById.value(m.id);
         gone.remove(m.id);
         if (row == nullptr) {
@@ -1039,8 +1078,9 @@ void MultiplayerPage::setMembers(const QList<Network::MemberInfo> &members) {
                 menu->popBelow(row->menu);
             });
         }
-        if (m_memberRows->indexOf(row) != i) m_memberRows->insertWidget(i, row);
-        row->setMember(m, m_selfFace, manage, isHost() || m.isSelf || m.isHost);
+        if (m_memberRows->indexOf(row) != count) m_memberRows->insertWidget(count, row);
+        ++count;
+        row->setMember(m, manage, isHost() || m.isSelf || m.isHost);
         row->show();
     }
     for (auto it = gone.cbegin(); it != gone.cend(); ++it) {
@@ -1049,14 +1089,11 @@ void MultiplayerPage::setMembers(const QList<Network::MemberInfo> &members) {
         it.value()->hide();
         it.value()->deleteLater();
     }
-    m_memberCount->setText(QString::number(members.size()));
+    m_memberCount->setText(server ? tr("已连接的房客 %1").arg(count) : QString::number(count));
+    m_memberBox->setVisible(m_state != SessionState::HostPreparing &&
+        !(m_state == SessionState::HostScanning && count < 2) && (!server || count > 0));
     syncBadge();
     syncFacts();
-}
-
-void MultiplayerPage::setSelfFace(const QPixmap &face) {
-    m_selfFace = face;
-    if (!m_members.isEmpty()) setMembers(QList<Network::MemberInfo>(m_members));
 }
 
 void MultiplayerPage::setWorlds(const QList<World> &worlds) {
@@ -1253,7 +1290,23 @@ void MultiplayerPage::setServers(const QList<Server> &servers) {
     syncIdle();
 }
 
-void MultiplayerPage::setInstance(const Instance &instance) {
+void MultiplayerPage::setInstances(const QList<Instance> &instances, const QString &currentId) {
+    const QSignalBlocker block(m_instanceCombo);
+    m_instanceCombo->clear();
+    int selected = -1;
+    for (int i = 0; i < instances.size(); ++i) {
+        const Instance &item = instances.at(i);
+        m_instanceCombo->addItem(QIcon(item.icon),
+                                 item.meta.isEmpty() ? item.name : QStringLiteral("%1 · %2").arg(item.name, item.meta),
+                                 item.id);
+        if (item.id == currentId) selected = i;
+    }
+    m_instanceCombo->setCurrentIndex(selected);
+    m_instanceCombo->setEnabled(!instances.isEmpty());
+    applyInstance(selected < 0 ? Instance{} : instances.at(selected));
+}
+
+void MultiplayerPage::applyInstance(const Instance &instance) {
     m_instance = instance;
     m_waitName->setText(instance.id.isEmpty() ? tr("未选择实例") : instance.name);
     m_waitMeta->setText(instance.meta);
@@ -1430,7 +1483,7 @@ void MultiplayerPage::syncIdle() {
 void MultiplayerPage::syncSteps() {
     using Mark = StepMark::Mark;
     // 房主：来源是端口时没有「等待世界」这一步。
-    m_hostSteps.at(1)->setText(m_room.source == Network::HostSource::Port ? tr("共享端口") : tr("等待世界"));
+    m_hostSteps.at(1)->setText(m_room.source == Network::HostSource::LanWorld ? tr("等待世界") : tr("共享端口"));
     const int host = m_step == ConnectStep::HostWaitWorld ? 1 : m_step == ConnectStep::HostReady ? 3 : 0;
     for (int i = 0; i < m_hostMarks.size(); ++i)
         m_hostMarks.at(i)->setMark(i < host ? Mark::Done : i == host ? Mark::Active : Mark::Pending);
@@ -1525,14 +1578,13 @@ void MultiplayerPage::syncRoom() {
     m_address->setText(m_room.localAddress);
     const bool lanOnly = m_offlineAccount && m_room.lanAnnounced;
     m_address->setVisible(!lanOnly);
+    m_addressHint->setVisible(!lanOnly);
     m_copyAddress->setVisible(!lanOnly);
 
     m_factsRow->setVisible(!preparing && !scanning);
     m_roomGroup->setVisible(guest || (host && !preparing));
-    m_memberBox->setVisible(!preparing && !(scanning && m_members.size() < 2));
     if (!host) clearJoinRequests();
-    syncFacts();
-    if (!m_members.isEmpty()) setMembers(QList<Network::MemberInfo>(m_members));
+    setMembers(m_members);
 }
 
 void MultiplayerPage::syncFacts() {
@@ -1570,14 +1622,33 @@ void MultiplayerPage::syncFacts() {
     m_factNote->setText(note);
     m_factNote->setVisible(!note.isEmpty());
 
-    m_onlineValue->setText(m_room.maxPlayers > 0 ? QStringLiteral("%1 / %2").arg(m_members.size()).arg(m_room.maxPlayers)
-                                                 : QString::number(m_members.size()));
+    const bool server = m_room.source == Network::HostSource::Server;
+    const bool stale = !m_room.hostReady || (!isHost() && m_state == SessionState::Reconnecting);
+    const auto &players = m_room.players;
+    const int count = server ? (stale ? -1 : players.online) : int(m_members.size());
+    const int limit = server ? players.maximum : m_room.maxPlayers;
+    m_onlineValue->setText(count < 0 ? QStringLiteral("—") : limit > 0
+        ? QStringLiteral("%1 / %2").arg(count).arg(limit) : QString::number(count));
+    m_playerBox->setVisible(server && m_state != SessionState::HostPreparing);
+    if (server) {
+        QString text;
+        if (count < 0) text = tr("暂时无法获取在线玩家。");
+        else if (count == 0) text = tr("暂无玩家在线。");
+        else if (players.names.isEmpty()) text = tr("服务端未公开玩家名单。");
+        else {
+            text = players.names.join(QStringLiteral(" · "));
+            if (players.names.size() < count) text += tr("（仅显示部分玩家）");
+        }
+        if (m_playerNames->text() != text) m_playerNames->setText(text);
+    } else {
+        m_playerNames->clear();
+    }
     QString online;
-    if (isHost()) {
+    if (isHost() && !server) {
         int direct = 0;
         for (const Network::MemberInfo &m : std::as_const(m_members)) direct += m.link == LinkMode::Direct ? 1 : 0;
         if (direct > 0) online = tr("%1 人直连").arg(direct);
-    } else if (!m_room.hostName.isEmpty()) {
+    } else if (!isHost() && !m_room.hostName.isEmpty()) {
         online = tr("房主：%1").arg(m_room.hostName);
     }
     m_onlineNote->setText(online);

@@ -6,6 +6,7 @@
 #include "BridgeMod.hpp"
 
 #include "util/AppPaths.hpp"
+#include "util/SecretProtector.hpp"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -81,14 +82,39 @@ QString mavenJarPath(const QString &artifact, const QString &hash) {
 
 /// 一次读出来的文件连同它的大小与 SHA-256（小写十六进制）。读不动就回 false。
 bool readFileWithHash(const QString &path, QByteArray *bytes, QString *sha256) {
+    const QFileInfo info(path);
+    if (!info.isFile() || info.isSymLink() || info.size() > BridgeMod::kMaxJarBytes) return false;
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) return false;
-    *bytes = file.readAll();
+    *bytes = file.read(BridgeMod::kMaxJarBytes + 1);
+    if (bytes->isEmpty() || bytes->size() > BridgeMod::kMaxJarBytes ||
+        !file.atEnd() || file.error() != QFileDevice::NoError) return false;
     file.close();
     if (sha256 != nullptr) {
         *sha256 = QString::fromLatin1(QCryptographicHash::hash(*bytes, QCryptographicHash::Sha256).toHex());
     }
     return true;
+}
+
+// 目录中的短哈希只用于 Maven 寻址。离线时用当前用户保存的完整校验记录核对制品。
+const QByteArray kReceiptMagic = QByteArrayLiteral("WTFML-BRIDGE-1\n");
+QByteArray receiptData(const QString &name, const QString &digest) {
+    return QByteArrayLiteral("bridge:") + name.toUtf8() + ':' + digest.toLatin1();
+}
+
+bool matchesReceipt(const QString &path, const QString &name, const QString &digest) {
+    QFile file(path + QStringLiteral(".verified"));
+    if (QFileInfo(file).isSymLink() || !file.open(QIODevice::ReadOnly) || file.size() > 8192) return false;
+    return SecretProtector::unprotect(file.read(8192), kReceiptMagic) == receiptData(name, digest);
+}
+
+bool saveReceipt(const QString &path, const QString &name, const QString &digest) {
+    if (matchesReceipt(path, name, digest)) return true;
+    if (QFileInfo(path + QStringLiteral(".verified")).isSymLink()) return false;
+    const QByteArray record = SecretProtector::protect(receiptData(name, digest), kReceiptMagic);
+    QSaveFile file(path + QStringLiteral(".verified"));
+    return !record.isEmpty() && file.open(QIODevice::WriteOnly) &&
+           file.write(record) == record.size() && file.commit();
 }
 
 /// 主类在参数表里的下标：`-cp <classpath>`（或 `-classpath`）后面那一个。JVM 参数要排在主类
@@ -261,8 +287,13 @@ BridgeMod::Manifest BridgeMod::loadManifest(QString *problem) {
         }
         return {};
     }
-    const QByteArray payload = file.readAll();
+    const QByteArray payload = file.read(kMaxJarBytes + 1);
     file.close();
+    const QString digest = QString::fromLatin1(QCryptographicHash::hash(payload, QCryptographicHash::Sha256).toHex());
+    if (payload.size() > kMaxJarBytes || !matchesReceipt(manifestPath(), QStringLiteral("index.json"), digest)) {
+        if (problem) *problem = QStringLiteral("missing or invalid manifest receipt");
+        return {};
+    }
     return parseManifest(payload, problem);
 }
 
@@ -284,7 +315,9 @@ bool BridgeMod::saveManifest(const QByteArray &payload, QString *problem) {
         }
         return false;
     }
-    if (file.write(payload) != payload.size() || !file.commit()) {
+    const QString digest = QString::fromLatin1(QCryptographicHash::hash(payload, QCryptographicHash::Sha256).toHex());
+    if (file.write(payload) != payload.size() || !file.commit() ||
+        !saveReceipt(manifestPath(), QStringLiteral("index.json"), digest)) {
         if (problem != nullptr) {
             *problem = QStringLiteral("writing manifest failed: %1").arg(file.errorString());
         }
@@ -309,6 +342,8 @@ QString BridgeMod::installedJar(const QString &artifact, const File &file) {
     if (!readFileWithHash(path, &bytes, &digest)) return {};
     // 盘上那份要真的对得上：大小一致还不够，哈希也要一样（同一个哈希目录里可能躺着一份写坏的文件）。
     if (qint64(bytes.size()) != file.size || digest != file.sha256) return {};
+    // 旧缓存经可信清单核对后补齐记录，供下次离线回退。写不了仍可使用本次已核验的文件。
+    saveReceipt(path, artifact, digest);
     return QDir::toNativeSeparators(path);
 }
 
@@ -319,6 +354,7 @@ QString BridgeMod::latestJar(const QString &artifact) {
     QString best;
     qint64 bestStamped = -1;
     for (const QFileInfo &version : root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        if (version.isSymLink() || version.isJunction()) continue;
         const QString hash = version.fileName();
         const QString jarPath = version.absoluteFilePath() + QLatin1Char('/') + artifact +
                                 QLatin1Char('-') + hash + QStringLiteral(".jar");
@@ -328,7 +364,7 @@ QString BridgeMod::latestJar(const QString &artifact) {
         QByteArray bytes;
         QString digest;
         if (!readFileWithHash(jarPath, &bytes, &digest)) continue;
-        if (digest.left(8) != hash) continue;
+        if (digest.left(8) != hash || !matchesReceipt(jarPath, artifact, digest)) continue;
         const qint64 stamped = QFileInfo(jarPath).lastModified().toMSecsSinceEpoch();
         if (stamped > bestStamped) {
             bestStamped = stamped;
@@ -351,18 +387,24 @@ QString BridgeMod::placeJar(const QString &artifact, const QByteArray &bytes, co
     if (!isSha256(normalized)) {
         return fail(QStringLiteral("invalid sha256"));
     }
-    if (bytes.isEmpty()) {
-        return fail(QStringLiteral("jar is empty"));
+    if (bytes.isEmpty() || bytes.size() > kMaxJarBytes ||
+        QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex() != normalized.toLatin1()) {
+        return fail(QStringLiteral("invalid jar size or digest"));
     }
     const QString hash = normalized.left(8);
     const QString targetPath = mavenJarPath(artifact, hash);
+    if (QFileInfo(targetPath).isSymLink()) return fail(QStringLiteral("jar is a link"));
+    const auto verifiedPath = [&] {
+        if (!saveReceipt(targetPath, artifact, normalized)) return fail(QStringLiteral("cannot save jar receipt"));
+        return QDir::toNativeSeparators(targetPath);
+    };
     // 已存在、大小一致**并且内容哈希相同**才不重写（加载器还可能正读着它）。只比大小的话，
     // 盘上那一份坏了而大小没变时会被当成"已在盘上"，每次重下、每次拿坏的去启动。
     if (QFileInfo(targetPath).exists() && QFileInfo(targetPath).size() == bytes.size()) {
         QByteArray existing;
         QString existingDigest;
         if (readFileWithHash(targetPath, &existing, &existingDigest) && existingDigest == normalized) {
-            return QDir::toNativeSeparators(targetPath);
+            return verifiedPath();
         }
     }
     const QString directory = mavenRoot() + QStringLiteral("/wtfml/") + artifact + QLatin1Char('/') + hash;
@@ -378,7 +420,7 @@ QString BridgeMod::placeJar(const QString &artifact, const QByteArray &bytes, co
     if (file.write(bytes) != bytes.size() || !file.commit()) {
         return fail(QStringLiteral("writing jar failed: %1").arg(file.errorString()));
     }
-    return QDir::toNativeSeparators(targetPath);
+    return verifiedPath();
 }
 
 QStringList BridgeMod::applyArguments(const QStringList &arguments, const QString &loaderKey,

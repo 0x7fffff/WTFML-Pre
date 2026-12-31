@@ -21,6 +21,7 @@
  */
 
 #include "VersionManager.hpp"
+#include "net/CurseForgeAuth.hpp"
 #include <QCoreApplication>
 #include "util/StorageAvailability.hpp"
 #include "util/WriteDirectoryGuard.hpp"
@@ -796,7 +797,7 @@ QString VersionManager::resolveCurseForgeFiles(ModpackImport::Pack *pack,
     const QString base =
         ModpackImport::curseForgeApiBase(settings.apiKey, settings.apiBaseOverride);
     const bool allowWebFilesFallback = settings.apiBaseOverride.trimmed().isEmpty();
-    const bool hasKey = !settings.apiKey.isEmpty();
+    const bool hasKey = !settings.apiKey.isEmpty() && CurseForgeAuth::allowsKey(QUrl(base));
     QList<QPair<QByteArray, QByteArray>> headers;
     if (hasKey) {
         headers.append({QByteArrayLiteral("x-api-key"), settings.apiKey.toUtf8()});

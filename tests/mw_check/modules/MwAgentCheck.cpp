@@ -202,6 +202,7 @@ public:
         emit failed(requestId, error);
     }
     void testConnection(const Agent::ModelRequest &request) override {
+        connectionRequests.append(request);
         emit connectionTested(request.requestId, true, 200, QStringLiteral("连接成功（假）。"));
     }
     // 列模型只记下请求，回包由用例手动发（好测「只认最新一次请求」）。
@@ -211,6 +212,7 @@ public:
         probeRequests.append(request);
     }
 
+    QList<Agent::ModelRequest> connectionRequests;
     int starts = 0;
     int toolRounds = 0;
     bool holdNext = false;
@@ -246,13 +248,16 @@ QStringList filesUnder(const QString &root) {
 }  // namespace
 
 int MwAgentChecks(QApplication &app) {
-    Q_UNUSED(app);
+    app.setProperty("wtfml.testAgentDisableCredentialManager", true);
     AgentProviderProfile startupProfile;
     startupProfile.id = QStringLiteral("startup-limits");
     startupProfile.baseUrl = QStringLiteral("https://api.deepseek.com");
     startupProfile.model = QStringLiteral("deepseek-flash");
     startupProfile.contextWindow = 65536;
     startupProfile.maxOutput = 4098;
+    startupProfile.endpointBoundSecret = false;
+    const QString legacyKey = QStringLiteral("startup-test-secret");
+    check(AgentSecretStore::write(startupProfile.id, legacyKey), "模型密钥：隔离档案保存旧凭据");
     check(AgentSettings::saveProfile(startupProfile), "模型上限：旧配置写入测试目录");
     AgentSettings::setActiveProfileId(startupProfile.id);
     // MainWindow 构造时会获取游戏版本清单。给测试窗口接上本机接口，关闭每日一言。
@@ -262,6 +267,11 @@ int MwAgentChecks(QApplication &app) {
     QSettings().setValue(QStringLiteral("Launcher/DailyQuote"), false);
     MainWindow window;
     const auto migrated = AgentSettings::profile(startupProfile.id);
+    const QString startupSlot = AgentProviderAdapters::modelSecretId(migrated);
+    check(migrated.endpointBoundSecret && AgentSecretStore::read(startupSlot).secret == legacyKey &&
+              !AgentSecretStore::hasSecret(startupProfile.id),
+          "模型密钥：只向已保存的服务迁移，并清理旧凭据");
+    AgentSecretStore::clear(startupSlot);
     check(migrated.contextWindow == 1048576 && migrated.maxOutput == 384000,
           "模型上限：主窗口初始化时自动更新现有配置");
     AgentSettings::removeProfile(startupProfile.id);
@@ -918,12 +928,26 @@ int MwAgentChecks(QApplication &app) {
             if (provider != nullptr && baseUrl != nullptr && modelCombo != nullptr && modelEdit != nullptr &&
                 note != nullptr && refresh != nullptr) {
                 provider->setCurrentIndex(provider->findData(QStringLiteral("custom")));
+                auto *keyEdit = settings->findChild<QLineEdit *>(QStringLiteral("agentApiKeyEdit"));
+                baseUrl->setText(profile.baseUrl);
+                modelEdit->setText(profile.model);
+                fake.connectionRequests.clear();
+                emit settings->testRequested();
+                check(fake.connectionRequests.size() == 1 && fake.connectionRequests.first().apiKey == secret,
+                      "同一接口测试连接可使用已保存的密钥");
+                if (keyEdit != nullptr) keyEdit->setText(QStringLiteral("draft-key"));
+                baseUrl->setText(QStringLiteral("https://api.example.com/V1"));
+                emit settings->testRequested();
+                check(keyEdit && keyEdit->text().isEmpty() && fake.connectionRequests.size() == 1,
+                      "接口路径变化后丢弃草稿密钥，测试连接也不复用原密钥");
+                modelEdit->clear();  // 下一项测首次选模型，不能留下前一项手填的 id。
                 waitFor([] { return false; }, 800);  // 等掉换厂商排上的那次防抖
                 fake.listRequests.clear();
                 baseUrl->setText(QStringLiteral("http://127.0.0.1:3425/v1"));
                 check(fake.listRequests.isEmpty(), "#456 改地址后不立即发请求（防抖）");
                 check(waitFor([&] { return fake.listRequests.size() == 1; }, 2000) &&
-                          fake.listRequests.first().baseUrl == QStringLiteral("http://127.0.0.1:3425/v1"),
+                          fake.listRequests.first().baseUrl == QStringLiteral("http://127.0.0.1:3425/v1") &&
+                          fake.listRequests.first().apiKey.isEmpty(),
                       "#456 本机地址停手后自动拉一次模型列表",
                       QString::number(fake.listRequests.size()));
                 check(note->text().contains(QStringLiteral("正在获取")), "#456 拉取中有状态字", note->text());
@@ -1182,7 +1206,6 @@ int MwAgentChecks(QApplication &app) {
         }
 
         // 保存：没填密钥留在原页，什么都不写；填了才存，重开不回显。
-        qApp->setProperty("wtfml.testAgentDisableCredentialManager", true);
         const QString secretId = AgentSettings::webSearchSecretId(QStringLiteral("tavily"));
         AgentSecretStore::clear(secretId);
         const auto openPage = [&]() -> AgentSettingsPage * {
@@ -1226,7 +1249,6 @@ int MwAgentChecks(QApplication &app) {
                   "搜索服务：换成别家保存，这家的密钥还在");
         }
         AgentSecretStore::clear(secretId);
-        qApp->setProperty("wtfml.testAgentDisableCredentialManager", QVariant());
         AgentSettings::setWebSearchEndpoint(QString());
         window.ui()->overlay()->evict();
         controller->selectSessionForTest(previousSession);

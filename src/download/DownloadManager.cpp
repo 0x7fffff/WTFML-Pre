@@ -14,6 +14,7 @@
 #include "DownloadCheckpoint.hpp"
 #include "DownloadCache.hpp"
 #include "DownloadRetryPolicy.hpp"
+#include "LoaderMeta.hpp"
 #include "ResumableDownload.hpp"
 #include "StreamedFile.hpp"
 #include "ZipMagic.hpp"
@@ -47,6 +48,23 @@ constexpr int kMaxReuseWorkers = 4;
 
 /// 「盘上那份到底对不对」那条线同时跑几个（#404）。见构造函里 m_precheckPool 的说明。
 constexpr int kMaxPrecheckWorkers = 4;
+
+// Qt 的缓冲区满后会暂停接收。额外留一个字节，让恰好到达上限的正文仍可正常收尾。
+void limitVersionMetadataReply(QNetworkReply *reply) {
+    reply->setReadBufferSize(DownloadManager::kMaxVersionMetadataBytes + 1);
+    QObject::connect(reply, &QNetworkReply::readyRead, reply, [reply] {
+        if (reply->bytesAvailable() > DownloadManager::kMaxVersionMetadataBytes && !reply->isFinished())
+            reply->abort();
+    });
+}
+
+QByteArray readVersionMetadata(QNetworkReply *reply) {
+    // 有的回复在 readyRead 到来时已经结束，abort 对它无效。解析前再核一次大小。
+    if (reply->error() != QNetworkReply::NoError || !reply->isReadable() ||
+        reply->bytesAvailable() > DownloadManager::kMaxVersionMetadataBytes) return {};
+    const auto bytes = reply->read(DownloadManager::kMaxVersionMetadataBytes + 1);
+    return bytes.size() <= DownloadManager::kMaxVersionMetadataBytes ? bytes : QByteArray();
+}
 
 /// 把这个请求的 HTTP/1.1 通道数抬到我们自己的按主机上限。
 ///
@@ -254,8 +272,7 @@ QStringList resourceCdnFallbacks(const QUrl &url) {
         QString filename = path.mid(filenameStart);
         filename.replace(QLatin1String("%2B"), QLatin1String("+"), Qt::CaseInsensitive);
         mirror.setPath(directory + filename, QUrl::StrictMode);
-        QStringList fallbacks;
-        if (!RegionPolicy::restricted()) fallbacks.append(mirror.toString(QUrl::FullyEncoded));
+        QStringList fallbacks{mirror.toString(QUrl::FullyEncoded)};
         if (host == QLatin1String("edge.forgecdn.net") || host == QLatin1String("media.forgecdn.net")) {
             QUrl direct = url;
             direct.setHost(QStringLiteral("mediafilez.forgecdn.net"));
@@ -665,6 +682,7 @@ void DownloadManager::fetchVersionJson(const QString &versionId,
             configureHttp1(request);
             request.setTransferTimeout(30000);
             QNetworkReply *reply = DownloadRequest::send(networkManager, request);
+            limitVersionMetadataReply(reply);
             reply->setProperty("wtfmlStartMs", m_clock.elapsed());
             if (DownloadDiag::enabled()) {
                 DownloadDiag::line(QStringLiteral("version-json send id=%1 url=%2 expectedSha1=%3")
@@ -965,21 +983,12 @@ bool DownloadManager::fileBodyValid(const QString &path, const QString &expected
     if (!info.exists() || !info.isFile() || info.size() == 0) {
         return false;
     }
-    if (mode == VerifyMode::ExistsOnly) {
-        // "文件在就算好"这一档里，**该是 zip 的那一类还要真的是 zip**。
-        //
-        // 这一档喂的是两类东西：资源对象（文件名就是 sha1、没有后缀 —— 上面那条判据对
-        // 它们一个字都不管）和**加载器安装器 jar**（`installs/forge-…-installer.jar`）。
-        // 后者是全仓唯一"既没有 sha1、也没有字节数"的下载，于是它只有"存在"这一条判据。
-        // 一份 200 + HTML 错误页要是落在这儿，`fileAlreadyValid()` 从此每次都点头 ⇒
-        // 用户**永远装不上那个加载器**，而且每次都在同一个地方失败（重下也没用，
-        // 因为根本不会重下）。前四个字节就是这时候唯一还说得上话的东西。
-        return !shouldBeZipArchive(path) || looksLikeZipArchive(path);
-    }
-    // SizeAndSha1：先比字节数。大小对不上一眼就知道要重下，省掉一次全文件哈希。
-    // expectedSize <= 0 表示调用方也不知道该多大，只能退化成只比 SHA1。
+    // 大小已知时，即使省略全量哈希，也能用已有的文件信息排除截断的资源对象。
     if (expectedSize > 0 && info.size() != expectedSize) {
         return false;
+    }
+    if (mode == VerifyMode::ExistsOnly) {
+        return !shouldBeZipArchive(path) || looksLikeZipArchive(path);
     }
     if (expectedSha1.isEmpty()) {
         return true;
@@ -990,6 +999,15 @@ bool DownloadManager::fileBodyValid(const QString &path, const QString &expected
 void DownloadManager::downloadFile(const QString &url, const QString &destinationPath,
                                    const QString &expectedSha1, qint64 expectedSize,
                                    VerifyMode mode, const QString &officialUrl, const DownloadRange &range) {
+    // 失败批次重试会重新指定校验模式。此处也要保证无摘要安装器不读旧缓存、不换镜像。
+    if (expectedSha1.isEmpty() && !range.active()) {
+        const QString source = !LoaderMeta::officialInstallerFileName(QUrl(url)).isEmpty() ? url
+            : !LoaderMeta::officialInstallerFileName(QUrl(officialUrl)).isEmpty() ? officialUrl : QString();
+        if (!source.isEmpty()) {
+            scheduleFile(source, destinationPath, {}, expectedSize, VerifyMode::AlwaysDownload, {}, range);
+            return;
+        }
+    }
     // 所有下载都走这条排队路（理由见 mayIssueAnotherDownload）：作业少的时候队列当场就
     // 把它发出去，和"直接发"一模一样；作业一多就只有 kMaxConcurrentDownloads 条在飞。
     scheduleFile(url, destinationPath, expectedSha1, expectedSize, mode, officialUrl, range);
@@ -1376,6 +1394,8 @@ void DownloadManager::startDownload(const PendingJob &job) {
     // （most vexing parse），下一句 setTransferTimeout 直接编不过。
     QNetworkRequest request{QUrl(targetText)};
     configureHttp1(request);
+    if (expectedSha1.isEmpty() && !LoaderMeta::officialInstallerFileName(request.url()).isEmpty())
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     if (m_preferHttp1ForFiles) {
         request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     }
@@ -2019,6 +2039,7 @@ bool DownloadManager::retryWithOfficialUrl(QNetworkReply *reply, const QString &
     retry->setProperty("wtfmlStartMs", m_clock.elapsed());
     // 这个分支的索引元数据在 finished 后读，不能套用普通文件的流式缓冲上限。
     if (finishedSlot == &DownloadManager::onAssetIndexDownloaded) limitAssetIndexReply(retry);
+    else if (finishedSlot == &DownloadManager::onVersionJsonReplyFinished) limitVersionMetadataReply(retry);
     if (DownloadDiag::enabled()) {
         DownloadDiag::line(QStringLiteral("fallback resend: dest=%1 official=%2 previous=%3")
                                .arg(QDir::toNativeSeparators(destinationPath),
@@ -2191,7 +2212,7 @@ void DownloadManager::onVersionJsonReplyFinished() {
     // —— 而这条作业的姊妹路径（资源索引）一直是"success == false 就退"的口径。
     QJsonObject result;
     if (reply->error() == QNetworkReply::NoError) {
-        const QByteArray bytes = reply->readAll();
+        const QByteArray bytes = readVersionMetadata(reply);
         // **下回来的东西要核**，不能只要 JSON 解得开就当成功。
         // 这一份 json 决定用哪个 Java、读哪个资源索引、启动参数长什么样：半份、或者
         // 别的版本那一份，都会让游戏起不来，而且现场看不出原因（"版本信息缺失"都算不上，

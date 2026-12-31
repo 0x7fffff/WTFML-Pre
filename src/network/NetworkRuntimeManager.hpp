@@ -52,6 +52,8 @@ public:
 
     /// 当前使用的版本：current.txt 指向的那份，坏了就退回最高的已安装版本。
     InstalledRuntime current(QString *problem = nullptr) const;
+    /// 房间成员变化时只刷新版本文本，启动引擎仍须通过 current() 校验两个文件。
+    QString displayVersion() const;
 
     /// 校验并发布一份本地压缩包。失败时不动现有版本。
     bool installFromArchive(const QString &archivePath, const RuntimePackage &package, QString *problem);

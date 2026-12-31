@@ -92,7 +92,7 @@ struct AssetIndex {
  */
 enum class VerifyMode {
     AlwaysDownload,
-    ExistsOnly,   // 文件存在就算好（用于海量 asset，全量哈希会让界面卡住几秒）
+    ExistsOnly,   // 非空文件且已知大小相符，跳过资源对象的全量哈希
     SizeAndSha1,  // 先比字节数，再比 SHA1（用于客户端 jar 和 library）
 };
 
@@ -227,6 +227,9 @@ public:
     /// NOTE: 验证工程压 `setNoFirstByteGiveUpMs()` 时元数据期限跟着它一起降（看门狗里取
     /// 两者的较小值），否则逐条用例会被这 4 秒拖住。
     static constexpr qint64 kMetadataNoFirstByteGiveUpMs = 4 * 1000;
+
+    /// 单版 JSON 在解析前整份留在内存，限制网络响应大小。
+    static constexpr qint64 kMaxVersionMetadataBytes = 8 * 1024 * 1024;
 
     /// 一台落点主机被判死之后，多久之内再转到它就直接 abort（毫秒）。
     /// 两分钟：BMCLAPI 的轮换大概就是分钟级的，久了会一直错过刚恢复的那台。

@@ -14,6 +14,8 @@
 #include <QTimer>
 #include <QUdpSocket>
 
+#include <algorithm>
+
 namespace Network {
 namespace {
 
@@ -68,6 +70,22 @@ bool LanDiscovery::isFromThisMachine(const QHostAddress &address) {
     return address.isLoopback() || QNetworkInterface::allAddresses().contains(address);
 }
 
+QList<QNetworkInterface> LanDiscovery::broadcastInterfaces() {
+    QList<QNetworkInterface> result;
+    const auto interfaces = QNetworkInterface::allInterfaces();
+    for (const QNetworkInterface &iface : interfaces) {
+        const auto flags = iface.flags();
+        if (!flags.testFlag(QNetworkInterface::IsUp) || flags.testFlag(QNetworkInterface::IsLoopBack)) continue;
+        const auto entries = iface.addressEntries();
+        const bool hasIpv4 = std::any_of(entries.cbegin(), entries.cend(),
+                                          [](const QNetworkAddressEntry &entry) {
+                                              return entry.ip().protocol() == QAbstractSocket::IPv4Protocol;
+                                          });
+        if (hasIpv4) result.append(iface);
+    }
+    return result;
+}
+
 LanWorldListener::LanWorldListener(QObject *parent) : QObject(parent) {}
 
 LanWorldListener::~LanWorldListener() { stop(); }
@@ -118,7 +136,7 @@ void LanWorldListener::onReadyRead() {
 LanWorldBeacon::LanWorldBeacon(QObject *parent) : QObject(parent) {
     m_timer = new QTimer(this);
     m_timer->setInterval(kBeaconIntervalMs);
-    connect(m_timer, &QTimer::timeout, this, &LanWorldBeacon::announce);
+    connect(m_timer, &QTimer::timeout, this, [this] { announce(); });
 }
 
 LanWorldBeacon::~LanWorldBeacon() { stop(); }
@@ -131,9 +149,20 @@ bool LanWorldBeacon::start(quint16 port, const QString &motd, QString *problem) 
     }
     m_socket = new QUdpSocket(this);
     m_socket->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+    // setMulticastInterface 只在套接字已绑定时生效，所以先绑到任意 IPv4 地址。
+    if (!m_socket->bind(QHostAddress::AnyIPv4, 0)) {
+        if (problem) *problem = QCoreApplication::translate("Network", "无法发送局域网广播：%1").arg(m_socket->errorString());
+        m_socket->deleteLater();
+        m_socket = nullptr;
+        return false;
+    }
     m_port = port;
     m_motd = motd;
-    announce();
+    if (!announce()) {
+        if (problem) *problem = QCoreApplication::translate("Network", "无法发送局域网广播：%1").arg(m_socket->errorString());
+        stop();
+        return false;
+    }
     m_timer->start();
     return true;
 }
@@ -150,11 +179,23 @@ void LanWorldBeacon::stop() {
 
 bool LanWorldBeacon::isActive() const { return m_socket != nullptr && m_timer->isActive(); }
 
-void LanWorldBeacon::announce() {
-    if (m_socket == nullptr) return;
+bool LanWorldBeacon::announce() {
+    if (m_socket == nullptr) return false;
     const QByteArray packet = LanDiscovery::encode(m_motd, m_port, true);
-    m_socket->writeDatagram(packet, QHostAddress(LanDiscovery::multicastAddress()),
-                            LanDiscovery::multicastPort());
+    const QHostAddress group(LanDiscovery::multicastAddress());
+    const quint16 port = LanDiscovery::multicastPort();
+    const QList<QNetworkInterface> interfaces = LanDiscovery::broadcastInterfaces();
+    // 一块可用的网卡都没有时退回系统默认出接口，保持原来的行为。
+    if (interfaces.isEmpty()) return m_socket->writeDatagram(packet, group, port) == packet.size();
+    // 出接口逐块指定：系统默认挑中的常是虚拟网卡（WSL、Hyper-V、Docker），游戏加入多播组的
+    // 网卡与它不是同一块时一个包都收不到。同一个套接字发出去的包源端口相同，游戏按
+    // 「源地址 + 端口」去重，不会因为发了两块网卡而多出房间。
+    bool sent = false;
+    for (const QNetworkInterface &iface : interfaces) {
+        m_socket->setMulticastInterface(iface);
+        sent = m_socket->writeDatagram(packet, group, port) == packet.size() || sent;
+    }
+    return sent;
 }
 
 }  // namespace Network

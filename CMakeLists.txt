@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(WTFMinecraftLauncher VERSION 0.7.1 LANGUAGES CXX)
+project(WTFMinecraftLauncher VERSION 0.8.0 LANGUAGES CXX)
 include(${CMAKE_CURRENT_SOURCE_DIR}/ui/MainWindowPages.cmake)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -951,6 +951,7 @@ set(SOURCE_FILES
     src/util/NbtTree.cpp
     src/util/ServerPing.cpp
     src/util/ErrorReport.cpp
+    src/util/DiagnosticRedaction.cpp
     src/util/DownloadDiagnostics.cpp
     src/util/RegionPolicy.cpp
     src/util/RegionPolicy.hpp
@@ -972,7 +973,6 @@ set(SOURCE_FILES
     ui/AccountSkinDialog.cpp
     ui/AuthlibLoginPrompt.cpp
     ui/GameLogWindow.cpp
-    ui/DiagnosticExport.cpp
     # 运行输出共用模型：上面那一窗和 ServerConsolePage 都直接用它。
     ui/RuntimeOutputModel.cpp
     ui/MainWindowUI.cpp

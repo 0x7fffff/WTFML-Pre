@@ -51,6 +51,12 @@ QString withoutTrailingSlash(QString url) {
     return url;
 }
 
+QByteArray endpointIdentity(const QString &base) {
+    QUrl url(withoutTrailingSlash(base.trimmed()), QUrl::StrictMode);
+    if (url.port() == (url.scheme() == QLatin1String("https") ? 443 : 80)) url.setPort(-1);
+    return url.toEncoded();
+}
+
 }  // namespace
 
 bool validateBaseUrl(const QString &baseUrl, bool *isLocalOrLan, QString *problem) {
@@ -72,7 +78,7 @@ bool validateBaseUrl(const QString &baseUrl, bool *isLocalOrLan, QString *proble
     if (url.hasFragment()) {
         return reject(QCoreApplication::translate("AgentProviderAdapters", "接口地址不能包含 # 片段。"));
     }
-    if (!url.query().isEmpty()) {
+    if (url.hasQuery()) {
         return reject(QCoreApplication::translate("AgentProviderAdapters", "接口地址不能包含查询参数。"));
     }
     const bool localOrLan = isLocalOrLanHost(url.host());
@@ -87,6 +93,18 @@ bool validateBaseUrl(const QString &baseUrl, bool *isLocalOrLan, QString *proble
         return true;
     }
     return reject(QCoreApplication::translate("AgentProviderAdapters", "接口地址必须以 https:// 开头；本机和局域网地址也可以使用 http://。"));
+}
+
+bool sameEndpoint(const QString &left, const QString &right) {
+    return validateBaseUrl(left) && validateBaseUrl(right) &&
+           endpointIdentity(left) == endpointIdentity(right);
+}
+
+QString modelSecretId(const AgentProviderProfile &profile) {
+    if (profile.id.isEmpty() || !validateBaseUrl(profile.baseUrl)) return {};
+    const QByteArray data = profile.id.toUtf8() + '\0' + endpointIdentity(profile.baseUrl);
+    return QStringLiteral("model-") + QString::fromLatin1(
+        QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex());
 }
 
 bool validateProfile(const AgentProviderProfile &profile, QString *problem) {
@@ -173,9 +191,10 @@ QJsonArray buildMessages(const AgentProviderProfile &profile, const QList<Agent:
                         {QStringLiteral("image_url"),
                          QJsonObject{{QStringLiteral("url"), payload}}}});
                 } else {
-                    // 读取失败时，文件名只用于本地提示，不能随占位文本外发。
-                    content += attachment.isText() ? QStringLiteral("\n\n[Text attachment unavailable]")
-                                                   : QStringLiteral("\n\n[Image attachment unavailable]");
+                    content += QStringLiteral("\n\n[%1 #%2 not sent]")
+                                   .arg(attachment.isText() ? QStringLiteral("Text attachment")
+                                                            : QStringLiteral("Image attachment"))
+                                   .arg(i + 1);
                 }
             }
             QJsonObject object{{QStringLiteral("role"), QStringLiteral("user")}};

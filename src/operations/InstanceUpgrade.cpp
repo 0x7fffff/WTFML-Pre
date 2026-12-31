@@ -1330,7 +1330,8 @@ static Result commitPreparedImpl(const Request &r, const std::function<void(Stag
         + BackupFiles::backupFileName(manifest.label, QDateTime::currentDateTime(), true)
               .chopped(4) + '-' + r.transactionId + ".zip";
     if (QFileInfo::exists(zip) || redirected(zip)) { result.problem = QCoreApplication::translate("InstanceUpgrade", "快照名称已存在或是链接，未覆盖。"); return result; }
-    const auto snapshot = BackupFiles::writeBackup(manifest, original, zip, cancelled);
+    const auto snapshot = BackupFiles::writeBackup(manifest, original, zip, cancelled,
+                                                    BackupFiles::BackupPurpose::UpgradeSnapshot);
     if (!snapshot.ok) {
         result.cancelled = stopped(); // Snapshot phase has not moved the original directory.
         result.problem = snapshot.problem;

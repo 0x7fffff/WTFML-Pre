@@ -18,8 +18,7 @@ Windows x64 and Ubuntu 24.04 x86-64 preview. On Linux, download the AppImage, ma
   <a href="https://discord.gg/FUWDcnDGVp"><img src="https://img.shields.io/badge/Discord-5865F2?logo=discord&amp;logoColor=white" alt="Discord"></a>
   <a href="https://x.com/WTFML_mc"><img src="https://img.shields.io/badge/@WTFML__mc-000000?logo=x&amp;logoColor=white" alt="X: @WTFML_mc"></a>
   <a href="https://www.youtube.com/@WTFML-mc"><img src="https://img.shields.io/badge/YouTube-FF0000?logo=youtube&amp;logoColor=white" alt="YouTube"></a>
-  </br>
-  QQ group: 249962555
+  <a href="https://qm.qq.com/q/s9nXqNlyeI"><img src="https://img.shields.io/badge/QQ-12B7F5?logo=qq&logoColor=white" alt="QQ"></a>
 </p>
 
 <br>
@@ -108,7 +107,7 @@ On Windows, `%LOCALAPPDATA%\WTFML\agent` is independent of the game folder. Enab
 
 ## <img src="assets/readme/h-contributing-en.svg" alt="Contributing" height="40">
 
-Issues and pull requests are welcome. To report a problem, open **Settings → Launcher data → Launcher log → Preview and export** and review the share copy before attaching it to an issue. Game logs and crash reports also offer a share copy. Keep full logs private because they can contain personal information. The developer docs are written in Chinese.
+Issues and pull requests are welcome. To report a problem, export the log from **Settings → Launcher data → Launcher log** and attach it to the issue. For a game crash, also attach the error report exported from the crash report. The developer docs are written in Chinese.
 
 - Building, running and source layout: [docs/dev/BUILDING.md](docs/dev/BUILDING.md)
 - Running the tests: [docs/dev/TESTING.md](docs/dev/TESTING.md)

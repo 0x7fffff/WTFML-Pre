@@ -103,10 +103,18 @@ QString messageLine(const Agent::Message &message, double scale = 1.0) {
     switch (message.role) {
     case Agent::Role::User: {
         QString line = QStringLiteral("User: ") + capped(message.content, cap(kUserChars));
-        // 压缩时不读取载荷，无法判断附件是否仍可用。只记录类型，不把文件名带入摘要请求。
+        // 压缩时只保留序号和规格，不把本地文件名带进摘要。
+        int index = 0;
         for (const Agent::Attachment &attachment : message.attachments) {
-            line += attachment.isText() ? QStringLiteral("\n[Text attachment omitted]")
-                                        : QStringLiteral("\n[Image attachment omitted]");
+            ++index;
+            line += attachment.isText()
+                        ? QStringLiteral("\n[text file #%1 (%2 bytes)]")
+                              .arg(index)
+                              .arg(attachment.bytes)
+                        : QStringLiteral("\n[image #%1 (%2x%3)]")
+                              .arg(index)
+                              .arg(attachment.width)
+                              .arg(attachment.height);
         }
         return line;
     }

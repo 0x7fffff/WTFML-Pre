@@ -59,6 +59,8 @@ struct AgentProviderProfile {
     bool imageEgressAcknowledged = false;
     /// credential-manager / dpapi-fallback；只用于界面显示，不代表值本身。
     QString storageBackend = QStringLiteral("credential-manager");
+    /// 旧配置只按 id 存密钥。保存新配置后，即使旧凭据清理失败也不能再次迁移。
+    bool endpointBoundSecret = true;
 
     bool isValid() const { return !id.isEmpty() && !baseUrl.isEmpty() && !model.isEmpty(); }
 

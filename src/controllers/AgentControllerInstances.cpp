@@ -36,6 +36,7 @@
 
 #include "util/AppPaths.hpp"
 #include "manage/InstanceFiles.hpp"
+#include "server/ServerRegistry.hpp"
 
 #include <QCoreApplication>
 #include <QFileInfo>
@@ -298,7 +299,7 @@ AgentToolContext AgentController::toolContext(QString *problem) {
         const auto &lock = m_session.meta.instanceLock;
         if (lock.gameRootId == AgentInstanceLocks::gameRootId(AppPaths::minecraftDir()) &&
             InstanceFiles::validateFileName(lock.id).isEmpty()) {
-            const QFileInfo folder(AppPaths::serverDir(lock.id));
+            const QFileInfo folder(ServerRegistry::workingDirectory(lock.id));
             if (folder.isDir() && !folder.isSymLink() && !folder.isJunction()) {
                 context.serverId = lock.id;
                 context.serverPath = folder.absoluteFilePath();

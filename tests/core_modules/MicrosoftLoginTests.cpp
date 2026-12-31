@@ -647,7 +647,10 @@ void runMicrosoftLoginTests() {
             check(AccountStore::addAuthlib(thirdParty) && AccountStore::isAuthlib(uuidB) &&
                       !AccountStore::offlineRestriction().isEmpty() && !AccountStore::activate(local),
                   "第三方账号即使带有相同 UUID 和权益字段也不能授予离线资格");
-            check(seedAccount(uuidB, QStringLiteral("Bob"), QStringLiteral("mc-old"), 10) &&
+            check(!AccountStore::acceptsIdentity(uuidB, {}, &err) && AccountStore::isAuthlib(uuidB),
+                  "同 UUID 的微软账号不能直接覆盖第三方身份");
+            check(AccountStore::remove(uuidB) &&
+                      seedAccount(uuidB, QStringLiteral("Bob"), QStringLiteral("mc-old"), 10) &&
                       !AccountStore::isAuthlib(uuidB) && !AccountStore::offlineRestriction().isEmpty() &&
                       !AccountStore::addOffline(QStringLiteral("LockedUser")) && mock.totalHits == hits,
                   "同 UUID 的微软账号不会继承第三方凭据上的权益字段");
@@ -697,11 +700,12 @@ void runMicrosoftLoginTests() {
             check(TokenStore::writeRaw(TokenStore::minecraftKey(), original), "恢复第三方角色凭据");
             {
                 const RegionScope mainland(u"CN");
-                check(AccountStore::addAuthlib(thirdPartyFor(shared)) && AccountStore::isAuthlib(shared),
-                      "大陆地区仍可按原规则切换到同 UUID 的第三方账号");
+                check(!AccountStore::addAuthlib(thirdPartyFor(shared)) && !AccountStore::isAuthlib(shared) &&
+                          AccountStore::activeUuid() == uuidA && listedRefreshToken(shared) == QStringLiteral("rt-renewed"),
+                      "大陆地区同样保留同 UUID 的微软账号");
             }
-            check(!AccountStore::offlineRestriction().isEmpty() && AccountStore::remove(shared),
-                  "第三方角色未继承原微软账号的离线资格");
+            check(AccountStore::offlineRestriction().isEmpty() && AccountStore::remove(shared) &&
+                      !AccountStore::offlineRestriction().isEmpty(), "移除已验证微软账号后第三方账号不具有离线资格");
         }
         AuthManager::setEndpointOverridesForTest({});
         clearCachedCredentials();
@@ -894,6 +898,12 @@ void runMicrosoftLoginTests() {
                 QString expected;
             };
             const QList<Case> cases{
+                {"ZC3 轮询恰好达到 256 KiB",
+                 oauthErrorBody("authorization_declined", "declined").leftJustified(256 * 1024, ' '),
+                 QStringLiteral("已拒绝授权，登录已取消。")},
+                {"ZC3 轮询超限一字节",
+                 oauthErrorBody("authorization_declined", "declined").leftJustified(256 * 1024 + 1, ' '),
+                 QStringLiteral("微软登录响应过大，已停止登录。")},
                 {"ZC3 用户拒绝授权", oauthErrorBody("authorization_declined", "declined"),
                  QStringLiteral("已拒绝授权，登录已取消。")},
                 {"ZC4 代码过期（expired_token）",
@@ -916,6 +926,18 @@ void runMicrosoftLoginTests() {
                           !auth.loginInFlight(),
                       QString::fromUtf8(item.label) + " 给出定稿那句话",
                       probe.failed.join(QLatin1Char(',')));
+            }
+
+            {
+                const QByteArray original = mock.deviceCodeBody;
+                mock.deviceCodeBody = original.leftJustified(256 * 1024 + 1, ' ');
+                AuthManager auth;
+                LoginProbe probe;
+                probe.attach(auth);
+                check(!auth.loginMicrosoft() && !auth.loginInFlight() && probe.deviceCodes.isEmpty() &&
+                          probe.failed == QStringList{QStringLiteral("微软登录响应过大，已停止登录。")},
+                      "ZC4 申请设备码响应超限，未发出设备码");
+                mock.deviceCodeBody = original;
             }
 
             // 本地到期：服务端一直答 pending，代码自己过期之后就不再发请求
@@ -1005,11 +1027,10 @@ void runMicrosoftLoginTests() {
                   "ZC8 重复取消是安全的，也不补发任何信号");
         }
 
-        // 6) 网络错误：连续 3 次以内退避重试，第 4 次失败
+        // 6) 断开复用连接时 Qt 可能在传输层自动重发。用完整的 503 响应精确计数应用层重试。
         {
             mock.tokenHits = 0;
-            mock.setTokenScript({QByteArray(), QByteArray(), QByteArray(), QByteArray(),
-                                 successBody("rt-never")});
+            setRepeatedTokenScript(mock, QByteArrayLiteral("{}"), 503, 5);
             AuthManager::setEndpointOverridesForTest(mock.overrides(30, 30));
             AuthManager auth;
             LoginProbe probe;
@@ -1023,6 +1044,18 @@ void runMicrosoftLoginTests() {
                   "ZC9 第四次仍失败就发 loginFailed 并说明连不上",
                   probe.failed.join(QLatin1Char(',')));
             check(!auth.loginInFlight(), "ZC9 放弃之后不再是等待状态");
+        }
+        {
+            mock.tokenHits = 0;
+            setRepeatedTokenScript(mock, oauthErrorBody("unexpected_error", "temporarily unavailable"), 400, 5);
+            AuthManager auth;
+            LoginProbe probe;
+            probe.attach(auth);
+            check(auth.loginMicrosoft(), "ZC9a 未知 OAuth 错误轮询开始");
+            waitOneRound(auth, probe);
+            check(mock.tokenHits == 4 && !auth.loginInFlight() && probe.succeeded.isEmpty() &&
+                      probe.failed.size() == 1 && probe.failed.first().contains(QStringLiteral("temporarily unavailable")),
+                  "ZC9a 未知 OAuth 错误连续出现时最多重试三次", QString::number(mock.tokenHits));
         }
 
         // 7) 登录中再调一次：只留新的一轮

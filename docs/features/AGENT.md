@@ -90,6 +90,7 @@
 ### 5.3 凭据
 
 API Key 用系统密钥环保存的 AES-256-GCM 主密钥加密后写入配置（`WTFML/Agent/<profileId>`），凭据、加密会话正文与 artifact 保存为密文；密钥环不可用时拒绝保存并保留旧值。界面默认星号遮挡、不回显；Key 不进日志、会话、错误、导出或 URL。
+模型密钥由 Windows 凭据管理器保存，凭据名使用配置 ID 与规范化接口地址的 SHA-256。主机名忽略大小写，路径区分大小写，默认端口和末尾斜杠按同一地址处理。旧密钥只迁移到已保存的接口地址。切换地址清空输入框，并重置图片外发确认。主路径失败用 DPAPI 后备，两条都失败拒绝保存并保留旧值。密钥不回显，不进日志、会话、错误、导出或 URL。
 
 ### 5.4 网络边界
 
@@ -247,7 +248,7 @@ agent/
 
 内部消息转 OpenAI：system、user/assistant 文本、assistant `tool_calls`、tool 结果带 `tool_call_id`；工具结果是 JSON：`ok`、`summary`、`data`、`error?`，`data.evidence[]` 是证据。
 
-带附件的 user 消息（#389）：至少有一张图发得出去时 `content` 是 content-parts 数组（先 `{"type":"text"}` 再 `{"type":"image_url"}`），只带文本附件时仍是字符串（正文后接 `[Attached file: 名称 (N bytes)]` 与附件正文）。读取失败时本地提示文件名，模型只收到 `[Image attachment unavailable]` 或 `[Text attachment unavailable]`，本轮其他内容照发。压缩请求只标记省略的附件类型。assistant / tool 消息永不带附件。附件的 token 估算按元数据算（文本按 UTF-8 字节 / 3，图片按 512×512 块数、上限 1600），不读盘。
+带附件的 user 消息（#389）：至少有一张图发得出去时 `content` 是 content-parts 数组（先 `{"type":"text"}` 再 `{"type":"image_url"}`），只带文本附件时仍是字符串（正文后接 `[Attached file: 名称 (N bytes)]` 与附件正文）。读不到的附件按消息内序号占位（`[Image attachment #1 not sent]`），这一轮照发。压缩上下文时用序号代替文件名，保留字节数或图片尺寸。assistant / tool 消息永不带附件。附件的 token 估算按元数据算（文本按 UTF-8 字节 / 3，图片按 512×512 块数、上限 1600），不读盘。
 
 发给模型前统一做一次配对清洗（`AgentContextBuilder::pairToolMessages`，压缩投影共用同一个函数）：按「一条 `Assistant(tool_calls)` + 紧跟的连续 Tool 段」逐批匹配。位置不对的 tool 结果（排在调用之前、中间夹了别的消息）、空 `tool_call_id`、同一个 id 的重复结果都丢掉；没有结果的 `tool_calls` 去掉（正文留着）；调用被剥光且没有正文的 assistant 整条不发。端点要求每个 `tool_call_id` 都有结果、每个结果都紧跟在它的调用后面、不出现空 assistant，不配对会整轮被拒。`AgentLoop::setHistory()` 用同一套划批：旧会话里缺席的结果补一条 `status=error` 的 tool 消息，不静默把调用剪掉。
 
@@ -514,7 +515,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 | `mods.listVersions` | 平台查询（`自动审批`/`完全访问` 自动，`逐项确认` 或严格外发下确认） | 参数加可选 `source`（`modrinth` 默认 / `curseforge`，缓存按来源分开）、可选 `gameVersion` 与 `loader`（`fabric` / `forge` / `neoforge` / `quilt`；缺省才用实例当前值，升级与预检时传目标版本，本地再按目标筛一遍，缓存键带目标）；结果回显 `source`。列出项目在指定 Minecraft/加载器下的可用版本（平台查询没能开始时**照实回宿主写下的原因**：版本认不出、来源矛盾、缺项目号；宿主没写原因才回「无法开始查询版本列表。」）。每条只留挑版本要用的六格：`versionId` / 版本号 / 支持的游戏版本（前 3 个）/ 加载器 / `datePublished` / 主文件 `sha1`；文件清单与依赖清单不进结果。**不返回下载地址** —— 地址只在 `installFix` 里本地解析。带过滤与分页：`versionType`（release / beta / alpha）筛发布状态，`offset`（或上一页的 `nextCursor`）翻页，排序是"稳定版优先 → 版本号降序"，`limit` 默认 10、只影响一页多少条而不是总量；结果里同时给 `total` 与 `filtered` |
 | `mods.resolveProject` | 平台查询（同上） | 参数加可选 `source`，结果回显 `source`；哈希认领仍只走 Modrinth。把本地模组解析成平台项目号：按 `modId` 或 `fileName` 在 `mods/` 里找到那一个 jar，算 SHA-1，再让 Modrinth 按哈希认领。**不按名字猜**；本地找不到、哈希算不出、平台没认出，分别回 `not_found` / `integrity_failure` / `not_found`，不编项目号；Modrinth 未认领时附 `platformHint: modrinth_not_found` 并提示用 `resources.search` 找 `source=curseforge` 项目号，显式 `source=curseforge` 回 `platformHint: use_resources_search`。认领成功给 `projectId` / `versionId` / `versionNumber` / `matchedBy=sha1` / `matchedVia`（`declared` 顶层 modId、`embedded` 嵌套 JAR、`provided` 声明的别名）与该文件的 `enabled`；同 mod id 还有别的启用文件时全部列进 `duplicateFiles`。按 `modId` 认时**跳过已禁用文件**（它不加载，拿它的哈希认领会让模型以为那个版本装着）；只剩禁用文件时回 `not_found` + `disabledOnly=true`，不发平台请求。点名 `fileName` 时不跳 |
 | `mods.projectInfo` | 平台查询（同上） | 按项目号查平台项目：`projectIds`（1–20 个）+ 可选 `source`；回 `projects[]`（`projectId` / `title` / `slug` / `description` / `loaders` / `gameVersions` / `source`）与 `notFound[]`（平台不认的项目号）。报告里只出现项目号时用它认出是哪个模组；只发项目号，不读实例盘、不下载 |
-| `upgrade.preflight` | 平台查询（同上） | 只读预检：`targetId` 取 `upgrade.inspect` 的 `targets[].id`。用与执行同一套 `Presets::planModInstall()` 算出目标版本下每个模组的替换发行版与依赖闭包，回 `solvable` / `summary` / `mods[]` / `dependencies[]`（带 `requiredBy`）/ `unresolved[]`（带 `kind`、原因与 `options`）/ `unidentified[]` / `disabled[]` / `conflicts[]` / `notes[]`；不下载、不写盘，平台查询只发模组文件的 SHA-1。目标不存在回 `not_found`，上一次平台查询还没结束回 `transaction_conflict` |
+| `upgrade.preflight` | 平台查询（同上） | 只读预检：可传 `upgrade.inspect` 本地目标 `targetId`，或直接传 `gameVersion` 与可选 `loader` / `loaderVersion` 预检原地升级（省略 `loader` 沿用锁定实例加载器）。原版目标直接跳过平台查询，若仍有已启用模组则全部标 `incompatible` 并给出 `disable` / `pick_loader_target`。其余目标用与执行同一套 `Presets::planModInstall()` 算出每个模组的替换发行版与依赖闭包（跨平台同名或仅 `+`/`-` 差异且未被精确锁死的前置让位于显式主模组；真正内容不同的同名碰撞在计划阶段即标 `incompatible` 并点名先占方），回 `solvable` / `summary` / `mods[]` / `dependencies[]`（带 `requiredBy`）/ `unresolved[]`（带 `kind`、原因与 `options`）/ `unidentified[]` / `disabled[]` / `conflicts[]` / `notes[]`；不下载、不写盘，平台查询只发模组文件的 SHA-1。工具侧不与同批其他预检并发，宿主按 4 路有界并发与 45 秒总预算执行并支持取消传递。本地目标不存在回 `not_found` |
 | `mods.resolveCompatibleSet` | 平台查询（同上） | 兼容版本集求解：`targets[{projectId, modId, source?}]` + 顶层可选 `source` + 可选 `gameVersion` / `loader`（缺省才用实例当前值；给了就按目标版本问平台并求解，结果回显 `gameVersion` / `loader`）+ `keep[]` + `allowDisable`，结果回显 `source` 并带 `installedConstraintsChecked`（有读不动的声明时 `false` + `coverageNotes[]`）。逐个目标拉候选版本，再在本地做确定性的回溯求解（`depends` / `breaks` / 嵌套 `provides` / 游戏版本 / 加载器），并检查**已装模组声明的必需依赖**（缺失前置有候选时生成 `install`，无候选时如实进 `unsatisfiedConstraints`；`changes[]` 带 `source`）。候选声明的 `depends` / `breaks` 是平台**项目号**，已装模组按 mod id 与 `provides` 登记，所以求解前先按 `targets` 与候选自身的 `projectId`/`modId` 把项目号换成 mod id；换不出来的记进 `unknownMapping[]`，按"不认识"处理，**不判缺前置**。返回 `solved` / `changes[]`（keep / enable / disable / upgrade / downgrade / install）/ `selectedVersions` / `disabledMods` / `unsatisfiedConstraints[]` / `unknownMapping[]` / `explanation` / `verificationRequired`。代价按"禁用 100 > 换版本 10 > 新装 1"排，所以先少禁用再少改；无解或搜索被上限截断时如实说，不猜版本号（`errorCode` 分别是 `no_solution` / `timeout`）。`ignoreInstalledViolations=true` 时，已装模组之间原本就不满足、且候选里补不上的约束不参与判定，原样列进 `ignoredConstraints[]`（方案没有修好它们），原本满足的约束仍逐条核对。只靠 `provides` / 嵌套 JAR 提供 id 的文件（读不出顶层 mod id 的库 JAR）也算提供方，别名带版本号时同样参与区间判定；同一 id 由多个已装文件提供时逐个判，只要有一个提供方的版本满足就当满足（`breaks` 反过来：任一提供方命中就算冲突）。区间语法跟声明条目走（`mods.toml` 走 Maven，Fabric / Quilt 走 Fabric 扩展 semver），与兼容性分析、依赖图共用同一份比较器。禁用把该模组从求解世界里拿掉（它自己的 id 与 `provides` 别名一并撤掉），换版本是**替换**而不是追加旧版本；被禁用的模组不进 `selectedVersions`，它自己声明的依赖也不再核对；候选声明与之冲突、又没有候选可换的已装模组也在可禁用范围内（`allowDisable=true` 时）。只读：不装、不改盘 |
 | `mods.dependencyGraph` | 自动（本地声明） | 按需取依赖图：节点 = 文件提供的 id（自己的 + `provides` + 嵌套 JAR），边带语义（`depends` / `breaks` / `provides` / `nested`）、声明原文的版本区间与本地判定（`yes`/`no`/`unknown`）；模组间 `depends` 边的 `satisfied` 同时判存在、启用与版本区间，`source` 写声明条目加点名的前置（`<条目> / dependency <id>`），区间语法跟声明条目走（`mods.toml` 走 Maven）。`breaks` 边与 `depends` 同一极性：`satisfied=no` 表示声明的冲突真的成立（目标在盘上、启用且版本落在区间内；`breaks.minecraft` 比实例版本），`yes` 表示不成立（目标没装、全停用或版本不在区间内），`unknown` 表示判不了；模组之间的 `breaks` 来自声明的 `breaks` 对象 / 数组，嵌套 JAR 的也算。可传 `modIds` + `depth` 取子图。`detail` 默认 `summary`，回 `nodes` / `edges` / `subgraphNodes` / `subgraphEdges` 计数、`unsatisfiedConstraints`（最多 20 条）与 `missing`；超过内联上限时把完整图以逐项成行的标准 JSON 写入 `artifactId` / `fullArtifactId`（兼容 JSON 解析并便于 `artifact.search` 按行检索）。`detail=full` 回完整节点与边表，超限同样转 artifact。`graphRef` 绑清单指纹（文件名 + 大小 + 启用状态），清单变了旧图作废并被拒。`mods.analyzeCompatibility` 只回 `graphRef` / `graphHash` / 节点边数 |
 | `mods.listIssues` | 自动（缓存 + 现算清单指纹，不解析 jar、不联网） | 按 `graphRef` 分页取 `mods.analyzeCompatibility` 的问题列表：`offset` 传上一页的 `nextOffset`（默认 0），`limit` 1–50（默认 20）；回 `issues` 那一页、`issueTotal`、`nextOffset`（没有下一页为 `null`）与 `graphRef`。`graphRef` 与当前缓存不符、还没分析过，或模组清单（文件名 + 大小 + 启停状态）与分析时不同时拒绝，要求重新运行 `mods.analyzeCompatibility`。顺序与去重规则见 §9.4.5 |
@@ -806,6 +807,8 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 
 **失败时给用户看什么**：`problem` 只取五句短原因之一（`BridgeModFetcher.cpp` 的 `reason*`：连接超时、服务器返回 `%1`、网络连接失败、文件校验未通过、无法写入磁盘），拼进「无法下载游戏内提问模组（%1），本次将照常启动游戏。」。Qt 的英文原文、错误码、HTTP 状态这些细节只写英文日志（`bridge mod: …`），不进提示、不进翻译；`BridgeMod::parseManifest()` / `placeJar()` / `saveManifest()` 的 `problem` 同样是日志用的英文细节。
 
+**缓存校验**：Bridge 的清单与 jar 校验记录由 DPAPI 保护。离线回退时核对制品名与完整 SHA-256，校验失败的缓存跳过。
+
 **首批支持的版本**：Fabric 26.2 / 1.21.1 / 1.20.1、NeoForge 1.21.1、Forge 1.20.1。别的加载器版本在清单里没有对应的那一份，就不带模组。
 
 **界面**（行为见 [HUD](HUD.md)「游戏里」一节）：
@@ -837,6 +840,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 - 身份：解析后的绝对路径 + SHA-256 + 大小 + mtime + 卷序列/文件 ID；`configHash` 覆盖命令、参数、工作目录、环境变量名、启用开关与超时。
 - 首次启动、配置修改、手动重连都要确认（重连即使没改也要确认）；文件缺失/读不动/算不出身份直接 Blocked；身份或 `configHash` 变化旧确认失效。
 - 确认卡展示路径/SHA-256/参数/工作目录/环境变量白名单，并写明「以当前 Windows 用户权限运行」。确认与工具审批相互独立。
+- 默认工作目录为智能体数据目录。Windows 子进程仅接收 SystemRoot、PATH 和白名单中的变量，空名单也按这一规则执行。
 
 ### 10.2 协议
 
@@ -896,7 +900,7 @@ JSON-RPC 2.0、stdio、换行分隔。`initialize`（提议 `2024-11-05`，以�
 
 ### 11.2 常见工作流
 
-- **实例体检 / 升级 / 模组维护 / 安装资源 / 启动游戏**：均在同一会话中按对应 skill 开展。体检：锁定实例 → 启动诊断 → 日志/模组/完整性 → 分级结论 + 证据 + 下一步选项。升级评估：`upgrade.inspect` 只读检查 → `upgrade.preflight(targetId)` 算出目标版本下的替换发行版与依赖闭包、点名不可解的模组与前置和可选方案 → 解释风险，执行一律打开现有升级向导。模组维护：列清单 → `mods.analyzeCompatibility` 读声明查加载器/版本/缺前置/重复 → 需要逐文件哈希时 `mods.verifyFiles` → `repair.begin` → 在工作区启停/备份，或用 `mods.installFix` 按平台记录换掉损坏/不兼容的文件 → `repair.diff`/`repair.verify` → 提交或回滚；核心文件损坏走 `instance.repairCore`，说不清是哪几个模组时用 `mods.bisect` 在工作区二分。安装与启动游戏直接调用 `resources.*` 或 `play.*`。
+- **实例体检 / 升级 / 模组维护 / 安装资源 / 启动游戏**：均在同一会话中按对应 skill 开展。体检：锁定实例 → 启动诊断 → 日志/模组/完整性 → 分级结论 + 证据 + 下一步选项。升级评估：`upgrade.inspect` 只读列出本地已有目标 `targets[]` 与本实例最近升级记录 `recentAttempts[]` → `upgrade.preflight`（本地目标传 `targetId`，原地升级直接传 `gameVersion` + `loader`）算出目标版本下的替换发行版与依赖闭包、点名不可解的模组与前置和可选方案 → 解释风险，执行一律打开现有升级向导。模组维护：列清单 → `mods.analyzeCompatibility` 读声明查加载器/版本/缺前置/重复 → 需要逐文件哈希时 `mods.verifyFiles` → `repair.begin` → 在工作区启停/备份，或用 `mods.installFix` 按平台记录换掉损坏/不兼容的文件 → `repair.diff`/`repair.verify` → 提交或回滚；核心文件损坏走 `instance.repairCore`，说不清是哪几个模组时用 `mods.bisect` 在工作区二分。安装与启动游戏直接调用 `resources.*` 或 `play.*`。
 - **崩溃急救**：`diagnostics.crashSnapshot` 拿环境、阶段、异常链与命中规则（需要行号时再 `logs.search`，原文走 `crash.readFull`）→ 按 `matchedRules`、嫌疑的 role/置信度与证据决定下一步（类型清单在知识库，不写进提示词，也不猜具体模组）→ 计划 → `repair.begin` 建事务 → 逐步执行（事务内写工作区、失败即停）→ `repair.verify` 在隔离工作区验证 → `repair.finish(commit/rollback)` → 报告写回退方式与未解决项。结构化字段（`rootCause`、`status`、`evidenceIds`）随 `workflow.finish` 或受阻时的 `workflow.reportBlocked`（`status` 为 `needs_user`）参数提交；给用户的最终回复用自然语言简短总结，不输出 JSON。权限档为「自动审批」或「完全访问」时，隔离副本里的写步骤与测试启动自动放行、验证失败自动回滚；世界问题只在副本世界验证，不打开源存档。
 - **选择关联目标**：页眉菜单搜索当前游戏目录的客户端和服务端，最多显示八行，长列表可滚动。最近启动的目标在前。同名客户端与服务端按类型分别锁定，服务端关联随会话保存。
 - **服务端崩溃转发**：点击「询问智能体」后，按本次崩溃开启或复用会话，关联服务端并直接发送摘要。服务端使用日志和崩溃快照诊断工具。

@@ -60,7 +60,8 @@ bool InstanceFilesPage::eventFilter(QObject *watched, QEvent *event) {
             if (layout() != nullptr) layout()->activate();
         }
     }
-    if (watched == m_contentHost && event->type() == QEvent::Resize) {
+    if ((watched == this && event->type() == QEvent::Show) ||
+        (watched == m_contentHost && event->type() == QEvent::Resize)) {
         repositionSelectionBar();
     }
     // 列表视口变大小 ⇒ 批量行重判带字还是只留图标（见 repositionSelectionBar）。

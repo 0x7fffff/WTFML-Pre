@@ -19,15 +19,15 @@
  * | CoreMissing                   | installCore importCore |
  * | CoreInstalling                | cancelCoreInstall |
  * | Idle                          | createHostRoom joinRoom installCore importCore |
- * | HostPreparing                 | bindManualPort watchLanWorlds selectLanWorld resetToIdle closeRoom |
+ * | HostPreparing                 | bindManualPort watchLanWorlds selectLanWorld setHostGame resetToIdle closeRoom |
  * | HostScanning                  | 同上，另加 HostActive 那几个成员与邀请码命令 |
- * | HostActive                    | bindManualPort watchLanWorlds selectLanWorld resetInviteCode respondJoinRequest kickPeer banPeer closeRoom |
+ * | HostActive                    | bindManualPort watchLanWorlds selectLanWorld setHostGame resetInviteCode respondJoinRequest kickPeer banPeer closeRoom |
  * | GuestConnecting               | resetToIdle leaveRoom |
  * | GuestActive                   | leaveRoom |
  * | Reconnecting                  | reconnectNow；房主 closeRoom，房客 leaveRoom |
  * | Error                         | retry resetToIdle installCore importCore，也可以直接重新建房或加入 |
  * | Ended                         | resetToIdle installCore importCore，也可以直接重新建房或加入 |
- * checkCoreStatus probeNetwork diagnosticsSummary exportLogs 任何状态都能用。
+ * checkCoreStatus probeNetwork diagnosticsSummary diagnosticDetails writeDiagnosticLog 任何状态都能用。
  */
 #pragma once
 
@@ -87,6 +87,7 @@ public:
     // ---- 联机组件 ----
 
     CoreStatus checkCoreStatus() const;
+    QString displayCoreVersion() const { return m_runtime->displayVersion(); }
 
     /// 下载并安装固定版本的联机组件，已经装了就重新安装。进入 CoreInstalling 并持续发
     /// coreInstallProgress；成功转 Idle 并发 coreInstallFinished，失败发 coreInstallFailed 并回到
@@ -101,23 +102,27 @@ public:
 
     // ---- 建房 ----
 
-    /// Idle / Error / Ended：创建房间，进入 HostPreparing。网络就绪后，来源是端口的直接进 HostActive，
-    /// 来源是局域网世界的先进 HostScanning，绑定到世界后进 HostActive。邀请码从 HostPreparing 起
-    /// 就在 roomInfo() 里，但 HostPreparing 期间还不能用。
+    /// Idle / Error / Ended：创建房间，进入 HostPreparing。网络就绪且节点表里出现节点后，来源是端口的
+    /// 直接进 HostActive，来源是局域网世界的先进 HostScanning，绑定到世界后进 HostActive。30 秒内一个
+    /// 发现节点都没连上报 RelayUnreachable。邀请码从 HostPreparing 起就在 roomInfo() 里，但
+    /// HostPreparing 期间还不能用。
     /// 返回 false：玩家名为空、端口或人数不合法、已有房间在运行、组件没装。
     bool createHostRoom(const HostRoomRequest &request, QString *problem = nullptr);
     /// 房主：改为共享本机的一个端口（1024–65535），不再监听局域网世界。已连接的成员不断开。
-    /// 本地服务端用 NetworkServerLink::readServerPort(<服务端目录>) 取端口；服务端停止时
-    /// 后端不知道，由界面决定要不要 closeRoom()。
     bool bindManualPort(quint16 port, QString *problem = nullptr);
+    /// 房主：共享本地服务端的端口，定期查询服务端公开的在线人数和玩家名单。
+    bool bindLocalServer(quint16 port, QString *problem = nullptr);
     /// 房主：改为（或重新）监听局域网世界，当前共享的世界或端口解除，回到 HostScanning。已连接的
     /// 成员不断开。只有一个世界时约 2 秒后自动绑定；有多个时等 selectLanWorld()。
     void watchLanWorlds();
     /// 房主：共享 lanWorlds() 里的一个世界，也可以在 HostActive 换到另一个。
     /// 返回 false：这个端口不在列表里。
     bool selectLanWorld(quint16 port, QString *problem = nullptr);
+    /// 房主：房间开着时换了实例，把新的游戏信息（版本、加载器、实例名）带给房客。引擎不重启，
+    /// 已连接的成员不断开，发 roomInfoUpdated。返回 false：当前没有房主房间在运行。
+    bool setHostGame(const GameInfo &game, QString *problem = nullptr);
     /// 房主（HostScanning / HostActive）：换一个新邀请码。旧码立即失效，已加入的人全部断开，
-    /// 界面调用前要确认。来源和端口不变，成功后发 roomInfoUpdated。
+    /// 界面调用前要确认。来源和端口不变，换码后发 roomInfoUpdated，回到 HostPreparing 等新网络的发现节点。
     bool resetInviteCode(QString *problem = nullptr);
     /// 房主：处理一条入房申请，处理后它立即从 joinRequests() 移除，不发 joinRequestExpired。
     /// 拒绝后对方不离开网络就不再重复申请。
@@ -158,8 +163,10 @@ public:
     /// 房客切换局域网广播名称时立即生效。
     void setBroadcastWorldName(bool enabled);
 
-    /// 分享和复制只输出当前会话的时间、状态、错误类别和计数。
+    /// 诊断摘要：时间范围、状态、角色、错误类别、引擎版本、端口、计数、地址和成员 NAT，遮盖
+    /// 邀请码与公网 IPv4，供「复制摘要」。
     QString diagnosticsSummary() const;
+    /// 诊断摘要加上本房间日志，遮盖邀请码与公网 IPv4，供导出日志。
     QString diagnosticDetails() const;
     static bool writeDiagnosticLog(const QString &path, const QString &snapshot, QString *problem = nullptr);
 
@@ -192,7 +199,7 @@ signals:
     /// 进入 Error 时发一次，紧跟在 stateChanged 之后；内容同 lastError()。
     void errorOccurred(const Network::SessionError &error);
     /// 进入 Ended 时发一次，紧跟在 stateChanged 之后。durationSec 从 RoomInfo::startedAt 算起，还没
-    /// 开始就结束时为 0；peakMembers 是同时在线的最多人数，含自己。
+    /// 开始就结束时为 0。peakMembers 在本地服房间取观测到的游戏在线峰值，其他房间取成员峰值。
     void sessionEnded(Network::EndReason reason, int durationSec, int peakMembers);
 
     /// CoreInstalling 期间：阶段变化，或下载进度刷新。
@@ -214,6 +221,7 @@ private slots:
     void onLanTick();
     void onGuestHostLost();
     void onJoinTimeout();
+    void onHostNodeTimeout();
     void onGuestHostResolved(const QString &hostAddress, quint16 serverPort);
     void onReconnectTimeout();
 
@@ -231,6 +239,7 @@ private:
     /// 换状态和步骤：两样都改好再发信号。
     void enter(SessionState next, ConnectStep step);
     void enterActive(SessionState next, ConnectStep step);
+    void prepareHostNetwork(const QString &stage);
     void settleHost();
     MemberInfo selfMember() const;
     void updateMembers();
@@ -245,6 +254,7 @@ private:
     void setAwaitingApproval(bool awaiting);
     void clearRequests();
     void bindSource(HostSource source, quint16 port, const QString &worldName);
+    bool bindPort(HostSource source, quint16 port, QString *problem);
     /// 房主共享端口时：看端口上还有没有服务，停了就告诉房客，恢复后自动接上。
     void probePort();
     void setHostReady(bool ready);
@@ -276,6 +286,7 @@ private:
     QString m_roomId;  ///< NetworkManager 房间表里的 id
     QList<MemberInfo> m_members;
     int m_peakMembers = 0;
+    int m_peakServerPlayers = 0;
     QList<JoinRequest> m_requests;
     ConnectStep m_step = ConnectStep::None;
     SessionError m_error;
@@ -286,6 +297,8 @@ private:
     QTimer *m_lanTimer = nullptr;
     QTimer *m_portTimer = nullptr;
     int m_portMisses = 0;
+    quint64 m_portGeneration = 0;
+    bool m_queryingServer = false;
     QList<LanWorld> m_worlds;
     QElapsedTimer m_firstWorldClock;
     bool m_broadcastWorldName = false;
@@ -302,6 +315,9 @@ private:
     QHash<QString, QString> m_guestList;
     QSet<QString> m_ownIps;  ///< 房客：自己用过的虚拟 IP；房主的名单更新慢一步，里面可能还是旧的
     QTimer *m_joinTimer = nullptr;  ///< 房客：找房主、连房主的时限
+    QTimer *m_nodeTimer = nullptr;  ///< 房主：等发现节点连上的时限
+    bool m_nodeSeen = false;        ///< 房主：节点表里出现过节点
+    QString m_hostPrepareStage;     ///< 等待发现节点期间的失败归到建房或换码
 
     QTimer *m_reconnectTimer = nullptr;
     int m_reconnectAttempt = 0;
