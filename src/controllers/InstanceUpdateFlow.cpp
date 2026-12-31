@@ -28,6 +28,7 @@
 #include "agent/AgentDiagnosticProjection.hpp"
 #include "agent/AgentRedaction.hpp"
 #include "download/ModNameIndex.hpp"
+#include "download/ResourceStore.hpp"
 #include "manage/VersionManager.hpp"
 #include "operations/InstanceUpgrade.hpp"
 #include "operations/UpgradePageState.hpp"
@@ -70,6 +71,7 @@
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QPainter>
 #include <QStyledItemDelegate>
 #include <QStyle>
@@ -299,6 +301,24 @@ struct InPlaceSpaceCache {
     }
 };
 
+// 仅传递本次勾选且与预览文件相同的候选。缺少依赖声明时安装器仍会查询平台。
+QHash<QString, ResourceCatalog::VersionEntry> previewVersions(
+    const QHash<QString, QVariantMap> &selectedByProject) {
+    QHash<QString, ResourceCatalog::VersionEntry> result;
+    for (auto it = selectedByProject.cbegin(); it != selectedByProject.cend(); ++it) {
+        const auto &info = it.value();
+        const auto version = info.value(QStringLiteral("previewVersion")).value<ResourceCatalog::VersionEntry>();
+        const auto *file = version.primaryFile();
+        if (!file || version.projectId.isEmpty() || version.projectId != info.value(QStringLiteral("projectId")).toString()
+            || version.id != info.value(QStringLiteral("versionId")).toString()
+            || file->filename != info.value(QStringLiteral("fileName")).toString()
+            || file->sha1.compare(info.value(QStringLiteral("sha1")).toString(), Qt::CaseInsensitive) != 0
+            || file->size != info.value(QStringLiteral("size")).toLongLong()) continue;
+        result.insert(it.key(), version);
+    }
+    return result;
+}
+
 struct ReviewedMods {
     qulonglong revision = 0;
     bool include = false;
@@ -335,6 +355,13 @@ struct Selection {
     QString preflightKey;
     bool preflighting = false;
     int preflightChecked = 0;
+    int resolvedCount = 0;
+    int discoveredCount = 0;
+    QHash<QString, ResourceCatalog::VersionEntry> checkedVersions;
+    UpgradeModPreflight::VersionConflict conflict;
+    ResourceCatalog::VersionEntry suggested;
+    QString suggestionKey;
+    bool findingSuggestion = false;
     UpgradeModPreflight::Verdict preflight;
     QPointer<Presets::PresetModInstaller> preflightInstaller;
     /// 预检用的空根：和真正下载时同一套判据（目标里什么都没有 ⇒ 前置全部要能解）。
@@ -477,9 +504,7 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
     modeRow->addWidget(new QLabel(QObject::tr("2. 更新方式"), selectors)); modeRow->addWidget(mode, 1); modeRow->addWidget(copyName, 1);
     modeRow->setContentsMargins(0, 0, 0, 0);
     auto *modePanel = new QWidget(page); modePanel->setLayout(modeRow);
-    auto *note = new QLabel(QObject::tr("兼容声明不是运行保证。未知项必须明确选择处理方式，"
-                                        "不会自动禁用；只有平台明确给出目标发行版的模组才提供「替换为"
-                                        "平台适配版」，必要前置会自动补齐，替换失败时整个更新流程回滚。"), page);
+    auto *note = new QLabel(QObject::tr("本地文件不支持目标版本时，可改用平台适配版。请确认待处理项，下一步将核对所选模组的必要前置。"), page);
     note->setWordWrap(true);
     auto *status = new QLabel(page); status->setObjectName("instanceUpdateStatus"); status->setWordWrap(true);
     auto *start = new QPushButton(QObject::tr("开始更新"), page); start->setObjectName("instanceUpdateStart");
@@ -518,42 +543,71 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
     reviewLayout->addWidget(tree->parentWidget(), 1);
     auto *confirmation = new QWidget;
     auto *confirmLayout = new QVBoxLayout(confirmation);
+    confirmLayout->setSpacing(8);
     confirmLayout->addWidget(modePanel);
-    confirmLayout->addSpacing(8);
-    auto *changes = new QPlainTextEdit(confirmation);
-    changes->setObjectName("instanceUpdateChanges");
-    changes->setReadOnly(true);
-    changes->setFixedHeight(132);
-    confirmLayout->addWidget(new QLabel(QObject::tr("执行前的文件变更（模组适配替换）："), confirmation));
-    confirmLayout->addWidget(changes);
     // 只读依赖预检（#469）：把「必要前置在目标版本上解不开」的模组在确认页点名出来，
     // 就地改选后这一页才能继续。结论与改选都只读盘，不下载任何东西。
     auto *preflightBox = new QWidget(confirmation);
     preflightBox->setObjectName("instanceUpdatePreflight");
+    preflightBox->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     auto *preflightLayout = new QVBoxLayout(preflightBox);
     preflightLayout->setContentsMargins(0, 0, 0, 0);
     auto *preflightNote = new QLabel(preflightBox);
     preflightNote->setObjectName("instanceUpdatePreflightNote");
+    preflightNote->setTextFormat(Qt::PlainText);
     preflightNote->setWordWrap(true);
-    preflightLayout->addWidget(preflightNote);
+    auto *preflightHeader = new QHBoxLayout;
+    preflightHeader->addWidget(preflightNote, 1);
+    auto *applySuggestion = new QPushButton(QObject::tr("采用建议版本"), preflightBox);
+    applySuggestion->setObjectName("instanceUpdateApplySuggestedVersion");
+    applySuggestion->setAutoDefault(false);
+    applySuggestion->hide();
+    Theme::markButton(applySuggestion, Theme::ButtonKind::Primary);
+    preflightHeader->addWidget(applySuggestion);
+    auto *retryPreflight = new QPushButton(QObject::tr("重新检查"), preflightBox);
+    retryPreflight->setObjectName("instanceUpdateRetryPreflight");
+    retryPreflight->setAutoDefault(false);
+    Theme::markButton(retryPreflight, Theme::ButtonKind::Neutral);
+    retryPreflight->hide();
+    preflightHeader->addWidget(retryPreflight);
+    preflightLayout->addLayout(preflightHeader);
     auto *preflightRows = new QTreeWidget(preflightBox);
     preflightRows->setObjectName("instanceUpdatePreflightRows");
     preflightRows->setRootIsDecorated(false);
     preflightRows->setHeaderLabels({QObject::tr("模组"), QObject::tr("必要前置解不开的原因"), QObject::tr("改选")});
+    preflightRows->header()->setStretchLastSection(false);
     preflightRows->header()->setSectionResizeMode(1, QHeaderView::Stretch);
-    preflightRows->setMaximumHeight(180);
-    preflightLayout->addWidget(preflightRows);
-    confirmLayout->addWidget(preflightBox);
+    preflightRows->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    preflightRows->hide();
+    preflightLayout->addWidget(preflightRows, 1);
+    confirmLayout->addWidget(preflightBox, 2);
     preflightBox->hide();
-    confirmLayout->addSpacing(8);
-    auto *summary = new QLabel; summary->setObjectName("instanceUpdateConfirmation"); summary->setWordWrap(true);
+    // 预检结论始终在详情上方。摘要和清单共用剩余高度，各自滚动，避免窄窗时固定高度挤住提示。
+    auto *details = new QHBoxLayout;
+    details->setSpacing(16);
+    auto *summaryColumn = new QVBoxLayout;
+    summaryColumn->addWidget(new QLabel(QObject::tr("方案摘要"), confirmation));
+    auto *summary = new QLabel;
+    summary->setObjectName("instanceUpdateConfirmation");
+    summary->setTextFormat(Qt::PlainText);
+    summary->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    summary->setWordWrap(true);
     auto *summaryScroll = new QScrollArea(confirmation);
     summaryScroll->setObjectName("instanceUpdateConfirmationScroll");
     summaryScroll->setFrameShape(QFrame::NoFrame);
-    summaryScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     summaryScroll->setWidgetResizable(true);
     summaryScroll->setWidget(summary);
-    confirmLayout->addWidget(summaryScroll, 1);
+    summaryColumn->addWidget(summaryScroll, 1);
+    details->addLayout(summaryColumn, 2);
+    auto *changesColumn = new QVBoxLayout;
+    changesColumn->addWidget(new QLabel(QObject::tr("文件变更"), confirmation));
+    auto *changes = new QPlainTextEdit(confirmation);
+    changes->setObjectName("instanceUpdateChanges");
+    changes->setReadOnly(true);
+    changes->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    changesColumn->addWidget(changes, 1);
+    details->addLayout(changesColumn, 3);
+    confirmLayout->addLayout(details, 3);
     auto *progress = new QWidget;
     auto *progressLayout = new QVBoxLayout(progress); progressLayout->addWidget(status);
     auto *steps = new QListWidget(progress); steps->setObjectName("instanceUpdateExecutionSteps");
@@ -617,7 +671,35 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
     QObject::connect(dialog, &InstanceSettingsDialog::updateWizardRequested, dialog, [dialog, showWizard] {
         QTimer::singleShot(0, dialog, showWizard);
     });
-    QObject::connect(wizard, &QDialog::finished, dialog, [dialog, state] { if (state->requiresReload) dialog->reject(); });
+    auto *suggestionStore = new ResourceStore(dialog);
+    suggestionStore->setCurseForgeApiKey(owner->m_settings->curseForgeApiKey());
+    suggestionStore->setModrinthApiBaseOverride(owner->m_settings->modrinthApiBaseOverride());
+    suggestionStore->setCurseForgeApiBaseOverride(owner->m_settings->curseForgeApiBaseOverride());
+    const auto suggestionReady = [state](const QString &key, const QString &project,
+                                         const ResourceCatalog::VersionEntry &version, const QString &problem) {
+        if (!state->findingSuggestion || key != state->suggestionKey) return;
+        state->findingSuggestion = false;
+        if (problem.isEmpty() && version.id == state->conflict.versionId &&
+            version.projectId == project && project == state->conflict.projectKey.section(':', 1) &&
+            version.dependencyMetadataKnown && UpgradeModPreflight::matchesRelease(version, state->game, state->loader))
+            state->suggested = version;
+    };
+    QObject::connect(suggestionStore, &ResourceStore::modrinthVersionFinished, dialog, suggestionReady);
+    QObject::connect(suggestionStore, &ResourceStore::curseForgeVersionFinished, dialog, suggestionReady);
+    const auto cancelPreflight = [state] {
+        if (state->findingSuggestion) {
+            state->findingSuggestion = false;
+            state->suggestionKey.clear();
+        }
+        if (!state->preflightInstaller) return;
+        state->preflightKey.clear();
+        state->preflightInstaller->cancel();
+    };
+    QObject::connect(wizard, &QDialog::finished, dialog, [dialog, state, cancelPreflight] {
+        cancelPreflight();
+        if (state->requiresReload) dialog->reject();
+    });
+    QObject::connect(dialog, &QObject::destroyed, owner, cancelPreflight);
     wizard->cancelRequested = [owner, state, status] {
         if (state->preparing) {
             owner->m_downloadTaskLedger->setUserCancelInFlight(true);
@@ -929,7 +1011,14 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
         const QVariantMap info = selection().info;
         state->preflightKey = planFingerprint();
         state->preflight = {};
+        state->checkedVersions.clear();
+        state->conflict = {};
+        state->suggested = {};
+        state->suggestionKey.clear();
+        state->findingSuggestion = false;
         state->preflightChecked = files.size();
+        state->resolvedCount = 0;
+        state->discoveredCount = int(files.size());
         if (files.isEmpty()) {
             state->preflight.ok = true;
             then(true);
@@ -956,8 +1045,17 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
             return;
         }
         state->preflighting = true;
-        auto *installer = new Presets::PresetModInstaller(owner, owner->m_resourceStore);
+        auto *store = new ResourceStore;
+        store->setModrinthApiBaseOverride(owner->m_settings->modrinthApiBaseOverride());
+        store->setCurseForgeApiBaseOverride(owner->m_settings->curseForgeApiBaseOverride());
+        auto *installer = new Presets::PresetModInstaller(owner, store);
+        store->setParent(installer);
         installer->setPlanOnly(true);
+        installer->setPreviewVersions(previewVersions(selectedByProject));
+        installer->setPlanProgress([state](int resolved, int total) {
+            state->resolvedCount = resolved;
+            state->discoveredCount = total;
+        });
         state->preflightInstaller = installer;
         if (status) status->setText(QObject::tr("正在预检模组前置（只读，不下载）…"));
         installer->start(references, state->preflightRoot->path(), state->game,
@@ -968,16 +1066,25 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
                              state->preflightInstaller = nullptr;
                              state->preflightRoot.reset();
                              state->preflight = UpgradeModPreflight::judge(result.plan, files, info);
-                             if (!result.planOnly && state->preflight.ok) {
-                                 // 预检不许走下载那条路：真走了，这份结论不作数。
+                             if (result.cancelled) {
+                                 state->preflight = {false, {}, QObject::tr("前置检查已取消或超时。请重试。")};
+                             } else if (!result.planOnly || (!result.ok && state->preflight.ok)) {
                                  state->preflight.ok = false;
-                                 state->preflight.problem =
-                                     QObject::tr("预检没有按只读方式完成，未采用这份结论。");
+                                 state->preflight.problem = result.problem.isEmpty()
+                                     ? QObject::tr("预检没有按只读方式完成，未采用这份结论。") : result.problem;
+                             } else if (result.plan.rows.isEmpty() && !result.problem.isEmpty()) {
+                                 state->preflight.problem = result.problem;
+                             } else if (state->preflight.ok) {
+                                 for (const auto &row : result.plan.rows)
+                                     if (row.isDownload()) state->checkedVersions.insert(row.key, row.version);
+                             } else {
+                                 // 每次只建议一项，用户确认后重新解析全部依赖，避免连锁改选。
+                                 state->conflict = UpgradeModPreflight::versionConflicts(result.plan, files, info).value(0);
                              }
                              then(state->preflight.ok);
                          });
     };
-    const auto refreshEnabled = [owner, dialog, state, wizard, start, game, copyName, mode, status, summary, steps, stopQuery, bulkButtons, retryFlow, askAgent, tree, changes, upgradePage, pageState, planFingerprint, runPreflight, preflightBox, preflightNote, preflightRows, spaceCache, selection, note, normalNote = note->text()] {
+    const auto refreshEnabled = [owner, dialog, state, wizard, start, game, copyName, mode, status, summary, steps, stopQuery, bulkButtons, retryFlow, askAgent, tree, changes, upgradePage, pageState, planFingerprint, runPreflight, cancelPreflight, retryPreflight, preflightBox, preflightNote, preflightRows, spaceCache, selection, suggestionStore, applySuggestion, summaryScroll, note, normalNote = note->text()] {
         const bool selectedGame = game->currentIndex() > 0 && game->currentText() == game->itemText(game->currentIndex());
         const bool ready = selectedGame && !pageState->targetOlder &&
                            (state->loader.isEmpty() || !state->loaderVersion.isEmpty());
@@ -996,14 +1103,14 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
         // 依赖闭包先于核心准备：方案解不开时确认页不放行，也就不去下载目标核心（#469）。
         const auto &replaceFiles = mods.replace;
         const QString planKey = planFingerprint();
-        const bool preflightCurrent = !state->preflighting && state->preflightKey == planKey;
-        const bool preflightOk =
-            replaceFiles.isEmpty() || (preflightCurrent && state->preflight.ok);
+        if (state->preflighting && state->preflightKey != planKey) cancelPreflight();
         const bool onConfirmation = wizard->currentId() == wizard->confirmationStepIndex();
         if (onConfirmation && checksReady && !state->preparing && !state->executing && !state->finished
             && !replaceFiles.isEmpty() && !state->preflighting && state->preflightKey != planKey) {
             runPreflight([](bool) {});
         }
+        const bool preflightCurrent = !state->preflighting && state->preflightKey == planKey;
+        const bool preflightOk = replaceFiles.isEmpty() || (preflightCurrent && state->preflight.ok);
         const QString name = copyName->text().trimmed();
         const bool copyValid = mode->currentData().toBool() || (!dialog->property("upgradeCopyRoots").toStringList().isEmpty()
             && InstanceFiles::validateDirName(name).isEmpty() && name.compare(state->game, Qt::CaseInsensitive) != 0
@@ -1014,8 +1121,11 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
                              ready && checksReady && correctRoot && named && copyValid && preflightOk);
         // 预检面板：结论没变时不重建（300 ms 的轮询会把下拉里选的那一档抹掉）。
         QString preflightText;
-        if (state->preflighting) {
-            preflightText = QObject::tr("正在预检模组前置（只读，不下载）…");
+        if (checking) {
+            preflightText = QObject::tr("正在检查模组兼容性…");
+        } else if (state->preflighting) {
+            preflightText = QObject::tr("正在核对所选模组及前置（%1/%2），完成后即可确认。")
+                .arg(state->resolvedCount).arg(state->discoveredCount);
         } else if (replaceFiles.isEmpty()) {
             preflightText = QObject::tr("本次不替换模组文件，无需预检前置。");
         } else if (!preflightCurrent) {
@@ -1024,12 +1134,40 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
             preflightText = QObject::tr("前置预检通过：所选 %1 个模组的必要前置都能在目标版本上解出来。")
                                 .arg(state->preflightChecked);
         } else if (!state->preflight.blocked.isEmpty()) {
-            preflightText = QObject::tr("有 %1 个模组的必要前置在目标版本上解不开，原方案必然失败。%2")
-                                .arg(state->preflight.blocked.size())
-                                .arg(UpgradeModPreflight::nextStepText(state->preflight.blocked));
+            preflightText = QObject::tr("有 %1 个模组需要处理，请在下表改选或重新检查。")
+                                .arg(state->preflight.blocked.size());
         } else {
-            preflightText = state->preflight.problem;
+            preflightText = QObject::tr("前置检查未通过，请查看方案摘要。");
         }
+        const bool failed = !checking && preflightCurrent && !preflightOk;
+        QString suggestionDetail;
+        const auto &conflict = state->conflict;
+        if (failed && onConfirmation && !conflict.versionId.isEmpty()) {
+            if (state->suggestionKey.isEmpty()) {
+                state->suggestionKey = QUuid::createUuid().toString(QUuid::WithoutBraces);
+                state->findingSuggestion = true;
+                if (conflict.projectKey.startsWith(QStringLiteral("curseforge:")))
+                    suggestionStore->fetchCurseForgeVersion(state->suggestionKey, conflict.versionId);
+                else
+                    suggestionStore->fetchModrinthVersion(state->suggestionKey, conflict.versionId);
+            }
+            const auto item = mods.info.value(conflict.rowKey).toMap();
+            const auto &release = state->suggested;
+            if (state->findingSuggestion)
+                preflightText = QObject::tr("前置版本冲突，正在查询可用版本…");
+            else if (!release.id.isEmpty()) {
+                preflightText = QObject::tr("发现版本冲突。请核对下方建议，采用后会重新检查。");
+                suggestionDetail = QObject::tr("%1 需要更换 %2 的版本。\n原计划：%3\n建议改用：%4")
+                    .arg(conflict.requiredBy.join(QStringLiteral(", ")), item.value(QStringLiteral("title")).toString(),
+                         item.value(QStringLiteral("versionNumber")).toString(),
+                         release.versionNumber.isEmpty() ? release.id : release.versionNumber);
+            } else {
+                preflightText = QObject::tr("无法确认所需版本，请重新检查或在下表改选。");
+            }
+        }
+        applySuggestion->setVisible(!suggestionDetail.isEmpty());
+        applySuggestion->setToolTip(suggestionDetail.toHtmlEscaped());
+        retryPreflight->setVisible(failed);
         if (preflightNote->text() != preflightText) preflightNote->setText(preflightText);
         QStringList blockedSignature;
         for (const auto &mod : state->preflight.blocked) {
@@ -1077,8 +1215,8 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
                                  });
                 preflightRows->setItemWidget(item, 2, choice);
             }
-            preflightRows->setVisible(!state->preflight.blocked.isEmpty());
         }
+        preflightRows->setVisible(failed && !state->preflight.blocked.isEmpty());
         preflightBox->setVisible(onConfirmation);
         wizard->setStepReady(wizard->progressStepIndex(), state->finished);
         wizard->setRunning(state->preparing || state->executing);
@@ -1119,7 +1257,13 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
                                BackupFiles::sizeText(space.instanceBytes));
             }
         }
-        if (summary->text() != summaryText) summary->setText(summaryText);
+        if (failed && !state->preflight.problem.isEmpty())
+            summaryText.prepend(state->preflight.problem + QStringLiteral("\n\n"));
+        if (!suggestionDetail.isEmpty()) summaryText.prepend(suggestionDetail + QStringLiteral("\n\n"));
+        if (summary->text() != summaryText) {
+            summary->setText(summaryText);
+            if (!suggestionDetail.isEmpty()) summaryScroll->verticalScrollBar()->setValue(0);
+        }
         const QString changeText = mods.preview;
         if (changes->toPlainText() != changeText) changes->setPlainText(changeText);
         if (state->preparing || state->executing || state->finished) {
@@ -1165,6 +1309,19 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
         if (!state->preparing && !state->executing && !state->finished)
             status->setText(!state->problem.isEmpty() ? state->problem : ready ? QObject::tr("准备就绪") : QObject::tr("请选择目标 Minecraft 和加载器版本。"));
     };
+    QObject::connect(applySuggestion, &QPushButton::clicked, dialog, [state, dialog, planFingerprint, refreshEnabled] {
+        if (state->preflighting || state->preparing || state->executing || state->finished ||
+            state->suggested.id.isEmpty() || state->preflightKey != planFingerprint() ||
+            UpgradeAssessment::checkPending(dialog)) return;
+        emit dialog->upgradeReleaseChosen(state->conflict.rowKey, state->conflict.projectKey,
+                                         QVariant::fromValue(state->suggested));
+        refreshEnabled();
+    });
+    QObject::connect(retryPreflight, &QPushButton::clicked, dialog, [state, refreshEnabled] {
+        if (state->preflighting || state->preparing || state->executing) return;
+        state->preflightKey.clear();
+        refreshEnabled();
+    });
     auto *poll = new QTimer(dialog); poll->setInterval(300);
     QObject::connect(poll, &QTimer::timeout, dialog, [wizard, refreshEnabled, upgradePage, selection, dialog] {
         if (wizard->isVisible()) refreshEnabled();
@@ -1542,6 +1699,7 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
         status->setText(QObject::tr("正在下载并校验 %1 个平台适配模组（必要前置会自动补齐）…")
                             .arg(replaceFiles.size()));
         auto *installer = new Presets::PresetModInstaller(owner, owner->m_resourceStore);
+        installer->setPreviewVersions(state->checkedVersions);
         state->modInstaller = installer;
         if (state->parent != 0) {
             owner->setUpdateFlowCancel(state->parent, [installer] {

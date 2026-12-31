@@ -1651,6 +1651,8 @@ signals:
     /// 升级页模组检查表里 @p file 那一行的处理方式被用户改了（新值已写进 `upgradeModOverrides`）。
     /// 「Fabric API」那一行（#167）靠它让升级页目标栏那一格跟上。
     void upgradeModChoiceChanged(const QString &file);
+    /// 在方案确认页接受精确前置建议，回到同一份兼容性检查结果中更新目标文件。
+    void upgradeReleaseChosen(const QString &file, const QString &projectKey, const QVariant &release);
     void resourcePackPageEntered();
     /// 文件管理页重新扫描目录后通知控制器更新资源识别和图标。
     void filePagesRefreshed();

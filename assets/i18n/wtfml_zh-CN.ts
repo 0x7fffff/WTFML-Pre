@@ -3704,6 +3704,18 @@
             <source>加载器版本号 %1 不可用：%2</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>本地没有目标实例「%1」。请用升级报告中的 gameVersion、loader 和 loaderVersion 调用 upgrade.preflight，省略 targetId。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>升级检查：列出 %1 个本地实例，共 %2 个</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>请提供本地实例的 targetId，或提供 gameVersion 和可选的 loader、loaderVersion。两种方式请分开使用。</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>AgentLoaderInstall</name>
@@ -19859,6 +19871,10 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>升级恢复需要处理：%1；%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法读取或更新副本的 options.txt，请检查资源包列表和文件权限。原实例未改变。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -37735,6 +37751,77 @@ Minecraft %2 / %3
             <source>核心已准备。请重新确认当前迁移方案。</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>本地文件不支持目标版本时，可改用平台适配版。请确认待处理项，下一步将核对所选模组的必要前置。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>采用建议版本</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>重新检查</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>方案摘要</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>文件变更</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>前置检查已取消或超时。请重试。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在检查模组兼容性…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在核对所选模组及前置（%1/%2），完成后即可确认。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>有 %1 个模组需要处理，请在下表改选或重新检查。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>前置检查未通过，请查看方案摘要。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>前置版本冲突，正在查询可用版本…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>发现版本冲突。请核对下方建议，采用后会重新检查。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 需要更换 %2 的版本。
+原计划：%3
+建议改用：%4</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法确认所需版本，请重新检查或在下表改选。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>平台：%1
+当前文件：%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>与当前文件相同，无需重复下载</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>按前置要求选择 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>QtAgentWebTransport</name>
@@ -43692,6 +43779,46 @@ Minecraft %2 / %3
             <source>一致</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>当前文件可直接使用</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>有适配版，建议替换</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>未找到适配版</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>建议替换为 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>可选安装 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>建议保留当前文件</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>建议禁用并保留文件</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>请核对后选择处理方式</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>可跳过安装</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>平台版本 %1</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>UpgradeReportDialog</name>
@@ -43729,6 +43856,26 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>必要内容均已明确处理。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>搜索模组、版本或依据</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>显示可直接使用的项目</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>建议与依据</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>可直接使用 %1 项，建议替换 %2 项。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>没有符合筛选条件的项目。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

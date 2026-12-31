@@ -250,4 +250,110 @@ side="BOTH"
               !valid() && issue.contains(QStringLiteral("duplicate.jar")) && issue.contains(QStringLiteral("main.jar")),
               "UPF8 两个已启用顶层文件重复时提供两份文件名", issue);
     }
+    {
+        Presets::ModInstallRequest request;
+        request.gameVersion = QStringLiteral("26.3");
+        request.loader = QStringLiteral("fabric");
+        QVariantMap replacements;
+        const auto add = [&](const QString &name, const QString &project, const QString &release) {
+            Presets::ModResolveInput input;
+            auto &ref = input.reference;
+            ref.name = name;
+            ref.platform = QStringLiteral("modrinth");
+            ref.projectId = project;
+            ref.versionId = release;
+            input.queried = true;
+            ResourceCatalog::VersionEntry version;
+            version.id = release;
+            version.projectId = project;
+            version.gameVersions = {request.gameVersion};
+            version.loaders = {request.loader};
+            version.dependencyMetadataKnown = true;
+            const QString file = name + QStringLiteral(".jar");
+            version.files.append(ResourceCatalog::FileEntry{QStringLiteral("https://example.invalid/") + file,
+                                                            file, 123, QString(40, QLatin1Char('a')), true, {}});
+            input.versions.append(version);
+            request.references.append(input);
+            auto info = makeReplacement(ref.key(), file, name);
+            info.insert(QStringLiteral("platform"), ref.platform);
+            info.insert(QStringLiteral("projectId"), project);
+            info.insert(QStringLiteral("versionId"), release);
+            replacements.insert(file, info);
+            return file;
+        };
+        const auto iris = add(QStringLiteral("Iris"), QStringLiteral("YL57xq9U"), QStringLiteral("Iris263A"));
+        const auto sodium = add(QStringLiteral("Sodium"), QStringLiteral("AANobbMI"), QStringLiteral("WpLMZKBh"));
+        const ResourceCatalog::Dependency pin{QStringLiteral("AANobbMI"), QStringLiteral("tFcTKXDx"),
+                                              QStringLiteral("required")};
+        request.references.first().versions.first().dependencies = {pin};
+        const auto failed = Presets::planModInstall(request);
+        check(!failed.ok && failed.rows.size() == 2 && !failed.rows.first().version.dependencies.isEmpty(),
+              "UPF9 Fabric 26.3 的 Iris 与 Sodium 精确版本冲突保留依赖声明");
+        if (failed.rows.size() != 2 || failed.rows.first().version.dependencies.isEmpty()) return;
+        auto plan = failed;
+        auto selected = replacements.keys();
+        const auto suggest = [&]() {
+            return UpgradeModPreflight::versionConflicts(plan, selected, replacements);
+        };
+        plan.conflicts.clear();
+        plan.rows.first().problem.clear();
+        const auto suggestions = suggest();
+        check(suggestions.size() == 1 && suggestions.first().rowKey == sodium &&
+              suggestions.first().projectKey == QStringLiteral("modrinth:AANobbMI") &&
+              suggestions.first().versionId == pin.versionId &&
+              suggestions.first().requiredBy == QStringList{QStringLiteral("Iris")} &&
+              plan.rows.last().version.id == QStringLiteral("WpLMZKBh"),
+              "UPF9 不解析报错文字，只建议手动把 Sodium 0.9.4 换到 Iris 要求的 0.9.3");
+
+        auto &dep = plan.rows.first().version.dependencies.first();
+        dep.projectId.clear();
+        check(suggest().isEmpty(), "UPF9 只给发行版号时等待项目反查");
+        dep.projectId = pin.projectId;
+        check(suggest().size() == 1, "UPF9 反查补齐项目号后可以建议");
+        for (const auto &type : {QStringLiteral("optional"), QStringLiteral("embedded"),
+                                 QStringLiteral("incompatible")}) {
+            dep.type = type;
+            check(suggest().isEmpty(), "UPF9 只接受必要前置", type);
+        }
+        dep.type = pin.type;
+        dep.versionId = QStringLiteral("WpLMZKBh");
+        check(suggest().isEmpty(), "UPF9 已经匹配的版本无须改选");
+        dep.versionId = QStringLiteral("../bad");
+        check(suggest().isEmpty(), "UPF9 不提供非法发行版号");
+        dep.versionId = QStringLiteral("Iris263A");
+        check(suggest().isEmpty(), "UPF9 同一发行版号归属不同项目时不建议");
+
+        plan = failed;
+        selected = {iris};
+        check(suggest().isEmpty(), "UPF10 不建议更改保留或禁用的文件");
+        selected = {iris, sodium, sodium};
+        check(suggest().isEmpty(), "UPF10 已选项目重复时不猜行键");
+        selected = {iris, sodium};
+        plan.rows.last().fromDependency = true;
+        check(suggest().isEmpty(), "UPF10 不改自动加入的前置");
+        plan = failed;
+        const auto original = replacements.value(sodium).toMap();
+        for (const auto &field : {QStringLiteral("platform"), QStringLiteral("projectId"), QStringLiteral("versionId")}) {
+            auto stale = original;
+            stale.insert(field, QStringLiteral("different"));
+            replacements.insert(sodium, stale);
+            check(suggest().isEmpty(), "UPF10 平台、项目或所选版本与计划不符时不建议", field);
+        }
+        auto added = original;
+        added.insert(QStringLiteral("oldFile"), QString());
+        replacements.insert(sodium, added);
+        check(suggest().size() == 1, "UPF10 用户选中的新增项也能改选");
+
+        add(QStringLiteral("Other"), QStringLiteral("OtherMod"), QStringLiteral("Other263"));
+        request.references.last().versions.first().dependencies = {pin, pin};
+        selected = replacements.keys();
+        plan = Presets::planModInstall(request);
+        const auto combined = suggest();
+        check(combined.size() == 1 && combined.first().requiredBy ==
+              QStringList{QStringLiteral("Iris"), QStringLiteral("Other")},
+              "UPF11 多个项目要求相同发行版时合并来源并去重");
+        request.references.last().versions.first().dependencies.last().versionId = QStringLiteral("OtherPin");
+        plan = Presets::planModInstall(request);
+        check(suggest().isEmpty(), "UPF11 同一项目存在互斥的精确要求时不推荐任一版本");
+    }
 }

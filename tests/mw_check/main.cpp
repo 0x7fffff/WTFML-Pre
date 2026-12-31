@@ -407,6 +407,15 @@ int main(int argc, char *argv[]) {
         runInstanceIconLookupTests();
         return g_fail == 0 ? 0 : 1;
     }
+    if (app.arguments().contains(QStringLiteral("upgrade-wizard-check"))) {
+        Theme::setSpec(Theme::defaultSpec());
+        Theme::apply(app);
+        FakeNetwork network;
+        if (!network.start()) return 2;
+        installFakeNetworkSettings(network);
+        runInstanceFilesPagesTests();
+        return g_fail == 0 ? 0 : 1;
+    }
     if (app.arguments().contains(QStringLiteral("server-process-check"))) {
         FakeNetwork network;
         if (!network.start()) return 2;

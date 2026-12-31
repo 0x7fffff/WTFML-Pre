@@ -266,6 +266,111 @@ Verdict judge(const Presets::ModInstallPlan &plan, const QStringList &replaceRow
     return verdict;
 }
 
+namespace {
+
+bool validCatalogId(const QString &platform, const QString &id) {
+    if (platform == QStringLiteral("modrinth")) {
+        static const QRegularExpression base62(QStringLiteral("\\A[A-Za-z0-9]{1,64}\\z"));
+        return base62.match(id).hasMatch();
+    }
+    if (platform != QStringLiteral("curseforge")) return false;
+    bool ok = false;
+    const qint64 value = id.toLongLong(&ok);
+    return ok && value > 0 && value <= 9007199254740991LL && QString::number(value) == id;
+}
+
+}  // namespace
+
+QList<VersionConflict> versionConflicts(const Presets::ModInstallPlan &plan,
+                                       const QStringList &replaceRows, const QVariantMap &replacements) {
+    if (plan.ok) return {};
+    QHash<QString, QString> selected;
+    QSet<QString> ambiguous;
+    for (const auto &rowKey : replaceRows) {
+        const auto info = replacements.value(rowKey).toMap();
+        const auto key = info.value(QStringLiteral("projectKey")).toString();
+        const auto platform = info.value(QStringLiteral("platform")).toString();
+        const auto project = info.value(QStringLiteral("projectId")).toString();
+        if (rowKey.isEmpty() || selected.contains(key) || !validCatalogId(platform, project) ||
+            key != platform + QLatin1Char(':') + project) {
+            ambiguous.insert(key);
+            continue;
+        }
+        selected.insert(key, rowKey);
+    }
+
+    QSet<QString> seen;
+    QSet<QString> confirmed;
+    QHash<QString, QString> ownerByRelease;
+    const auto registerRelease = [&](const QString &platform, const QString &id, const QString &key) {
+        const QString release = platform + QLatin1Char(':') + id;
+        const auto owner = ownerByRelease.constFind(release);
+        if (owner == ownerByRelease.cend()) {
+            ownerByRelease.insert(release, key);
+        } else if (*owner != key) {
+            ambiguous.insert(*owner);
+            ambiguous.insert(key);
+        }
+    };
+    for (const auto &row : plan.rows) {
+        const auto &ref = row.reference;
+        if (seen.contains(row.key) || !validCatalogId(ref.platform, ref.projectId) ||
+            row.key != ref.key() || row.substituted || !validCatalogId(ref.platform, row.version.id) ||
+            (!row.version.projectId.isEmpty() && row.version.projectId != ref.projectId)) {
+            ambiguous.insert(row.key);
+        }
+        seen.insert(row.key);
+        if (!row.version.id.isEmpty()) registerRelease(ref.platform, row.version.id, row.key);
+        for (const auto &dep : row.version.dependencies) {
+            if (dep.required() && !dep.projectId.isEmpty() && !dep.versionId.isEmpty())
+                registerRelease(ref.platform, dep.versionId, ref.platform + QLatin1Char(':') + dep.projectId);
+        }
+        if (!selected.contains(row.key)) continue;
+        const auto info = replacements.value(selected.value(row.key)).toMap();
+        const auto version = info.value(QStringLiteral("versionId")).toString();
+        if (!row.fromDependency && row.required && row.status != Presets::ModInstallStatus::AlreadyInstalled &&
+            ref.versionId == version && row.version.id == version)
+            confirmed.insert(row.key);
+        else
+            ambiguous.insert(row.key);
+    }
+
+    // 冲突行虽然已标为 Incompatible，仍保留原发行版及按加载器筛选后的依赖。
+    // 版本反查已补齐的项目号也从这里读。没有项目号时不通过名字或错误文本推断。
+    QHash<QString, VersionConflict> wanted;
+    QSet<QString> conflictingRequirements;
+    for (const auto &parent : plan.rows) {
+        if (!parent.required) continue;
+        const auto &platform = parent.reference.platform;
+        for (const auto &dep : parent.version.dependencies) {
+            if (!dep.required() || dep.projectId.isEmpty() || dep.versionId.isEmpty()) continue;
+            const auto key = platform + QLatin1Char(':') + dep.projectId;
+            if (!confirmed.contains(key)) continue;
+            if (parent.key == key || ambiguous.contains(parent.key) ||
+                (!parent.fromDependency && !confirmed.contains(parent.key)) ||
+                !validCatalogId(platform, dep.versionId)) {
+                conflictingRequirements.insert(key);
+                continue;
+            }
+            auto &pin = wanted[key];
+            if (!pin.versionId.isEmpty() && pin.versionId != dep.versionId) conflictingRequirements.insert(key);
+            pin.rowKey = selected.value(key);
+            pin.projectKey = key;
+            pin.versionId = dep.versionId;
+            const auto title = parent.title.trimmed().isEmpty() ? parent.key : parent.title.trimmed();
+            if (!pin.requiredBy.contains(title)) pin.requiredBy.append(title);
+        }
+    }
+    QList<VersionConflict> suggestions;
+    for (const auto &row : plan.rows) {
+        const auto pin = wanted.constFind(row.key);
+        if (pin != wanted.cend() && !ambiguous.contains(row.key) && !conflictingRequirements.contains(row.key) &&
+            pin->versionId != row.version.id)
+            suggestions.append(*pin);
+    }
+    return suggestions;
+}
+
 QString nextStepText(const QList<BlockedMod> &blocked) {
     if (blocked.isEmpty()) return {};
     QStringList names;

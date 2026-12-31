@@ -3740,6 +3740,18 @@ Location: %4
             <source>加载器版本号 %1 不可用：%2</source>
             <translation>Loader version %1 cannot be used: %2</translation>
         </message>
+        <message>
+            <source>本地没有目标实例「%1」。请用升级报告中的 gameVersion、loader 和 loaderVersion 调用 upgrade.preflight，省略 targetId。</source>
+            <translation>Local instance “%1” was not found. Call upgrade.preflight with gameVersion, loader and loaderVersion from the upgrade report. Omit targetId.</translation>
+        </message>
+        <message>
+            <source>升级检查：列出 %1 个本地实例，共 %2 个</source>
+            <translation>Upgrade check: showing %1 of %2 local instances</translation>
+        </message>
+        <message>
+            <source>请提供本地实例的 targetId，或提供 gameVersion 和可选的 loader、loaderVersion。两种方式请分开使用。</source>
+            <translation>Provide either a local targetId or gameVersion with optional loader and loaderVersion. Use one method at a time.</translation>
+        </message>
     </context>
     <context>
         <name>AgentLoaderInstall</name>
@@ -20180,6 +20192,10 @@ Full snapshot: %1</translation>
         <message>
             <source>升级恢复需要处理：%1；%2</source>
             <translation>Upgrade recovery needs attention: %1; %2</translation>
+        </message>
+        <message>
+            <source>无法读取或更新副本的 options.txt，请检查资源包列表和文件权限。原实例未改变。</source>
+            <translation>Could not read or update options.txt in the copy. Check the resource pack lists and file permissions. The original instance is unchanged.</translation>
         </message>
     </context>
     <context>
@@ -38340,6 +38356,80 @@ Calculating disk space for the in-place upgrade…</translation>
             <source>核心已准备。请重新确认当前迁移方案。</source>
             <translation>The game files are ready. Confirm the current transfer plan again.</translation>
         </message>
+        <message>
+            <source>本地文件不支持目标版本时，可改用平台适配版。请确认待处理项，下一步将核对所选模组的必要前置。</source>
+            <translation>If a local file does not support the target, you can switch to a compatible release. Review pending items before checking required dependencies.</translation>
+        </message>
+        <message>
+            <source>采用建议版本</source>
+            <translation>Use suggested version</translation>
+        </message>
+        <message>
+            <source>重新检查</source>
+            <translation>Check again</translation>
+        </message>
+        <message>
+            <source>方案摘要</source>
+            <translation>Plan summary</translation>
+        </message>
+        <message>
+            <source>文件变更</source>
+            <translation>File changes</translation>
+        </message>
+        <message>
+            <source>前置检查已取消或超时。请重试。</source>
+            <translation>The dependency check was canceled or timed out. Try again.</translation>
+        </message>
+        <message>
+            <source>正在检查模组兼容性…</source>
+            <translation>Checking mod compatibility…</translation>
+        </message>
+        <message>
+            <source>正在核对所选模组及前置（%1/%2），完成后即可确认。</source>
+            <translation>Checking mods and dependencies (%1/%2). You can confirm when the check finishes.</translation>
+        </message>
+        <message>
+            <source>有 %1 个模组需要处理，请在下表改选或重新检查。</source>
+            <translation>Review %1 mods below or check again.</translation>
+        </message>
+        <message>
+            <source>前置检查未通过，请查看方案摘要。</source>
+            <translation>Dependency check failed. See the plan summary.</translation>
+        </message>
+        <message>
+            <source>前置版本冲突，正在查询可用版本…</source>
+            <translation>Dependency conflict. Looking for a compatible release…</translation>
+        </message>
+        <message>
+            <source>发现版本冲突。请核对下方建议，采用后会重新检查。</source>
+            <translation>Version conflict. Review the suggestion below. Applying it will run the check again.</translation>
+        </message>
+        <message>
+            <source>%1 需要更换 %2 的版本。
+原计划：%3
+建议改用：%4</source>
+            <translation>%1 requires a different version of %2.
+Planned version: %3
+Suggested version: %4</translation>
+        </message>
+        <message>
+            <source>无法确认所需版本，请重新检查或在下表改选。</source>
+            <translation>Could not verify the required release. Check again or change the selection below.</translation>
+        </message>
+        <message>
+            <source>平台：%1
+当前文件：%2</source>
+            <translation>Platform: %1
+Current file: %2</translation>
+        </message>
+        <message>
+            <source>与当前文件相同，无需重复下载</source>
+            <translation>The current file matches this release. No download needed.</translation>
+        </message>
+        <message>
+            <source>按前置要求选择 %1</source>
+            <translation>Selected %1 to meet dependency requirements</translation>
+        </message>
     </context>
     <context>
         <name>QtAgentWebTransport</name>
@@ -44359,6 +44449,46 @@ Back up the instance first. Continue anyway?</translation>
             <source>一致</source>
             <translation>Match</translation>
         </message>
+        <message>
+            <source>当前文件可直接使用</source>
+            <translation>Current file supported</translation>
+        </message>
+        <message>
+            <source>有适配版，建议替换</source>
+            <translation>Compatible release available</translation>
+        </message>
+        <message>
+            <source>未找到适配版</source>
+            <translation>No compatible release found</translation>
+        </message>
+        <message>
+            <source>建议替换为 %1</source>
+            <translation>Replace with %1</translation>
+        </message>
+        <message>
+            <source>可选安装 %1</source>
+            <translation>Optional install: %1</translation>
+        </message>
+        <message>
+            <source>建议保留当前文件</source>
+            <translation>Keep the current file</translation>
+        </message>
+        <message>
+            <source>建议禁用并保留文件</source>
+            <translation>Disable and keep the file</translation>
+        </message>
+        <message>
+            <source>请核对后选择处理方式</source>
+            <translation>Review and choose an action</translation>
+        </message>
+        <message>
+            <source>可跳过安装</source>
+            <translation>You can skip installation</translation>
+        </message>
+        <message>
+            <source>平台版本 %1</source>
+            <translation>Release %1</translation>
+        </message>
     </context>
     <context>
         <name>UpgradeReportDialog</name>
@@ -44397,6 +44527,26 @@ Back up the instance first. Continue anyway?</translation>
         <message>
             <source>必要内容均已明确处理。</source>
             <translation>All required items resolved.</translation>
+        </message>
+        <message>
+            <source>搜索模组、版本或依据</source>
+            <translation>Search mods, versions, or details</translation>
+        </message>
+        <message>
+            <source>显示可直接使用的项目</source>
+            <translation>Show supported files</translation>
+        </message>
+        <message>
+            <source>建议与依据</source>
+            <translation>Recommendations and details</translation>
+        </message>
+        <message>
+            <source>可直接使用 %1 项，建议替换 %2 项。</source>
+            <translation>%1 supported, %2 suggested replacements.</translation>
+        </message>
+        <message>
+            <source>没有符合筛选条件的项目。</source>
+            <translation>No items match the filter.</translation>
         </message>
     </context>
     <context>
