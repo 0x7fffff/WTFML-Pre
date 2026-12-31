@@ -937,6 +937,7 @@ ServerSettingsPage::ServerSettingsPage(QWidget *parent) : QDialog(parent) {
     refreshPlayerActions();
 
     connect(m_stack, &QStackedWidget::currentChanged, this, [this](int index) {
+        emit sectionOpened(index);
         if (index == int(Section::Upgrade)) emit upgradeSectionOpened();
     });
     connect(m_sectionList, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *item) {

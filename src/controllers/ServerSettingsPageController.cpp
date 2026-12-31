@@ -93,7 +93,12 @@ void ServerSettingsPageController::open(const QString &serverId) {
         connect(m_page, &ServerSettingsPage::sectionChanged, this,
                 [this](int section) {
                     mergeEdits(static_cast<int>(m_page->section()), section);
+                });
+        connect(m_page, &ServerSettingsPage::sectionOpened, this,
+                [this](int section) {
+                    if (m_serverId.isEmpty()) return;
                     using Section = ServerSettingsPage::Section;
+                    if (section == static_cast<int>(Section::Check)) runCheck();
                     if (section == static_cast<int>(Section::Launch)) {
                         const QString root = AppPaths::javaDir();
                         using Scan = QFutureWatcher<QMap<int, QStringList>>;
@@ -306,6 +311,7 @@ void ServerSettingsPageController::open(const QString &serverId) {
         // （同控制台那一页）；以前靠 `execPage()` 返回之后那一句清，现在开页不等它了。
         connect(overlay, &OverlayHost::pageClosed, this, [this](QWidget *page) {
             if (page == m_page) {
+                ++m_checkGeneration;
                 m_serverId.clear();
                 if (m_upgradePicker) m_upgradePicker->resetUpgrade({}, {});
             }
@@ -316,6 +322,9 @@ void ServerSettingsPageController::open(const QString &serverId) {
     m_worldSourceHash.clear();
     m_page->worldEditor()->setUnreadable({}, {});
     m_page->setSection(ServerSettingsPage::Section::Overview);
+    m_page->setWorlds({}, {}, {});
+    m_page->setCheckRows({});
+    m_page->setCheckSummary({});
     refresh();
     const auto info = ServerRegistry::readMeta(serverId);
     // 头部和体检用的是 `ServerRegistry::describe()` 扫出来的事实（目录里能认出来的类型 /
@@ -330,11 +339,7 @@ void ServerSettingsPageController::open(const QString &serverId) {
     m_page->setLaunchDefaultMemoryMb(int(plan.maximumHeapBytes >> 20));
     m_page->setGlobalJava(m_owner.m_javaSettings->javaPath(), m_owner.m_javaSettings->autoSelectJava());
     m_page->setLaunchSettings({info.javaPath, info.memoryMb, info.jvmArguments, info.nativeConsole, info.autoJava});
-    m_page->setWorlds({}, {}, {});
-    refreshWorlds();
     m_page->setPlayerList(0);
-    m_owner.refreshServerPlayers();
-    m_owner.refreshServerContent();
     if (!m_upgradePicker) m_upgradePicker = new ServerVersionPicker(m_page, m_owner.m_versionManager);
     const auto defaultTargets = m_owner.m_versionManager->upgradeGameVersions({upgradeGame}, false);
     const QString defaultTarget = defaultTargets.value(0);
@@ -377,9 +382,10 @@ void ServerSettingsPageController::refreshRunStateIfShowing(const QString &serve
     applyRunState(m_page, serverId);
     if (!wasEditable && m_editable && m_page->section() == ServerSettingsPage::Section::Backups &&
         !m_page->worldEditor()->isDirty()) refreshWorldEditor(true);
-    // 体检单里"能不能启动 / 端口通不通"这两条随在跑变（`checkFacts()` 会看进程）；
-    // 保存带那句话也得在 `setEditable()` 之后重算（在跑时它归只读那句管）。
-    runCheck();
+    using Section = ServerSettingsPage::Section;
+    if (m_page->section() == Section::Check) runCheck();
+    if (m_page->section() == Section::Players) m_owner.refreshServerPlayers();
+    if (m_page->section() == Section::Content) m_owner.refreshServerContent();
     updateSaveState();
 }
 
@@ -444,9 +450,10 @@ void ServerSettingsPageController::refresh() {
         const auto *field = ServerPropertiesForm::fieldFor(key);
         return field ? ServerPropertiesForm::valueOf(properties, *field) : properties.value(key);
     };
+    const QString startup = m_owner.serverWorldName(serverId);
     QList<QPair<QString, QString>> facts{
         {MainWindow::tr("服务端类型"), ServerInstall::flavorName(entry.flavor)},
-        {MainWindow::tr("启动世界"), m_owner.serverWorldName(serverId)},
+        {MainWindow::tr("启动世界"), startup},
         {MainWindow::tr("最大玩家数"), property(QStringLiteral("max-players"))},
         {MainWindow::tr("服务端目录"), QDir::toNativeSeparators(entry.dirPath)}
     };
@@ -463,8 +470,12 @@ void ServerSettingsPageController::refresh() {
     page->setOverview(facts);
     refreshForm(properties);
     page->setRawText(raw);
-    refreshWorlds();
-    runCheck();
+    // 尚未浏览世界时，数据包页仍需知道默认目标。进入世界页才列目录、查备份和读 level.dat。
+    if (page->section() == ServerSettingsPage::Section::Backups || !m_worldEditorDir.isEmpty())
+        refreshWorlds();
+    else
+        page->setWorlds(startup.isEmpty() ? QStringList{} : QStringList{startup}, startup, startup);
+    if (page->section() == ServerSettingsPage::Section::Check) runCheck();
     updateSaveState();
 }
 
@@ -1200,23 +1211,44 @@ void ServerSettingsPageController::createUpgradeCopy() {
     }));
 }
 
-ServerCheck::Facts ServerSettingsPageController::checkFacts() const {
-    return m_owner.m_serverSettingsController->checkFacts(m_serverId, m_portState);
-}
-
 void ServerSettingsPageController::runCheck() {
     ServerSettingsPage *page = m_page;
     if (page == nullptr || m_serverId.isEmpty()) {
         return;
     }
-    // 端口那一次真监听**先做**（它是个同步的、几十微秒的动作）——体检单里那一条要的正是
-    // 它的结论。
+    const auto generation = ++m_checkGeneration;
+    page->setCheckRows({});
+    page->setCheckSummary(MainWindow::tr("正在检查服务端…"));
+    // 连续刷新时只在当前扫描结束后重查一次，后台线程只接触路径。
+    if (m_checkRunning) return;
     const ServerModel::Properties properties = ServerRegistry::readProperties(m_serverId);
     const int port = ServerModel::serverPortOf(properties);
-    m_portState = port > 0 ? ServerPortCheck::stateOf(port, nullptr)
-                           : ServerPortCheck::State::Unknown;
+    const auto portState = port > 0 ? ServerPortCheck::stateOf(port, nullptr) : ServerPortCheck::State::Unknown;
+    QString worldDir;
+    const auto facts = m_owner.m_serverSettingsController->checkFacts(m_serverId, portState, &worldDir);
+    if (worldDir.isEmpty()) {
+        showCheck(facts);
+        return;
+    }
+    m_checkRunning = true;
+    auto *watcher = new QFutureWatcher<qint64>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, generation, facts, id = m_serverId] {
+        watcher->deleteLater();
+        m_checkRunning = false;
+        if (m_serverId.isEmpty() || m_page->section() != ServerSettingsPage::Section::Check) return;
+        if (generation != m_checkGeneration || id != m_serverId) {
+            runCheck();
+            return;
+        }
+        auto measured = facts;
+        measured.worldBytes = watcher->result();
+        showCheck(measured);
+    });
+    watcher->setFuture(QtConcurrent::run([worldDir] { return ServerSettingsController::directoryBytes(worldDir); }));
+}
 
-    const ServerCheck::Facts facts = checkFacts();
+void ServerSettingsPageController::showCheck(const ServerCheck::Facts &facts) {
+    auto *page = m_page;
     const QList<ServerCheck::Finding> findings = ServerCheck::inspect(facts);
     QList<ServerSettingsPage::CheckRow> rows;
     rows.reserve(findings.size());
@@ -1231,11 +1263,4 @@ void ServerSettingsPageController::runCheck() {
     }
     page->setCheckRows(rows);
     page->setCheckSummary(ServerCheck::summaryText(findings));
-
-    // ---------- ④ 玩家名单 ----------
-    // **摆在最后**：它要读"这一页现在能不能改"（上面 `setEditable()` 那一发算出来的），
-    // 而那一句又回头会重摆那两颗按钮的灰亮。
-    m_owner.refreshServerPlayers();
-    // ---------- ⑤ 内容 ----------
-    m_owner.refreshServerContent();
 }

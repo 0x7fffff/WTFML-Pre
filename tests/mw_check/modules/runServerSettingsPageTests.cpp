@@ -482,7 +482,10 @@ void runServerSettingsPageTests() {
         }
 
         // ---------- ⑦ 体检单是 `ServerCheck` 现算的 ----------
-        check(!checkSummary->text().isEmpty() && checkList->topLevelItemCount() >= 1,
+        check(checkList->topLevelItemCount() == 0, "T42 未进诊断页时不触发体检");
+        selectSection(Section::Check);
+        check(pumpUntil([checkList] { return checkList->topLevelItemCount() >= 1; }, 5000) &&
+                  !checkSummary->text().isEmpty(),
               "★★ T42.7 体检那一页有总括那句话、单子上也有条目（台词和条目都是 `ServerCheck` "
               "按盘上那些事实现算的）",
               QStringLiteral("总括「%1」/ %2 条")
