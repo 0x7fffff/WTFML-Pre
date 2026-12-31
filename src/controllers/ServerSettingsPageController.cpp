@@ -21,6 +21,7 @@
 #include "MainWindowUI.hpp"
 #include "OverlayHost.hpp"
 #include "ServerSettingsPage.hpp"
+#include "InstanceFilesPage.hpp"
 #include "controllers/InstanceEditorController.hpp"
 #include "controllers/ServerSettingsController.hpp"
 #include "controllers/ServerVersionPicker.hpp"
@@ -308,6 +309,19 @@ void ServerSettingsPageController::open(const QString &serverId) {
                 [this](const QString &path) { m_owner.toggleServerContentFile(path); });
         connect(m_page, &ServerSettingsPage::contentFileDeleteRequested, this,
                 [this](const QString &path) { m_owner.deleteServerContentFile(path); });
+        if (auto *files = m_page->contentFilesPage()) {
+            connect(files, &InstanceFilesPage::batchToggleRequested, this,
+                    [this](const QStringList &paths, bool disable) {
+                        m_owner.changeServerContentFiles(paths, disable
+                            ? MainWindow::ServerFileAction::Disable : MainWindow::ServerFileAction::Enable);
+                    });
+            connect(files, &InstanceFilesPage::batchDeleteRequested, this, [this](const QStringList &paths) {
+                m_owner.changeServerContentFiles(paths, MainWindow::ServerFileAction::Trash);
+            });
+            connect(files, &InstanceFilesPage::batchUpdateRequested, this, [this](const QStringList &) {
+                m_owner.checkServerModUpdates(m_serverId);
+            });
+        }
         connect(m_page, &ServerSettingsPage::contentFileActivateRequested, this,
                 [this](const QString &path) { m_owner.showServerContentFileInfo(path); });
         // 「踢出…」：送一条 kick 命令进正在跑的服务端（必须走控制台、回显结果）。

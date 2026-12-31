@@ -2578,6 +2578,8 @@ private:
     /// 服务端模组文件页发来的两条：按**绝对路径**改名（启用/禁用）或删除。
     void toggleServerContentFile(const QString &path);
     void deleteServerContentFile(const QString &path);
+    enum class ServerFileAction { Enable, Disable, Trash };
+    void changeServerContentFiles(const QStringList &paths, ServerFileAction action);
     /// 服务端模组的一条只读信息（大小 / 修改时间 / 启用状态 / 完整路径）。
     void showServerContentFileInfo(const QString &path);
     void openServerContentFolder();

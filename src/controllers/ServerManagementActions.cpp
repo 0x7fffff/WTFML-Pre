@@ -462,55 +462,10 @@ void ServerManagementActions::addServerContent(MainWindow *owner) {
 }
 
 void ServerManagementActions::toggleServerContent(MainWindow *owner, const QString &name, bool enable) {
-    ServerSettingsPage *page = owner->m_serverSettings->settingsPage();
-    const QString serverId = owner->m_serverSettings->serverId();
-    if (page == nullptr || serverId.isEmpty() || name.isEmpty()) {
-        return;
-    }
-    if (!owner->m_serverSettings->editable()) {
-        InlineMessage::warning(owner->m_ui->overlay(), MainWindow::tr("当前无法修改"),
-                               MainWindowUI::serverSettingsRunningNote());
-        return;
-    }
-    const int kindIndex = qBound(0, page->contentKind(), ServerContent::kindCount() - 1);
-    const auto kind = static_cast<ServerContent::Kind>(kindIndex);
-    const QString folder = owner->serverContentFolder();
-    const QString target = ServerContent::toggledName(kind, name, enable);
-    if (folder.isEmpty() || target.isEmpty() || target == name) {
-        // 认不出来的名字（不是这一类的文件）—— 不猜，重摆一遍让用户看到现在是什么。
-        owner->refreshServerContent();
-        return;
-    }
-    const QString sourcePath = QDir(folder).filePath(name);
-    const QString targetPath = QDir(folder).filePath(target);
-    if (!QFileInfo(sourcePath).isFile()) {
-        // 页面停着的时候文件夹被别处动了：重摆一遍，别对着空气改名。
-        owner->refreshServerContent();
-        return;
-    }
-    if (QFileInfo::exists(targetPath)) {
-        InlineMessage::warning(
-            owner->m_ui->overlay(), MainWindow::tr("无法修改"),
-            MainWindow::tr("目标名称「%1」已存在，请选择其他名称。").arg(target));
-        return;
-    }
-    QString lockProblem;
-    if (!ServerWriteGuard::acquire(serverId, &lockProblem)) {
-        InlineMessage::warning(owner->m_ui->overlay(), MainWindow::tr("无法修改"), lockProblem);
-        return;
-    }
-    QFile file(sourcePath);
-    // ★ 改名而不是删除 / 移动：文件内容一个字节都不动，用户想恢复就再点一次。
-    if (!file.rename(targetPath)) {
-        InlineMessage::critical(owner->m_ui->overlay(), MainWindow::tr("无法修改"),
-                                MainWindow::tr("无法将「%1」改为「%2」：%3")
-                                    .arg(name, target, file.errorString()));
-        return;
-    }
-    owner->appendLog(enable
-        ? MainWindow::tr("服务端 %1 的「%2」已启用（当前为「%3」）。").arg(serverId, name, target)
-        : MainWindow::tr("服务端 %1 的「%2」已禁用（当前为「%3」）。").arg(serverId, name, target));
-    owner->refreshServerContent();
+    const auto folder = owner->serverContentFolder();
+    if (folder.isEmpty() || name.isEmpty() || QFileInfo(name).fileName() != name) return;
+    owner->changeServerContentFiles({QDir(folder).filePath(name)}, enable
+        ? MainWindow::ServerFileAction::Enable : MainWindow::ServerFileAction::Disable);
 }
 
 void ServerManagementActions::openServerContentFolder(MainWindow *owner) {

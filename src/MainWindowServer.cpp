@@ -26,6 +26,9 @@
  */
 
 #include "server/ServerContent.hpp"
+#include "server/ServerWriteGuard.hpp"
+#include "manage/FolderManager.hpp"
+#include "ServerSettingsPage.hpp"
 #include "manage/BackupFiles.hpp"
 #include "MainWindow.hpp"
 #include "InstanceFilesPage.hpp"
@@ -1041,38 +1044,98 @@ void MainWindow::toggleServerContent(const QString &name, bool enable) {
 }
 
 void MainWindow::toggleServerContentFile(const QString &path) {
-    const QString name = QFileInfo(path).fileName();
-    if (name.isEmpty()) return;
-    // 现在是禁用着 ⇒ 这次是启用；否则是禁用（和那一页开关的方向一致）。
-    const bool enable = ServerContent::isDisabledName(name);
-    toggleServerContent(name, enable);
+    changeServerContentFiles({path}, ServerContent::isDisabledName(path)
+                                      ? ServerFileAction::Enable : ServerFileAction::Disable);
 }
 
 void MainWindow::deleteServerContentFile(const QString &path) {
-    const QString name = QFileInfo(path).fileName();
+    changeServerContentFiles({path}, ServerFileAction::Trash);
+}
+
+void MainWindow::changeServerContentFiles(const QStringList &paths, ServerFileAction action) {
+    const QString id = m_serverSettings->serverId();
     const QString folder = serverContentFolder();
-    if (name.isEmpty() || folder.isEmpty()) return;
-    if (!m_serverSettings->editable()) {
-        InlineMessage::warning(m_ui->overlay(), tr("当前无法修改"),
-                               MainWindowUI::serverSettingsRunningNote());
-        return;
-    }
-    if (!QFileInfo(QDir(folder).filePath(name)).isFile()) {
+    auto *page = m_serverSettings->settingsPage();
+    if (!page || id.isEmpty() || paths.isEmpty() || folder.isEmpty()) return;
+    const auto kind = static_cast<ServerContent::Kind>(page->contentKind());
+    const bool trash = action == ServerFileAction::Trash;
+    const auto editable = [&] {
+        const auto *process = m_serverWorkspace->process(id);
+        return m_serverSettings->isShowing(id) && m_serverSettings->editable()
+            && m_serverSettings->settingsPage() == page && int(kind) == page->contentKind()
+            && folder == serverContentFolder() && !m_serverRun->fileBusy(id)
+            && !m_serverRun->isStarting(id) && !(process && process->isRunning());
+    };
+    const auto blocked = [this](const QString &why) {
+        InlineMessage::warning(m_ui->overlay(), tr("当前无法修改"), why);
         refreshServerContent();
-        return;
+    };
+    if (!editable()) return blocked(MainWindowUI::serverSettingsRunningNote());
+
+    // 批量操作先检查全部目标，避免同名冲突导致只处理了一半。
+    struct Change {
+        QFileInfo file;
+        QString destination;
+        qint64 size;
+        QDateTime modified;
+    };
+    QList<Change> changes;
+    QStringList names;
+    QString problem;
+    for (const auto &path : paths) {
+        const QFileInfo file(path);
+        const auto name = file.fileName();
+        if (!file.isAbsolute() || file.absolutePath() != QDir(folder).absolutePath()
+            || !file.isFile() || !ServerContent::isContentFileName(kind, name)
+            || !ServerWriteGuard::acquireFileInDirectory(id, folder, name, &problem)) {
+            return blocked(problem.isEmpty() ? tr("文件位置已变化，请刷新后重试。") : problem);
+        }
+        if (names.contains(name)) continue;
+        QString target;
+        if (!trash) {
+            target = ServerContent::toggledName(kind, name, action == ServerFileAction::Enable);
+            if (target == name) continue;
+            if (target.isEmpty() || !ServerWriteGuard::acquireFileInDirectory(id, folder, target, &problem))
+                return blocked(problem.isEmpty() ? tr("文件位置已变化，请刷新后重试。") : problem);
+            if (QFileInfo::exists(QDir(folder).filePath(target)))
+                return blocked(tr("目标名称「%1」已存在，请选择其他名称。").arg(target));
+        }
+        names.append(name);
+        changes.append({file, target, file.size(), file.lastModified()});
     }
-    if (!InlineMessage::question(m_ui->overlay(), tr("删除文件"),
-                                 tr("要从服务端「%1」里删除这个文件吗？\n\n%2").arg(
-                                     m_serverSettings->serverId(), name),
-                                 tr("删除"), tr("取消"), false)) {
-        return;
+    if (changes.isEmpty()) return;
+    if (trash && !InlineMessage::question(m_ui->overlay(), tr("移入回收站"),
+            tr("将服务端「%1」中的 %2 个文件移入回收站？\n\n%3")
+                .arg(id).arg(changes.size()).arg(names.mid(0, 8).join(QLatin1Char('\n'))
+                    + (names.size() > 8 ? QStringLiteral("\n…") : QString())),
+            tr("移入回收站"), tr("取消"), false)) return;
+    if (!editable()) return blocked(MainWindowUI::serverSettingsRunningNote());
+
+    int done = 0;
+    for (const auto &change : changes) {
+        const QString name = change.file.fileName();
+        const QFileInfo current(QDir(folder).filePath(name));
+        if (!ServerWriteGuard::acquireFileInDirectory(id, folder, name, &problem)
+            || !current.isFile() || current.size() != change.size || current.lastModified() != change.modified) {
+            if (problem.isEmpty()) problem = tr("文件「%1」已变化，请刷新后重试。").arg(name);
+            break;
+        }
+        if (trash) {
+            if (!moveToRecycleBin(current.absoluteFilePath(), &problem)) break;
+        } else {
+            if (!ServerWriteGuard::acquireFileInDirectory(id, folder, change.destination, &problem)) break;
+            QFile file(current.absoluteFilePath());
+            if (!file.rename(QDir(folder).filePath(change.destination))) {
+                problem = tr("无法将「%1」改为「%2」：%3").arg(name, change.destination, file.errorString());
+                break;
+            }
+        }
+        ++done;
     }
-    if (!QFile::remove(QDir(folder).filePath(name))) {
-        InlineMessage::warning(m_ui->overlay(), tr("删除失败"),
-                               tr("无法删除「%1」。请检查文件是否被占用。").arg(name));
-        return;
-    }
-    appendLog(tr("已从服务端内容里删除「%1」。").arg(name));
+    const auto verb = trash ? tr("移入回收站") : action == ServerFileAction::Enable ? tr("启用") : tr("禁用");
+    const auto result = tr("服务端「%1」%2了 %3 / %4 个文件。").arg(id, verb).arg(done).arg(changes.size());
+    appendLog(result);
+    if (done != changes.size()) InlineMessage::warning(m_ui->overlay(), result, problem);
     refreshServerContent();
 }
 
