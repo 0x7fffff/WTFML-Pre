@@ -11,6 +11,9 @@
 #include "WorldSettingsPage.hpp"
 #include "manage/WorldFiles.hpp"
 #include "manage/VersionManager.hpp"
+#include <QCryptographicHash>
+#include <QTcpServer>
+#include <QTcpSocket>
 void runServerSettingsPageTests() {
     const QString originalDir = AppPaths::minecraftDir();
     QTemporaryDir root;
@@ -1000,6 +1003,12 @@ void runServerSettingsPageTests() {
                 check(embedded() && modApi.count("modrinth-version-files") == 1 &&
                     modApi.count("modrinth-version-files-update") == 0 && modApi.count("modrinth-project-version") == 0,
                     "T42 相同清单刷新不重复反查，也不为禁用文件请求更新", details());
+                const auto readBytes = [](const QString &path) {
+                    QFile file(path);
+                    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+                };
+                const auto originalBytes = readBytes(jar);
+                const auto originalLookup = modApi.modrinthReply;
                 modApi.modrinthReply = "{}";
                 writeFileAt(jar, "replacement");
                 files->refresh();
@@ -1008,6 +1017,119 @@ void runServerSettingsPageTests() {
                       && row() && !embedded() &&
                       !row()->data(Qt::AccessibleDescriptionRole).toString().contains(QStringLiteral("Modrinth")),
                       "T42 同路径更换文件后重新识别，旧图标和旧来源清除", details());
+
+                // 对同一份 JAR 走真实的列表选择、批量开关、更新确认和本地下载。
+                const QString enabled = expected + QStringLiteral("/renamed.jar");
+                const QString upstream = expected + QStringLiteral("/upstream-2.jar");
+                const auto nextJar = root.filePath(QStringLiteral("t42-upstream-2.jar"));
+                writeFileAt(manifest, R"({"id":"t42","version":"2.0","icon":"assets/logo.png"})");
+                check(ZipUtil::createZip(nextJar, {{QStringLiteral("fabric.mod.json"), manifest},
+                                                   {QStringLiteral("assets/logo.png"), png}}),
+                      "T42 生成新版模组下载夹具");
+                const auto nextBytes = readBytes(nextJar);
+                const auto digest = QString::fromLatin1(QCryptographicHash::hash(nextBytes, QCryptographicHash::Sha1).toHex());
+                QByteArray served(nextBytes.size(), '!');
+                int downloads = 0;
+                QTcpServer cdn;
+                check(cdn.listen(QHostAddress::LocalHost, 0), "T42 服务端模组下载使用本地接口");
+                QObject::connect(&cdn, &QTcpServer::newConnection, &cdn, [&] {
+                    while (auto *socket = cdn.nextPendingConnection()) {
+                        QObject::connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+                            socket->readAll();
+                            ++downloads;
+                            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " +
+                                          QByteArray::number(served.size()) + "\r\n\r\n" + served);
+                            socket->disconnectFromHost();
+                        });
+                    }
+                });
+                const QJsonObject release{
+                    {"id", "v43"}, {"project_id", "T42Mod"}, {"version_number", "2.0"},
+                    {"date_published", "2026-11-01T00:00:00Z"}, {"version_type", "release"},
+                    {"game_versions", QJsonArray{"1.20.1"}}, {"loaders", QJsonArray{"fabric"}},
+                    {"files", QJsonArray{QJsonObject{
+                        {"hashes", QJsonObject{{"sha1", digest}}}, {"filename", "upstream-2.jar"},
+                        {"primary", true}, {"size", nextBytes.size()},
+                        {"url", QStringLiteral("http://127.0.0.1:%1/upstream-2.jar").arg(cdn.serverPort())}}}}};
+                modApi.modrinthReply = originalLookup;
+                modApi.modrinthVersionFilesUpdateReply =
+                    QJsonDocument(QJsonObject{{hashes.sha1, release}}).toJson(QJsonDocument::Compact);
+                writeFileAt(jar, originalBytes);
+                files->refresh();
+                using Action = InstanceFilesPage::SelectionAction;
+                const auto action = [files](Action which) { return files->selectionButtonAt(int(which)); };
+                const auto click = [&](Action which) {
+                    if (row()) row()->setSelected(true);
+                    if (auto *button = action(which); button && button->isEnabled()) button->click();
+                };
+                click(Action::Enable);
+                check(!QFileInfo::exists(jar) && readBytes(enabled) == originalBytes,
+                      "T42 批量启用移除禁用后缀，保留原文件内容");
+                click(Action::Disable);
+                check(!QFileInfo::exists(enabled) && readBytes(jar) == originalBytes,
+                      "T42 批量禁用只给选中的模组加后缀");
+                click(Action::Enable);
+                const auto readyToUpdate = [&] {
+                    return pumpUntil([&] {
+                        if (!row()) return false;
+                        row()->setSelected(true);
+                        return action(Action::Update) && action(Action::Update)->isEnabled();
+                    }, 10000);
+                };
+                const bool available = readyToUpdate();
+                check(available, "T42 启用后自动查询新版本并激活批量更新", details());
+                if (available) {
+                    PromptAnswerer cancel({1});
+                    cancel.start();
+                    click(Action::Update);
+                    cancel.stop();
+                    check(cancel.answered.size() == 1 && cancel.answered.first().text.contains(id)
+                              && cancel.answered.first().text.contains(QStringLiteral("renamed.jar"))
+                              && cancel.answered.first().text.contains(QStringLiteral("2.0"))
+                              && downloads == 0 && readBytes(enabled) == originalBytes,
+                          "T42 更新预览列出所选服务端、模组和目标版本，取消不下载");
+
+                    // 确认框保持打开时外部更换文件。旧计划必须在请求下载前作废。
+                    const QByteArray external = QByteArrayLiteral("T42-external-change");
+                    QTimer mutate;
+                    mutate.setSingleShot(true);
+                    QObject::connect(&mutate, &QTimer::timeout, &mutate, [&] {
+                        writeFileAt(enabled, external);
+                    });
+                    PromptAnswerer stale({0, 0});
+                    mutate.start(0);
+                    stale.start();
+                    click(Action::Update);
+                    stale.stop();
+                    mutate.stop();
+                    check(stale.answered.size() == 2 && downloads == 0 && readBytes(enabled) == external,
+                          "T42 确认期间文件已更换时拒绝旧更新方案，外部修改保留");
+                    writeFileAt(enabled, originalBytes);
+                    files->refresh();
+                    check(readyToUpdate(), "T42 恢复原模组后可重新检测可用版本", details());
+
+                    PromptAnswerer rejectBroken({0, 0});
+                    rejectBroken.start();
+                    click(Action::Update);
+                    const bool failed = pumpUntil([&] { return rejectBroken.answered.size() >= 2; }, 20000);
+                    rejectBroken.stop();
+                    check(failed && downloads > 0 && readBytes(enabled) == originalBytes && !QFileInfo::exists(upstream),
+                          "T42 新版大小正确但哈希不符时，服务端原模组保留且没有额外副本");
+                    if (failed) {
+                        served = nextBytes;
+                        const bool retriable = readyToUpdate();
+                        check(retriable, "T42 校验失败后允许重新选择更新", details());
+                        if (retriable) {
+                            PromptAnswerer accept({0});
+                            accept.start();
+                            click(Action::Update);
+                            const bool installed = pumpUntil([&] { return readBytes(enabled) == nextBytes; }, 20000);
+                            accept.stop();
+                            check(installed && !QFileInfo::exists(upstream) && !QFileInfo::exists(jar),
+                                  "T42 校验通过后以本地原名更新，服务端不会同时加载新旧两份模组");
+                        }
+                    }
+                }
             }
             w.ui()->overlay()->dismiss();
         }
