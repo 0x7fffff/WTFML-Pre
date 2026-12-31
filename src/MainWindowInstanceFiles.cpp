@@ -49,7 +49,11 @@
 #include <QCryptographicHash>
 #include <QFile>
 #include <QRegularExpression>
-#include <QScopeGuard>
+#include <QThread>
+#include <QElapsedTimer>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 #include "../ui/MainWindowUI.hpp"
 #include <QTemporaryDir>
 #include <QUrl>
@@ -93,6 +97,26 @@ struct MainWindow::QueuedInstanceUpdate {
 };
 
 namespace {
+// Windows 上读取图标的进程可能还持有 JAR。仅重试短暂的共享冲突，不覆盖后来出现的文件。
+bool moveModFile(const QString &from, const QString &to) {
+#ifdef Q_OS_WIN
+    const auto source = QDir::toNativeSeparators(from).toStdWString();
+    const auto target = QDir::toNativeSeparators(to).toStdWString();
+    QElapsedTimer timer;
+    timer.start();
+    do {
+        if (MoveFileExW(source.c_str(), target.c_str(), 0)) return true;
+        const auto error = GetLastError();
+        if (error != ERROR_ACCESS_DENIED && error != ERROR_SHARING_VIOLATION
+            && error != ERROR_LOCK_VIOLATION) return false;
+        QThread::msleep(50);
+    } while (timer.elapsed() < 4000);
+    return false;
+#else
+    return QFile::rename(from, to);
+#endif
+}
+
 bool matchesModFile(const QString &path, qint64 size, const QString &sha1) {
     const QFileInfo info(path);
     if (size <= 0 || info.size() != size || !info.isFile() || info.isSymLink() || info.isJunction()) return false;
@@ -279,10 +303,10 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
     // 开始时只静默复核（#160）：实例被移除、游戏目录被换了就记失败，不弹框。
     QString problem;
     const auto server = request.server;
-    const auto verify = [this, request](bool locked) -> QString {
+    const auto verifyServer = [this, &request]() -> QString {
         const QString id = request.server;
         const auto *process = m_serverWorkspace->process(id);
-        if (m_serverRun->fileBusy(id) != locked || m_serverRun->isStarting(id) ||
+        if (m_serverRun->fileBusy(id) || m_serverRun->isStarting(id) ||
             (process && process->isRunning()) || (m_serverInstall && m_serverInstall->isRunning()))
             return MainWindowUI::serverSettingsRunningNote();
         QString why;
@@ -296,13 +320,13 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
             if (info.absolutePath() != mods.absolutePath() ||
                 !ServerWriteGuard::acquireFileInDirectory(id, mods.absolutePath(), info.fileName(), &why) ||
                 info.lastModified().toMSecsSinceEpoch() != stamp.second ||
-                !matchesModFile(path, stamp.first, request.originalHashes.value(path)))
+                info.size() != stamp.first)
                 return tr("文件「%1」已变化，请刷新后重试。").arg(info.fileName());
         }
         return {};
     };
     if (!server.isEmpty()) {
-        problem = verify(false);
+        problem = verifyServer();
     } else if (QDir(AppPaths::minecraftDir()) != QDir(gameRoot)) {
         problem = tr("游戏目录已切换，未开始更新。");
     } else if (QDir(AppPaths::versionDir(instanceId)) != QDir(instanceDir) || !QDir(instanceDir).exists()) {
@@ -330,36 +354,44 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
         }
         for (auto &file : files) file.dir = stage->path();
         m_serverRun->setFileBusy(server, true);
-        finishServer = [this, verify, request, stage, server](bool downloaded) -> QString {
-            const auto release = qScopeGuard([this, server] { m_serverRun->setFileBusy(server, false); });
-            QString issue;
-            if (QDir(AppPaths::minecraftDir()) != QDir(request.gameRoot) ||
-                !ServerWriteGuard::acquireFileInDirectory(server, request.instanceDir,
-                    QFileInfo(stage->path()).fileName(), &issue)) {
+        // 工作线程只持有本次请求与绝对路径。目录会话锁和服务端占用标记持续到收尾。
+        const QString root = AppPaths::serverDir(server);
+        finishServer = [request, stage, root](bool downloaded) -> QString {
+            const auto safe = [&](const QString &path) { return RestoreJournal::ordinaryPath(root, path); };
+            if (!safe(stage->path())) {
                 stage->setAutoRemove(false);
                 return tr("文件位置已变化，请刷新后重试。");
             }
             if (!downloaded) return tr("更新失败");
-            issue = verify(true);
-            if (!issue.isEmpty()) return issue;
-            for (const auto &file : request.files) {
-                if (!ServerWriteGuard::acquireFileInDirectory(server, stage->path(), file.filename, &issue) ||
-                    !matchesModFile(stage->filePath(file.filename), file.size, file.sha1))
+            for (int i = 0; i < request.files.size(); ++i) {
+                const auto &file = request.files.at(i);
+                const QString live = request.updatedPaths.at(i);
+                const QString update = stage->filePath(file.filename);
+                if (!safe(live) || !matchesModFile(live, request.stamps.value(live).first,
+                                                   request.originalHashes.value(live)))
                     return tr("文件「%1」已变化，请刷新后重试。").arg(file.filename);
+                if (!safe(update) || !matchesModFile(update, file.size, file.sha1))
+                    return tr("下载的「%1」未通过完整性校验，原文件未改变。").arg(file.filename);
             }
             int saved = 0;
+            QString issue;
             const auto original = [stage](int i) { return stage->filePath(QStringLiteral("%1.original").arg(i)); };
             for (int i = 0; i < request.files.size(); ++i) {
                 const auto &file = request.files.at(i);
                 const QString live = request.updatedPaths.at(i);
-                if (!ServerWriteGuard::acquireFileInDirectory(server, file.dir, file.filename, &issue) ||
-                    !QFile::rename(live, original(i))) {
-                    if (issue.isEmpty()) issue = tr("文件「%1」已变化，请刷新后重试。").arg(file.filename);
+                if (!safe(live) || !safe(original(i)) || !moveModFile(live, original(i))) {
+                    issue = tr("无法暂存「%1」，请检查文件是否被占用。").arg(file.filename);
                     break;
                 }
                 ++saved;
-                if (!QFile::rename(stage->filePath(file.filename), live)) {
+                // 等待读取句柄释放期间，外部工具也可能写入。先核对刚移出的原件再发布。
+                if (!matchesModFile(original(i), request.stamps.value(live).first, request.originalHashes.value(live))) {
                     issue = tr("文件「%1」已变化，请刷新后重试。").arg(file.filename);
+                    break;
+                }
+                const auto update = stage->filePath(file.filename);
+                if (!safe(update) || !safe(live) || !moveModFile(update, live)) {
+                    issue = tr("无法替换「%1」，请检查文件是否被占用。").arg(file.filename);
                     break;
                 }
             }
@@ -369,11 +401,10 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
                 const int i = --saved;
                 const auto &file = request.files.at(i);
                 const auto live = request.updatedPaths.at(i);
-                QString why;
-                if (!ServerWriteGuard::acquireFileInDirectory(server, file.dir, file.filename, &why) ||
+                if (!safe(live) || !safe(original(i)) ||
                     (QFileInfo::exists(live) && (!matchesModFile(live, file.size, file.sha1) ||
-                     !QFile::rename(live, stage->filePath(file.filename)))) ||
-                    !QFile::rename(original(i), live)) restored = false;
+                     !moveModFile(live, stage->filePath(file.filename)))) ||
+                    !moveModFile(original(i), live)) restored = false;
             }
             if (!restored) {
                 stage->setAutoRemove(false);
@@ -382,19 +413,19 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
             return issue;
         };
     } else {
-    QString rollbackProblem;
-    const UpdateRollback::Snapshot snapshot =
-        UpdateRollback::create(instanceDir, instanceId, relativePaths, &rollbackProblem,
-                               /*keepPrevious=*/true);
-    if (!snapshot.isValid()) {
-        appendLog(tr("「%1」未更新，创建回滚点失败（%2）。")
-                      .arg(instanceDisplayName(instanceId), rollbackProblem));
-        finishTask(task, false, tr("无法为待更新文件创建回滚点，已取消更新。%1").arg(rollbackProblem));
-        return;
-    }
-    appendLog(tr("更新前已保存回滚点：%1 个文件（%2）。")
-                  .arg(snapshot.fileCount())
-                  .arg(InstanceFilesPage::formatSize(snapshot.totalBytes())));
+        QString rollbackProblem;
+        const UpdateRollback::Snapshot snapshot =
+            UpdateRollback::create(instanceDir, instanceId, relativePaths, &rollbackProblem,
+                                   /*keepPrevious=*/true);
+        if (!snapshot.isValid()) {
+            appendLog(tr("「%1」未更新，创建回滚点失败（%2）。")
+                          .arg(instanceDisplayName(instanceId), rollbackProblem));
+            finishTask(task, false, tr("无法为待更新文件创建回滚点，已取消更新。%1").arg(rollbackProblem));
+            return;
+        }
+        appendLog(tr("更新前已保存回滚点：%1 个文件（%2）。")
+                      .arg(snapshot.fileCount())
+                      .arg(InstanceFilesPage::formatSize(snapshot.totalBytes())));
 
     }
     m_updateBatch = UpdateBatchRun{};
