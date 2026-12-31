@@ -37,6 +37,7 @@
 #include "controllers/MainWindowViewData.hpp"
 #include "controllers/PresetController.hpp"
 #include "controllers/ResourceInstallController.hpp"
+#include "controllers/ServerSettingsPageController.hpp"
 #include "controllers/UpdateCenterController.hpp"
 
 #include <QFileInfo>
@@ -185,6 +186,32 @@ void MainWindow::finishUpdateBatch(bool success, const QString &errorMessage) {
     // 取消和真失败走同一条终态信号（见 `DownloadTaskLedgerController::userCancelInFlight()`）——
     // 用户按了取消就记 Cancelled，不记 Failed、不点亮底栏那颗"没看过的失败"红点。
     const bool userCancelled = !success && m_downloadTaskLedger->userCancelInFlight();
+    if (run.finishServerMods) {
+        const QString id = run.instanceId.mid(7);
+        QString issue = run.finishServerMods(success && !userCancelled && !run.failedSteps);
+        if (!success && !errorMessage.isEmpty()) issue = errorMessage;
+        const bool ok = issue.isEmpty();
+        auto *tasks = m_activityCenter->tasks();
+        if (tasks->has(run.task)) {
+            for (int i = 0; i < run.pathByFileName.size(); ++i)
+                tasks->setStepState(run.task, i, ok ? Tasks::TaskStepState::Done : Tasks::TaskStepState::Failed, issue);
+            if (userCancelled) tasks->cancel(run.task);
+            else finishTask(run.task, ok, issue);
+        }
+        appendLog(ok ? tr("更新「%1」已结束：已替换 %2 个，失败 %3 个。")
+            .arg(run.instanceId).arg(run.pathByFileName.size()).arg(0)
+            : tr("「%1」的更新未完成：%2").arg(run.instanceId, issue));
+        m_instanceUpdateTargets.remove(run.instanceId);
+        m_instanceUpdateResults.remove(run.instanceId);
+        m_instanceOutdatedPaths.remove(run.instanceId);
+        if (m_serverSettings->isShowing(id)) {
+            refreshServerContent();
+            pushServerModUpdates(id);
+            checkServerModUpdates(id);
+            if (!ok && !userCancelled) InlineMessage::warning(m_ui->overlay(), tr("更新失败"), issue);
+        }
+        return;
+    }
     if (userCancelled && m_activityCenter->tasks()->has(run.task)) {
         m_activityCenter->tasks()->cancel(run.task);
     } else if (m_activityCenter->tasks()->has(run.task)) {
