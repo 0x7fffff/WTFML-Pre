@@ -11785,6 +11785,195 @@ Pre-restore snapshot saved at:
         </message>
     </context>
     <context>
+        <name>CompanionCopy</name>
+        <message>
+            <source>「%1」不可读取、包含链接或在复制时发生变化。请关闭游戏或服务端后重试。</source>
+            <translation>"%1" is unreadable, contains a link or changed during copying. Close the game or stop the server and try again.</translation>
+        </message>
+        <message>
+            <source>原实例目录不可用或指向链接。</source>
+            <translation>The original instance folder is unavailable or is a link.</translation>
+        </message>
+        <message>
+            <source>模组目录指向链接，无法安全复制。</source>
+            <translation>The mods folder is a link and can't be copied safely.</translation>
+        </message>
+        <message>
+            <source>模组目录不可读，请检查访问权限。</source>
+            <translation>Can't read the mods folder. Check your access permissions.</translation>
+        </message>
+        <message>
+            <source>原实例目录已变化，请重新选择。</source>
+            <translation>The original instance folder changed. Select it again.</translation>
+        </message>
+        <message>
+            <source>无法在游戏目录中创建临时目录。</source>
+            <translation>Couldn't create a temporary folder in the game folder.</translation>
+        </message>
+        <message>
+            <source>已取消创建副本。</source>
+            <translation>Copy canceled.</translation>
+        </message>
+        <message>
+            <source>副本名称已被占用，或无法创建目标目录。请换一个名称。</source>
+            <translation>This copy name is taken or the target folder couldn't be created. Choose another name.</translation>
+        </message>
+        <message>
+            <source>无法标记新建目录，已取消创建副本。</source>
+            <translation>Couldn't mark the new folder. Copy canceled.</translation>
+        </message>
+        <message>
+            <source>目标已变化，未写入副本内容。</source>
+            <translation>The target changed. No files were written to the copy.</translation>
+        </message>
+        <message>
+            <source>目标目录「%1」已有内容，未覆盖任何文件。</source>
+            <translation>The target folder "%1" already contains files. Nothing was overwritten.</translation>
+        </message>
+        <message>
+            <source>无法将「%1」放入新副本。原实例未改动。</source>
+            <translation>Couldn't add "%1" to the new copy. The original instance is unchanged.</translation>
+        </message>
+        <message>
+            <source>临时目录已变化，未写入副本内容。</source>
+            <translation>The temporary folder changed. No files were written to the copy.</translation>
+        </message>
+    </context>
+    <context>
+        <name>CompanionDialog</name>
+        <message>
+            <source>生成配套服务端</source>
+            <translation>Create matching server</translation>
+        </message>
+        <message>
+            <source>生成配套客户端</source>
+            <translation>Create matching client</translation>
+        </message>
+        <message>
+            <source>原实例「%1」会保留。新副本使用 Minecraft %2 · %3 %4。</source>
+            <translation>The original instance "%1" will stay intact. The new copy will use Minecraft %2 · %3 %4.</translation>
+        </message>
+        <message>
+            <source> 服务端</source>
+            <translation> Server</translation>
+        </message>
+        <message>
+            <source> 客户端</source>
+            <translation> Client</translation>
+        </message>
+        <message>
+            <source>副本名称</source>
+            <translation>Copy name</translation>
+        </message>
+        <message>
+            <source>不复制存档</source>
+            <translation>Don't copy a world</translation>
+        </message>
+        <message>
+            <source>存档</source>
+            <translation>World</translation>
+        </message>
+        <message>
+            <source>复制常用模组配置（跳过疑似含凭据的文件）</source>
+            <translation>Copy common mod settings (skip files that may contain credentials)</translation>
+        </message>
+        <message>
+            <source>正在识别模组和存档…</source>
+            <translation>Scanning mods and worlds…</translation>
+        </message>
+        <message>
+            <source>模组文件</source>
+            <translation>Mod file</translation>
+        </message>
+        <message>
+            <source>建议</source>
+            <translation>Recommendation</translation>
+        </message>
+        <message>
+            <source>判断依据</source>
+            <translation>Reason</translation>
+        </message>
+        <message>
+            <source>只看待确认项</source>
+            <translation>Show only mods that need review</translation>
+        </message>
+        <message>
+            <source>已禁用和仅适用于另一端的模组会跳过。待确认项默认不复制，请核对模组依赖。</source>
+            <translation>Disabled mods and mods that only work on the other side are skipped. Mods that need review are unchecked by default. Check their dependencies before you continue.</translation>
+        </message>
+        <message>
+            <source>创建副本</source>
+            <translation>Create copy</translation>
+        </message>
+        <message>
+            <source>跳过</source>
+            <translation>Skip</translation>
+        </message>
+        <message>
+            <source>待确认</source>
+            <translation>Review</translation>
+        </message>
+        <message>
+            <source>复制</source>
+            <translation>Copy</translation>
+        </message>
+        <message>
+            <source>无法获取安装器版本，请检查网络后重试。</source>
+            <translation>Couldn't retrieve the installer version. Check your connection and try again.</translation>
+        </message>
+        <message>
+            <source>共 %1 个模组，已选 %2 个，待确认 %3 个</source>
+            <translation>%1 mods total, %2 selected, %3 to review</translation>
+        </message>
+        <message>
+            <source>正在获取安装器版本…</source>
+            <translation>Fetching installer version…</translation>
+        </message>
+        <message>
+            <source>已有同名目录，请更换副本名称。</source>
+            <translation>A folder with this name already exists. Choose a different name for the copy.</translation>
+        </message>
+        <message>
+            <source>游戏目录已切换，请重新打开此窗口。</source>
+            <translation>The game folder changed. Reopen this window.</translation>
+        </message>
+        <message>
+            <source>正在复制并校验所选文件…</source>
+            <translation>Copying and verifying selected files…</translation>
+        </message>
+    </context>
+    <context>
+        <name>CompanionMods</name>
+        <message>
+            <source>运行端声明互相矛盾，请确认。</source>
+            <translation>Conflicting support information. Please review.</translation>
+        </message>
+        <message>
+            <source>声明不支持服务端。</source>
+            <translation>Server unsupported.</translation>
+        </message>
+        <message>
+            <source>声明不支持客户端。</source>
+            <translation>Client unsupported.</translation>
+        </message>
+        <message>
+            <source>声明支持服务端。</source>
+            <translation>Server supported.</translation>
+        </message>
+        <message>
+            <source>声明支持客户端。</source>
+            <translation>Client supported.</translation>
+        </message>
+        <message>
+            <source>未找到明确的运行端声明，请确认。</source>
+            <translation>No client or server info. Please review.</translation>
+        </message>
+        <message>
+            <source>读取模组文件失败，请检查文件。</source>
+            <translation>Couldn't read the mod. Check the file.</translation>
+        </message>
+    </context>
+    <context>
         <name>ConfigEntries</name>
         <message>
             <source>布尔</source>
@@ -18938,6 +19127,18 @@ In-place upgrade keeps all user files.</translation>
             <source>含空格的路径要加双引号；参数里不能带双引号。留空表示不包装。</source>
             <translation>Quote paths that contain spaces. Wrapper arguments cannot contain double quotes. Leave empty for no wrapper.</translation>
         </message>
+        <message>
+            <source>生成配套服务端…</source>
+            <translation>Create matching server…</translation>
+        </message>
+        <message>
+            <source>联机</source>
+            <translation>Multiplayer</translation>
+        </message>
+        <message>
+            <source>按当前版本新建服务端，可预览模组并选择存档。</source>
+            <translation>Create a server for this version. Preview the mods and choose a world to copy.</translation>
+        </message>
     </context>
     <context>
         <name>InstanceTransferController</name>
@@ -19258,8 +19459,8 @@ Disabling existing mods is recommended (files will be kept with a .disabled suff
             <translation>Instance name already exists; no files overwritten. Choose another name.</translation>
         </message>
         <message>
-            <source>当前目录名是共享的原版版本号。请先复制为自定义名称的独立实例，再创建更新副本。</source>
-            <translation>This folder uses a shared vanilla version name. Copy it to a standalone instance with a custom name before creating an updated copy.</translation>
+            <source>请给副本起一个自定义名称，避免占用原版核心的版本号。</source>
+            <translation>Give the copy a custom name so the vanilla version number stays available for the base game.</translation>
         </message>
         <message>
             <source>回滚原地升级</source>
@@ -25094,6 +25295,146 @@ Exit details: %4
         <message>
             <source>「%1」已结束，退出码：%2</source>
             <translation>"%1" stopped, exit code: %2</translation>
+        </message>
+        <message>
+            <source>生成配套服务端</source>
+            <translation>Create matching server</translation>
+        </message>
+        <message>
+            <source>生成配套客户端</source>
+            <translation>Create matching client</translation>
+        </message>
+        <message>
+            <source>请先关闭游戏或服务端，等待安装、备份等任务完成。</source>
+            <translation>Close the game or stop the server, then wait for installations, backups and other tasks to finish.</translation>
+        </message>
+        <message>
+            <source>需要已安装且版本明确的原版、Fabric、Forge、NeoForge 或 Quilt 实例。</source>
+            <translation>Select an installed Vanilla, Fabric, Forge, NeoForge or Quilt instance with a known version.</translation>
+        </message>
+        <message>
+            <source>原实例目录不可用或指向链接。</source>
+            <translation>The original instance folder is unavailable or is a link.</translation>
+        </message>
+        <message>
+            <source>原实例或游戏目录已变化，请重新生成副本。</source>
+            <translation>The original instance or game folder changed. Create the copy again.</translation>
+        </message>
+        <message>
+            <source>配套客户端「%1」已加入安装队列。</source>
+            <translation>The matching client "%1" was added to the installation queue.</translation>
+        </message>
+        <message>
+            <source>安装目标或版本已变化，未写入所选内容。</source>
+            <translation>The installation location or version changed. No selected files were copied.</translation>
+        </message>
+        <message>
+            <source>生成配套副本「%1」</source>
+            <translation>Create matching copy "%1"</translation>
+        </message>
+        <message>
+            <source>已生成配套副本「%1」。</source>
+            <translation>Created matching copy "%1".</translation>
+        </message>
+        <message>
+            <source>已跳过 %1 份可能含凭据或格式不支持的配置。</source>
+            <translation> Skipped %1 config files that may contain credentials or use an unsupported format.</translation>
+        </message>
+        <message>
+            <source>未能完成配套副本</source>
+            <translation>Couldn't finish creating the matching copy</translation>
+        </message>
+        <message>
+            <source>目标目录已变化，已取消安装。</source>
+            <translation>The target folder changed. Installation canceled.</translation>
+        </message>
+        <message>
+            <source>尚有未保存的修改</source>
+            <translation>Unsaved changes</translation>
+        </message>
+        <message>
+            <source>关闭前是否保存此服务端的设置和存档修改？</source>
+            <translation>Save changes to this server's settings and world before closing?</translation>
+        </message>
+        <message>
+            <source>保存并关闭</source>
+            <translation>Save and close</translation>
+        </message>
+        <message>
+            <source>放弃修改</source>
+            <translation>Discard changes</translation>
+        </message>
+        <message>
+            <source>继续编辑</source>
+            <translation>Keep editing</translation>
+        </message>
+        <message>
+            <source>当前无法保存</source>
+            <translation>Can't save right now</translation>
+        </message>
+        <message>
+            <source>正在读取日志…</source>
+            <translation>Reading log…</translation>
+        </message>
+        <message>
+            <source>最近的控制台输出</source>
+            <translation>Recent console output</translation>
+        </message>
+        <message>
+            <source>无法读取此日志。请检查文件完整性及解压后大小是否超过 64 MiB。</source>
+            <translation>Couldn't read this log. Check whether the file is damaged or exceeds 64 MiB when decompressed.</translation>
+        </message>
+        <message>
+            <source>导出服务端日志</source>
+            <translation>Export server log</translation>
+        </message>
+        <message>
+            <source>文本文件 (*.txt *.log)</source>
+            <translation>Text files (*.txt *.log)</translation>
+        </message>
+        <message>
+            <source>无法导出</source>
+            <translation>Can't export</translation>
+        </message>
+        <message>
+            <source>请另选文件，保留服务端目录中的原文件。</source>
+            <translation>Choose another file to keep the original in the server folder intact.</translation>
+        </message>
+        <message>
+            <source>正在检查服务端…</source>
+            <translation>Checking server…</translation>
+        </message>
+        <message>
+            <source>文件位置已变化，请刷新后重试。</source>
+            <translation>The file location changed. Refresh and try again.</translation>
+        </message>
+        <message>
+            <source>移入回收站</source>
+            <translation>Move to Recycle Bin</translation>
+        </message>
+        <message>
+            <source>将服务端「%1」中的 %2 个文件移入回收站？
+
+%3</source>
+            <translation>Move %2 files from server "%1" to the Recycle Bin?
+
+%3</translation>
+        </message>
+        <message>
+            <source>文件「%1」已变化，请刷新后重试。</source>
+            <translation>The file "%1" changed. Refresh and try again.</translation>
+        </message>
+        <message>
+            <source>启用</source>
+            <translation>Enable</translation>
+        </message>
+        <message>
+            <source>禁用</source>
+            <translation>Disable</translation>
+        </message>
+        <message>
+            <source>服务端「%1」%2了 %3 / %4 个文件。</source>
+            <translation>Server "%1" — %2 completed for %3 of %4 files.</translation>
         </message>
     </context>
     <context>
@@ -35918,18 +36259,18 @@ Game directory changed; close the wizard and reopen it.</translation>
         <message>
             <source>
 
-磁盘需求：完整快照加校验副本约需 %1（实例 %2 的两倍），当前可用 %3。</source>
+磁盘需求：候选目录、完整快照和解压校验约需 %1（实例大小 %2，另留 32 MiB），当前可用 %3。</source>
             <translation>
 
-Disk space needed: the full snapshot plus a verification copy require about %1 (twice the instance's %2), and %3 is available.</translation>
+Allow about %1 for the staged instance, full snapshot and extracted verification copy. This includes a 32 MiB buffer for an instance of %2. Available space is %3.</translation>
         </message>
         <message>
             <source>
 
-磁盘需求：完整快照加校验副本约需 %1（实例 %2 的两倍）。</source>
+磁盘需求：候选目录、完整快照和解压校验约需 %1（实例大小 %2，另留 32 MiB）。</source>
             <translation>
 
-Disk space needed: the full snapshot plus a verification copy require about %1 (twice the instance's %2).</translation>
+Allow about %1 for the staged instance, full snapshot and extracted verification copy. This includes a 32 MiB buffer for an instance of %2.</translation>
         </message>
         <message>
             <source>准备就绪</source>
@@ -36120,8 +36461,8 @@ Report reportId=%1 (read the full details with operations.report):
             <translation>Downloading and verifying %1 adapted mods (required dependencies added automatically)…</translation>
         </message>
         <message>
-            <source>平台发行版在确认后发生变化（预览 %1，实际 %2）；更新已完整回滚，请重新检查配置后重试。</source>
-            <translation>Platform release changed after confirmation (preview %1, actual %2); update rolled back. Recheck settings and retry.</translation>
+            <source>平台发行版或文件在确认后发生变化（预览 %1，实际 %2）；更新已完整回滚，请重新检查配置后重试。</source>
+            <translation>The release or file changed after confirmation (previewed %1, received %2). The update was fully rolled back. Check your settings and try again.</translation>
         </message>
         <message>
             <source>新增：%1（%2 %3）</source>
@@ -36222,8 +36563,8 @@ Mods to download and replace: %1. The replacement rolls back automatically on fa
             <translation>Not enough disk space</translation>
         </message>
         <message>
-            <source>原地升级需要约 %1（完整快照加校验副本，实例 %2 的两倍），当前可用 %3。请先释放空间再试。</source>
-            <translation>An in-place upgrade needs about %1 (the full snapshot plus a verification copy, twice the instance's %2), and %3 is available. Free up space first and try again.</translation>
+            <source>原地升级需要约 %1（候选目录、完整快照和解压校验，实例大小 %2，另留 32 MiB），当前可用 %3。请先释放空间再试。</source>
+            <translation>The in-place upgrade needs about %1 for the staged instance, full snapshot and extracted verification copy. This includes a 32 MiB buffer for an instance of %2. Only %3 is available. Free up space and try again.</translation>
         </message>
         <message>
             <source>实例更新声明检查：%1 项未知/需确认（必须逐项选择）
@@ -37924,6 +38265,28 @@ Wait a minute or two and retry.</translation>
         <message>
             <source>核对启动入口</source>
             <translation>Check launch entry</translation>
+        </message>
+        <message>
+            <source>本次未选择模组，副本不会复制或下载模组。</source>
+            <translation>No mods selected. No mods will be copied or downloaded to the new instance.</translation>
+        </message>
+        <message>
+            <source>%1 → %2</source>
+            <translation>%1 → %2</translation>
+        </message>
+        <message>
+            <source>保留启用：%1</source>
+            <translation>Keep %1 enabled</translation>
+        </message>
+        <message>
+            <source>禁用并保留文件：%1</source>
+            <translation>Disable %1 and keep the file</translation>
+        </message>
+        <message>
+            <source>
+正在计算原地升级所需空间…</source>
+            <translation>
+Calculating disk space for the in-place upgrade…</translation>
         </message>
     </context>
     <context>
@@ -40672,12 +41035,12 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Select Java executable</translation>
         </message>
         <message>
-            <source>跟随全局设置</source>
-            <translation>Use global settings</translation>
+            <source>自动分配</source>
+            <translation>Automatic</translation>
         </message>
         <message>
-            <source>%1 MB（服务端自带）</source>
-            <translation>%1 MB (server default)</translation>
+            <source>启动脚本指定的最大内存为 %1 MB。</source>
+            <translation>The startup script sets the memory limit to %1 MB.</translation>
         </message>
         <message>
             <source>最大内存</source>
@@ -40688,8 +41051,8 @@ Close the app using the port, or change the port in General.</translation>
             <translation>JVM arguments</translation>
         </message>
         <message>
-            <source>保存启动设置</source>
-            <translation>Save launch settings</translation>
+            <source>启动设置和服务端属性尚未保存</source>
+            <translation>Unsaved changes to launch settings and server properties</translation>
         </message>
         <message>
             <source>刷新日志</source>
@@ -40768,12 +41131,68 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Server settings</translation>
         </message>
         <message>
-            <source>使用原生命令行窗口</source>
-            <translation>Use native console window</translation>
+            <source>启动器内置控制台</source>
+            <translation>Built-in launcher console</translation>
         </message>
         <message>
-            <source>启动后在 Windows 命令行窗口查看输出、输入命令和停止服务端。</source>
-            <translation>View output, enter commands, and stop the server from its Windows console.</translation>
+            <source>系统原生控制台</source>
+            <translation>System console</translation>
+        </message>
+        <message>
+            <source>生成配套客户端…</source>
+            <translation>Create matching client…</translation>
+        </message>
+        <message>
+            <source>手动分配</source>
+            <translation>Manual</translation>
+        </message>
+        <message>
+            <source>分配方式</source>
+            <translation>Allocation</translation>
+        </message>
+        <message>
+            <source>可分行填写，含空格的参数请用双引号包裹。此处的 -Xmx 会覆盖上方的最大内存。</source>
+            <translation>You can enter arguments on separate lines. Put arguments containing spaces in double quotes. An -Xmx value here overrides the memory limit above.</translation>
+        </message>
+        <message>
+            <source>日志和崩溃报告</source>
+            <translation>Logs and crash reports</translation>
+        </message>
+        <message>
+            <source>导出脱敏文本…</source>
+            <translation>Export redacted text…</translation>
+        </message>
+        <message>
+            <source>预览和导出均已脱敏，最多保留末尾 512 KiB。分享前请检查聊天等内容。</source>
+            <translation>Previews and exports are redacted and limited to the last 512 KiB. Check chat messages and other content before sharing.</translation>
+        </message>
+        <message>
+            <source>沿用启动脚本</source>
+            <translation>Use startup script</translation>
+        </message>
+        <message>
+            <source>跟随全局，启动时自动分配内存。</source>
+            <translation>Global settings allocate memory automatically at startup.</translation>
+        </message>
+        <message>
+            <source>跟随全局，最大内存为 %1 MB。</source>
+            <translation>Global settings limit memory to %1 MB.</translation>
+        </message>
+        <message>
+            <source>跟随全局（%1）</source>
+            <translation>Global (%1)</translation>
+        </message>
+        <message>
+            <source>启动设置尚未保存</source>
+            <translation>Unsaved changes to launch settings</translation>
+        </message>
+        <message>
+            <source>启动时根据可用内存和启用的模组数量自动分配。</source>
+            <translation>Memory is allocated at startup based on available memory and the number of enabled mods.</translation>
+        </message>
+        <message>
+            <source>此服务端的最大内存为 %1 MB。</source>
+            <translation>This server can use up to %1 MB of memory.</translation>
         </message>
     </context>
     <context>
@@ -43474,6 +43893,10 @@ Only adds files; doesn't delete or overwrite existing files on target.</translat
             <source>无法识别目标版本。确认兼容性后再选择是否迁移。</source>
             <translation>Can't detect target version. Verify compatibility before migrating.</translation>
         </message>
+        <message>
+            <source>原理图</source>
+            <translation>Schematics</translation>
+        </message>
     </context>
     <context>
         <name>UiLanguage</name>
@@ -43733,6 +44156,34 @@ Back up the instance first. Continue anyway?</translation>
         <message>
             <source>、</source>
             <translation>, </translation>
+        </message>
+        <message>
+            <source>「%1」缺少必要前置「%2」。</source>
+            <translation>"%1" is missing the required dependency "%2".</translation>
+        </message>
+        <message>
+            <source>「%1」要求前置「%2」满足 %3，已安装版本不符。</source>
+            <translation>"%1" requires "%2" %3. The installed version falls outside this range.</translation>
+        </message>
+        <message>
+            <source>「%1」与已安装的「%2」冲突（%3）。</source>
+            <translation>"%1" conflicts with the installed mod "%2" (%3).</translation>
+        </message>
+        <message>
+            <source>「%1」和「%2」重复提供模组「%3」。</source>
+            <translation>Both "%1" and "%2" provide the mod "%3".</translation>
+        </message>
+        <message>
+            <source>「%1」和「%2」属于同一项目，请只替换其中一个文件。</source>
+            <translation>"%1" and "%2" belong to the same project. Choose only one file to replace.</translation>
+        </message>
+        <message>
+            <source>计划中的发行版或文件与预览不一致，请重新检查。</source>
+            <translation>The planned release or file differs from the preview. Check again.</translation>
+        </message>
+        <message>
+            <source>计划中缺少已选文件「%1」，请重新检查。</source>
+            <translation>The selected file "%1" is missing from the plan. Check again.</translation>
         </message>
     </context>
     <context>
