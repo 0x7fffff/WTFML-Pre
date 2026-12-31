@@ -49,8 +49,14 @@ struct Reservation {
     QString marker;
     bool ownsTarget() const;
     QString reserve(const QString &path);
+    /// 记住本次刚写出的服务端记录，以便检查排队期间有无改动、取消时只移除原样的记录。
+    bool rememberServerMeta();
+    bool pristine() const;
     QString publish(const Prepared &prepared) const;
     void release() const;
+
+private:
+    QByteArray initialServerMeta;
 };
 
 } // namespace CompanionCopy

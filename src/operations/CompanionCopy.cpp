@@ -5,6 +5,7 @@
 
 #include "operations/CompanionCopy.hpp"
 #include "manage/InstanceFiles.hpp"
+#include "util/AppPaths.hpp"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -18,9 +19,6 @@
 
 namespace CompanionCopy {
 namespace {
-QString tr(const char *message) {
-    return QCoreApplication::translate("CompanionCopy", message);
-}
 
 bool link(const QFileInfo &info) {
     return info.isSymLink() || info.isJunction();
@@ -70,7 +68,7 @@ struct Copier {
     const std::atomic_bool &cancelled;
 
     bool failed(const QString &relative) {
-        result.problem = tr("「%1」不可读取、包含链接或在复制时发生变化。请关闭游戏或服务端后重试。").arg(relative);
+        result.problem = QCoreApplication::translate("CompanionCopy", "「%1」不可读取、包含链接或在复制时发生变化。请关闭游戏或服务端后重试。").arg(relative);
         return false;
     }
 
@@ -98,7 +96,9 @@ struct Copier {
                     QStringLiteral("launcher_accounts.json"), QStringLiteral("launcher_profiles.json")};
                 if (excluded.contains(name.toLower())) continue;
                 const auto child = QLatin1Char('/') + name;
-                if (!copy(relative + child, dest + child, config)) return false;
+                const bool filter = config || (file.isDir() &&
+                    name.compare(QStringLiteral("serverconfig"), Qt::CaseInsensitive) == 0);
+                if (!copy(relative + child, dest + child, filter)) return false;
             }
         } else {
             if (!before.isFile()) return failed(relative);
@@ -143,19 +143,19 @@ Preview inspect(const QString &source, const QString &loader, bool targetIsServe
     preview.targetIsServer = targetIsServer;
     const QFileInfo root(source);
     if (!directory(root) || link(QFileInfo(root.absolutePath()))) {
-        preview.problem = tr("原实例目录不可用或指向链接。");
+        preview.problem = QCoreApplication::translate("CompanionCopy", "原实例目录不可用或指向链接。");
         return preview;
     }
     preview.root = root.canonicalFilePath();
     const QDir base(preview.root);
     const auto mods = base.filePath(QStringLiteral("mods"));
     if (link(QFileInfo(mods))) {
-        preview.problem = tr("模组目录指向链接，无法安全复制。");
+        preview.problem = QCoreApplication::translate("CompanionCopy", "模组目录指向链接，无法安全复制。");
         return preview;
     }
     if (loader != QStringLiteral("vanilla")) {
         if (QFileInfo::exists(mods) && !directory(QFileInfo(mods))) {
-            preview.problem = tr("模组目录不可读，请检查访问权限。");
+            preview.problem = QCoreApplication::translate("CompanionCopy", "模组目录不可读，请检查访问权限。");
             return preview;
         }
         preview.mods = CompanionMods::scan(mods, loader, targetIsServer, options);
@@ -165,14 +165,8 @@ Preview inspect(const QString &source, const QString &loader, bool targetIsServe
             const auto relative = QStringLiteral("mods/") + mod.fileName;
             if (!InstanceFiles::validateFileName(mod.fileName).isEmpty() || !safeChild(preview.root, relative))
                 continue;
-            auto digest = mod.sha1.trimmed().toLower().toLatin1();
-            if (digest.isEmpty()) {
-                QFile input(base.filePath(relative));
-                QCryptographicHash hash(QCryptographicHash::Sha1);
-                if (!input.open(QIODevice::ReadOnly) || !hash.addData(&input)) continue;
-                digest = hash.result().toHex();
-            }
-            preview.checksums.insert(mod.fileName, digest);
+            const auto digest = mod.sha1.trimmed().toLower().toLatin1();
+            if (digest.size() == 40) preview.checksums.insert(mod.fileName, digest);
         }
     }
     for (const auto &dir : {QStringLiteral("config"), QStringLiteral("defaultconfigs")}) {
@@ -193,20 +187,26 @@ Preview inspect(const QString &source, const QString &loader, bool targetIsServe
 Prepared prepare(const Preview &preview, const Selection &selection, const QString &gameRoot,
                  const std::atomic_bool &cancelled) {
     Prepared result;
-    if (!preview.problem.isEmpty() || cancelled.load() ||
-        !InstanceFiles::pathIsSameOrInside(gameRoot, preview.root)) {
-        result.problem = tr("原实例目录已变化，请重新选择。");
+    if (cancelled.load()) {
+        result.problem = QCoreApplication::translate("CompanionCopy", "已取消创建副本。");
+        return result;
+    }
+    if (!preview.problem.isEmpty() || !directory(QFileInfo(preview.root)) ||
+        !InstanceFiles::pathIsSameOrInside(gameRoot, preview.root) ||
+        InstanceFiles::pathHasLinkComponent(gameRoot, QDir(gameRoot).relativeFilePath(preview.root))) {
+        result.problem = QCoreApplication::translate("CompanionCopy", "原实例目录已变化，请重新选择。");
         return result;
     }
     result.stage = std::make_shared<QTemporaryDir>(QDir(gameRoot).filePath(QStringLiteral(".wtfml-pair-XXXXXX")));
     if (!result.stage->isValid()) {
-        result.problem = tr("无法在游戏目录中创建临时目录。");
+        result.problem = QCoreApplication::translate("CompanionCopy", "无法在游戏目录中创建临时目录。");
         return result;
     }
     Copier copier{preview, result, cancelled};
     for (const auto &mod : selection.mods) {
         const auto digest = preview.checksums.value(mod);
-        if (digest.isEmpty() || !InstanceFiles::validateFileName(mod).isEmpty()) {
+        if (digest.isEmpty() || !mod.endsWith(QStringLiteral(".jar"), Qt::CaseInsensitive) ||
+            !InstanceFiles::validateFileName(mod).isEmpty()) {
             copier.failed(mod);
             return result;
         }
@@ -226,7 +226,7 @@ Prepared prepare(const Preview &preview, const Selection &selection, const QStri
         else
             copier.copy(source, preview.targetIsServer ? QStringLiteral("world") : saves, false);
     }
-    if (cancelled.load()) result.problem = tr("已取消创建副本。");
+    if (cancelled.load()) result.problem = QCoreApplication::translate("CompanionCopy", "已取消创建副本。");
     return result;
 }
 
@@ -240,36 +240,65 @@ bool Reservation::ownsTarget() const {
 QString Reservation::reserve(const QString &path) {
     const QFileInfo destination(path);
     const QDir parent(destination.absolutePath());
-    if (!InstanceFiles::validateDirName(destination.fileName()).isEmpty() || link(QFileInfo(parent.path())) ||
+    if (!marker.isEmpty() || !destination.isAbsolute() ||
+        !InstanceFiles::validateDirName(destination.fileName()).isEmpty() || link(QFileInfo(parent.path())) ||
         !QDir().mkpath(parent.path()) || !parent.mkdir(destination.fileName()))
-        return tr("副本名称已被占用，或无法创建目标目录。请换一个名称。");
+        return QCoreApplication::translate("CompanionCopy", "副本名称已被占用，或无法创建目标目录。请换一个名称。");
     target = QFileInfo(path).canonicalFilePath();
     marker = QStringLiteral(".wtfml-pair-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
     QFile flag(QDir(target).filePath(marker));
     if (target.isEmpty() || !flag.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
         parent.rmdir(destination.fileName());
-        return tr("无法标记新建目录，已取消创建副本。");
+        return QCoreApplication::translate("CompanionCopy", "无法标记新建目录，已取消创建副本。");
     }
     return {};
 }
 
+bool Reservation::rememberServerMeta() {
+    const auto name = AppPaths::serverMetaFileName();
+    if (!ownsTarget() || !safeChild(target, name)) return false;
+    QFile meta(QDir(target).filePath(name));
+    if (!meta.open(QIODevice::ReadOnly) || meta.size() <= 0 || meta.size() > 4 * 1024 * 1024) return false;
+    initialServerMeta = meta.readAll();
+    return !initialServerMeta.isEmpty() && meta.error() == QFile::NoError;
+}
+
+bool Reservation::pristine() const {
+    if (!ownsTarget()) return false;
+    const QDir dir(target);
+    const auto names = dir.entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+    if (initialServerMeta.isEmpty()) return names.size() == 1 && names.contains(marker);
+    const auto name = AppPaths::serverMetaFileName();
+    if (names.size() != 2 || !names.contains(name) || !names.contains(marker) || !safeChild(target, name)) return false;
+    QFile meta(dir.filePath(name));
+    return meta.open(QIODevice::ReadOnly) && meta.size() == initialServerMeta.size() &&
+           meta.readAll() == initialServerMeta;
+}
+
 void Reservation::release() const {
     if (!ownsTarget()) return;
+    if (!initialServerMeta.isEmpty() && pristine())
+        QFile::remove(QDir(target).filePath(AppPaths::serverMetaFileName()));
     QFile::remove(QDir(target).filePath(marker));
     QDir().rmdir(target); // 仅清理仍为空的目录，安装器留下的内容交由用户修复。
 }
 
 QString Reservation::publish(const Prepared &prepared) const {
     if (!prepared.problem.isEmpty()) return prepared.problem;
-    if (!ownsTarget() || !prepared.stage || !prepared.stage->isValid()) return tr("目标已变化，未写入副本内容。");
+    if (!ownsTarget() || !prepared.stage || !prepared.stage->isValid()) return QCoreApplication::translate("CompanionCopy", "目标已变化，未写入副本内容。");
     const QDir stage(prepared.stage->path());
     const QDir destination(target);
-    const auto names = stage.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    const auto names = stage.entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+    static const QSet<QString> allowed{
+        QStringLiteral("mods"), QStringLiteral("config"), QStringLiteral("defaultconfigs"),
+        QStringLiteral("world"), QStringLiteral("saves")};
     for (const auto &name : names) {
+        if (!allowed.contains(name) || !directory(QFileInfo(stage.filePath(name))))
+            return QCoreApplication::translate("CompanionCopy", "临时目录已变化，未写入副本内容。");
         const QFileInfo existing(destination.filePath(name));
         if (link(existing) || (existing.exists() &&
             (!directory(existing) || !QDir(existing.absoluteFilePath()).isEmpty())))
-            return tr("目标目录「%1」已有内容，未覆盖任何文件。").arg(name);
+            return QCoreApplication::translate("CompanionCopy", "目标目录「%1」已有内容，未覆盖任何文件。").arg(name);
     }
     QStringList moved;
     for (const auto &name : names) {
@@ -279,7 +308,7 @@ QString Reservation::publish(const Prepared &prepared) const {
             !QDir().rename(stage.filePath(name), to)) {
             for (const auto &previous : std::as_const(moved))
                 if (ownsTarget()) QDir().rename(destination.filePath(previous), stage.filePath(previous));
-            return tr("无法将「%1」放入新副本。原实例未改动。").arg(name);
+            return QCoreApplication::translate("CompanionCopy", "无法将「%1」放入新副本。原实例未改动。").arg(name);
         }
         moved.append(name);
     }

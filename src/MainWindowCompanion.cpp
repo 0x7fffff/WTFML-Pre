@@ -329,17 +329,22 @@ void MainWindow::createCompanion(QString sourceId, bool targetIsServer) {
         return;
     }
     const auto source = targetIsServer ? AppPaths::versionDir(sourceId) : ServerRegistry::workingDirectory(sourceId);
+    if (!InstanceFiles::pathIsSameOrInside(AppPaths::minecraftDir(), source) ||
+        InstanceFiles::pathHasLinkComponent(AppPaths::minecraftDir(), QDir(AppPaths::minecraftDir()).relativeFilePath(source))) {
+        warn(tr("原实例目录不可用或指向链接。"));
+        return;
+    }
+    QString problem;
+    if (!WriteDirectoryGuard::acquire(source, &problem)) {
+        warn(problem);
+        return;
+    }
     InstanceIconLookup::Options options;
     options.curseForgeApiKey = m_settings->curseForgeApiKey();
     options.modrinthApiBaseOverride = m_settings->modrinthApiBaseOverride();
     options.curseForgeApiBaseOverride = m_settings->curseForgeApiBaseOverride();
     options.cacheDir = AppPaths::instanceIconCacheDir();
     options.cacheKey = targetIsServer ? sourceId : QStringLiteral("server:") + sourceId;
-    if (!InstanceFiles::pathIsSameOrInside(AppPaths::minecraftDir(), source) ||
-        InstanceFiles::pathHasLinkComponent(AppPaths::minecraftDir(), QDir(AppPaths::minecraftDir()).relativeFilePath(source))) {
-        warn(tr("原实例目录不可用或指向链接。"));
-        return;
-    }
     if (targetIsServer) markFileOperationBusy(sourceId);
     else m_serverRun->setFileBusy(sourceId, true);
     CompanionDialog dialog(this, sourceId, source, targetIsServer, request, options);
@@ -351,7 +356,6 @@ void MainWindow::createCompanion(QString sourceId, bool targetIsServer) {
     const QString id = dialog.newId();
     const QString root = dialog.gameRoot;
     const auto install = dialog.install;
-    QString problem;
     QString java;
     if (targetIsServer) {
         const auto plan = ServerInstall::planFor(install);
@@ -380,11 +384,6 @@ void MainWindow::createCompanion(QString sourceId, bool targetIsServer) {
         warn(problem);
         return;
     }
-    const auto reserved = [reservation, root, targetIsServer, id] {
-        return QDir(root) == QDir(AppPaths::minecraftDir()) && reservation.ownsTarget() &&
-               QFileInfo(targetPath(targetIsServer, id)).canonicalFilePath() == reservation.target;
-    };
-    Tasks::TaskId task = Tasks::invalidTaskId();
     if (targetIsServer) {
         ServerModel::Info info;
         info.name = id;
@@ -393,8 +392,27 @@ void MainWindow::createCompanion(QString sourceId, bool targetIsServer) {
         info.gameVersion = install.gameVersion;
         info.loaderVersion = install.loaderVersion;
         info.installerVersion = install.installerVersion;
-        if (ServerRegistry::createServer(id, info, &problem))
-            task = installServer(id, install, {}, &java, reserved);
+        if (!reservation.pristine() || !ServerRegistry::createServer(id, info, &problem) ||
+            !reservation.rememberServerMeta()) {
+            reservation.release();
+            warn(problem.isEmpty() ? tr("目标目录已变化，已取消安装。") : problem);
+            return;
+        }
+    }
+    const auto reserved = [reservation, root, targetIsServer, id] {
+        return QDir(root) == QDir(AppPaths::minecraftDir()) && reservation.ownsTarget() &&
+               QFileInfo(targetPath(targetIsServer, id)).canonicalFilePath() == reservation.target;
+    };
+    // 首次派发时必须仍是空目录或刚写好的服务端记录，暂停让位后允许本次安装自己的文件。
+    const auto started = std::make_shared<bool>(false);
+    const auto mayStart = [reservation, reserved, started] {
+        if (!reserved() || (!*started && !reservation.pristine())) return false;
+        *started = true;
+        return true;
+    };
+    Tasks::TaskId task = Tasks::invalidTaskId();
+    if (targetIsServer) {
+        task = installServer(id, install, {}, &java, mayStart);
     } else {
         InstallPageController::InstallRequest client;
         client.name = id;
@@ -402,7 +420,7 @@ void MainWindow::createCompanion(QString sourceId, bool targetIsServer) {
         client.loaderIndex = loaderIndex(install.flavor);
         client.pinnedLoaderVersion = install.loaderVersion;
         client.installerJava = java;
-        client.targetStillReserved = reserved;
+        client.targetStillReserved = mayStart;
         task = m_installPage->enqueueInstall(client, &problem);
     }
     if (task == Tasks::invalidTaskId()) {
@@ -410,7 +428,8 @@ void MainWindow::createCompanion(QString sourceId, bool targetIsServer) {
         if (!problem.isEmpty()) warn(problem);
         return;
     }
-    if (!targetIsServer) showStartNotice(tr("配套客户端「%1」已加入安装队列。").arg(id));
+    if (targetIsServer) m_serverRun->setFileBusy(id, true);
+    else showStartNotice(tr("配套客户端「%1」已加入安装队列。").arg(id));
 
     // 只接本次任务。目录名相同的后续修复、其它实例的成功通知都不能接收这份内容。
     auto *delivery = new QObject(this);
@@ -421,7 +440,12 @@ void MainWindow::createCompanion(QString sourceId, bool targetIsServer) {
              files = dialog.files](Tasks::TaskId finished, bool success) {
         if (task != finished) return;
         delivery->deleteLater();
-        if (!success) return;
+        if (targetIsServer) m_serverRun->setFileBusy(id, false);
+        if (!success) {
+            reservation.release();
+            if (targetIsServer && m_instanceMode == MainWindowUI::InstanceMode::Server) refreshServerList();
+            return;
+        }
         ServerInstall::Request actual;
         QString error;
         if (tasks->snapshot(finished).targetId != id || !reserved() ||
@@ -430,6 +454,7 @@ void MainWindow::createCompanion(QString sourceId, bool targetIsServer) {
         } else {
             error = reservation.publish(files);
         }
+        reservation.release();
         const auto publishTask = beginTask(Tasks::TaskKind::Other, tr("生成配套副本「%1」").arg(id), id);
         finishTask(publishTask, error.isEmpty(), error);
         if (error.isEmpty()) {
