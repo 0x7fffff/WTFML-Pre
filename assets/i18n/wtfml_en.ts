@@ -39284,6 +39284,10 @@ Current file: %2</translation>
             <translation>Can't parse version list (response isn't a version manifest)</translation>
         </message>
         <message>
+            <source>未能获取完整的版本列表，请重试或切换来源。</source>
+            <translation>Couldn't load the full version list. Try again or switch sources.</translation>
+        </message>
+        <message>
             <source>%1失败（HTTP %2）：%3%4</source>
             <translation>%1 failed (HTTP %2): %3%4</translation>
         </message>

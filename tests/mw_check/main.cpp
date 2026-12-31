@@ -400,6 +400,7 @@ int main(int argc, char *argv[]) {
     if (app.arguments().contains(QStringLiteral("resource-detail-check"))) {
         runResourceDetailPageTests();
         runInstanceFileResourceTests();
+        runDownloadFromInstanceTests();
         runDependencyAndBatchTests();
         return g_fail == 0 ? 0 : 1;
     }

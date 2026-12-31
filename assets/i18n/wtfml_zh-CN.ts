@@ -38671,6 +38671,10 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>未能获取完整的版本列表，请重试或切换来源。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>%1失败（HTTP %2）：%3%4</source>
             <translation type="unfinished"></translation>
         </message>

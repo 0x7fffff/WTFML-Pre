@@ -53,6 +53,22 @@ QString downloadVersionSeries(const QString &key)
 
 ResourceSearchController::ResourceSearchController(MainWindow *owner) : QObject(owner), m_owner(*owner) {}
 
+ResourceSearchController::DetailFilters ResourceSearchController::detailFilters(
+    ResourceCatalog::Kind kind, const QString &instanceId, bool fromSearch) const {
+    if (instanceId.isEmpty()) return {};
+    if (fromSearch) {
+        const auto batch = m_searchBatches.constFind(ResourceCatalog::kindKey(kind));
+        if (batch != m_searchBatches.cend() && batch->instanceId == instanceId) {
+            const auto input = ResourceCatalog::parseSearchInput(batch->query, batch->gameVersion);
+            return {input.gameVersion, MainWindowViewData::loaderGroupKey(batch->loaderName)};
+        }
+    }
+    QString loader;
+    m_owner.m_versionManager->instanceModLoader(instanceId, &loader);
+    return {m_owner.m_versionManager->instanceDisplayGameVersion(instanceId),
+            MainWindowViewData::loaderGroupKey(loader)};
+}
+
 void ResourceSearchController::startResourceSearch(ResourceCatalog::Kind kind) {
     const QString key = ResourceCatalog::kindKey(kind);
     QTreeWidget *tree = m_owner.m_ui->getDownloadResourceTree(key);
@@ -74,6 +90,7 @@ void ResourceSearchController::startResourceSearch(ResourceCatalog::Kind kind) {
     const bool combined = sources.size() > 1;
     SearchBatch batch;
     batch.query = query;
+    batch.instanceId = m_owner.m_downloadReturn.instanceId;
     batch.combined = combined;
     const QString gameVersion = m_owner.downloadFilterGameVersion(kind);
     const QString loader = m_owner.downloadFilterLoader(kind);
@@ -108,6 +125,7 @@ void ResourceSearchController::startResourceSearch(ResourceCatalog::Kind kind) {
 
     const QString loaderName = loader.isEmpty() ? QString()
         : shownText(m_owner.m_ui->getDownloadFilterLoaderCombo(key));
+    batch.loaderName = loaderName;
     for (const auto source : sources) {
         batch.loaders.insert(source, combined ? ResourceCatalog::loaderRequestValue(loaderName, source)
                                               : loader);
@@ -708,12 +726,9 @@ bool ResourceSearchController::requestResourceVersions(QTreeWidgetItem *item) {
     }
     QString loader;
     ResourceCatalog::Kind kind;
-    if (m_owner.m_downloadReturn.valid() &&
-        ResourceCatalog::kindFromCategoryKey(resourceItem->data(MainWindowUI::versionTreeKeyColumn(),
+    if (ResourceCatalog::kindFromCategoryKey(resourceItem->data(MainWindowUI::versionTreeKeyColumn(),
             MainWindowUI::resourceKindRole()).toString(), &kind) && kind == ResourceCatalog::Kind::Mod) {
-        const auto parts = m_owner.m_versionManager->displayParts(m_owner.m_downloadReturn.instanceId);
-        loader = MainWindowViewData::loaderGroupKey(
-            MainWindowViewData::instanceLoaderName(parts, m_owner.m_versionManager, nullptr));
+        loader = detailFilters(kind, m_owner.m_downloadReturn.instanceId, /*fromSearch=*/true).loader;
     }
     // 26.x 是本地归并出来的行：问接口时不要带单个版本号，回来在 fillResourceVersionRows()
     // 里按 series 过滤；否则接口只认 26.1 这种精确值，这一行会是空的。
@@ -726,7 +741,8 @@ bool ResourceSearchController::requestResourceVersions(QTreeWidgetItem *item) {
     qDeleteAll(item->takeChildren());
     LoadingState::beginRow(item, MainWindow::tr("正在获取…"));
     item->setData(MainWindowUI::versionTreeKeyColumn(), kVersionsRequestKeyRole, key);
-    m_owner.m_resourceStore->fetchVersions(key, projectId, source, requestVersion, loader);
+    // 展开的版本行也需要完整的文件列表，尤其是取回后才按 26.x 筛选的行。
+    m_owner.m_resourceStore->fetchVersions(key, projectId, source, requestVersion, loader, /*allPages=*/true);
     return true;
 }
 
