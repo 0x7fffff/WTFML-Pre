@@ -61,6 +61,9 @@ void ResourceSearchController::startResourceSearch(ResourceCatalog::Kind kind) {
     }
     const QLineEdit *edit = m_owner.m_ui->getDownloadSearchEdit(key);
     const QString query = edit == nullptr ? QString() : edit->text().trimmed();
+    if (kind == ResourceCatalog::Kind::Mod && query.isEmpty() &&
+        ModNameIndex::displayMode() != QLatin1String("original"))
+        ModNameIndex::preloadLocal(this);
     if (QWidget *pager = m_owner.m_ui->getDownloadResourcePager(key)) pager->hide();
 
     // 上一批结果连同展开状态一起清掉，盖上整块加载态（150ms 还没回来才露面）。不盖的话，
@@ -418,6 +421,8 @@ void ResourceSearchController::fillResourceHitRows(QTreeWidget *tree, ResourceCa
     int rank = 0;
     int position = pageStart;
     const QString naming = kind == ResourceCatalog::Kind::Mod ? ModNameIndex::displayMode() : QString();
+    const auto *names = !result.hits.isEmpty() && (naming == QLatin1String("default") ||
+        naming == QLatin1String("chinese") || naming == QLatin1String("both")) ? &ModNameIndex::local() : nullptr;
     for (const ResourceCatalog::Hit &hit : result.hits) {
         auto *item = new QTreeWidgetItem;
         if (combined && !result.searchTerms.isEmpty() && !result.searchTerms.first().isEmpty()) {
@@ -454,9 +459,8 @@ void ResourceSearchController::fillResourceHitRows(QTreeWidget *tree, ResourceCa
         item->setData(column, MainWindowUI::resourceIconIdRole(), hit.iconCacheId());
         QString title = hit.title;
         QString suffix;
-        if (naming == QLatin1String("default") || naming == QLatin1String("chinese") ||
-            naming == QLatin1String("both")) {
-            const auto match = ModNameIndex::local().match(hit.source, hit.projectId,
+        if (names) {
+            const auto match = names->match(hit.source, hit.projectId,
                 ResourceCatalog::projectPageUrl(hit.source, kind, hit.slug), hit.title);
             if (match.entry && !match.entry->chinese.isEmpty()) {
                 title = match.entry->chinese;

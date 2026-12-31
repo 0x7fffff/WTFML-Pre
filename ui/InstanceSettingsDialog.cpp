@@ -172,7 +172,10 @@ InstanceSettingsDialog::InstanceSettingsDialog(const QString &instanceName,
                                                QWidget *parent, bool embedded)
     : QDialog(parent), m_global(global), m_instanceId(instanceId) {
     // 在创建子控件前确定最终父容器与类型，避免挂载时整棵控件树重新继承样式。
-    if (embedded) setWindowFlags(Qt::Widget);
+    if (embedded) {
+        setWindowFlags(Qt::Widget);
+        hide(); // 接线和灌值完成后再由覆盖层显示。
+    }
     setProperty("wtfmlSelfScrollingPage", true);
     setWindowTitle(tr("实例设置"));
     setAcceptDrops(true);
@@ -567,15 +570,6 @@ void InstanceSettingsDialog::ensurePage(const QString &key) {
             qInfo() << "[UI timing] settings page build" << pageKey << buildClock.elapsed() << "ms";
         }
     }
-    if (!filePagesPending()) {
-        // 「文件管理」那几页**全建完了**：留给它们补灌的那几份就用不上了（见 filePagesPending()）。
-        m_pendingFileIcons.clear();
-        m_pendingFileResources.clear();
-        m_pendingModNames.clear();
-        m_hasPendingUpdates = false;
-        m_pendingOutdatedPaths.clear();
-        m_pendingUpdateInfo.clear();
-    }
     // 新造出来的控件要接上"改了就写"那几条线 —— 构造末尾那一次 watchEditors() 扫不到它们。
     //
     // NOTE: 扫的是**整个对话框**，不是这一页。有几样浮层是挂在对话框自己身上的（概览页
@@ -774,7 +768,7 @@ void InstanceSettingsDialog::applyPageKey(const QString &requestedKey) {
     }
     // 这一页第一次切过来 ⇒ **现在就建**（打开对话框那一刻只建了概览）。建完堆叠页那一格里
     // 才有东西可摆 —— 构造里挖的空位自己什么都不画。
-    ensurePage(key);
+    ensureFilePage(key);
     // **"进这一页"和"同一页再摆一次"是两件事**：showPage() 那条路里"选中那一条"这一发
     // 底下不该再做一遍。refresh() 重复一次只是白列一遍目录（还好，而且"再摆一次就重新读
     // 一遍盘"本来就是这一页要的），但 serverPageEntered 多发一次是**白连一轮**（用户看到
@@ -1530,14 +1524,14 @@ void InstanceSettingsDialog::setFileIcon(const QString &path, const QPixmap &ico
             // "图标是异步回来的、这一条可能已经被删了"解释掉了 —— 什么都没有要做的。
             page->setIconForPath(path, icon);
         }
-    // 还有页没建 ⇒ 存着，那一页建出来时会自己补上（见 buildFilePage 末尾那几条 for）。
-    if (filePagesPending()) m_pendingFileIcons.insert(path, icon);
     }
+    // 概览打开后，图标可能早于第一张文件列表到达。
+    if (filePagesPending()) m_pendingFileIcons.insert(path, icon);
 }
 
 bool InstanceSettingsDialog::filePagesPending() const {
     for (const QString &fileKey : filePageKeys()) {
-        if (!m_builtPages.contains(fileKey)) {
+        if (!m_builtPages.contains(fileKey) || m_filePageBuilders.contains(fileKey)) {
             return true;
         }
     }
@@ -1548,12 +1542,24 @@ void InstanceSettingsDialog::ensureFilePage(const QString &key) {
     // 这一页的壳（addPage 那一层）里才登记着"内容怎么造"（见 buildFilePage），所以先确保
     // 那一页建出来，再谈它里面的文件列表。
     ensurePage(key);
-    if (m_filesPages.contains(key)) return;
     const auto it = m_filePageBuilders.find(key);
-    if (it == m_filePageBuilders.end()) return;
-    const auto build = it.value();
-    m_filePageBuilders.erase(it);
-    build();
+    if (it != m_filePageBuilders.end()) {
+        const auto build = it.value();
+        m_filePageBuilders.erase(it);
+        build();
+        if (auto *files = m_filesPages.value(key)) emit filePageBuilt(key, files);
+    } else if (key != serverPageKey()) {
+        return;
+    }
+    // 最后一页的外壳建好时，列表尚未收到异步返回的图标、名称和更新信息。
+    if (!filePagesPending()) {
+        m_pendingFileIcons.clear();
+        m_pendingFileResources.clear();
+        m_pendingModNames.clear();
+        m_hasPendingUpdates = false;
+        m_pendingOutdatedPaths.clear();
+        m_pendingUpdateInfo.clear();
+    }
 }
 
 InstanceFilesPage *InstanceSettingsDialog::filesPage(const QString &key) {
@@ -1866,7 +1872,6 @@ void InstanceSettingsDialog::showEvent(QShowEvent *event) {
 
 void InstanceSettingsDialog::showPage(const QString &requestedKey) {
     const QString key = resolveNavigablePageKey(requestedKey);
-    ensureFilePage(key);
     const int index = stackPageIndexOf(key);
     if (index < 0) {
         return;

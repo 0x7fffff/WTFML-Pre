@@ -104,7 +104,11 @@ private:
         const int remaining = m_timeout - int(m_elapsed.elapsed());
         if (remaining <= 0) { finish(nullptr, tr("等待网络请求超时。")); return; }
         auto lease = tryAcquire(Lane::Control);
-        if (!lease) { m_poll.start(); return; }
+        if (!lease) {
+            // 已在轮询时沿用同一个周期定时器，避免排队的图标请求每 25 ms 集体重注册。
+            if (!m_poll.isActive()) m_poll.start();
+            return;
+        }
         m_poll.stop();
         m_lease = std::move(lease);
         ++m_attempts;

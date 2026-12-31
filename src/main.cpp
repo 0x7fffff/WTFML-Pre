@@ -17,6 +17,7 @@
 #include <QTextStream>
 #include <QRecursiveMutex>
 #include <QMutexLocker>
+#include <cstdio>
 #include "util/StartupAcceptance.hpp"
 #include "util/Elevation.hpp"
 
@@ -124,8 +125,10 @@ void installFileLog() {
         } else if (!state.gaveUp) {
             state.pending.append(line);
         }
-        const QByteArray raw = line.toUtf8();
-        std::fprintf(stderr, "%s\n", raw.constData());
+        // MinGW 的格式化输出会逐字节写入重定向的 stderr。批量检查文件时按整行写。
+        QByteArray raw = line.toUtf8();
+        raw.append('\n');
+        std::fwrite(raw.constData(), 1, static_cast<size_t>(raw.size()), stderr);
         std::fflush(stderr);
     });
 }

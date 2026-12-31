@@ -654,6 +654,8 @@ public:
 
     /// 给验证工程用的访问器：某一页那个文件列表控件（键见 filePageKeys()）。
     InstanceFilesPage *filesPage(const QString &key);
+    /// 只查已有列表。实例改名时不为更新按钮而创建隐藏页。
+    InstanceFilesPage *existingFilesPage(const QString &key) const { return m_filesPages.value(key); }
     QList<QWidget *> shortcutButtons() const { return m_shortcutButtons; }
     QTreeWidget *serverTree() const { return m_serverTree; }
     QLabel *serverNotice() const { return m_serverNotice; }
@@ -789,8 +791,7 @@ public:
     /// 灌内容（`openConfigEditor()`），不再重新连。所以**接回来的时候不要把它当
     /// 一次性的**（那会连第二遍，于是保存一次写两个盘）。
     ///
-    /// NOTE: 读它之前先确认这一页开着没有 —— 没开的话它一样在（构造时就建了），只是
-    /// 没露脸。这和"资源详情页那一个对象建一次留着"是同一条规矩。
+    /// 访问时会创建配置页。只为接线时等 filePageBuilt()。
     ConfigFileEditorPage *configFilePage() const {
         const_cast<InstanceSettingsDialog *>(this)->ensureFilePage(QStringLiteral("config"));
         return m_configEditor;
@@ -1648,6 +1649,8 @@ signals:
     /// 给"要在某一页的控件上接线"的调用方用：页是懒建的，开页那一刻 `findChild()` 摸到的
     /// 是空的，只能等这一发。**只在建出来那一次发**，切回来不再发。
     void pageBuilt(const QString &key);
+    /// 文件页的列表和编辑器均已就绪。每页只发一次，晚于创建外壳的 pageBuilt()。
+    void filePageBuilt(const QString &key, InstanceFilesPage *files);
     /// 升级页模组检查表里 @p file 那一行的处理方式被用户改了（新值已写进 `upgradeModOverrides`）。
     /// 「Fabric API」那一行（#167）靠它让升级页目标栏那一格跟上。
     void upgradeModChoiceChanged(const QString &file);
