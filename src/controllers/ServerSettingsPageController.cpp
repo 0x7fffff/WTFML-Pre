@@ -336,9 +336,11 @@ void ServerSettingsPageController::open(const QString &serverId) {
     const QString upgradeBuild = entry.buildId.isEmpty() ? info.buildId : entry.buildId;
     m_page->setJavaRuntimeChoices({});
     const auto plan = ServerWorkspaceController::launchPlan(serverId);
-    m_page->setLaunchDefaultMemoryMb(int(plan.maximumHeapBytes >> 20));
+    m_page->setLaunchDefaults(int(plan.maximumHeapBytes >> 20), m_owner.m_javaSettings->xmx(),
+        m_owner.m_javaSettings->autoMemory(), m_owner.m_settings->serverConsoleStyle() == ServerConsoleStyle::SystemNative);
     m_page->setGlobalJava(m_owner.m_javaSettings->javaPath(), m_owner.m_javaSettings->autoSelectJava());
-    m_page->setLaunchSettings({info.javaPath, info.memoryMb, info.jvmArguments, info.nativeConsole, info.autoJava});
+    m_page->setLaunchSettings({info.javaPath, info.memoryMb, info.jvmArguments, info.nativeConsole, info.autoJava,
+                               info.autoMemory, info.builtinConsole});
     m_page->setPlayerList(0);
     if (!m_upgradePicker) m_upgradePicker = new ServerVersionPicker(m_page, m_owner.m_versionManager);
     const auto defaultTargets = m_owner.m_versionManager->upgradeGameVersions({upgradeGame}, false);
@@ -902,6 +904,8 @@ void ServerSettingsPageController::saveLaunchSettings() {
         info.javaPath = settings.javaPath;
         info.autoJava = settings.autoJava;
         info.nativeConsole = settings.nativeConsole;
+        info.builtinConsole = settings.builtinConsole;
+        info.autoMemory = settings.autoMemory;
         info.memoryMb = settings.memoryMb;
         info.jvmArguments = settings.jvmArguments;
         if (ServerRegistry::writeMeta(m_serverId, info, &problem)) {

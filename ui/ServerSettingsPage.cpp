@@ -6,6 +6,7 @@
 #include "ServerSettingsPage.hpp"
 #include "InstanceFilesPage.hpp"
 #include "JavaRuntimeCombo.hpp"
+#include "AutoHeight.hpp"
 #include "InputSizing.hpp"
 #include "WheelSafeComboBox.hpp"
 
@@ -783,39 +784,50 @@ ServerSettingsPage::ServerSettingsPage(QWidget *parent) : QDialog(parent) {
             m_launchJava->setCursorPosition(0);
         });
         layout->addLayout(java);
-        auto *memory = new QHBoxLayout;
+        auto *modes = new QFormLayout;
+        m_memoryMode = new WheelSafeComboBox(this);
+        m_memoryMode->setObjectName(QStringLiteral("serverMemoryMode"));
+        m_memoryMode->addItems({tr("跟随全局"), tr("自动分配"), tr("手动分配")});
+        modes->addRow(tr("分配方式"), m_memoryMode);
+        m_consoleMode = new WheelSafeComboBox(this);
+        m_consoleMode->setObjectName(QStringLiteral("serverConsoleMode"));
+        m_consoleMode->addItems({tr("跟随全局"), tr("启动器内置控制台"), tr("系统原生控制台")});
+        modes->addRow(tr("控制台"), m_consoleMode);
+        layout->addLayout(modes);
+        m_manualMemory = new QWidget(this);
+        auto *memory = new QHBoxLayout(m_manualMemory);
+        memory->setContentsMargins(0, 0, 0, 0);
         m_launchMemoryCapMb = MainWindowUI::memoryLimitMaxMb();
         m_launchMemorySlider = new MemorySlider(this);
         m_launchMemorySlider->setObjectName(QStringLiteral("serverSettingsMemorySlider"));
         m_launchMemorySlider->setAccessibleName(tr("最大内存"));
-        m_launchMemorySlider->setRangeMb(0, m_launchMemoryCapMb);
+        m_launchMemorySlider->setRangeMb(MainWindowUI::memoryMaxMinMb(), m_launchMemoryCapMb);
         WheelGuard::install(m_launchMemorySlider);
         m_launchMemory = new QSpinBox;
         m_launchMemory->setObjectName(QStringLiteral("serverSettingsMemory"));
-        m_launchMemory->setRange(0, 1048576);
+        m_launchMemory->setRange(MainWindowUI::memoryMaxMinMb(), m_launchMemoryCapMb);
         m_launchMemory->setSuffix(QStringLiteral(" MB"));
-        m_launchMemory->setSpecialValueText(tr("跟随全局设置"));
         m_launchMemory->setSingleStep(MainWindowUI::memoryStepMb());
         WheelGuard::install(m_launchMemory);
         memory->addWidget(new QLabel(tr("最大内存")));
         memory->addWidget(m_launchMemorySlider, 1);
         memory->addWidget(m_launchMemory);
-        layout->addLayout(memory);
-        m_launchJvm = new QLineEdit;
+        layout->addWidget(m_manualMemory);
+        m_launchHint = makeHintLabel(this, {});
+        layout->addWidget(m_launchHint);
+        m_launchJvm = new QPlainTextEdit;
+        AutoHeight::install(m_launchJvm, 76);
         m_launchJvm->setObjectName(QStringLiteral("serverSettingsJvm"));
         m_launchJvm->setAccessibleName(tr("JVM 参数"));
         m_launchJvm->setPlaceholderText(QStringLiteral("-XX:+UseG1GC -Dfile.encoding=UTF-8"));
         layout->addWidget(new QLabel(tr("JVM 参数")));
         layout->addWidget(m_launchJvm);
-        m_launchNativeConsole = new QCheckBox(tr("使用原生命令行窗口"));
-        m_launchNativeConsole->setObjectName(QStringLiteral("serverSettingsNativeConsole"));
-        m_launchNativeConsole->setToolTip(tr("启动后在 Windows 命令行窗口查看输出、输入命令和停止服务端。"));
-        layout->addWidget(m_launchNativeConsole);
-        connect(m_launchNativeConsole, &QCheckBox::toggled, this, &ServerSettingsPage::refreshSectionActions);
+        layout->addWidget(makeHintLabel(this, tr("可分行填写，含空格的参数请用双引号包裹。此处的 -Xmx 会覆盖上方的最大内存。")));
+        connect(m_consoleMode, &QComboBox::currentIndexChanged, this, &ServerSettingsPage::refreshSectionActions);
+        connect(m_memoryMode, &QComboBox::currentIndexChanged, this, &ServerSettingsPage::refreshSectionActions);
         layout->addStretch();
-        for (auto *edit : {m_launchJava, m_launchJvm}) {
-            connect(edit, &QLineEdit::textChanged, this, &ServerSettingsPage::refreshSectionActions);
-        }
+        connect(m_launchJava, &QLineEdit::textChanged, this, &ServerSettingsPage::refreshSectionActions);
+        connect(m_launchJvm, &QPlainTextEdit::textChanged, this, &ServerSettingsPage::refreshSectionActions);
         connect(m_launchMemory, &QSpinBox::valueChanged, this, [this] {
             setLaunchMemoryCapMb(m_launchMemoryCapMb);
             refreshSectionActions();
@@ -1035,31 +1047,41 @@ void ServerSettingsPage::setLaunchSettings(const LaunchSettings &settings) {
     m_launchJava->setPlaceholderText(settings.autoJava ? tr("自动选择") : m_globalJavaHint);
     m_launchJava->setText(settings.javaPath);
     m_launchJava->setCursorPosition(0);
-    m_launchMemory->setValue(settings.memoryMb);
-    m_launchJvm->setText(settings.jvmArguments);
-    m_launchJvm->setCursorPosition(0);
-    m_launchNativeConsole->setChecked(settings.nativeConsole);
+    m_memoryMode->setCurrentIndex(settings.memoryMb > 0 ? 2 : settings.autoMemory ? 1 : 0);
+    // 旧记录若高于当前机器上限，保留原值供查看，避免改 Java 时静默篡改内存。
+    const int minimum = MainWindowUI::memoryMaxMinMb();
+    m_launchMemory->setRange(settings.memoryMb > 0 ? qMin(settings.memoryMb, minimum) : minimum,
+                             qMax(settings.memoryMb, m_launchMemoryCapMb));
+    m_launchMemory->setValue(settings.memoryMb > 0 ? settings.memoryMb : qMin(2048, m_launchMemoryCapMb));
+    m_launchJvm->setPlainText(settings.jvmArguments);
+    m_consoleMode->setCurrentIndex(settings.nativeConsole ? 2 : settings.builtinConsole ? 1 : 0);
     refreshSectionActions();
 }
 
-void ServerSettingsPage::setLaunchDefaultMemoryMb(int mb) {
-    m_launchMemory->setSpecialValueText(mb > 0 ? tr("%1 MB（服务端自带）").arg(mb) : tr("跟随全局设置"));
+void ServerSettingsPage::setLaunchDefaults(int scriptMb, int globalMb, bool globalAuto, bool globalNative) {
+    m_memoryMode->setItemText(0, scriptMb > 0 ? tr("沿用启动脚本") : tr("跟随全局"));
+    m_defaultMemoryHint = scriptMb > 0 ? tr("启动脚本指定的最大内存为 %1 MB。").arg(scriptMb)
+        : globalAuto ? tr("跟随全局，启动时自动分配内存。") : tr("跟随全局，最大内存为 %1 MB。").arg(globalMb);
+    m_consoleMode->setItemText(0, tr("跟随全局（%1）").arg(m_consoleMode->itemText(globalNative ? 2 : 1)));
+    refreshSectionActions();
 }
 
 void ServerSettingsPage::setLaunchMemoryCapMb(int capMb) {
     m_launchMemoryCapMb = capMb;
     const int mb = m_launchMemory->value();
-    const int sliderMax = qMax(capMb, mb);
+    m_launchMemory->setMaximum(qMax(capMb, m_savedLaunch.memoryMb));
     const QSignalBlocker block(m_launchMemorySlider);
-    if (m_launchMemorySlider->maximumMb() != sliderMax) {
-        m_launchMemorySlider->setRangeMb(0, sliderMax);
+    if (m_launchMemorySlider->maximumMb() != capMb) {
+        m_launchMemorySlider->setRangeMb(MainWindowUI::memoryMaxMinMb(), capMb);
     }
     m_launchMemorySlider->setValueMb(mb);
 }
 
 ServerSettingsPage::LaunchSettings ServerSettingsPage::launchSettings() const {
-    return {m_launchJava->text().trimmed(), m_launchMemory->value(), m_launchJvm->text().trimmed(),
-            m_launchNativeConsole->isChecked(), m_launchJavaCombo->currentIndex() == JavaRuntimeCombo::Automatic};
+    return {m_launchJava->text().trimmed(), m_memoryMode->currentIndex() == 2 ? m_launchMemory->value() : 0,
+            m_launchJvm->toPlainText().trimmed(), m_consoleMode->currentIndex() == 2,
+            m_launchJavaCombo->currentIndex() == JavaRuntimeCombo::Automatic, m_memoryMode->currentIndex() == 1,
+            m_consoleMode->currentIndex() == 1};
 }
 
 void ServerSettingsPage::setWorlds(const QStringList &worlds, const QString &selected, const QString &startup,
@@ -1967,10 +1989,16 @@ void ServerSettingsPage::refreshSectionActions() {
     m_launchJavaCombo->setEnabled(m_editable);
     m_launchJava->setReadOnly(!m_editable);
     m_launchBrowse->setEnabled(m_editable);
-    m_launchMemory->setEnabled(m_editable);
-    m_launchMemorySlider->setEnabled(m_editable);
+    const int mode = m_memoryMode->currentIndex();
+    m_memoryMode->setEnabled(m_editable);
+    m_manualMemory->setVisible(mode == 2);
+    m_launchMemory->setEnabled(m_editable && mode == 2);
+    m_launchMemorySlider->setEnabled(m_editable && mode == 2);
+    m_launchHint->setText(mode == 0 ? m_defaultMemoryHint
+        : mode == 1 ? tr("启动时根据可用内存和启用的模组数量自动分配。")
+                    : tr("此服务端的最大内存为 %1 MB。").arg(m_launchMemory->value()));
     m_launchJvm->setReadOnly(!m_editable);
-    m_launchNativeConsole->setEnabled(m_editable);
+    m_consoleMode->setEnabled(m_editable);
     m_worldSelector->setEnabled(m_editable && m_worldSelector->count() > 0);
     m_addWorld->setEnabled(m_editable);
     m_worldEditor->setEnabled(m_editable);

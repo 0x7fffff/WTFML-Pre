@@ -233,20 +233,20 @@ void runServerSettingsPageTests() {
               saveNote->text());
 
         selectSection(Section::Launch);
-        auto *jvm = page->findChild<QLineEdit *>(QStringLiteral("serverSettingsJvm"));
+        auto *jvm = page->findChild<QPlainTextEdit *>(QStringLiteral("serverSettingsJvm"));
         auto *saveLaunch = save;
         if (jvm && saveLaunch) {
-            jvm->setText(QStringLiteral("-Dtemporary=true"));
+            jvm->setPlainText(QStringLiteral("-Dtemporary=true"));
             selectSection(Section::Overview);
             check(save->isEnabled() && revert && revert->isEnabled() && page->hasPendingChanges(),
                   "T42 启动设置切页后共享保存和放弃操作");
             if (revert) revert->click();
-            check(!page->hasPendingChanges() && jvm->text().isEmpty(), "T42 放弃修改会恢复启动参数");
+            check(!page->hasPendingChanges() && jvm->toPlainText().isEmpty(), "T42 放弃修改会恢复启动参数");
             selectSection(Section::Launch);
-            jvm->setText(QStringLiteral("-Dwtfml.test=1"));
+            jvm->setPlainText(QStringLiteral("-Dwtfml.test=1\n-Dsecond=true"));
             saveLaunch->click();
         }
-        check(jvm && saveLaunch && ServerRegistry::readMeta(serverId).jvmArguments == QStringLiteral("-Dwtfml.test=1") &&
+        check(jvm && saveLaunch && ServerRegistry::readMeta(serverId).jvmArguments == QStringLiteral("-Dwtfml.test=1\n-Dsecond=true") &&
                   propsTextOnDisk() == originalProps,
               "T42 JVM 参数写入服务端启动记录，保留 server.properties");
 
@@ -276,16 +276,30 @@ void runServerSettingsPageTests() {
             check(false, "T42 服务端 Java 支持选择和输入");
         }
 
-        auto *nativeConsole = page->findChild<QCheckBox *>(QStringLiteral("serverSettingsNativeConsole"));
-        if (nativeConsole && saveLaunch) {
-            nativeConsole->setChecked(true);
+        auto *consoleMode = page->findChild<QComboBox *>(QStringLiteral("serverConsoleMode"));
+        auto *memoryMode = page->findChild<QComboBox *>(QStringLiteral("serverMemoryMode"));
+        auto *memory = page->findChild<QSpinBox *>(QStringLiteral("serverSettingsMemory"));
+        if (consoleMode && memoryMode && memory && saveLaunch) {
+            consoleMode->setCurrentIndex(2);
+            memoryMode->setCurrentIndex(1);
             saveLaunch->click();
-            check(ServerRegistry::readMeta(serverId).nativeConsole && propsTextOnDisk() == originalProps,
-                  "T42 native console preference saves only to this server's launch settings");
-            nativeConsole->setChecked(false);
+            const auto automatic = ServerRegistry::readMeta(serverId);
+            check(automatic.usesNativeConsole(false) && automatic.autoMemory && automatic.memoryMb == 0 &&
+                      !memory->isEnabled() && propsTextOnDisk() == originalProps,
+                  "T42 服务端单独选择原生控制台和自动内存");
+            consoleMode->setCurrentIndex(1);
+            memoryMode->setCurrentIndex(2);
+            memory->setValue(512);
             saveLaunch->click();
-            check(!ServerRegistry::readMeta(serverId).nativeConsole,
-                  "T42 unchecking native console clears the persisted preference");
+            const auto manual = ServerRegistry::readMeta(serverId);
+            check(!manual.usesNativeConsole(true) && !manual.autoMemory && manual.memoryMb == 512 && memory->isEnabled(),
+                  "T42 全局原生时仍能单独使用内置控制台和手动内存");
+            consoleMode->setCurrentIndex(0);
+            memoryMode->setCurrentIndex(0);
+            saveLaunch->click();
+            const auto inherited = ServerRegistry::readMeta(serverId);
+            check(inherited.usesNativeConsole(true) && !inherited.usesNativeConsole(false) &&
+                      !inherited.autoMemory && inherited.memoryMb == 0, "T42 恢复控制台和内存默认值");
         } else {
             check(false, "T42 native console preference is available in launch settings");
         }

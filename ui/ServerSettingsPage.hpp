@@ -105,6 +105,8 @@ public:
         QString jvmArguments;
         bool nativeConsole = false;
         bool autoJava = false;
+        bool autoMemory = false;
+        bool builtinConsole = false;
         bool operator==(const LaunchSettings &) const = default;
     };
 
@@ -117,7 +119,7 @@ public:
     void setJavaRuntimeChoices(const QMap<int, QStringList> &choices);
     void setGlobalJava(const QString &path, bool automatic);
     void setLaunchSettings(const LaunchSettings &settings);
-    void setLaunchDefaultMemoryMb(int mb);
+    void setLaunchDefaults(int scriptMb, int globalMb, bool globalAuto, bool globalNative);
     void setLaunchMemoryCapMb(int capMb);
     LaunchSettings launchSettings() const;
     bool launchSettingsChanged() const { return launchSettings() != m_savedLaunch; }
@@ -428,8 +430,12 @@ private:
     QSpinBox *m_launchMemory = nullptr;
     MemorySlider *m_launchMemorySlider = nullptr;
     int m_launchMemoryCapMb = 0;
-    QLineEdit *m_launchJvm = nullptr;
-    QCheckBox *m_launchNativeConsole = nullptr;
+    QComboBox *m_memoryMode = nullptr;
+    QWidget *m_manualMemory = nullptr;
+    QPlainTextEdit *m_launchJvm = nullptr;
+    QComboBox *m_consoleMode = nullptr;
+    QLabel *m_launchHint = nullptr;
+    QString m_defaultMemoryHint;
     LaunchSettings m_savedLaunch;
     QComboBox *m_worldSelector = nullptr;
     WorldSettingsPage *m_worldEditor = nullptr;
