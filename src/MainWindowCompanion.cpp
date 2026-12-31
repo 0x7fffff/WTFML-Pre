@@ -67,24 +67,40 @@ int loaderIndex(Flavor flavor) {
     }
 }
 
-bool describeSource(VersionManager *versions, const QString &id, bool server, ServerInstall::Request &out) {
+bool describeInstance(VersionManager *versions, const QString &id, bool server, ServerInstall::Request &out,
+                      bool justInstalled = false) {
     if (server) {
         const auto entry = ServerRegistry::describe(id);
         if (!entry.installed || !entry.flavorKnown) return false;
+        if (justInstalled && QDir(entry.dirPath) != QDir(AppPaths::serverDir(id))) return false;
         out.gameVersion = entry.gameVersion;
         out.flavor = entry.flavor;
         out.loaderVersion = entry.loaderVersion;
     } else {
-        if (!QFileInfo(AppPaths::versionJsonPath(id)).isFile()) return false;
-        out.gameVersion = versions->instanceGameVersion(id);
-        QString key;
-        if (!versions->instanceLoaderInfo(id, &key, &out.loaderVersion).isEmpty()) return false;
-        if (key == ModpackImport::fabricLoaderKey()) out.flavor = Flavor::Fabric;
-        else if (key == ModpackImport::quiltLoaderKey()) out.flavor = Flavor::Quilt;
-        else if (key == ModpackImport::forgeLoaderKey()) out.flavor = Flavor::Forge;
-        else if (key == ModpackImport::neoforgeLoaderKey()) out.flavor = Flavor::NeoForge;
-        else if (key.isEmpty()) out.flavor = Flavor::Vanilla;
-        else return false;
+        const QFileInfo json(AppPaths::versionJsonPath(id));
+        const QFileInfo metaFile(AppPaths::versionMetaPath(id));
+        if (!json.isFile() || json.isSymLink() || metaFile.isSymLink()) return false;
+        // 命名安装完成后，直接核对 finishNamedInstance 写入的三项。按目录名反推会把
+        // 「neoforge-21.1.123 客户端」的后缀误算进版本号，也会截断带连字符的加载器版本。
+        const auto meta = versions->versionMeta(id);
+        const auto name = meta.value(QStringLiteral("loaderName")).toString().trimmed();
+        const auto version = meta.value(QStringLiteral("loaderVersion")).toString().trimmed();
+        out.gameVersion = justInstalled ? meta.value(QStringLiteral("realVersion")).toString().trimmed()
+                                        : versions->instanceGameVersion(id);
+        if (justInstalled || (!name.isEmpty() && !version.isEmpty())) {
+            if (name.isEmpty()) out.flavor = Flavor::Vanilla;
+            else if (!ServerInstall::flavorFromToken(name.toLower(), &out.flavor)) return false;
+            out.loaderVersion = version;
+        } else {
+            QString key;
+            if (!versions->instanceLoaderInfo(id, &key, &out.loaderVersion).isEmpty()) return false;
+            if (key == ModpackImport::fabricLoaderKey()) out.flavor = Flavor::Fabric;
+            else if (key == ModpackImport::quiltLoaderKey()) out.flavor = Flavor::Quilt;
+            else if (key == ModpackImport::forgeLoaderKey()) out.flavor = Flavor::Forge;
+            else if (key == ModpackImport::neoforgeLoaderKey()) out.flavor = Flavor::NeoForge;
+            else if (key.isEmpty()) out.flavor = Flavor::Vanilla;
+            else return false;
+        }
     }
     return loaderIndex(out.flavor) >= 0 && validVersion(out.gameVersion) &&
            (out.flavor == Flavor::Vanilla || validVersion(out.loaderVersion));
@@ -324,7 +340,7 @@ void MainWindow::createCompanion(QString sourceId, bool targetIsServer) {
         return;
     }
     ServerInstall::Request request;
-    if (!describeSource(m_versionManager, sourceId, !targetIsServer, request)) {
+    if (!describeInstance(m_versionManager, sourceId, !targetIsServer, request)) {
         warn(tr("需要已安装且版本明确的原版、Fabric、Forge、NeoForge 或 Quilt 实例。"));
         return;
     }
@@ -369,7 +385,7 @@ void MainWindow::createCompanion(QString sourceId, bool targetIsServer) {
     }
     ServerInstall::Request current;
     if (QDir(root) != QDir(AppPaths::minecraftDir()) || busy() ||
-        !describeSource(m_versionManager, sourceId, !targetIsServer, current) || !sameVersion(install, current)) {
+        !describeInstance(m_versionManager, sourceId, !targetIsServer, current) || !sameVersion(install, current)) {
         warn(tr("原实例或游戏目录已变化，请重新生成副本。"));
         return;
     }
@@ -449,7 +465,7 @@ void MainWindow::createCompanion(QString sourceId, bool targetIsServer) {
         ServerInstall::Request actual;
         QString error;
         if (tasks->snapshot(finished).targetId != id || !reserved() ||
-            !describeSource(m_versionManager, id, targetIsServer, actual) || !sameVersion(actual, install)) {
+            !describeInstance(m_versionManager, id, targetIsServer, actual, true) || !sameVersion(actual, install)) {
             error = tr("安装目标或版本已变化，未写入所选内容。");
         } else {
             error = reservation.publish(files);
