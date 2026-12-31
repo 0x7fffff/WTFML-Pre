@@ -132,7 +132,9 @@ public:
     void selectWorld(const QString &name);
     WorldSettingsPage *worldEditor() const { return m_worldEditor; }
     void setContentCapabilities(bool mods, bool plugins);
-    void setLogText(const QString &text);
+    QString selectedLog() const;
+    void setLogChoices(const QStringList &files, const QString &selected);
+    void setLogText(const QString &text, bool exportable = false);
     enum class UpgradeField { Game, Loader, Installer, Build };
     QString upgradeVersion() const;
     bool showsUpgradeSnapshots() const;
@@ -352,6 +354,7 @@ signals:
     void activateWorldRequested();
     void addWorldRequested();
     void refreshLogRequested();
+    void exportLogRequested(const QString &text);
     void migrationRequested();
     void migrationImportRequested();
     void upgradeRequested();
@@ -446,6 +449,8 @@ private:
     QString m_startupWorld;
     QComboBox *m_playerSelector = nullptr;
     QPlainTextEdit *m_log = nullptr;
+    QComboBox *m_logChoices = nullptr;
+    QPushButton *m_exportLog = nullptr;
     QPushButton *m_migration = nullptr;
     QPushButton *m_migrationImport = nullptr;
     QComboBox *m_upgradeVersion = nullptr;

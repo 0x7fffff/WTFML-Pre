@@ -845,11 +845,27 @@ ServerSettingsPage::ServerSettingsPage(QWidget *parent) : QDialog(parent) {
     }
     {
         auto *layout = addViewportSectionPage(m_stack, QStringLiteral("serverSettingsLogs"));
+        auto *tools = new QHBoxLayout;
+        m_logChoices = new WheelSafeComboBox(this);
+        m_logChoices->setObjectName(QStringLiteral("serverLogChoices"));
+        m_logChoices->setAccessibleName(tr("日志和崩溃报告"));
+        m_logChoices->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        tools->addWidget(m_logChoices, 1);
         auto *refresh = new QPushButton(tr("刷新日志"));
-        Theme::markButton(refresh, Theme::ButtonKind::Accent);
-        Theme::addScrollGutterAligned(layout, refresh, Qt::AlignRight);
+        Theme::markButton(refresh, Theme::ButtonKind::Neutral);
+        tools->addWidget(refresh);
+        m_exportLog = new QPushButton(tr("导出脱敏文本…"));
+        m_exportLog->setObjectName(QStringLiteral("serverLogExport"));
+        m_exportLog->setEnabled(false);
+        Theme::markButton(m_exportLog, Theme::ButtonKind::Accent);
+        tools->addWidget(m_exportLog);
+        layout->addLayout(tools);
+        layout->addWidget(makeNoteLabel(nullptr, tr("预览和导出均已脱敏，最多保留末尾 512 KiB。分享前请检查聊天等内容。")));
+        connect(m_logChoices, &QComboBox::currentIndexChanged, this, &ServerSettingsPage::refreshLogRequested);
         connect(refresh, &QPushButton::clicked, this, &ServerSettingsPage::refreshLogRequested);
         m_log = new QPlainTextEdit;
+        m_log->setObjectName(QStringLiteral("serverLogPreview"));
+        connect(m_exportLog, &QPushButton::clicked, this, [this] { emit exportLogRequested(m_log->toPlainText()); });
         m_log->setReadOnly(true);
         m_log->setLineWrapMode(QPlainTextEdit::NoWrap);
         Theme::applyViewportScrollGutter(m_log);
@@ -1130,7 +1146,20 @@ void ServerSettingsPage::setContentCapabilities(bool mods, bool plugins) {
     if (m_contentSections.value(m_contentKindIndex)->isHidden()) setContentKind(1);
 }
 
-void ServerSettingsPage::setLogText(const QString &text) {
+QString ServerSettingsPage::selectedLog() const {
+    return m_logChoices->currentText();
+}
+
+void ServerSettingsPage::setLogChoices(const QStringList &files, const QString &selected) {
+    const QSignalBlocker blocker(m_logChoices);
+    m_logChoices->clear();
+    m_logChoices->addItems(files);
+    m_logChoices->setCurrentText(selected);
+    m_logChoices->setEnabled(!files.isEmpty());
+}
+
+void ServerSettingsPage::setLogText(const QString &text, bool exportable) {
+    m_exportLog->setEnabled(exportable && !text.isEmpty());
     m_log->setPlainText(text);
     m_log->moveCursor(QTextCursor::End);
 }

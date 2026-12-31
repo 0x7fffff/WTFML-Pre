@@ -114,6 +114,7 @@ private:
     void saveWorldEditor();
     void refreshForm(const ServerModel::Properties &properties);
     void refreshLogs();
+    void exportLog(const QString &text);
     void saveLaunchSettings();
     void exportMigration();
     void importMigration();
@@ -131,5 +132,6 @@ private:
     bool m_editable = true;
     bool m_copyingUpgrade = false;
     quint64 m_checkGeneration = 0;
+    quint64 m_logGeneration = 0;
     bool m_checkRunning = false;
 };

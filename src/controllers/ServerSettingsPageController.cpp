@@ -60,6 +60,8 @@
 #include <QtConcurrent/QtConcurrentRun>
 #include "server/ServerWriteGuard.hpp"
 #include "util/AppPaths.hpp"
+#include "util/DiagnosticRedaction.hpp"
+#include "util/LogFileReader.hpp"
 #include "util/SystemMemory.hpp"
 
 #include <utility>
@@ -257,6 +259,7 @@ void ServerSettingsPageController::open(const QString &serverId) {
             refreshWorlds();
         });
         connect(m_page, &ServerSettingsPage::refreshLogRequested, this, [this] { refreshLogs(); });
+        connect(m_page, &ServerSettingsPage::exportLogRequested, this, &ServerSettingsPageController::exportLog);
         connect(m_page, &ServerSettingsPage::migrationRequested, this, [this] { exportMigration(); });
         connect(m_page, &ServerSettingsPage::migrationImportRequested, this, [this] { importMigration(); });
         connect(m_page, &ServerSettingsPage::addWorldRequested, this, &ServerSettingsPageController::addWorld);
@@ -315,6 +318,9 @@ void ServerSettingsPageController::open(const QString &serverId) {
         connect(overlay, &OverlayHost::pageClosed, this, [this](QWidget *page) {
             if (page == m_page) {
                 ++m_checkGeneration;
+                ++m_logGeneration;
+                m_page->setLogChoices({}, {});
+                m_page->setLogText({});
                 m_serverId.clear();
                 if (m_upgradePicker) m_upgradePicker->resetUpgrade({}, {});
             }
@@ -882,17 +888,87 @@ void ServerSettingsPageController::revert() {
 
 void ServerSettingsPageController::refreshLogs() {
     if (!m_page || m_serverId.isEmpty()) return;
-    const QDir folder(ServerRegistry::describe(m_serverId).dirPath);
-    QFile file(folder.filePath(QStringLiteral("logs/latest.log")));
-    QString text;
-    if (RestoreJournal::ordinaryPath(folder.absolutePath(), file.fileName()) && file.open(QIODevice::ReadOnly)) {
-        constexpr qint64 maxBytes = 512 * 1024;
-        file.seek(qMax<qint64>(0, file.size() - maxBytes));
-        text = QString::fromUtf8(file.read(maxBytes));
-    } else if (const auto *process = m_owner.m_serverWorkspace->process(m_serverId)) {
-        text = process->logLines().join(QLatin1Char('\n'));
+    const QString id = m_serverId;
+    const auto entry = ServerRegistry::describe(id);
+    const auto *process = m_owner.m_serverWorkspace->process(id);
+    const QStringList console = process ? process->logLines() : QStringList{};
+    const QString selected = m_page->selectedLog();
+    const auto generation = ++m_logGeneration;
+    m_page->setLogText(MainWindow::tr("正在读取日志…"));
+    struct Preview {
+        QStringList choices;
+        QString selected;
+        QString text;
+        bool exportable = false;
+    };
+    auto *watcher = new QFutureWatcher<Preview>(this);
+    connect(watcher, &QFutureWatcher<Preview>::finished, this, [this, watcher, id, generation] {
+        watcher->deleteLater();
+        if (!isShowing(id) || generation != m_logGeneration) return;
+        const auto preview = watcher->result();
+        m_page->setLogChoices(preview.choices, preview.selected);
+        m_page->setLogText(preview.text.isEmpty() ? MainWindow::tr("暂无服务端日志。") : preview.text,
+                           preview.exportable);
+    });
+    watcher->setFuture(QtConcurrent::run([id, root = entry.dirPath, name = entry.name, selected, console] {
+        Preview preview;
+        if (root.isEmpty()) return preview;
+        const auto list = [&](const QString &subdir, const QStringList &filters) {
+            const QDir dir(QDir(root).filePath(subdir));
+            if (!RestoreJournal::ordinaryPath(root, dir.absolutePath())) return;
+            const auto files = dir.entryInfoList(filters, QDir::Files | QDir::NoSymLinks, QDir::Time);
+            for (const auto &file : files) {
+                if (file.isFile() && !file.isJunction())
+                    preview.choices.append(subdir + QLatin1Char('/') + file.fileName());
+            }
+        };
+        list(QStringLiteral("logs"), {QStringLiteral("*.log"), QStringLiteral("*.log.gz"), QStringLiteral("*.txt")});
+        list(QStringLiteral("crash-reports"), {QStringLiteral("*.txt")});
+        const QString latest = QStringLiteral("logs/latest.log");
+        const QString live = MainWindow::tr("最近的控制台输出");
+        if (!console.isEmpty()) preview.choices.prepend(live);
+        if (preview.choices.removeOne(latest)) preview.choices.prepend(latest);
+        preview.selected = preview.choices.contains(selected) ? selected : preview.choices.value(0);
+        if (preview.selected.isEmpty()) return preview;
+        constexpr qint64 limit = 512 * 1024;
+        QString text;
+        if (preview.selected == live) {
+            qsizetype first = console.size();
+            qint64 bytes = 0;
+            while (first > 0 && (bytes += console.at(first - 1).toUtf8().size() + 1) <= limit) --first;
+            text = console.mid(first).join(QLatin1Char('\n'));
+        } else {
+            const QString path = QDir(root).filePath(preview.selected);
+            if (!RestoreJournal::ordinaryPath(root, path)) return preview;
+            const auto loaded = LogFileReader::load(path, limit, 64LL * 1024 * 1024);
+            if (!loaded.ok) {
+                preview.text = MainWindow::tr("无法读取此日志。请检查文件完整性及解压后大小是否超过 64 MiB。");
+                return preview;
+            }
+            text = loaded.lines.join(QLatin1Char('\n'));
+        }
+        preview.text = DiagnosticRedaction::text(text, {id, name});
+        preview.exportable = !preview.text.isEmpty();
+        return preview;
+    }));
+}
+
+void ServerSettingsPageController::exportLog(const QString &text) {
+    if (m_serverId.isEmpty() || text.isEmpty()) return;
+    const auto root = ServerRegistry::describe(m_serverId).dirPath;
+    const auto path = QFileDialog::getSaveFileName(&m_owner, MainWindow::tr("导出服务端日志"),
+        QStringLiteral("server-log.txt"), MainWindow::tr("文本文件 (*.txt *.log)"));
+    if (path.isEmpty()) return;
+    // 日志页只写出当前已脱敏的快照，不能覆盖正在记录的服务端文件。
+    if (QFileInfo::exists(path) && InstanceFiles::pathIsSameOrInside(root, QFileInfo(path).canonicalFilePath())) {
+        InlineMessage::warning(m_owner.m_ui->overlay(), MainWindow::tr("无法导出"),
+                               MainWindow::tr("请另选文件，保留服务端目录中的原文件。"));
+        return;
     }
-    m_page->setLogText(text.isEmpty() ? MainWindow::tr("暂无服务端日志。") : text);
+    const auto bytes = text.toUtf8();
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+        InlineMessage::warning(m_owner.m_ui->overlay(), MainWindow::tr("无法导出"), file.errorString());
 }
 
 void ServerSettingsPageController::saveLaunchSettings() {

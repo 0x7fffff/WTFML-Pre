@@ -232,6 +232,41 @@ void runServerSettingsPageTests() {
               "★ T42.1 刚开页 = 什么都没改 ⇒ 「保存」点不动、那行小字是「没有改动」",
               saveNote->text());
 
+        {
+            const QString latest = serverDir + QStringLiteral("/logs/latest.log");
+            QDir().mkpath(serverDir + QStringLiteral("/logs"));
+            QDir().mkpath(serverDir + QStringLiteral("/crash-reports"));
+            writeFileAt(latest, "latest 192.0.2.10 token=private-value\n");
+            writeFileAt(serverDir + QStringLiteral("/logs/previous.log"), "previous 192.0.2.11\n");
+            writeFileAt(serverDir + QStringLiteral("/logs/ignore.properties"), "token=should-not-read\n");
+            writeFileAt(serverDir + QStringLiteral("/crash-reports/test.txt"), "stacktrace\n");
+            selectSection(Section::Logs);
+            auto *choices = page->findChild<QComboBox *>(QStringLiteral("serverLogChoices"));
+            auto *preview = page->findChild<QPlainTextEdit *>(QStringLiteral("serverLogPreview"));
+            auto *exportLog = page->findChild<QPushButton *>(QStringLiteral("serverLogExport"));
+            const bool loaded = choices && preview && exportLog && pumpUntil([&] {
+                return exportLog->isEnabled() && preview->toPlainText().contains(QStringLiteral("latest"));
+            }, 5000);
+            check(loaded && choices->currentText() == QStringLiteral("logs/latest.log")
+                      && choices->findText(QStringLiteral("logs/ignore.properties")) < 0
+                      && !preview->toPlainText().contains(QStringLiteral("192.0.2.10"))
+                      && !preview->toPlainText().contains(QStringLiteral("private-value")),
+                  "T42 默认展示已脱敏的最新日志，仅列出日志和崩溃报告");
+            if (loaded) {
+                choices->setCurrentText(QStringLiteral("logs/previous.log"));
+                check(!exportLog->isEnabled() && pumpUntil([&] {
+                    return exportLog->isEnabled() && preview->toPlainText().contains(QStringLiteral("previous"));
+                }, 5000) && !preview->toPlainText().contains(QStringLiteral("192.0.2.11")),
+                      "T42 读取历史日志时禁用导出，完成后只显示脱敏文本");
+                choices->setCurrentText(QStringLiteral("logs/latest.log"));
+                choices->setCurrentText(QStringLiteral("crash-reports/test.txt"));
+                check(pumpUntil([&] { return preview->toPlainText() == QStringLiteral("stacktrace"); }, 5000),
+                      "T42 快速选择崩溃报告不会串入上一份日志");
+                QFile file(latest);
+                check(file.open(QIODevice::ReadOnly) && file.readAll().contains("private-value"),
+                      "T42 脱敏不改写原始日志");
+            }
+        }
         selectSection(Section::Launch);
         auto *jvm = page->findChild<QPlainTextEdit *>(QStringLiteral("serverSettingsJvm"));
         auto *saveLaunch = save;
