@@ -599,3 +599,5 @@ python tools/acceptance_directory_boundary.py --exe <WTFMinecraftLauncher.exe> -
 2026-12-30｜撤掉实例设置「仅使用本地图标与缓存」开关，导出日志直接保存完整内容并恢复主日志游戏输出，智能体压缩与失败占位恢复附件名｜Windows 下 WTFMinecraftLauncher 构建通过，16 个测试目标全过（core-instances、core-resources、core-launch、core-network、core-agent、main-window、multiplayer-window、surface-sweep 等），智能体改动后 core-agent 6719/6719 通过，check-i18n、check-doc-links、check-repo-layout、check-surface-registry 全 PASS｜无
 
 2026-12-31｜Windows 静态版从主页首次打开实例设置，隔离目录下用 JDK 27 自建服务验证 JAR 与参数文件启动、控制台重连、命令和停机｜空实例从 v0.8.0 的 708 ms 降至 128 ms，600 模组夹具从 757 ms 降至 178 ms，托管服务连续 24 次正常退出｜隐藏文件页会反复重排操作栏，Windows 管道过早连接可能漏掉首帧。量法见 [性能基线](../dev/PERFORMANCE.md)
+
+2026-12-31｜本机模拟 Minecraft 状态回复，房主和房客通过回环转发联调，离屏验证联机页｜两人入房但无人进服显示 0，3 人在线只公开 2 个名字时仍显示 3，隐藏名单后清除旧名字，联机页 91 条断言通过｜原来把房间连接数用作游戏在线人数，房主未进服也占一人。
