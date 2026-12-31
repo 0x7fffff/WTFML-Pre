@@ -39535,6 +39535,10 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>发现多个 Forge 或 NeoForge 启动入口。请保留对应的启动脚本或指定加载器版本。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>启动脚本未识别：%1</source>
             <translation type="unfinished"></translation>
         </message>

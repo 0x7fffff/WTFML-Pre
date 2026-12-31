@@ -40145,6 +40145,10 @@ Close the app using the port, or change the port in General.</translation>
             <translation>Several recognized start scripts in the root folder (%1). Keep only one.</translation>
         </message>
         <message>
+            <source>发现多个 Forge 或 NeoForge 启动入口。请保留对应的启动脚本或指定加载器版本。</source>
+            <translation>Multiple Forge or NeoForge launch entries were found. Keep the corresponding start script or specify a loader version.</translation>
+        </message>
+        <message>
             <source>启动脚本未识别：%1</source>
             <translation>Start script not recognized: %1</translation>
         </message>

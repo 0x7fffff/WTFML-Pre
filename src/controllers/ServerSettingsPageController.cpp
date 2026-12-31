@@ -489,7 +489,7 @@ void ServerSettingsPageController::refreshWorldEditor(bool force) {
     if (!m_page || m_serverId.isEmpty()) return;
     auto *editor = m_page->worldEditor();
     const QString world = selectedWorld();
-    const QString root = AppPaths::serverDir(m_serverId);
+    const QString root = ServerRegistry::workingDirectory(m_serverId);
     const QString path = world.isEmpty() ? QString() : QDir(root).filePath(world);
     if (!force && !path.isEmpty() && path == m_worldEditorDir) return;
     m_worldEditorDir = path;
@@ -512,7 +512,7 @@ void ServerSettingsPageController::refreshWorldEditor(bool force) {
 
 void ServerSettingsPageController::saveWorldEditor() {
     if (!m_page || !m_editable || m_serverId.isEmpty() || m_worldSourceHash.isEmpty()) return;
-    const QString root = AppPaths::serverDir(m_serverId);
+    const QString root = ServerRegistry::workingDirectory(m_serverId);
     const QString path = m_worldEditorDir;
     if (selectedWorld().isEmpty() || QDir(root).filePath(selectedWorld()) != path) return;
     auto *editor = m_page->worldEditor();

@@ -402,7 +402,7 @@ QList<MultiplayerPage::Server> MultiplayerController::servers() const {
         server.meta = QStringList{meta.flavorKnown ? ServerInstall::flavorName(meta.flavor) : QString(), meta.gameVersion}
                           .join(QLatin1Char(' '))
                           .trimmed();
-        server.port = Network::NetworkServerLink::readServerPort(AppPaths::serverDir(id), nullptr);
+        server.port = Network::NetworkServerLink::readServerPort(ServerRegistry::workingDirectory(id), nullptr);
         server.running = running.contains(id);
         // 文件里没写时按游戏缺省（开启）算。
         server.onlineMode = ServerPropertiesForm::valueOf(ServerRegistry::readProperties(id),
