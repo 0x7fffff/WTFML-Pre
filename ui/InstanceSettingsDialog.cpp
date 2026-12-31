@@ -80,6 +80,7 @@
 #include "InstanceFilesPage.hpp"
 #include "MainWindowUI.hpp"
 #include "MemorySlider.hpp"
+#include "MemoryControls.hpp"
 #include "RowActivation.hpp"
 #include "VersionIcons.hpp"
 // 第 1 格那个世界设置。头文件那边已经 include 了它（进参是个嵌套类型），
@@ -2075,17 +2076,28 @@ QHBoxLayout *InstanceSettingsDialog::choiceRowOf(const QString &field) const {
 }
 
 bool InstanceSettingsDialog::effectiveAutoMemory() const {
-    // 自己选了哪一档就听自己的；「跟随全局」那一档看全局，而自己钉了最大内存的按手动算
-    // （和 `resolveJavaSettings()` 同一句：钉了值就不让自动重算）。
     const int mode = memoryModeIndex();
-    if (mode == memoryModeAutoIndex()) {
-        return true;
-    }
-    if (mode == memoryModeManualIndex()) {
-        return false;
-    }
-    return m_global.autoMemory && !isCustomChoice(xmxField());
+    return mode == memoryModeAutoIndex() || (mode == memoryModeFollowIndex() && m_global.autoMemory);
 }
+
+void InstanceSettingsDialog::refreshMemoryControls() {
+    const bool automatic = effectiveAutoMemory();
+    const bool manual = memoryModeIndex() == memoryModeManualIndex();
+    const int preview = m_global.suggestedMemoryMb > 0 ? m_global.suggestedMemoryMb : m_global.xmx;
+    const int shown = manual ? m_manualMemoryMb.value_or(m_global.xmx) : automatic ? preview : m_global.xmx;
+    MemoryControls::display(m_memoryMaxSlider, m_memoryMaxSpin, shown, automatic, manual);
+    const int cap = m_memoryMaxSlider->maximumMb();
+    if (automatic) {
+        m_memoryHint->setText(memoryAutoDisabledHint());
+    } else if (!manual) {
+        m_memoryHint->setText(followHint(QStringLiteral("%1 MB").arg(m_global.xmx)));
+    } else if (shown > cap) {
+        m_memoryHint->setText(tr("已保存的值超过本机上限 %1 MB，请调整后再启动。").arg(cap));
+    } else {
+        m_memoryHint->setText(tr("可拖动滑条或输入数值，本机上限为 %1 MB。").arg(cap));
+    }
+}
+
 
 int InstanceSettingsDialog::memoryModeIndex() const {
     return m_memoryModeCombo == nullptr ? memoryModeFollowIndex()
@@ -2105,29 +2117,9 @@ void InstanceSettingsDialog::refreshHints() {
     }
     const bool autoMemory = effectiveAutoMemory();
 
-    // 内存那两行：自动档下**整格**禁用（档位下拉框 + 数字框），提示换成"为什么它由不得你"。
-    m_xmxFollowCell->setEnabled(!autoMemory);
+    refreshMemoryControls();
     m_xmsFollowCell->setEnabled(!autoMemory);
-
-    // 手动档 + **「跟随全局」** 时，那一格里的条和数字框要**灰掉**。只在自动档下禁用是
-    // 不够的：在"跟随全局"这一档上还能拖、能填 —— 而拖完那一发
-    // `override()` 根本不会读（它只在选了「自定义」时才把 `m_memoryMaxSpin->value()` 装进
-    // 结果，见下面那段），用户看着数字变了、松手、关页，什么都没发生。这正是设置页那条
-    // 注释明确反对的"让人以为能改"。
-    //
-    // **整格**不能跟着禁（档位下拉框得留着），所以只点这两个控件；下拉框本身照旧能点，
-    // 想要填数就点「自定义」，一按下去这两个就活了（`setEnabled` 的实效是"父与自身都为真"，
-    // 所以自动档下这里的 true 也翻不过上面那句整格禁用）。
-    //
-    // NOTE: 「实例名 / Java 路径」那几行是"跟随全局时编辑框里就摆着全局值、改了等于自定义"
-    // 的另一种拆法（那边靠「浏览…」那一按顺手切档），内存这一行**不用**那个拆法：
-    // 条目上滚一下滚轮就在盘上凭空多出一份覆盖，这种事不能有。
-    const bool memoryEditable = !autoMemory && isCustomChoice(xmxField());
-    m_memoryMaxSlider->setEnabled(memoryEditable);
-    m_memoryMaxSpin->setEnabled(memoryEditable);
-    // 最小内存那一格整个是隐藏的，但控件照旧跟着同一个规矩 ——
-    // 它现在唯一的作用就是把盘上那份值透传回去，多一个能改它的入口就是多一条静默改写的路。
-    m_memoryMinSpin->setEnabled(memoryEditable);
+    m_memoryMinSpin->setEnabled(memoryModeIndex() == memoryModeManualIndex());
 
     // 每一行下面那句话：选「跟随全局」时写清"当前跟随的是什么值"，选「自定义」时
     // 说明"这一项只对这个实例生效"。两种都要有 —— 只有"跟随全局"四个字的话，
@@ -2198,17 +2190,12 @@ void InstanceSettingsDialog::refreshHints() {
     }
 
     if (autoMemory) {
-        // 自动档：这两行是灰的，提示只说这一件事（"当前 %1 MB"在这里没有意义 ——
-        // 那两个数每次启动前都会重算）。
-        setHint(xmxField(), memoryAutoDisabledHint());
         setHint(xmsField(), memoryAutoDisabledHint());
     } else {
-        followOrCustom(xmxField(), isCustomChoice(xmxField()),
-                       QStringLiteral("%1 MB").arg(m_global.xmx));
-        followOrCustom(xmsField(), isCustomChoice(xmsField()),
-                       QStringLiteral("%1 MB").arg(m_global.xms));
+        followOrCustom(xmsField(), isCustomChoice(xmsField()), QStringLiteral("%1 MB").arg(m_global.xms));
     }
 }
+
 
 InstanceSettingsDialog::Override InstanceSettingsDialog::override() const {
     // 启动页还没建 = 这一段里用户没碰过它 ⇒ 盘上那一份就是"现在的值"，原样透传。
@@ -2235,31 +2222,18 @@ InstanceSettingsDialog::Override InstanceSettingsDialog::override() const {
         }
     }
 
-    // 自动档下这两项**不写**。界面这时是禁用的，所以正常操作走不到这儿；能走到的是
-    // 磁盘上本来就存着这种组合的旧数据（自动档 + Xmx 覆盖）。存一份永远不会被读的
-    // 覆盖就是骗人 —— 见 .hpp 里 override() 的 NOTE。
-    if (!effectiveAutoMemory()) {
-        if (isCustomChoice(xmxField())) {
-            result.xmx = m_memoryMaxSpin->value();
-        }
-        if (isCustomChoice(xmsField())) {
-            // 这一行在界面上整行隐藏，但盘上存过的值**照样透传** ——
-            // 界面不显示不等于替用户删掉他的设置。唯一不能原样透传的是"比最大内存还大"的
-            // 那些：Xms > Xmx 是 JVM 直接拒绝启动的组合（Initial heap size set to a
-            // larger value than the maximum heap size），而这一行是隐藏的，用户根本看不到
-            // 自己存过这么一对 —— 没有人在旁边替他看着。
-            const int effectiveXmx = isCustomChoice(xmxField()) ? m_memoryMaxSpin->value()
-                                                                : m_global.xmx;
-            result.xms = qMin(m_memoryMinSpin->value(), effectiveXmx);
-        }
-    }
-
-    // 分配方式：跟随全局那一档不写（键不存在），另外两档各写一个布尔。
     const int mode = memoryModeIndex();
     if (mode == memoryModeAutoIndex()) {
         result.autoMemory = true;
     } else if (mode == memoryModeManualIndex()) {
-        result.autoMemory = false;
+        // 只存过 Xmx 的旧实例不额外写入 autoMemory。手动值只从用户选择或已有值取得。
+        if (m_memoryModeChanged || m_currentOverride.autoMemory.has_value()) result.autoMemory = false;
+        result.xmx = m_manualMemoryMb;
+    }
+    // 最小内存没有独立编辑入口。保留已有的值，但不能大于最大内存。
+    if (!effectiveAutoMemory() && isCustomChoice(xmsField()) &&
+        !(mode == memoryModeFollowIndex() && m_memoryModeChanged)) {
+        result.xms = qMin(m_memoryMinSpin->value(), result.xmx.value_or(m_global.xmx));
     }
 
     if (isCustomChoice(extraJvmArgsField())) {

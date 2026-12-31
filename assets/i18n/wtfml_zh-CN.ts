@@ -17985,6 +17985,14 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>已保存的值超过本机上限 %1 MB，请调整后再启动。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>可拖动滑条或输入数值，本机上限为 %1 MB。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>未指定</source>
             <translation type="unfinished"></translation>
         </message>
@@ -18222,6 +18230,10 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>显示的是预估值。启动时根据可用内存、模组数量和整合包要求重新计算。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>校验并补齐客户端、库和资源；下载或安装期间不可执行。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -18402,10 +18414,6 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>自动分配内存时，手动设置不生效。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>高级选项</source>
             <translation type="unfinished"></translation>
         </message>
@@ -18446,19 +18454,11 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>分配方式</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>「跟随全局」用设置页那一份；「自动分配」按系统内存现算；「手动分配」用「最大内存」那一行。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>最大内存</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>当前实例的最大内存。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -18515,6 +18515,10 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>版本提醒</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>内存分配</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -22789,10 +22793,6 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>%1：无法发送停止命令，将强制结束服务端。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>未完成启动（进程退出码 0）</source>
             <translation type="unfinished"></translation>
         </message>
@@ -23654,9 +23654,9 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>正在校验登录并准备 Java。退出启动器将取消本次启动。
+            <source>正在校验登录并准备 Java。关闭主窗口将取消本次启动。
 
-确认退出？</source>
+确认关闭？</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -23676,7 +23676,7 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>整合包仍在安装。此时关闭启动器将取消安装，已下载的文件会保留。
+            <source>整合包仍在安装。关闭主窗口将取消安装，已下载的文件会保留。
 
 确认关闭？</source>
             <translation type="unfinished"></translation>
@@ -23694,7 +23694,7 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>整合包仍在安装。此时关闭启动器将取消安装，已下载的文件会保留。%1
+            <source>整合包仍在安装。关闭主窗口将取消安装，已下载的文件会保留。%1
 
 确认关闭？</source>
             <translation type="unfinished"></translation>
@@ -23726,17 +23726,67 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>%1
-
-关闭启动器后，游戏和服务端会继续运行。</source>
+            <source>游戏日志窗口和服务端控制台将保持打开，启动器将在后台运行。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>继续关闭</source>
+            <source>游戏日志窗口将保持打开，启动器将在后台运行。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>已关闭启动器，运行中的游戏和服务端继续运行。</source>
+            <source>服务端控制台将保持打开，启动器将在后台运行。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>双击启动器或选择「打开完整界面」即可返回。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>关闭主窗口后，以下程序会继续运行。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>退出启动器后，以下程序会继续运行。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>关闭主窗口</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>退出启动器</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>主窗口已关闭，启动器在后台运行。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在退出启动器。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>外部运行</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>此服务端由外部程序运行，请先在原控制台停服。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>请在原控制台查看输出和输入命令。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务端：%1（外部运行）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>请先停止服务端，再修复启动文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务端正在使用中，请稍后再试。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -24999,6 +25049,18 @@ Minecraft 版本：%3
         </message>
         <message>
             <source>无法暂存「%1」，请检查文件是否被占用。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 的停止命令未发送。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 的控制台正在重连，连接后再停止服务端。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>强制结束服务端「%1」可能丢失未保存的存档数据。确认强制结束？</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -36118,10 +36180,6 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>等待存档保存已超时，点击强制结束此服务端</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>正在发送停服指令，等待存档保存并退出…</source>
             <translation type="unfinished"></translation>
         </message>
@@ -36131,26 +36189,6 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>打开服务端控制台</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>服务端</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>正在停止（保存存档中）</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>正在停止 · %1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>服务端 · %1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>%1 · 启动器重启后接回</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -37822,6 +37860,42 @@ Minecraft %2 / %3
             <source>按前置要求选择 %1</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>系统控制台</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>强制结束此服务端，未保存的进度可能丢失</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>在系统控制台查看输出和输入命令</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>打开实例日志文件（logs/latest.log）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>在系统控制台输入 stop 以保存并停止服务端</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已接回</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>可强制结束</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在确认后台会话，连接后可停止服务端</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在重连</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>QtAgentWebTransport</name>
@@ -39075,6 +39149,14 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>配置包含 %1 项自定义属性</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>可在「常用设置 → 其他属性」中编辑这些键，如 %1。未编辑的值会保留。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>入口文件不在当前目录中。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -39151,14 +39233,6 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>新增或更改模组后需重启服务端。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>配置包含 %1 项无法通过表单编辑的设置</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>以下设置（%1）可在「原始文本」中编辑。保存表单时将保留其原值。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -39844,7 +39918,19 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>%1 无法解析（%2）；未修改该文件。</source>
+            <source>检查相邻记录之间是否缺少英文逗号。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>检查字段名后是否缺少英文冒号。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>检查括号、引号和逗号是否正确。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 第 %2 行附近的 JSON 格式有误。%3修正后刷新名单。启动器未修改该文件。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -40079,6 +40165,510 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>玩家无操作超过该时长后踢出；0 = 不踢出</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>世界生成设置</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>自定义世界生成参数，具体格式取决于版本与世界类型</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>管理员权限等级</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>新管理员的默认权限，从 1 到 4 逐级增加</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启用 Query 查询</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>允许外部工具通过 UDP 查询服务器信息</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>防止代理连接</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>验证登录时检查玩家连接来源，使用代理时可能无法加入</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>最大世界半径</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>世界边界距坐标原点的最大距离，单位为方块</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>世界类型</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>生成新世界时使用的地形类型，名称随版本而异</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启用 RCON</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>允许远程执行控制台命令，请仅在可信网络中使用</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>强制默认游戏模式</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>玩家每次加入时都切换为默认游戏模式</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>监听地址</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>留空时监听所有本机网络接口</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>网络压缩阈值</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>达到该字节数的数据包会压缩，负值关闭压缩</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>最大建造高度</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>旧版世界允许放置方块的高度上限</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>生成村民</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>允许在世界中生成村民</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>生成动物</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>允许在世界中生成动物</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>发送统计信息</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>旧版服务端向 Mojang 发送运行统计的开关</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>单刻耗时上限</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>单个游戏刻超出指定毫秒数时终止服务端，-1 表示关闭监视</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>生成结构</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>在新生成的区块中生成村庄等结构</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>接受转服</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>允许玩家从其他服务器转入</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>允许的连接标识</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>允许连接的标识列表，按当前服务端的格式填写</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>向管理员广播控制台消息</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>将控制台命令的反馈发送给在线管理员</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>向管理员广播 RCON 消息</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>将远程命令的反馈发送给在线管理员</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>问题反馈链接</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>提供给玩家的服务器问题反馈页面地址</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>聊天刷屏阈值</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>判定聊天消息过于频繁的时间阈值，单位为秒</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>命令刷屏阈值</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>判定命令过于频繁的时间阈值，单位为秒</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>调试模式</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>输出更多调试信息，可能增加日志体积</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启用行为准则</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>让玩家加入时确认服务器行为准则</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启用 JMX 监控</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>通过 Java 管理接口提供服务端运行指标</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>允许旧版状态查询</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>响应旧版客户端的服务器状态查询</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>允许状态查询</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>在多人游戏列表中显示服务器状态</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>强制安全档案</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>仅允许使用有效签名档案密钥的玩家加入</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>强制执行白名单</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>重载白名单时踢出不再符合条件的玩家</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实体追踪距离比例</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>按百分比调整向玩家发送实体更新的距离</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>函数权限等级</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>数据包函数执行命令时使用的权限等级</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>隐藏在线玩家列表</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>状态查询仅显示人数，不返回玩家名称</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>初始禁用的数据包</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>新建世界时禁用的数据包列表</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>初始启用的数据包</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>新建世界时启用的数据包列表</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>密钥轮换周期</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>自动更换密钥的时间间隔，单位为秒</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>记录 IP 地址</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>允许将玩家的 IP 地址写入服务端日志</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>管理接口允许的来源</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>允许访问管理接口的来源列表</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启用管理接口</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>允许外部工具管理服务端，请限制访问范围</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>管理接口监听地址</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>管理接口绑定的本地网络地址</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>管理接口端口</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>外部工具连接管理接口时使用的端口</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>管理接口密钥</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>管理接口的身份验证凭据，请勿分享</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>管理接口 TLS 加密</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>加密管理工具与服务端之间的连接</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>管理接口密钥库</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>保存 TLS 证书和私钥的密钥库路径</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>管理接口密钥库密码</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>用于读取 TLS 密钥库的密码，请勿分享</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>连锁更新上限</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>限制一系列相邻方块更新的次数</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无人时暂停</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>最后一名玩家离开后，等待多少秒暂停游戏</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Query 查询端口</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>接收服务器信息查询的 UDP 端口</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>数据包速率限制</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>限制玩家每秒发送的数据包数量，0 表示不限制</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>RCON 密码</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>远程控制台的登录密码，请勿分享</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>RCON 端口</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>远程控制台连接使用的端口</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>区域文件压缩方式</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>保存世界区块数据时使用的压缩算法</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>强制使用服务器资源包</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>拒绝资源包的玩家无法加入</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>资源包标识</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>用于区分服务器资源包的 UUID</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>资源包提示</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>玩家收到资源包请求时显示的自定义消息</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>服务器联系信息</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>在服务器状态中提供的联系方式</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>状态心跳间隔</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>发送服务器状态心跳的时间间隔</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>同步写入区块</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>区块保存时等待写入完成，可能影响磁盘性能</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>文本过滤配置</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>文本过滤服务的连接设置，可能包含凭据</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>文本过滤版本</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>文本过滤服务使用的协议版本</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>使用原生网络传输</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>在支持的平台上使用系统原生网络接口</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>旧版资源包校验值</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>旧版服务端校验资源包所用的 SHA-1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>广播玩家成就</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>旧版服务端向其他玩家公布获得的成就</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -40369,6 +40959,14 @@ Minecraft %2 / %3
             <source>服务端使用的 Java 版本过旧，已停止失败的启动；请选择匹配的 Java 后重试。</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>无法连接服务端后台控制台（%1），正在重试。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>未能安全结束服务端后台进程，正在重新确认会话。</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>ServerSettingsController</name>
@@ -40528,6 +41126,10 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>刷新名单</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>名称</source>
             <translation type="unfinished"></translation>
         </message>
@@ -40544,7 +41146,23 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>内存分配</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>跟随全局 Java 设置</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>显示的是预估值。启动时根据可用内存和启用的模组数量自动分配。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已保存的值超过本机上限 %1 MB，请调整后再启动。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>可拖动滑条或输入数值，本机上限为 %1 MB。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -40624,6 +41242,10 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>跟随全局，当前为自动分配。显示的是预估值，启动时会重新计算。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>%1（启动世界）</source>
             <translation type="unfinished"></translation>
         </message>
@@ -40668,10 +41290,6 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>分配方式</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>可分行填写，含空格的参数请用双引号包裹。此处的 -Xmx 会覆盖上方的最大内存。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -40684,15 +41302,11 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>预览和导出均已脱敏，最多保留末尾 512 KiB。分享前请检查聊天等内容。</source>
+            <source>预览和导出均已脱敏，最多保留末尾 512 KiB。预览显示最后 2 万行，超长行折叠中段。分享前请检查聊天内容。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>沿用启动脚本</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>跟随全局，启动时自动分配内存。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -40705,14 +41319,6 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>启动设置尚未保存</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>启动时根据可用内存和启用的模组数量自动分配。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>此服务端的最大内存为 %1 MB。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

@@ -1072,6 +1072,9 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
     // 不在这儿另读一次系统内存，是为了两页**逐字同一个数**：用户刚在设置页看见"最多 16256"，
     // 切到实例页又是另一个上限的话，两页各说各的。
     global.memoryCapMb = m_owner->m_ui->getMemoryMaxSpin()->maximum();
+    // 和全局设置页一样只取系统读数，启动时才扫描模组并计算实例的真实需求。
+    const auto usage = SystemMemory::read();
+    global.suggestedMemoryMb = GlobalJavaSettings::suggestXmxMb(usage.totalMb, usage.availableMb);
     // 主页正选中这个实例时，它的内存跟设置页走 —— 那一页上要说清这一点（见
     // `GlobalValues::memoryFollowsGlobal`）。
     global.memoryFollowsGlobal = m_owner->memoryFollowsSettings(versionId);
