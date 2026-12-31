@@ -959,6 +959,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_launcherManager, &LauncherManager::gameStarted, this, [this](int sessionId) {
         m_launchHistory->startPlayTime(sessionId, m_launcherManager->session(sessionId).versionId,
                                        *m_versionManager, *m_groupStore);
+        updateBottomBarRunState();
     });
     m_gameSessionController = new GameSessionController(
         m_launcherManager, m_settings, m_versionManager, m_launchHistory, m_ui,
@@ -1057,6 +1058,20 @@ MainWindow::MainWindow(QWidget *parent)
             [this](const QString &text) { appendLog(text); });
     connect(m_serverWorkspace, &ServerWorkspaceController::statusChanged, this,
             &MainWindow::onServerStatusChanged);
+    connect(m_serverConsole, &ServerConsoleController::openLauncherRequested, this,
+            [this] { showFromAnotherInstance(); });
+    connect(m_serverWorkspace, &ServerWorkspaceController::externalStateChanged, this,
+            [this](const QString &id) {
+                updateServerRow(id);
+                m_serverSettings->refreshRunStateIfShowing(id);
+                updateBottomBarRunState();
+            });
+    connect(m_serverWorkspace, &ServerWorkspaceController::connectionChanged, this,
+            [this](const QString &id) {
+                updateServerConsole();
+                updateServerRow(id);
+                updateBottomBarRunState();
+            }, Qt::QueuedConnection);
     connect(m_serverWorkspace, &ServerWorkspaceController::lineAppended, this,
             &MainWindow::onServerLineAppended);
     connect(m_serverWorkspace, &ServerWorkspaceController::logReset, m_serverConsole,
@@ -1070,15 +1085,10 @@ MainWindow::MainWindow(QWidget *parent)
     m_taskSummaryTimer = new QTimer(this);
     m_taskSummaryTimer->setSingleShot(true);
     connect(m_taskSummaryTimer, &QTimer::timeout, this, &MainWindow::updateBottomBarTaskSummary);
-    // 账本一变就重画底栏那**两**格（中间那格 + 右下那格）。**不去分辨"变的是哪一项"**：
-    // 收起态显示谁是把整张账本放在一起算出来的（`Tasks::collapsedSummary()`），只重画
-    // "变了的那一行"在这里没有对应的东西可画（那一格只有一个整体）。
-    //
-    // NOTE: 整条底栏（`updateBottomBar()`）**不许**接在这上面：账本每来一帧进度都会发这个
-    // 信号（下载那份是 200 ms 一帧），接上去等于每帧连头像和账号名一起重刷。
+    // 下载进度会频繁变化。只刷新任务摘要和任务面板，进程列表由会话信号驱动。
     connect(m_activityCenter, &ActivityCenterController::activityChanged, this, [this]() {
         updateBottomBarTaskSummary();
-        updateBottomBarRunState();
+        m_ui->refreshTaskCenterPanel();
     });
     // 「已完成」那一栏变了（收尾 / 清除 / 读盘）：面板要是开着，跟着重画一遍。
     connect(m_activityCenter, &ActivityCenterController::historyChanged, this, [this]() {

@@ -375,6 +375,13 @@ int main(int argc, char *argv[]) {
         return live;
     }
 
+    if (app.arguments().contains(QStringLiteral("bottom-bar-check"))) {
+        FakeNetwork network;
+        if (!network.start()) return 2;
+        installFakeNetworkSettings(network);
+        runBottomBarPanelTests();
+        return g_fail == 0 ? 0 : 1;
+    }
     if (app.arguments().contains(QStringLiteral("shutdown-check"))) {
         FakeNetwork network;
         if (!network.start()) {
