@@ -767,8 +767,9 @@ QListWidgetItem *InstanceFilesPage::makeItem(const Entry &entry) {
     // 行首图标：真图标已经回来了就直接摆那一张（`m_icons`），否则摆占位图 —— 「刷新」重列出来
     // 的那一行不该先退成占位图再等一次回答。颜色取次要那一档（这一列是配角）。
     if (m_rowIconsVisible && m_list != nullptr) {
-        item->setData(Qt::DecorationRole,
-                      iconForPath(entry.path, entry.isDir, m_list->palette().color(QPalette::PlaceholderText)));
+        item->setData(Qt::DecorationRole, entry.icon.isNull()
+            ? iconForPath(entry.path, entry.isDir, m_list->palette().color(QPalette::PlaceholderText))
+            : scaleToIconSlot(entry.icon, iconSlot()));
     }
 
     // 开关：**开着 = 游戏扫得到它**（正常文件名）、关着 = 名字后面挂着 `.disabled`。方向不能反。

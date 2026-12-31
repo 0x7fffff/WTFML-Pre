@@ -1075,7 +1075,7 @@ void MainWindow::checkServerModUpdates(const QString &serverId) {
 }
 
 void MainWindow::pushServerModUpdates(const QString &serverId) {
-    if (m_serverSettings == nullptr || serverId.isEmpty()) return;
+    if (m_serverSettings == nullptr || !m_serverSettings->isShowing(serverId)) return;
     ServerSettingsPage *page = m_serverSettings->settingsPage();
     if (page == nullptr || page->contentFilesPage() == nullptr) return;
     const QString key = QStringLiteral("server:") + serverId;
