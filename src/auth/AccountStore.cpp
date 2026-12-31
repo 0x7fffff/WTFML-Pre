@@ -173,17 +173,17 @@ QJsonArray offlineEntries(const QJsonObject &state) {
     return state.value(QLatin1String(kAccountsField)).toArray();
 }
 
-void setOfflineState(QSettings &settings, const QJsonObject &state) {
-    settings.setValue(QLatin1String(kOfflineSettings), QJsonDocument(state).toJson(QJsonDocument::Compact));
+void setOfflineState(QVariantMap &settings, const QJsonObject &state) {
+    settings.insert(QLatin1String(kOfflineSettings), QJsonDocument(state).toJson(QJsonDocument::Compact));
 }
 
-void makeOnlineCurrent(QSettings &settings, const QString &uuid) {
-    QJsonObject state = readOfflineState(settings);
+void makeOnlineCurrent(QVariantMap &settings, const QString &uuid) {
+    QJsonObject state = readOfflineState();
     if (state.contains(QLatin1String(kOfflineCurrent))) {
         state.remove(QLatin1String(kOfflineCurrent));
         setOfflineState(settings, state);
     }
-    settings.setValue(TokenStore::currentUuidKey(), uuid);
+    settings.insert(TokenStore::currentUuidKey(), uuid);
 }
 
 QJsonObject onlineRecord(const QJsonObject &microsoft, const QJsonObject &minecraft) {
@@ -213,15 +213,10 @@ bool currentOnlineStorageReadable() {
 }
 
 bool writeOfflineState(const QJsonObject &state, QString *errorOut = nullptr) {
-    QString fileName;
-    if (SettingsSyncRetry::write([&](QSettings &settings) {
-            setOfflineState(settings, state);
-            if (state.contains(QLatin1String(kOfflineCurrent))) settings.remove(TokenStore::currentUuidKey());
-        }, &fileName)) return true;
-    if (errorOut) {
-        *errorOut = QCoreApplication::translate("AccountStore", "未能保存当前账号设置（%1）。").arg(fileName);
-    }
-    return false;
+    QVariantMap next;
+    setOfflineState(next, state);
+    if (state.contains(QLatin1String(kOfflineCurrent))) next.insert(TokenStore::currentUuidKey(), QVariant());
+    return TokenStore::writeAccountSettings(next, errorOut);
 }
 
 QJsonObject offlineRecord(const QString &uuid, const QString &name, const QString &savedAt) {
@@ -642,20 +637,15 @@ bool AccountStore::saveMicrosoftLogin(const QJsonObject &microsoft, const QJsonO
 
     // 同一次配置提交安装新凭据并保留旧密文。网络链或用户授权失败时不进入这一步。
     const QString uuid = current.value(QLatin1String(kUuidField)).toString();
-    if (SettingsSyncRetry::write([&](QSettings &target) {
-            if (!preserved.isEmpty()) {
-                auto recovery = target.value(QLatin1String(kMicrosoftRecovery)).toList();
-                if (!recovery.contains(preserved)) recovery.append(preserved);
-                target.setValue(QLatin1String(kMicrosoftRecovery), recovery);
-            }
-            target.setValue(TokenStore::accountsKey(), newList);
-            target.setValue(TokenStore::microsoftKey(), newMicrosoft);
-            target.setValue(TokenStore::minecraftKey(), newMinecraft);
-            makeOnlineCurrent(target, uuid);
-        })) return true;
-    if (errorOut) *errorOut = QCoreApplication::translate(
-        "AccountStore", "无法写入启动器设置，登录信息未保存。");
-    return false;
+    QVariantMap next{{TokenStore::accountsKey(), newList}, {TokenStore::microsoftKey(), newMicrosoft},
+                     {TokenStore::minecraftKey(), newMinecraft}};
+    if (!preserved.isEmpty()) {
+        auto recovery = settings.value(QLatin1String(kMicrosoftRecovery)).toList();
+        if (!recovery.contains(preserved)) recovery.append(preserved);
+        next.insert(QLatin1String(kMicrosoftRecovery), recovery);
+    }
+    makeOnlineCurrent(next, uuid);
+    return TokenStore::writeAccountSettings(next, errorOut);
 }
 
 bool AccountStore::onlineSlotSelected() {
@@ -663,14 +653,9 @@ bool AccountStore::onlineSlotSelected() {
 }
 
 bool AccountStore::selectOnlineSlot(const QString &uuid, QString *errorOut) {
-    QString fileName;
-    if (SettingsSyncRetry::write([&](QSettings &settings) {
-            makeOnlineCurrent(settings, uuid);
-        }, &fileName)) return true;
-    if (errorOut) {
-        *errorOut = QCoreApplication::translate("AccountStore", "未能保存当前账号设置（%1）。").arg(fileName);
-    }
-    return false;
+    QVariantMap next;
+    makeOnlineCurrent(next, uuid);
+    return TokenStore::writeAccountSettings(next, errorOut);
 }
 
 bool AccountStore::preserveParkedAccount(QString *errorOut) {

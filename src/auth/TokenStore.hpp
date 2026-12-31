@@ -26,6 +26,7 @@
 #include <QByteArray>
 #include <QJsonObject>
 #include <QString>
+#include <QVariantMap>
 
 class TokenStore {
 public:
@@ -58,6 +59,9 @@ public:
     static bool writeAccountState(const QJsonObject &microsoft, const QJsonObject &minecraft,
                                   const QString &uuid, QString *errorOut,
                                   const QJsonObject &accounts = {});
+
+    /// 同步提交账号设置并在失败时整组恢复。凭据必须预先加密，空 QVariant 表示删除。
+    static bool writeAccountSettings(const QVariantMap &values, QString *errorOut);
 
     /// @brief 读回一份 JSON。
     /// @return QJsonObject() 空对象表示键不存在/无法解析/解析出来不是对象。

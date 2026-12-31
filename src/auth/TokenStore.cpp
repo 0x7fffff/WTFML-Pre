@@ -138,18 +138,23 @@ bool TokenStore::writeAccountState(const QJsonObject &microsoft, const QJsonObje
     if (!stage(microsoftKey(), microsoft) || !stage(minecraftKey(), minecraft) ||
         (!accounts.isEmpty() && !stage(accountsKey(), accounts))) return false;
     next.insert(currentUuidKey(), uuid.isEmpty() ? QVariant() : QVariant(uuid));
-    QVariantMap previous;
-    const QSettings settings;
 #ifdef Q_OS_LINUX
     if (!minecraft.isEmpty() && !uuid.isEmpty()) {
         const QString key = QStringLiteral("OfflineAccounts");
-        auto local = QJsonDocument::fromJson(settings.value(key).toByteArray()).object();
+        auto local = QJsonDocument::fromJson(rawValue(key)).object();
         if (local.contains(QStringLiteral("current"))) {
             local.remove(QStringLiteral("current"));
             next.insert(key, QJsonDocument(local).toJson(QJsonDocument::Compact));
         }
     }
 #endif
+    return writeAccountSettings(next, errorOut);
+}
+
+bool TokenStore::writeAccountSettings(const QVariantMap &next, QString *errorOut) {
+    if (!DirectorySessionLock::acquire(AppPaths::defaultMinecraftDir(), errorOut)) return false;
+    QVariantMap previous;
+    const QSettings settings;
     for (auto it = next.cbegin(); it != next.cend(); ++it) {
         previous.insert(it.key(), settings.value(it.key()));
     }
