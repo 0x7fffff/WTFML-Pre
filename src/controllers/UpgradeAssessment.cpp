@@ -59,6 +59,7 @@ struct Mod {
     QString localVersion;
     QString modId;  // 包内声明的 mod id（认 Fabric API 用）
     QStringList nested;
+    QStringList jarJarEntries;  // Forge / NeoForge 实际声明的嵌套条目。
     bool nestedIncomplete = false;
     QList<NestedCheck> nestedChecks;
     bool replacementAvailable = false;
@@ -91,6 +92,7 @@ void readModDeclarations(Mod &mod, const ZipUtil::ArchiveMetadata &record) {
     ModDeclarations::parse(QFileInfo(mod.path).fileName(), record.entries, record.entryProblems,
                            &parsed);
     mod.declarations = parsed.declarations;
+    mod.jarJarEntries = parsed.nestedJarEntries;
     if (!parsed.name.isEmpty()) mod.name = parsed.name;
     if (!parsed.version.isEmpty()) mod.localVersion = parsed.version;
     mod.modId = parsed.modId;
@@ -425,6 +427,8 @@ Scan scan(const QString &root, const QString &sourceId, const QString &cache,
             check.name = nested.second.second;
             if (!nestedMetadata.contains(nested.first) || !record.problem.isEmpty()) {
                 check.problem = record.problem.isEmpty() ? nestedBatchProblem : record.problem;
+            } else if (!record.entryProblems.isEmpty()) {
+                check.problem = record.entryProblems.cbegin().value();
             } else {
                 // 复用同一套声明解析（嵌套 JAR 的条目名和顶层不一样，只走 parseEntry）。
                 for (const QString &entry : {QStringLiteral("fabric.mod.json"),
@@ -665,6 +669,17 @@ QString localState(const Mod &mod, const QString &game, const QString &loader,
         if (!check.problem.isEmpty() || (nested && !nested->problem.isEmpty())) {
             *basis += QObject::tr("；嵌套 %1：%2").arg(check.name, check.problem.isEmpty() ? nested->problem : check.problem);
             return QObject::tr("嵌套 JAR 声明无法解析");
+        }
+        // 多加载器包可能同时携带另一套加载器的专用子包。只有声明可读、
+        // 且当前加载器没有引用的异端子包，才可从这一轮兼容性判断中排除。
+        if (!nested && !check.declarations.isEmpty()) {
+            const bool forge = target == ModDeclarations::Loader::Forge || target == ModDeclarations::Loader::NeoForge;
+            const bool referenced = forge ? mod.jarJarEntries.contains(check.name)
+                                          : chosen->nestedJarEntries.contains(check.name);
+            if (!referenced && std::all_of(check.declarations.cbegin(), check.declarations.cend(),
+                    [](const Declaration &decl) {
+                        return decl.loader != ModDeclarations::Loader::Unknown && decl.problem.isEmpty();
+                    })) continue;
         }
         if (!nested || nested->game.isNull() || nested->game.isUndefined()) {
             *basis += QObject::tr("；嵌套 %1：无可读取的 Minecraft 版本范围").arg(check.name);

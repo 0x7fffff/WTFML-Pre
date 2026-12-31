@@ -525,6 +525,9 @@ int runInstanceUpgradeChecks() {
             check(waitFor(QStringLiteral("本地明确排除此版本")), "Fabric breaks.minecraft overrides a matching depends range");
             combo->setCurrentIndex(4);
             check(waitFor(QStringLiteral("本地 Minecraft 声明符合")), "Forge TOML dependency range supports the target version");
+            check(firstRow() && firstRow()->text(2).contains(QStringLiteral("META-INF/mods.toml"))
+                  && !firstRow()->text(2).contains(QStringLiteral("声明均符合")),
+                  "Forge uses mods.toml without treating an unreferenced Fabric-only child as a Forge dependency");
             combo->setCurrentIndex(5);
             check(waitFor(QStringLiteral("本地声明不支持")), "NeoForge TOML exclusive upper bound rejects the target version");
             failPlatform = false; combo->setCurrentIndex(6);
