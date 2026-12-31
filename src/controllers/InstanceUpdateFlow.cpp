@@ -46,6 +46,7 @@
 #include "settings/GlobalJavaSettings.hpp"
 #include "settings/EffectiveJavaSettings.hpp"
 #include <QStorageInfo>
+#include <QCryptographicHash>
 #include "settings/LauncherSettings.hpp"
 #include "util/AppPaths.hpp"
 #include <QComboBox>
@@ -784,6 +785,16 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
                              UpgradeSelection::selectedRoots(pageState->selection));
                          upgradePage->setState(*pageState);
                      });
+    // 仅复制存档等内容时停止平台查询。若切到原地升级，按当前目标重新评估。
+    const auto syncModScope = [dialog, mode] {
+        const bool skip = !mode->currentData().toBool()
+            && !dialog->property("upgradeCopyRoots").toStringList().contains(QStringLiteral("mods"));
+        if (dialog->property("upgradeSkipMods").toBool() == skip) return;
+        dialog->setProperty("upgradeSkipMods", skip);
+        emit dialog->transferTargetChosen(QStringLiteral("upgrade"), dialog->transferTarget(QStringLiteral("upgrade")));
+    };
+    QObject::connect(upgradePage, &InstanceUpgradePage::categoryToggled, dialog, syncModScope);
+    QObject::connect(mode, &QComboBox::currentIndexChanged, dialog, syncModScope);
     QObject::connect(upgradePage, &InstanceUpgradePage::reportRequested, dialog,
                      [dialog] {
                          if (UpgradeAssessment::checkPending(dialog)) return;
@@ -898,10 +909,16 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
         reviewed->preview = lines.join(QLatin1Char('\n'));
         return *reviewed;
     };
-    const auto planFingerprint = [selection, state] {
+    const auto planFingerprint = [selection, state, dialog, mode] {
         const auto &mods = selection();
-        return UpgradeModPreflight::fingerprint(state->source, state->game, state->loader,
-                                                state->loaderVersion, mods.replace, mods.keep, mods.info);
+        const auto key = UpgradeModPreflight::fingerprint(state->source, state->game, state->loader,
+                                                         state->loaderVersion, mods.replace, mods.keep, mods.info);
+        if (mode->currentData().toBool()) return key;
+        auto roots = dialog->property("upgradeCopyRoots").toStringList();
+        roots.sort();
+        return QString::fromLatin1(QCryptographicHash::hash(
+            key.toLatin1() + QByteArrayLiteral("/copy/") + roots.join(QLatin1Char('/')).toUtf8(),
+            QCryptographicHash::Sha1).toHex());
     };
     // 只读预检：把依赖闭包算出来（不下载、不落盘），@p then 拿「这份方案解得开吗」。
     // 真正下载时用的是空暂存根，这里也用一个空临时根，两边判据一致。
@@ -1974,7 +1991,8 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
             owner->setDownloadUiBusy(true); owner->m_downloadTaskLedger->begin();
             const auto core = state->core;
             QObject::connect(vm, &VersionManager::versionDownloadFinished, owner,
-                [owner, guard = QPointer<InstanceSettingsDialog>(dialog), state, core, selectors = QPointer<QWidget>(selectors), status = QPointer<QLabel>(status), refreshEnabled, execute]
+                [owner, guard = QPointer<InstanceSettingsDialog>(dialog), state, core, selectors = QPointer<QWidget>(selectors), status = QPointer<QLabel>(status), refreshEnabled, execute, selection, planFingerprint,
+                 approvedPlan = planFingerprint()]
                 (const QString &id, bool ok, const QString &problem) {
                     if (!state->preparing || id != core) return;
                     state->preparing = false; owner->releaseFileOperationBusy(state->source);
@@ -2019,9 +2037,12 @@ void InstanceUpdateFlow::attach(MainWindow *owner, InstanceSettingsDialog *dialo
                         owner->m_activityCenter->tasks()->setStepState(
                             state->parent, 1, Tasks::TaskStepState::Running);
                     }
-                    if (guard->property("upgradeAssessmentReading").toBool()) {
+                    if (planFingerprint() != approvedPlan ||
+                        (selection().include && (UpgradeAssessment::checkPending(guard) || selection().pending != 0))) {
                         state->finished = true;
-                        state->problem = QObject::tr("核心已准备。模组检查完成后，点击开始更新继续。");
+                        state->problem = QObject::tr("核心已准备。请重新确认当前迁移方案。");
+                        failParent(true, state->problem);
+                        state->parent = 0;
                         refreshEnabled(); return;
                     }
                     QTimer::singleShot(0, guard, execute);

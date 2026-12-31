@@ -1344,6 +1344,14 @@ void UpgradeAssessment::attach(InstanceSettingsDialog *dialog, VersionManager *v
         const QString selectedLoader = dialog->property("upgradeTargetLoader").toString();
         const QString selectedLoaderVersion = dialog->property("upgradeTargetLoaderVersion").toString();
         if (key != QStringLiteral("upgrade")) return;
+        if (dialog->property("upgradeSkipMods").toBool()) {
+            ++state->generation;
+            state->target = QStringLiteral("@skip");
+            state->stopPlatformQueries(QString());
+            store->abortAll();
+            render();
+            return;
+        }
         if (target == state->target && state->ready
             && (!dialog->property("modernUpgradeFlow").toBool() || selectedLoader == state->loader)) {
             if (target.startsWith(QStringLiteral("@download:")) && selectedLoaderVersion != state->loaderVersion) {
@@ -1481,8 +1489,8 @@ void UpgradeAssessment::attach(InstanceSettingsDialog *dialog, VersionManager *v
     };
     QObject::connect(dialog, &InstanceSettingsDialog::upgradeRecheckRequested, dialog, startScan);
     QObject::connect(dialog, &InstanceSettingsDialog::transferTargetChosen, dialog,
-        [state, startScan](const QString &key, const QString &) {
-            if (key != QStringLiteral("upgrade") || state->started) return;
+        [dialog, state, startScan](const QString &key, const QString &) {
+            if (key != QStringLiteral("upgrade") || state->started || dialog->property("upgradeSkipMods").toBool()) return;
             startScan();
         });
 }
