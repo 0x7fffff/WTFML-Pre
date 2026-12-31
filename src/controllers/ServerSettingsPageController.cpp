@@ -23,6 +23,7 @@
 #include "ServerSettingsPage.hpp"
 #include "InstanceFilesPage.hpp"
 #include "controllers/InstanceEditorController.hpp"
+#include "controllers/ServerManagementActions.hpp"
 #include "controllers/ServerSettingsController.hpp"
 #include "controllers/ServerVersionPicker.hpp"
 #include "controllers/ServerWorkspaceController.hpp"
@@ -297,14 +298,10 @@ void ServerSettingsPageController::open(const QString &serverId) {
                 [this](int) { m_owner.refreshServerContent(); });
         connect(m_page, &ServerSettingsPage::contentAddRequested, this,
                 [this] { m_owner.addServerContent(); });
-        connect(m_page, &ServerSettingsPage::contentToggleRequested, this,
-                [this](const QString &name, bool enable) {
-                    m_owner.toggleServerContent(name, enable);
-                });
+        connect(m_page, &ServerSettingsPage::contentFilesDropped, this,
+                [this](const QStringList &paths) { ServerManagementActions::addServerContentFiles(&m_owner, paths); });
         connect(m_page, &ServerSettingsPage::contentOpenFolderRequested, this,
                 [this] { m_owner.openServerContentFolder(); });
-        connect(m_page, &ServerSettingsPage::contentRefreshRequested, this,
-                [this] { m_owner.refreshServerContent(); });
         connect(m_page, &ServerSettingsPage::contentFileToggleRequested, this,
                 [this](const QString &path) { m_owner.toggleServerContentFile(path); });
         connect(m_page, &ServerSettingsPage::contentFileDeleteRequested, this,

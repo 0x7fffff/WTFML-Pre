@@ -1148,7 +1148,7 @@ void MainWindow::checkServerModUpdates(const QString &serverId) {
 void MainWindow::pushServerModUpdates(const QString &serverId) {
     if (m_serverSettings == nullptr || !m_serverSettings->isShowing(serverId)) return;
     ServerSettingsPage *page = m_serverSettings->settingsPage();
-    if (page == nullptr || page->contentFilesPage() == nullptr) return;
+    if (!page || !page->contentFilesPage() || page->contentKind() != int(ServerContent::Kind::Mods)) return;
     const QString key = QStringLiteral("server:") + serverId;
     const auto it = m_instanceOutdatedPaths.constFind(key);
     const bool checked = it != m_instanceOutdatedPaths.constEnd();

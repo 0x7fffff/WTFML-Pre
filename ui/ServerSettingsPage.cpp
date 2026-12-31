@@ -12,6 +12,8 @@
 
 #include <QComboBox>
 #include <QCheckBox>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QFont>
@@ -173,6 +175,7 @@ QVBoxLayout *addViewportSectionPage(QStackedWidget *stack, const QString &object
 }  // namespace
 
 ServerSettingsPage::ServerSettingsPage(QWidget *parent) : QDialog(parent) {
+    setAcceptDrops(true);
     setProperty("wtfmlSelfScrollingPage", true);
     setObjectName(MainWindowUI::serverSettingsPageName());
     setWindowTitle(windowTitle());
@@ -345,54 +348,28 @@ ServerSettingsPage::ServerSettingsPage(QWidget *parent) : QDialog(parent) {
         layout->addWidget(m_rawEdit, 1);
     }
 
-    // ---------- ③ 内容（模组 / 数据包）----------
-    //
-    // 两类内容通过左栏子项选择，中间显示文件列表（名字 / 大小 / 状态），底下
-    // 四颗按钮（加 / 启用禁用 / 打开文件夹 / 刷新）。**这一页不碰盘**：列目录、改名、拷
-    // 文件全在 `MainWindow`（`ui/` 不许 include `src/`，判据在 `ServerContent` 那一层）。
+    // 模组、插件和数据包共用客户端文件列表，具体目录和文件类型由控制器校验。
     {
         auto *layout = addViewportSectionPage(m_stack, QString());
         m_contentNote = makeNoteLabel(nullptr, QString());
         m_contentNote->setObjectName(MainWindowUI::serverSettingsContentNoteName());
         Theme::addScrollGutterAligned(layout, m_contentNote);
 
-        m_contentTree = new QTreeWidget();
-        m_contentTree->setObjectName(MainWindowUI::serverSettingsContentTreeName());
-        m_contentTree->setColumnCount(MainWindowUI::serverSettingsContentColumns().size());
-        m_contentTree->setHeaderLabels(MainWindowUI::serverSettingsContentColumns());
-        m_contentTree->setRootIsDecorated(false);
-        m_contentTree->setUniformRowHeights(true);
-        m_contentTree->setAllColumnsShowFocus(true);
-        m_contentTree->setSelectionMode(QAbstractItemView::SingleSelection);
-        m_contentTree->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        // 和客户端文件列表同一套选中行：整行一块内缩圆角淡底（不是按列断开的矩形）。
-        m_contentTree->setItemDelegate(new DesignDefaults::RowDelegate(m_contentTree));
-        m_contentTree->setProperty(DesignDefaults::fileRowBlockProperty(), true);
-        m_contentTree->setMouseTracking(true);
-        m_contentTree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-        m_contentTree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-        m_contentTree->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-        connect(m_contentTree, &QTreeWidget::currentItemChanged, this,
-                [this](QTreeWidgetItem *, QTreeWidgetItem *) { refreshContentActions(); });
-        Theme::applyViewportScrollGutter(m_contentTree);
-        layout->addWidget(m_contentTree, 1);
-
-        // 模组那一类换成**和客户端文件管理同一套框架**的页（FilesOnly：一个 jar 就是一条）。
-        // 数据包仍然是上面那张表（它们按世界目录分，和这一套的行语义不同）。这一页不碰盘：
-        // 列目录 / 改名 / 删除都由 MainWindow 那一层做，页面只发路径。
         m_contentFiles = new InstanceFilesPage();
         m_contentFiles->setObjectName(QStringLiteral("serverContentFiles"));
         m_contentFiles->setMode(InstanceFilesPage::Mode::FilesOnly);
-        m_contentFiles->setBatchMode(false);
+        m_contentFiles->setBatchMode(true);
         m_contentFiles->setCanToggle(true);
         m_contentFiles->setCanDelete(true);
         m_contentFiles->setCanEdit(false);
-        m_contentFiles->setDetailAction(false);
+        m_contentFiles->setDetailAction(true);
         m_contentFiles->setModMenu(false);
         m_contentFiles->setCanFilterUpdates(false);
         m_contentFiles->setRowIconsVisible(true);
         m_contentFiles->setEmptyText(tr("这个文件夹里还没有文件。"));
-        m_contentFiles->hide();
+        m_contentFiles->setImportText(MainWindowUI::serverSettingsContentAddText(), tr("选择本地文件，也可以将文件拖到这里。"));
+        connect(m_contentFiles, &InstanceFilesPage::importRequested, this, &ServerSettingsPage::contentAddRequested);
+        connect(m_contentFiles, &InstanceFilesPage::detailRequested, this, &ServerSettingsPage::contentFileActivateRequested);
         layout->addWidget(m_contentFiles, 1);
         connect(m_contentFiles, &InstanceFilesPage::toggleRequested, this,
                 &ServerSettingsPage::contentFileToggleRequested);
@@ -402,55 +379,7 @@ ServerSettingsPage::ServerSettingsPage(QWidget *parent) : QDialog(parent) {
                 [this](const QString &) { emit contentOpenFolderRequested(); });
         connect(m_contentFiles, &InstanceFilesPage::activateRequested, this,
                 [this](const QString &path, bool) { emit contentFileActivateRequested(path); });
-
-        {
-            auto *row = new QWidget();
-            auto *rowLayout = new QHBoxLayout(row);
-            rowLayout->setContentsMargins(0, 0, 0, 0);
-            rowLayout->setSpacing(8);
-            m_contentAddButton = new QPushButton(MainWindowUI::serverSettingsContentAddText(), row);
-            m_contentAddButton->setObjectName(MainWindowUI::serverSettingsContentAddButtonName());
-            Theme::markButton(m_contentAddButton, Theme::ButtonKind::Accent);
-            connect(m_contentAddButton, &QPushButton::clicked, this,
-                    &ServerSettingsPage::contentAddRequested);
-            rowLayout->addWidget(m_contentAddButton);
-            rowLayout->addStretch(1);
-            m_contentToggleButton =
-                new QPushButton(MainWindowUI::serverSettingsContentDisableText(), row);
-            m_contentToggleButton->setObjectName(
-                MainWindowUI::serverSettingsContentToggleButtonName());
-            // 改名而已，不做危险动作那一档（文件一个字节都不动，随时能改回来）。
-            Theme::markButton(m_contentToggleButton, Theme::ButtonKind::Neutral);
-            connect(m_contentToggleButton, &QPushButton::clicked, this, [this] {
-                const QString name = selectedContentName();
-                if (name.isEmpty()) {
-                    return;
-                }
-                // 禁用着的按下去就是"启用"，反之是"禁用"。
-                emit contentToggleRequested(name, selectedContentDisabled());
-            });
-            rowLayout->addWidget(m_contentToggleButton);
-            m_contentOpenFolderButton =
-                new QPushButton(MainWindowUI::serverSettingsContentOpenFolderText(), row);
-            m_contentOpenFolderButton->setObjectName(
-                MainWindowUI::serverSettingsContentOpenFolderButtonName());
-            // 看一眼而已 ⇒ 一般性那一档；服务端在跑的时候照样能按。
-            Theme::markButton(m_contentOpenFolderButton, Theme::ButtonKind::Ghost);
-            connect(m_contentOpenFolderButton, &QPushButton::clicked, this,
-                    &ServerSettingsPage::contentOpenFolderRequested);
-            rowLayout->addWidget(m_contentOpenFolderButton);
-            m_contentRefreshButton =
-                new QPushButton(MainWindowUI::serverSettingsContentRefreshText(), row);
-            m_contentRefreshButton->setObjectName(
-                MainWindowUI::serverSettingsContentRefreshButtonName());
-            Theme::markButton(m_contentRefreshButton, Theme::ButtonKind::Ghost);
-            connect(m_contentRefreshButton, &QPushButton::clicked, this,
-                    &ServerSettingsPage::contentRefreshRequested);
-            rowLayout->addWidget(m_contentRefreshButton);
-            Theme::addScrollGutterAligned(layout, row);
-        }
     }
-
     // ---------- ④ 世界备份 ----------
     {
         auto *layout = addViewportSectionPage(m_stack, QString());
@@ -1444,62 +1373,35 @@ void ServerSettingsPage::setContentKind(int kindIndex) {
         item->parent()->setExpanded(true);
         m_sectionList->setCurrentItem(item);
     }
-    // 模组：客户端同款文件页；数据包：原来那张按世界分组的表。
-    const bool filesKind = kindIndex == 0;
-    if (m_contentFiles != nullptr) m_contentFiles->setVisible(filesKind);
-    if (m_contentTree != nullptr) m_contentTree->setVisible(!filesKind);
-    // 模组页的行自己带开关，底下那颗「启用 / 禁用」只对数据包那张表还有用。
-    if (m_contentToggleButton != nullptr) m_contentToggleButton->setVisible(!filesKind);
-    refreshContentActions();
-}
-
-void ServerSettingsPage::setContentRows(const QList<ContentRow> &rows) {
-    if (m_contentTree == nullptr) return;
-    const QSignalBlocker blocker(m_contentTree);
-    m_contentTree->clear();
-    const QColor muted = [this] {
-        QColor color = m_contentTree->palette().color(QPalette::Text);
-        color.setAlpha(150);
-        return color;
-    }();
-    for (const ContentRow &row : rows) {
-        auto *item = new QTreeWidgetItem(m_contentTree);
-        item->setText(0, row.name);
-        item->setText(1, row.size);
-        item->setText(2, MainWindowUI::serverSettingsContentStateText(row.disabled));
-        // 认人认文件名（带不带 `.disabled` 都照原样），不认这行字。
-        item->setData(0, Qt::UserRole, row.name);
-        // 禁用着没有 —— 摆进来那一份说了算（**不在这里反推文件名尾巴**：`.disabled` 那条
-        // 规矩的出处是 `src/server/ServerContent`，这一层不该抄一份）。
-        item->setData(0, Qt::UserRole + 1, row.disabled);
-        item->setToolTip(0, row.name);
-        if (row.disabled) {
-            // 禁用着的那一行整行画灰 + 斜体：它还在文件夹里，但服务端不会加载它。
-            for (int column = 0; column < 3; ++column) {
-                QFont font = item->font(column);
-                font.setItalic(true);
-                item->setFont(column, font);
-                item->setForeground(column, muted);
-            }
-        }
-    }
-    refreshContentActions();
+    m_contentFiles->setSummaryText(kindIndex == 0 ? tr("共 %1 个模组")
+                                  : kindIndex == 1 ? tr("共 %1 个数据包") : tr("共 %1 个插件"));
 }
 
 void ServerSettingsPage::setContentNote(const QString &text) {
     if (m_contentNote != nullptr) m_contentNote->setText(text);
 }
 
-QString ServerSettingsPage::selectedContentName() const {
-    if (m_contentTree == nullptr) return QString();
-    const QTreeWidgetItem *item = m_contentTree->currentItem();
-    return item != nullptr ? item->data(0, Qt::UserRole).toString() : QString();
+void ServerSettingsPage::dragEnterEvent(QDragEnterEvent *event) {
+    if (event->source() || !(event->possibleActions() & Qt::CopyAction) ||
+        InstanceSettingsDialog::droppedFilePaths(event->mimeData()).isEmpty()) {
+        event->ignore();
+        return;
+    }
+    // 服务端设置内的文件不能冒泡到主窗口，避免误导入客户端。
+    event->setDropAction(m_editable && section() == Section::Content ? Qt::CopyAction : Qt::IgnoreAction);
+    event->accept();
 }
 
-bool ServerSettingsPage::selectedContentDisabled() const {
-    if (m_contentTree == nullptr) return false;
-    const QTreeWidgetItem *item = m_contentTree->currentItem();
-    return item != nullptr && item->data(0, Qt::UserRole + 1).toBool();
+void ServerSettingsPage::dropEvent(QDropEvent *event) {
+    const auto paths = InstanceSettingsDialog::droppedFilePaths(event->mimeData());
+    if (event->source() || !(event->possibleActions() & Qt::CopyAction) || paths.isEmpty() ||
+        !m_editable || section() != Section::Content) {
+        event->ignore();
+        return;
+    }
+    event->setDropAction(Qt::CopyAction);
+    event->accept();
+    emit contentFilesDropped(paths);
 }
 
 // ---------------------------------------------------------------------------
@@ -2099,22 +2001,11 @@ void ServerSettingsPage::refreshCheckActions() {
 }
 
 void ServerSettingsPage::refreshContentActions() {
-    // 「添加…」只往文件夹里拷文件 ⇒ 服务端在跑的时候也先不给按（它下次启动才加载，
-    // 现在拷进去只会让人以为"已经生效了"；等它停下来）。
-    if (m_contentAddButton != nullptr) {
-        m_contentAddButton->setEnabled(m_editable);
-    }
-    const bool picked = !selectedContentName().isEmpty();
-    if (m_contentToggleButton != nullptr) {
-        m_contentToggleButton->setEnabled(m_editable && picked);
-        // 那颗按钮上的字跟着选中那一行翻：禁用着的写「启用」，反过来写「禁用」。
-        m_contentToggleButton->setText(
-            picked && selectedContentDisabled() ? MainWindowUI::serverSettingsContentEnableText()
-                                                 : MainWindowUI::serverSettingsContentDisableText());
-    }
-    // 「打开文件夹」「刷新」一直能按（只读，不改任何东西）。
+    if (!m_contentFiles || m_contentFiles->importButton()->isEnabled() == m_editable) return;
+    m_contentFiles->importButton()->setEnabled(m_editable);
+    m_contentFiles->setCanToggle(m_editable);
+    m_contentFiles->setCanDelete(m_editable);
 }
-
 void ServerSettingsPage::refreshPlayerActions() {
     // 「加」那一颗：只读时点不动（服务端退出时会把它内存里那份名单写回来，见 `setEditable`）。
     if (m_playerAddButton != nullptr) {

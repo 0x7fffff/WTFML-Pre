@@ -339,6 +339,33 @@ void runServerSettingsPageTests() {
             check(false, "T42 native console preference is available in launch settings");
         }
 
+        {
+            const QString packs = serverDir + QStringLiteral("/world/datapacks");
+            QDir().mkpath(packs);
+            writeFileAt(packs + QStringLiteral("/disabled.zip.disabled"), "disabled");
+            writeFileAt(packs + QStringLiteral("/not-a-pack.jar"), "wrong format");
+            selectSection(Section::Content);
+            auto *files = page->contentFilesPage();
+            check(files && files->directory() == packs && !files->canFilterUpdates() &&
+                      files->list()->count() == 1 && files->list()->item(0)->checkState() == Qt::Unchecked,
+                  "T42 直接打开数据包页使用启动世界，只列出 ZIP，保留禁用状态");
+            QTemporaryDir shared;
+            if (shared.isValid()) {
+                const auto source = shared.filePath(QStringLiteral("friends.zip"));
+                const auto target = packs + QStringLiteral("/friends.zip");
+                writeFileAt(source, "friends");
+                PromptAnswerer messages({0, 0});
+                messages.start();
+                check(dropFilesOn(page, {source}) && QFileInfo::exists(source) && QFileInfo::exists(target) &&
+                          files && files->list()->count() == 2,
+                      "T42 将 ZIP 拖进所选世界的数据包列表会复制文件，保留来源");
+                writeFileAt(source, "changed");
+                QFile copied(target);
+                check(dropFilesOn(page, {source}) && copied.open(QIODevice::ReadOnly) &&
+                          copied.readAll() == QByteArrayLiteral("friends"), "T42 拖入同名数据包不替换原文件");
+                messages.stop();
+            }
+        }
         const QString secondWorld = QDir(serverDir).filePath(QStringLiteral("second-world"));
         QDir().mkpath(secondWorld);
         QFile secondLevel(QDir(secondWorld).filePath(QStringLiteral("level.dat")));
@@ -982,6 +1009,34 @@ void runServerSettingsPageTests() {
                       !row()->data(Qt::AccessibleDescriptionRole).toString().contains(QStringLiteral("Modrinth")),
                       "T42 同路径更换文件后重新识别，旧图标和旧来源清除", details());
             }
+            w.ui()->overlay()->dismiss();
+        }
+    }
+    {
+        auto pluginServer = info;
+        pluginServer.name = QStringLiteral("T42-Paper");
+        pluginServer.flavor = ServerInstall::Flavor::Paper;
+        const auto id = pluginServer.name;
+        const auto folder = AppPaths::serverDir(id);
+        const auto plugins = folder + QStringLiteral("/plugins");
+        const bool created = ServerRegistry::createServer(id, pluginServer, &problem) && QDir().mkpath(plugins);
+        check(created, "T42 创建插件服务端", problem);
+        if (created) {
+            writeFileAt(folder + QStringLiteral("/server.jar"), "server");
+            writeFileAt(plugins + QStringLiteral("/example.jar.disabled"), "disabled");
+            writeFileAt(plugins + QStringLiteral("/config.yml"), "ignored");
+            QMetaObject::invokeMethod(&w, "openServerSettingsPage", Qt::DirectConnection, Q_ARG(QString, id));
+            auto *page = w.ui()->overlay()->findChild<ServerSettingsPage *>();
+            auto *sections = page ? page->findChild<QTreeWidget *>(MainWindowUI::serverSettingsSectionListName()) : nullptr;
+            if (sections) {
+                const auto pages = sections->findItems(MainWindowUI::serverSettingsContentKindTitle(2),
+                                                        Qt::MatchExactly | Qt::MatchRecursive);
+                if (pages.size() == 1 && !pages.first()->isHidden()) sections->setCurrentItem(pages.first());
+            }
+            auto *files = page ? page->contentFilesPage() : nullptr;
+            check(files && files->directory() == plugins && !files->canFilterUpdates() && files->batchMode() &&
+                      files->list()->count() == 1 && files->list()->item(0)->checkState() == Qt::Unchecked,
+                  "T42 切换到插件服仅列出插件 JAR，清除模组更新状态");
             w.ui()->overlay()->dismiss();
         }
     }

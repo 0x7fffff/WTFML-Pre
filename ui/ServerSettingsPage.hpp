@@ -214,13 +214,6 @@ public:
         bool expired = false;  ///< 封禁已经过期（整行画灰 —— 服务端下次启动会自己清）
     };
 
-    /// 内容那一页里的一行（名字 / 大小 / 状态都是翻译点拼好的字符串）。
-    struct ContentRow {
-        QString name;      ///< 文件现在的名字（带不带 `.disabled` 都照原样）—— 身份键
-        QString size;      ///< "1.2 MB"
-        bool disabled = false;  ///< 状态那一格和那颗按钮的文字从它来
-    };
-
     explicit ServerSettingsPage(QWidget *parent = nullptr);
 
     /// 覆盖层页眉上那行字（`OverlayHost::showPage()` 的标题）。
@@ -272,16 +265,10 @@ public:
     int contentKind() const;
     /// 切到某一类（**不发 `contentKindChanged`** —— 这是程序摆的）。
     void setContentKind(int kindIndex);
-    /// 模组那一类用的文件页（和客户端文件管理同一套框架）。
+    /// 模组、插件和所选世界的数据包共用的文件页。
     InstanceFilesPage *contentFilesPage() const { return m_contentFiles; }
-    /// 摆这一类的行（会清掉上一次的；`name` 记在 `Qt::UserRole`）。
-    void setContentRows(const QList<ContentRow> &rows);
     /// 顶上那句说明（文件夹在哪儿、禁用是什么意思）。
     void setContentNote(const QString &text);
-    /// 现在选中的那一行的文件名（没选回空串）。
-    QString selectedContentName() const;
-    /// 现在选中的那一行禁用着吗（没选回 false）。
-    bool selectedContentDisabled() const;
 
     // ---------- ④ 世界备份 ----------
     void setBackupRows(const QList<BackupRow> &rows);
@@ -368,15 +355,13 @@ signals:
     void contentKindChanged(int kindIndex);
     /// 「添加…」：选文件、拷进文件夹全在 `MainWindow`（页面只发话）。
     void contentAddRequested();
-    /// 「启用」/「禁用」：带那一行的文件名和想要的状态；改名在 `MainWindow`。
-    void contentToggleRequested(const QString &name, bool enable);
+    void contentFilesDropped(const QStringList &paths);
     void contentOpenFolderRequested();
     /// 模组文件页那一行的开关 / 删除（路径是绝对路径，删改由主窗口那一层做）。
     void contentFileToggleRequested(const QString &path);
     void contentFileDeleteRequested(const QString &path);
     /// 双击 / 回车一条：服务端这边没有资源详情页，打开一条只读的文件信息。
     void contentFileActivateRequested(const QString &path);
-    void contentRefreshRequested();
     /// 玩家那一页换了一份名单（白名单 / 管理员 / 封禁两个）。
     void playerListChanged(int listIndex);
     /// 「加一个…」：页面只发话，问名字、算 UUID、写文件全在 `MainWindow` 那一边。
@@ -389,6 +374,10 @@ signals:
     void playerKickRequested(const QString &name);
     /// 体检单上某一条的出路（记号见 `ServerCheck::actionToken()`）。
     void actionRequested(const QString &token);
+
+protected:
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
 private:
     /// 摆一行表单（按 `FieldView::kind` 选控件）。
@@ -486,12 +475,7 @@ private:
     // ---------- ③ 内容 ----------
     QLabel *m_contentNote = nullptr;
     int m_contentKindIndex = 0;
-    QTreeWidget *m_contentTree = nullptr;
     InstanceFilesPage *m_contentFiles = nullptr;
-    QPushButton *m_contentAddButton = nullptr;
-    QPushButton *m_contentToggleButton = nullptr;
-    QPushButton *m_contentOpenFolderButton = nullptr;
-    QPushButton *m_contentRefreshButton = nullptr;
 
     // ---------- ④ 世界备份 ----------
     QLabel *m_backupNote = nullptr;
