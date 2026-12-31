@@ -644,6 +644,9 @@ int UiInstallLayoutCheck(QApplication &app) {
             settingsUi.openToolboxTab();
             auto *toolbox = new ToolboxPage(settingsUi.toolboxTab());
             settingsUi.toolboxTab()->layout()->addWidget(toolbox);
+            toolbox->setGameDefaultsHandlers([](bool keys) {
+                return keys ? QVariantMap{} : QVariantMap{{QStringLiteral("mainHand"), QStringLiteral("left")}};
+            }, {});
             toolbox->showTool(ToolboxPage::Tool::GameSettings);
             app.processEvents();
             auto *scroll = toolbox->findChild<QScrollArea *>(ToolboxPage::toolPageName(ToolboxPage::Tool::GameSettings));
@@ -660,6 +663,25 @@ int UiInstallLayoutCheck(QApplication &app) {
             expect(resetOptions && topActions && topActions->isAncestorOf(resetOptions),
                    "inline options place restore defaults beside the field of view");
             expect(resetKeys && !resetKeys->isVisible(), "key reset stays inside the collapsed binding section");
+            expect(!bindings->findChild<QWidget *>("presetValue_key_key.jump") &&
+                       !table->findChild<QWidget *>("presetValue_mainHand"),
+                   "collapsed bindings and distant options start without per-row editors");
+            resetOptions->click();
+            search->setText(QStringLiteral("mainHand"));
+            app.processEvents();
+            auto *hand = table->findChild<QComboBox *>("presetValue_mainHand");
+            expect(hand && hand->isVisible() && hand->currentData().toString() == QStringLiteral("right"),
+                   "search reveals an offscreen option with the reset applied before first edit");
+            search->clear();
+            app.processEvents();
+            auto *bar = scroll->verticalScrollBar();
+            bar->setValue(bar->maximum());
+            app.processEvents();
+            expect(table->findChild<QWidget *>("presetValue_modelPart_hat") &&
+                       table->findChildren<QComboBox *>("presetValue_mainHand").size() == 1,
+                   "scrolling to the last group fills adjacent options without duplicating existing editors");
+            bar->setValue(0);
+            app.processEvents();
 
             const auto wheel = [](QWidget *target) {
                 const QPoint pos = target->rect().center();
@@ -667,7 +689,6 @@ int UiInstallLayoutCheck(QApplication &app) {
                                   Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
                 QApplication::sendEvent(target, &event);
             };
-            auto *bar = scroll->verticalScrollBar();
             search->setFocus();
             app.processEvents();
             const int defaultFov = fov->value();
