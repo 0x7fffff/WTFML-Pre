@@ -33,6 +33,7 @@
 #include "settings/EffectiveJavaSettings.hpp"
 #include "settings/GlobalJavaSettings.hpp"
 #include "operations/TransferPlanner.hpp"
+#include "operations/UpgradeAttemptMemory.hpp"
 #include "settings/LauncherSettings.hpp"
 #include "tools/FileHash.hpp"
 #include "util/AppPaths.hpp"
@@ -555,7 +556,8 @@ bool AgentLauncherHostImpl::upgradePreflight(const QString &instanceId, const QS
     }
     if (!m_owner->m_versionManager->installedVersions().contains(target)) {
         return fail(QCoreApplication::translate("AgentLauncherHostImpl",
-                                                "找不到目标版本「%1」；先用 upgrade.inspect 看候选目标。")
+                                                "找不到目标版本「%1」；先用 upgrade.inspect 看候选目标，"
+                                                "或直接传 gameVersion 与 loader 预检原地升级。")
                         .arg(target),
                     QStringLiteral("not_found"));
     }
@@ -569,6 +571,45 @@ bool AgentLauncherHostImpl::upgradePreflight(const QString &instanceId, const QS
                                                 "无法识别目标版本对应的 Minecraft 版本，不能预检。"),
                     QStringLiteral("missing_required_context"));
     }
+    return startUpgradePreflightJob(instanceId, target, targetGame, targetLoader,
+                                    targetLoaderVersion, done, problem, errorCode);
+}
+
+bool AgentLauncherHostImpl::upgradePreflightTarget(const QString &instanceId,
+                                                   const QString &gameVersion,
+                                                   const QString &loader,
+                                                   const QString &loaderVersion,
+                                                   const UpgradePreflightCompletion &done,
+                                                   QString *problem, QString *errorCode) {
+    const auto fail = [problem, errorCode](const QString &text, const QString &code) {
+        if (problem != nullptr) *problem = text;
+        if (errorCode != nullptr) *errorCode = code;
+        return false;
+    };
+    if (m_owner == nullptr) {
+        return fail(QCoreApplication::translate("AgentLauncherHostImpl", "主窗口未接入。"),
+                    QStringLiteral("missing_required_context"));
+    }
+    const QString targetGame = gameVersion.trimmed();
+    if (targetGame.isEmpty()) {
+        return fail(QCoreApplication::translate("AgentLauncherHostImpl",
+                                                "需要 targetId 或 gameVersion。"),
+                    QStringLiteral("invalid_arguments"));
+    }
+    return startUpgradePreflightJob(instanceId, QString(), targetGame, loader.trimmed(),
+                                    loaderVersion.trimmed(), done, problem, errorCode);
+}
+
+bool AgentLauncherHostImpl::startUpgradePreflightJob(const QString &instanceId,
+                                                     const QString &targetId,
+                                                     const QString &targetGame,
+                                                     const QString &targetLoader,
+                                                     const QString &targetLoaderVersion,
+                                                     const UpgradePreflightCompletion &done,
+                                                     QString *problem, QString *errorCode) {
+    Q_UNUSED(problem);
+    Q_UNUSED(errorCode);
+    const QString target = targetId.trimmed();
     const quint64 jobId = beginPlatformQuery();
     const QString modsPath = modsDir(instanceId);
 
@@ -676,7 +717,7 @@ bool AgentLauncherHostImpl::upgradePreflight(const QString &instanceId, const QS
                     return;
                 }
                 QJsonObject data = result.data;
-                data.insert(QStringLiteral("targetId"), target);
+                if (!target.isEmpty()) data.insert(QStringLiteral("targetId"), target);
                 data.insert(QStringLiteral("target"),
                             QJsonObject{{QStringLiteral("gameVersion"), targetGame},
                                         {QStringLiteral("loader"), loaderKey},
@@ -2145,11 +2186,26 @@ bool AgentLauncherHostImpl::upgradeInspect(const QString &instanceId, QJsonObjec
                                                 targetLoader)}});
         if (targets.size() >= 40) break;
     }
+    QJsonArray recentAttempts;
+    for (const UpgradeAttemptMemory::Entry &entry :
+         UpgradeAttemptMemory::read(AppPaths::launcherGameDataDir())) {
+        if (entry.instanceId != instanceId) continue;
+        recentAttempts.append(QJsonObject{
+            {QStringLiteral("gameVersion"), entry.game},
+            {QStringLiteral("loader"), entry.loader},
+            {QStringLiteral("loaderVersion"), entry.loaderVersion},
+            {QStringLiteral("reportId"), entry.reportId},
+            {QStringLiteral("at"), entry.at}});
+        if (recentAttempts.size() >= 5) break;
+    }
     *data = QJsonObject{{QStringLiteral("instance"), factsFor(instanceId).toJson()},
                         {QStringLiteral("targets"), targets},
+                        {QStringLiteral("recentAttempts"), recentAttempts},
                         {QStringLiteral("executionPath"),
-                         QStringLiteral("Read-only check. Run upgrade.preflight with a target id to get "  // i18n-ignore
-                                        "the replacement plan and unresolved dependencies. To apply the "  // i18n-ignore
+                         QStringLiteral("Read-only check. targets lists existing local instances only; "  // i18n-ignore
+                                        "for an in-place version upgrade (such as entries in recentAttempts "  // i18n-ignore
+                                        "or a failed upgrade report), pass gameVersion and loader directly to "  // i18n-ignore
+                                        "upgrade.preflight without requiring a local targetId. To apply the "  // i18n-ignore
                                         "upgrade, open the upgrade wizard (upgrade.openWizard), which handles "  // i18n-ignore
                                         "transactions and rollback.")}};  // i18n-ignore
     return true;

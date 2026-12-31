@@ -309,12 +309,23 @@ QList<AgentToolSpec> AgentLauncherTools::specs() {
                                                    QStringLiteral("full")})}})));
     list.append(spec(QStringLiteral("upgrade.preflight"),
                      QCoreApplication::translate("AgentLauncherTools", "升级预检"),
-                     QStringLiteral("只读：按 upgrade.inspect 给出的 targetId，用与执行同一套计划算出"  // i18n-ignore
-                                    "目标版本下每个模组的替换发行版与依赖闭包，返回可解 / 不可解与原因；"  // i18n-ignore
-                                    "不下载、不写盘。平台查询只发模组文件的 SHA-1，不发文件名。"),  // i18n-ignore
+                     QStringLiteral("只读：用与执行同一套计划算出目标版本下每个模组的替换发行版与依赖闭包，"  // i18n-ignore
+                                    "返回可解 / 不可解与原因；不下载、不写盘。"  // i18n-ignore
+                                    "可传已有本地实例 targetId，或直接传 gameVersion（及可选 loader / loaderVersion）预检原地升级。"  // i18n-ignore
+                                    "平台查询只发模组文件的 SHA-1，不发文件名。"),  // i18n-ignore
                      AgentRisk::NetworkRead,
-                     objectSchema({QStringLiteral("targetId")},
+                     objectSchema({},
                                   {{QStringLiteral("targetId"),
+                                    stringField(QStringLiteral("string"), 64)},
+                                   {QStringLiteral("gameVersion"),
+                                    stringField(QStringLiteral("string"), 32)},
+                                   {QStringLiteral("loader"),
+                                    enumField({QStringLiteral("vanilla"),
+                                               QStringLiteral("fabric"),
+                                               QStringLiteral("forge"),
+                                               QStringLiteral("neoforge"),
+                                               QStringLiteral("quilt")})},
+                                   {QStringLiteral("loaderVersion"),
                                     stringField(QStringLiteral("string"), 64)}})));
     list.append(spec(QStringLiteral("loader.listVersions"),
                      QCoreApplication::translate("AgentLauncherTools", "列出加载器版本"),
