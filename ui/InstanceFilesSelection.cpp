@@ -641,7 +641,8 @@ void InstanceFilesPage::updateSelectionBar() {
 }
 
 void InstanceFilesPage::repositionSelectionBar() {
-    if (m_actionStack == nullptr) return;
+    // 隐藏页还没有可用宽度。此时逐档改样式会让整排按钮反复重排，显示时再量一次即可。
+    if (m_actionStack == nullptr || !isVisible()) return;
     {
         // 批量操作带字排得下就带字，排不下收成图标。按「带字时」的宽度判，和此刻是哪一档无关，
         // 改字之后再排一轮也得出同一个结论，不会来回翻。

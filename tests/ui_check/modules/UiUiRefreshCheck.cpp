@@ -1492,8 +1492,14 @@ int UiUiRefreshCheck(QApplication &app) {
             page.resize(700, 350);
             page.setDirectory(files.path());
             page.refresh();
+            // 先量隐藏状态，再用首次显示触发排版，避免用额外的 resize 掩盖时序问题。
+            auto *tools = page.findChild<QWidget *>(QStringLiteral("modSelectionTools"));
+            expect(tools && tools->styleSheet().isEmpty(),
+                   "hidden file pages defer action bar padding until they have a visible width");
             page.show();
             app.processEvents();
+            expect(tools && !tools->styleSheet().isEmpty(),
+                   "the first show lays out the action bar without a manual resize");
             QListWidget *list = page.list();
             expect(list && list->count() == 1, "file row painting fixture displayed");
             if (list && list->count() == 1) {
