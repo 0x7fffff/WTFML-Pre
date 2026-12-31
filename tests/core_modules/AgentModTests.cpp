@@ -4984,4 +4984,39 @@ version="1.0.0"
         check(!sawDisabledIssue, "平台结果：停用文件不报版本/加载器警告");
         check(sawMissingProject, "平台结果：停用文件不算已装项目，平台要求的前置照报缺");
     }
+
+    // ---------------------------------------------------------------- P1：平台前置检查不依赖文件名排序
+    {
+        AgentModCompat::InstalledFile alpha;
+        alpha.fileName = QStringLiteral("Alpha.jar");
+        alpha.enabled = true;
+        alpha.sha1 = QStringLiteral("1111111111111111111111111111111111111111");
+        alpha.declaration.modId = QStringLiteral("alpha");
+        AgentModCompat::InstalledFile fabricApi;
+        fabricApi.fileName = QStringLiteral("fabric-api.jar");
+        fabricApi.enabled = true;
+        fabricApi.sha1 = QStringLiteral("2222222222222222222222222222222222222222");
+        fabricApi.declaration.modId = QStringLiteral("fabric-api");
+        AgentModCompat::PlatformEntry alphaEntry;
+        alphaEntry.sha1 = alpha.sha1;
+        alphaEntry.projectId = QStringLiteral("proj-alpha");
+        alphaEntry.requiredProjectIds = QStringList{QStringLiteral("proj-fabric-api")};
+        AgentModCompat::PlatformEntry fabricEntry;
+        fabricEntry.sha1 = fabricApi.sha1;
+        fabricEntry.projectId = QStringLiteral("proj-fabric-api");
+        AgentModCompat::Target target;
+        target.gameVersion = QStringLiteral("26.2");
+        target.loader = QStringLiteral("fabric");
+        AgentModCompat::Analysis analysis;
+        AgentModCompat::applyPlatform(&analysis, {alpha, fabricApi}, {alphaEntry, fabricEntry},
+                                      target, true);
+        bool sawMissingDependency = false;
+        for (const AgentModCompat::Issue &issue : analysis.issues) {
+            if (issue.type == QStringLiteral("missing_dependency")) {
+                sawMissingDependency = true;
+            }
+        }
+        check(!sawMissingDependency,
+              "平台结果：排在前面依赖后排模组（Alpha -> fabric-api）不误报缺前置");
+    }
 }
