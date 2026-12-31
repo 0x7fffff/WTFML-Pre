@@ -3,27 +3,206 @@
  * @brief 见头文件：把只读预检的终态计划判成「哪些模组要改选」和可执行的下一步。
  */
 #include "UpgradeModPreflight.hpp"
+#include "ModDeclarations.hpp"
+#include "ModVersionDeclaration.hpp"
+#include "util/ZipUtil.hpp"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDir>
+#include <QFileInfo>
 #include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QRegularExpression>
+#include <QSet>
+#include <QUrl>
 
 namespace UpgradeModPreflight {
 
 QString fingerprint(const QString &instanceId, const QString &game, const QString &loader,
                     const QString &loaderVersion, const QStringList &replaceRows,
-                    const QStringList &keptRows) {
+                    const QStringList &keptRows, const QVariantMap &replacements) {
     // 顺序无关：同一个方案在两次进页之间行序可能不同（分组、刷新），指纹不能跟着变。
     QStringList replace = replaceRows;
     QStringList kept = keptRows;
     replace.sort();
     kept.sort();
-    const QString canonical = QStringList{instanceId, game, loader, loaderVersion,
-                                          replace.join(QLatin1Char('\n')),
-                                          kept.join(QLatin1Char('\n'))}
-                                  .join(QLatin1Char('\x1e'));
+    QJsonArray selected;
+    for (const QString &file : replace) {
+        const auto info = replacements.value(file).toMap();
+        selected.append(QJsonArray{file, info.value(QStringLiteral("projectKey")).toString(),
+                                   info.value(QStringLiteral("versionId")).toString(),
+                                   info.value(QStringLiteral("fileName")).toString(),
+                                   info.value(QStringLiteral("size")).toString(),
+                                   info.value(QStringLiteral("sha1")).toString().toLower()});
+    }
+    const QJsonArray canonical{instanceId, game, loader, loaderVersion, selected,
+                               QJsonArray::fromStringList(kept)};
     return QString::fromLatin1(
-        QCryptographicHash::hash(canonical.toUtf8(), QCryptographicHash::Sha1).toHex());
+        QCryptographicHash::hash(QJsonDocument(canonical).toJson(QJsonDocument::Compact),
+                                 QCryptographicHash::Sha1).toHex());
+}
+
+bool matchesRelease(const ResourceCatalog::VersionEntry &entry, const QString &game, const QString &loader) {
+    if (game.isEmpty() || loader.isEmpty() || entry.id.trimmed().isEmpty() ||
+        !entry.gameVersions.contains(game) || !entry.loaders.contains(loader, Qt::CaseInsensitive)) return false;
+    const auto *file = entry.primaryFile();
+    if (!file || !file->unavailableNote.isEmpty()) return false;
+    const QUrl url(file->url);
+    static const QRegularExpression sha1(QStringLiteral("\\A[0-9a-fA-F]{40}\\z"));
+    return url.isValid() && !url.host().isEmpty() && url.userInfo().isEmpty() &&
+           (url.scheme() == QStringLiteral("https") || url.scheme() == QStringLiteral("http")) &&
+           file->filename == QFileInfo(file->filename).fileName() &&
+           !file->filename.contains(QLatin1Char('\\')) && !file->filename.contains(QLatin1Char(':')) &&
+           file->filename.endsWith(QStringLiteral(".jar"), Qt::CaseInsensitive) &&
+           file->size >= 0 && sha1.match(file->sha1).hasMatch();
+}
+
+namespace {
+
+// 多加载器 JAR 的 id、依赖甚至环境都可能不同，只认目标加载器实际采用的那份。
+ModDeclarations::Mod parseForTarget(const QString &name, const QHash<QString, QByteArray> &entries,
+                                    ModDeclarations::Loader target) {
+    using ModDeclarations::Loader;
+    QString entry;
+    switch (target) {
+    case Loader::Quilt:
+        if (entries.contains(QStringLiteral("quilt.mod.json"))) {
+            entry = QStringLiteral("quilt.mod.json");
+            break;
+        }
+        [[fallthrough]];
+    case Loader::Fabric: entry = QStringLiteral("fabric.mod.json"); break;
+    case Loader::Forge:
+        entry = entries.contains(QStringLiteral("META-INF/mods.toml"))
+            ? QStringLiteral("META-INF/mods.toml") : QStringLiteral("mcmod.info");
+        break;
+    case Loader::NeoForge: entry = QStringLiteral("META-INF/neoforge.mods.toml"); break;
+    case Loader::Unknown: return {};
+    }
+    QHash<QString, QByteArray> chosen;
+    if (entries.contains(entry)) chosen.insert(entry, entries.value(entry));
+    if (target == Loader::Forge || target == Loader::NeoForge) {
+        for (const QString &key : {QStringLiteral("META-INF/jarjar/metadata.json"),
+                                   QStringLiteral("META-INF/MANIFEST.MF")}) {
+            if (entries.contains(key)) chosen.insert(key, entries.value(key));
+        }
+    }
+    ModDeclarations::Mod mod;
+    ModDeclarations::parse(name, chosen, {}, &mod, ModDeclarations::RuntimeSide::Client);
+    return mod;
+}
+
+struct CandidateMods {
+    QList<ModDeclarations::Mod> enabled;
+    QHash<QString, QStringList> versions;
+    bool complete = true;
+
+    void addProvider(const ModDeclarations::Mod &mod) {
+        if (mod.modId.isEmpty() && mod.fmlModType.isEmpty()) complete = false;
+        for (const QString &id : mod.providedIds) {
+            versions[id.toLower()].append(mod.providedVersions.value(id.toLower()));
+        }
+    }
+
+    QString conflict() const {
+        using namespace ModVersionDeclaration;
+        for (const auto &mod : enabled) {
+            for (const auto &decl : mod.declarations) {
+                if (!decl.problem.isEmpty()) continue;
+                const auto syntax = declarationSyntax(decl.mavenRanges,
+                    decl.loader == ModDeclarations::Loader::Fabric || decl.loader == ModDeclarations::Loader::Quilt);
+                for (const auto &dep : decl.requiredDependencies) {
+                    const auto found = versions.constFind(dep.id.toLower());
+                    if (found == versions.cend()) {
+                        // 读不全的嵌套包或陌生的声明仍有可能提供这个 id。
+                        if (!complete) continue;
+                        return QCoreApplication::translate("UpgradeModPreflight",
+                            "「%1」缺少必要前置「%2」。").arg(mod.fileName, dep.id);
+                    }
+                    if (dep.range.isEmpty()) continue;
+                    bool mismatch = true;
+                    for (const QString &version : found.value()) {
+                        if (matches(dep.range, version, syntax) != Match::No) mismatch = false;
+                    }
+                    if (mismatch) return QCoreApplication::translate("UpgradeModPreflight",
+                        "「%1」要求前置「%2」满足 %3，已安装版本不符。").arg(mod.fileName, dep.id, dep.range);
+                }
+                for (auto it = decl.breaksById.cbegin(); it != decl.breaksById.cend(); ++it) {
+                    const auto found = versions.constFind(it.key());
+                    if (found == versions.cend() || it.value().isEmpty()) continue;
+                    bool incompatible = true;
+                    for (const QString &version : found.value()) {
+                        if (it.value() != QStringLiteral("*") &&
+                            matches(it.value(), version, syntax) != Match::Yes) incompatible = false;
+                    }
+                    if (incompatible) return QCoreApplication::translate("UpgradeModPreflight",
+                        "「%1」与已安装的「%2」冲突（%3）。").arg(mod.fileName, it.key(), it.value());
+                }
+            }
+        }
+        return {};
+    }
+};
+
+}  // namespace
+
+bool validateCandidate(const QString &candidate, const QString &loader, QString *problem) {
+    if (problem) problem->clear();
+    const auto target = ModDeclarations::loaderFromKey(loader);
+    if (target == ModDeclarations::Loader::Unknown) return true;
+    const QDir mods(QDir(candidate).filePath(QStringLiteral("mods")));
+    const QFileInfo dirInfo(mods.absolutePath());
+    if (!dirInfo.isDir() || dirInfo.isSymLink() || dirInfo.isJunction()) return true;
+    QStringList paths;
+    for (const auto &file : mods.entryInfoList({QStringLiteral("*.jar")}, QDir::Files | QDir::NoSymLinks)) {
+        if (!file.isJunction()) paths.append(file.absoluteFilePath());
+    }
+    if (paths.isEmpty()) return true;
+    CandidateMods catalog;
+    QString issue;
+    const auto entries = ModDeclarations::metadataEntries();
+    const auto batch = ZipUtil::readMetadataBatch(paths, entries, &issue);
+    catalog.complete = issue.isEmpty();
+    QHash<QString, QString> primaryFiles;
+    QHash<QString, QSet<QString>> nested;
+    for (const QString &path : paths) {
+        const auto record = batch.value(path);
+        if (!record.problem.isEmpty() || !record.entryProblems.isEmpty()) catalog.complete = false;
+        const auto mod = parseForTarget(QFileInfo(path).fileName(), record.entries, target);
+        if (mod.environment == QStringLiteral("server")) continue;
+        const QString id = mod.modId.toLower();
+        if (!id.isEmpty()) {
+            if (primaryFiles.contains(id)) {
+                if (problem) *problem = QCoreApplication::translate("UpgradeModPreflight",
+                    "「%1」和「%2」重复提供模组「%3」。").arg(primaryFiles.value(id), mod.fileName, id);
+                return false;
+            }
+            primaryFiles.insert(id, mod.fileName);
+        }
+        catalog.addProvider(mod);
+        catalog.enabled.append(mod);
+        for (const auto &name : ModDeclarations::nestedJarEntries(mod)) nested[path].insert(name);
+    }
+    // 嵌套 JAR 可能被多个包共同携带，加载器会择一加载，不按顶层重复项处理。
+    if (!nested.isEmpty()) {
+        const auto archives = ZipUtil::readNestedMetadataBatch(nested.keys(), entries, 128, 8ll * 1024 * 1024, &issue);
+        if (!issue.isEmpty()) catalog.complete = false;
+        for (auto it = nested.begin(); it != nested.end(); ++it) {
+            for (const auto &item : archives.value(it.key())) {
+                if (!it.value().remove(item.entryName)) continue;
+                const auto mod = parseForTarget(item.entryName, item.entries, target);
+                if (mod.environment == QStringLiteral("server")) continue;
+                catalog.addProvider(mod);
+                if (!ModDeclarations::nestedJarEntries(mod).isEmpty()) catalog.complete = false;
+            }
+            if (!it.value().isEmpty()) catalog.complete = false;
+        }
+    }
+    const QString failure = catalog.conflict();
+    if (problem) *problem = failure;
+    return failure.isEmpty();
 }
 
 Verdict judge(const Presets::ModInstallPlan &plan, const QStringList &replaceRows,
@@ -34,24 +213,48 @@ Verdict judge(const Presets::ModInstallPlan &plan, const QStringList &replaceRow
     for (const QString &rowKey : replaceRows) {
         const QString projectKey =
             replacements.value(rowKey).toMap().value(QStringLiteral("projectKey")).toString();
+        if (rowKeyByProject.contains(projectKey)) {
+            verdict.ok = false;
+            verdict.problem = QCoreApplication::translate("UpgradeModPreflight",
+                "「%1」和「%2」属于同一项目，请只替换其中一个文件。")
+                .arg(rowKeyByProject.value(projectKey), rowKey);
+            return verdict;
+        }
         if (!projectKey.isEmpty()) rowKeyByProject.insert(projectKey, rowKey);
     }
     // 计划器已经把「必要前置未解决」沿依赖边回传给父行，所以这里只看用户选中的那几行。
     for (const Presets::ModInstallRow &row : plan.rows) {
-        if (row.fromDependency || !row.isFailure()) continue;
-        const QString rowKey = rowKeyByProject.value(row.key);
+        const QString rowKey = rowKeyByProject.take(row.key);
+        if (row.fromDependency && rowKey.isEmpty()) continue;
         const QVariantMap info = replacements.value(rowKey).toMap();
+        QString reason = row.problem;
+        if (!row.isFailure()) {
+            // 安装器可以因精确前置重新选版，替换项必须仍与用户确认的发行版和文件完全一致。
+            const auto id = info.value(QStringLiteral("versionId")).toString();
+            if (id.isEmpty() || (row.isDownload() && row.version.id == id &&
+                row.file.filename == info.value(QStringLiteral("fileName")).toString() &&
+                row.file.size == info.value(QStringLiteral("size")).toLongLong() &&
+                row.file.sha1.compare(info.value(QStringLiteral("sha1")).toString(), Qt::CaseInsensitive) == 0)) continue;
+            reason = QCoreApplication::translate("UpgradeModPreflight",
+                "计划中的发行版或文件与预览不一致，请重新检查。");
+        }
         BlockedMod blocked;
         blocked.rowKey = rowKey;
         blocked.projectKey = row.key;
         blocked.title = row.title.trimmed().isEmpty()
                             ? info.value(QStringLiteral("title")).toString()
                             : row.title;
-        blocked.problem = row.problem;
+        blocked.problem = reason;
         blocked.details = row.details;
         // 新增行（实例里本来没有）没有 `oldFile`：它只能改成「不安装」。
         blocked.added = !rowKey.isEmpty() && info.value(QStringLiteral("oldFile")).toString().isEmpty();
         verdict.blocked.append(blocked);
+    }
+    if (plan.ok && verdict.blocked.isEmpty() && !rowKeyByProject.isEmpty()) {
+        verdict.ok = false;
+        verdict.problem = QCoreApplication::translate("UpgradeModPreflight",
+            "计划中缺少已选文件「%1」，请重新检查。").arg(rowKeyByProject.cbegin().value());
+        return verdict;
     }
     verdict.ok = plan.ok && verdict.blocked.isEmpty();
     if (!verdict.ok && verdict.blocked.isEmpty()) {
