@@ -2965,6 +2965,7 @@ private:
     /// 结果（成功 / 失败 + 原因）要一条一条记进任务账本（"不只显示总数"）。
     /// 文件名 → 步骤下标这层对应关系**只有发起那一处知道**（下载那一侧回来的就是文件名）。
     struct UpdateBatchRun {
+        std::function<QString(bool)> finishServerMods;  ///< 服务端更新批次结束后校验并发布暂存文件。
         QString label;                ///< 这一批叫什么（和 `resourceDownloadFinished` 带的是同一个）
         QString instanceId;           ///< 更新的是哪个实例
         Tasks::TaskId task = Tasks::invalidTaskId();

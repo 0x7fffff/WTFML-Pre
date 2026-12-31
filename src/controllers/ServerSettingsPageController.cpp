@@ -22,6 +22,9 @@
 #include "OverlayHost.hpp"
 #include "ServerSettingsPage.hpp"
 #include "InstanceFilesPage.hpp"
+#include "controllers/InstanceUpdateCheckController.hpp"
+#include "server/ServerContent.hpp"
+#include "tools/FileHash.hpp"
 #include "controllers/InstanceEditorController.hpp"
 #include "controllers/ServerManagementActions.hpp"
 #include "controllers/ServerSettingsController.hpp"
@@ -315,8 +318,54 @@ void ServerSettingsPageController::open(const QString &serverId) {
             connect(files, &InstanceFilesPage::batchDeleteRequested, this, [this](const QStringList &paths) {
                 m_owner.changeServerContentFiles(paths, MainWindow::ServerFileAction::Trash);
             });
-            connect(files, &InstanceFilesPage::batchUpdateRequested, this, [this](const QStringList &) {
-                m_owner.checkServerModUpdates(m_serverId);
+            connect(files, &InstanceFilesPage::batchUpdateRequested, this, [this](const QStringList &paths) {
+                const QString id = m_serverId;
+                const QString folder = m_owner.serverContentFolder();
+                const auto canUpdate = [&] {
+                    return !id.isEmpty() && isShowing(id) && m_editable && !folder.isEmpty()
+                        && folder == m_owner.serverContentFolder()
+                        && m_page->contentKind() == int(ServerContent::Kind::Mods)
+                        && !m_owner.m_serverRun->fileBusy(id) && !m_owner.m_serverRun->isStarting(id);
+                };
+                if (!canUpdate()) return;
+                const QString key = QStringLiteral("server:") + id;
+                const auto targets = m_owner.m_instanceUpdateTargets.value(key);
+                QStringList selected, lines;
+                QHash<QString, FileHash::Stamp> stamps;
+                for (const auto &path : paths) {
+                    const QFileInfo info(path);
+                    const auto version = targets.value(path);
+                    const auto *file = version.primaryFile();
+                    if (!file || !info.isFile() || info.isSymLink() || info.isJunction()
+                        || info.absolutePath() != QDir(folder).absolutePath()
+                        || !ServerContent::isContentFileName(ServerContent::Kind::Mods, info.fileName())
+                        || ServerContent::isDisabledName(info.fileName()) || selected.contains(path)) continue;
+                    stamps.insert(path, FileHash::stampOf(path));
+                    selected.append(path);
+                    lines.append(QStringLiteral("%1 → %2").arg(info.fileName(), version.versionNumber));
+                }
+                if (selected.isEmpty()) {
+                    m_owner.checkServerModUpdates(id);
+                    return;
+                }
+                if (!InlineMessage::question(m_owner.m_ui->overlay(), MainWindow::tr("更新服务端模组"),
+                        MainWindow::tr("更新「%1」的 %2 个模组？请确认新版本所需的前置已安装。\n\n%3")
+                            .arg(id).arg(selected.size()).arg(lines.join(QLatin1Char('\n'))),
+                        MainWindow::tr("更新"), MainWindow::tr("取消"), false) || !canUpdate()) return;
+                const auto current = m_owner.m_instanceUpdateTargets.value(key);
+                for (const auto &path : selected) {
+                    const auto now = current.value(path);
+                    const auto before = targets.value(path);
+                    if (now.id != before.id || !now.primaryFile()
+                        || now.primaryFile()->sha1 != before.primaryFile()->sha1
+                        || now.primaryFile()->size != before.primaryFile()->size
+                        || !FileHash::sameStamp(stamps.value(path), FileHash::stampOf(path))) {
+                        InlineMessage::warning(m_owner.m_ui->overlay(), MainWindow::tr("更新清单已变化"),
+                            MainWindow::tr("检测结果或本地文件在确认期间发生变化，请重新查看清单。"));
+                        return;
+                    }
+                }
+                m_owner.updateInstanceFiles(key, QStringLiteral("mod"), selected, false);
             });
         }
         connect(m_page, &ServerSettingsPage::contentFileActivateRequested, this,
