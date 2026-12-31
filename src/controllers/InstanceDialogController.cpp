@@ -268,6 +268,7 @@ InstanceSettingsDialog::Override toDialogOverride(
     const JavaSettingsOverride &from, const GameWindowOverride &window = GameWindowOverride()) {
     InstanceSettingsDialog::Override to;
     to.javaPath = from.javaPath;
+    to.autoJava = from.autoJava;
     to.xmx = from.xmx;
     to.xms = from.xms;
     to.autoMemory = from.autoMemory;
@@ -1059,6 +1060,7 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
     // 两个值可以不一样（自定义名、拼进去的加载器名），页面上是分开的两行。
     InstanceSettingsDialog::GlobalValues global = toDialogGlobal(
         m_owner->m_javaSettings->effective(), m_owner->m_settings->launchWrapper());
+    global.autoJava = m_owner->m_javaSettings->autoSelectJava();
     // 全局那一档窗口（模式 + 分辨率）：窗口那两行的「跟随全局（当前 …）」写的就是这一份。
     const GameWindowSettings globalWindow = m_owner->m_settings->gameWindowSettings();
     global.windowMode = gameWindowModeToken(globalWindow.mode);

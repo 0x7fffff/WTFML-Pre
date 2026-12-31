@@ -135,8 +135,8 @@ void ServerRunController::start(const QString &serverId, bool automatic) {
         : m_owner.serverJavaMajor(runtime.gameVersion);
     const ServerModel::Info info = ServerRegistry::readMeta(serverId);
     // 脚本里的路径只供概览展示，连版本探测也会执行所指程序。手动启动与自动重启都只走 Java 设置。
-    const bool autoJava = info.javaPath.isEmpty() && m_owner.m_javaSettings->autoSelectJava();
-    const QString configuredJava = info.javaPath.isEmpty() ? m_owner.m_javaSettings->javaPath() : info.javaPath;
+    const bool autoJava = info.usesAutomaticJava(m_owner.m_javaSettings->autoSelectJava());
+    const QString configuredJava = info.configuredJavaPath(m_owner.m_javaSettings->javaPath());
     QString javaReason;
     QString java;
     const bool directoryBlocked = QDir(entry.dirPath) != QDir(ServerRegistry::workingDirectory(serverId)) ||

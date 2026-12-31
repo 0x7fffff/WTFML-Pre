@@ -444,18 +444,30 @@ void runServerRegistryTests() {
                   "ZX8.10 先写一个指定 Java", writeProblem);
             ServerModel::Info cleared = ServerRegistry::readMeta(QStringLiteral("Srv1"));
             check(cleared.javaPath == info.javaPath, "ZX8.10 读回指定 Java", cleared.javaPath);
+            const QString global = QStringLiteral("D:/global/bin/java.exe");
+            check(!cleared.usesAutomaticJava(true) && cleared.configuredJavaPath(global) == info.javaPath,
+                  "ZX8.10 固定服务端路径优先于全局自动模式");
             cleared.javaPath.clear();
+            cleared.autoJava = true;
+            check(ServerRegistry::writeMeta(QStringLiteral("Srv1"), cleared, &writeProblem) &&
+                      ServerRegistry::readMeta(QStringLiteral("Srv1")).usesAutomaticJava(false),
+                  "ZX8.10 服务端可独立使用自动选择", writeProblem);
+            cleared.autoJava = false;
             QString clearProblem;
             check(ServerRegistry::writeMeta(QStringLiteral("Srv1"), cleared, &clearProblem),
                   "ZX8.10 再清空这一格", clearProblem);
             const ServerModel::Info after = ServerRegistry::readMeta(QStringLiteral("Srv1"));
             check(after.javaPath.isEmpty(), "★★ ZX8.10 清空之后读回来是空（旧路径不残留）",
                   after.javaPath);
+            check(after.usesAutomaticJava(true) && !after.usesAutomaticJava(false) &&
+                      after.configuredJavaPath(global) == global,
+                  "ZX8.10 取消单独选择后跟随全局模式和路径");
             QFile raw(metaPath);
             check(raw.open(QIODevice::ReadOnly), "ZX8.10 读回原始字节");
             const QJsonObject object = QJsonDocument::fromJson(raw.readAll()).object();
             raw.close();
-            check(!object.contains(QStringLiteral("javaPath")) && !object.contains(QStringLiteral("memoryMb")),
+            check(!object.contains(QStringLiteral("javaPath")) && !object.contains(QStringLiteral("autoJava")) &&
+                      !object.contains(QStringLiteral("memoryMb")),
                   "★ ZX8.10 空字符串/0 不落键");
             check(object.value(QStringLiteral("futureField")).toString() == QStringLiteral("keep-me"),
                   "ZX8.10 未知字段照样保留");

@@ -17398,6 +17398,10 @@ Minecraft %2 / %3 %4</source>
     <context>
         <name>InstanceSettingsDialog</name>
         <message>
+            <source>自动选择</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>钻石</source>
             <translation type="unfinished"></translation>
         </message>
@@ -39778,6 +39782,18 @@ Minecraft %2 / %3
     <context>
         <name>ServerSettingsPage</name>
         <message>
+            <source>选择本机 Java</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>跟随全局</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>自定义</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>请选择版本</source>
             <translation type="unfinished"></translation>
         </message>
@@ -39919,6 +39935,10 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>跟随全局设置</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 MB（服务端自带）</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

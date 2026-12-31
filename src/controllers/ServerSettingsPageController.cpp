@@ -290,7 +290,10 @@ void ServerSettingsPageController::open(const QString &serverId) {
     const QString upgradeLoader = entry.loaderVersion.isEmpty() ? info.loaderVersion : entry.loaderVersion;
     const QString upgradeBuild = entry.buildId.isEmpty() ? info.buildId : entry.buildId;
     m_page->setJavaRuntimeChoices({});
-    m_page->setLaunchSettings({info.javaPath, info.memoryMb, info.jvmArguments, info.nativeConsole});
+    const auto plan = ServerWorkspaceController::launchPlan(serverId);
+    m_page->setLaunchDefaultMemoryMb(int(plan.maximumHeapBytes >> 20));
+    m_page->setGlobalJava(m_owner.m_javaSettings->javaPath(), m_owner.m_javaSettings->autoSelectJava());
+    m_page->setLaunchSettings({info.javaPath, info.memoryMb, info.jvmArguments, info.nativeConsole, info.autoJava});
     m_page->setWorlds({}, {}, {});
     refreshWorlds();
     m_page->setPlayerList(0);
@@ -840,6 +843,7 @@ void ServerSettingsPageController::saveLaunchSettings() {
     }
     if (problem.isEmpty()) {
         info.javaPath = settings.javaPath;
+        info.autoJava = settings.autoJava;
         info.nativeConsole = settings.nativeConsole;
         info.memoryMb = settings.memoryMb;
         info.jvmArguments = settings.jvmArguments;

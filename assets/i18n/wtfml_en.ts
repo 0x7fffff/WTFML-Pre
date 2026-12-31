@@ -17692,6 +17692,10 @@ Use a different instance name to keep the existing progress. To resume that impo
     <context>
         <name>InstanceSettingsDialog</name>
         <message>
+            <source>自动选择</source>
+            <translation>Automatically select</translation>
+        </message>
+        <message>
             <source>钻石</source>
             <translation>Diamond</translation>
         </message>
@@ -40389,6 +40393,18 @@ Close the app using the port, or change the port in General.</translation>
     <context>
         <name>ServerSettingsPage</name>
         <message>
+            <source>选择本机 Java</source>
+            <translation>Select local Java</translation>
+        </message>
+        <message>
+            <source>跟随全局</source>
+            <translation>Global</translation>
+        </message>
+        <message>
+            <source>自定义</source>
+            <translation>Custom</translation>
+        </message>
+        <message>
             <source>请选择版本</source>
             <translation>Choose a version</translation>
         </message>
@@ -40531,6 +40547,10 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>跟随全局设置</source>
             <translation>Use global settings</translation>
+        </message>
+        <message>
+            <source>%1 MB（服务端自带）</source>
+            <translation>%1 MB (server default)</translation>
         </message>
         <message>
             <source>最大内存</source>

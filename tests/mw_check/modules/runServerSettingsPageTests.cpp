@@ -235,18 +235,26 @@ void runServerSettingsPageTests() {
               "T42 JVM 参数写入服务端启动记录，保留 server.properties");
 
         auto *javaCombo = page->findChild<QComboBox *>(QStringLiteral("serverSettingsJavaCombo"));
-        if (javaCombo && javaCombo->isEditable()) {
+        auto *javaEdit = page->findChild<QLineEdit *>(QStringLiteral("serverSettingsJava"));
+        if (javaCombo && javaEdit && saveLaunch) {
             const auto original = page->launchSettings();
             const QString custom = QStringLiteral("D:/custom/bin/java.exe");
             const QString second = QStringLiteral("D:/other/bin/java.exe");
-            javaCombo->setEditText(custom);
+            javaEdit->selectAll();
+            javaEdit->insert(custom);
             page->setJavaRuntimeChoices({{21, {QStringLiteral("D:/first/bin/java.exe"), second}}});
-            check(page->launchSettings().javaPath == custom && javaCombo->count() == 3,
+            check(page->launchSettings().javaPath == custom && javaCombo->count() == 5,
                   "T42 Java 列表刷新保留手输路径和同版本的多份候选");
-            javaCombo->setCurrentIndex(javaCombo->findText(second));
+            javaCombo->setCurrentIndex(javaCombo->findData(second));
             check(page->launchSettings().javaPath == second, "T42 服务端按完整路径选用 Java");
+            javaCombo->setCurrentIndex(1);
+            saveLaunch->click();
+            const auto autoInfo = ServerRegistry::readMeta(serverId);
+            check(autoInfo.autoJava && autoInfo.javaPath.isEmpty(), "T42 服务端可单独开启自动选择 Java");
             javaCombo->setCurrentIndex(0);
-            check(page->launchSettings().javaPath.isEmpty(), "T42 服务端可重新跟随全局 Java");
+            saveLaunch->click();
+            const auto inherited = ServerRegistry::readMeta(serverId);
+            check(inherited.javaPath.isEmpty() && !inherited.autoJava, "T42 服务端可重新跟随全局 Java");
             page->setLaunchSettings(original);
         } else {
             check(false, "T42 服务端 Java 支持选择和输入");
