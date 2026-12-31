@@ -651,12 +651,14 @@ static ModInstallPlan planModInstallPass(const ModInstallRequest &request) {
                         .arg(first.title, first.key));
                 return;
             }
-            row.status = ModInstallStatus::Incompatible;
-            row.problem =
-                QCoreApplication::translate("Presets",
-                                            "文件名「%1」与「%2」（%3）冲突且内容不同，未写入。")
-                    .arg(row.file.filename, first.title, first.key);
-            if (!plan.conflicts.contains(row.problem)) plan.conflicts.append(row.problem);
+            if (!sha.isEmpty() && !firstSha.isEmpty()) {
+                row.status = ModInstallStatus::Incompatible;
+                row.problem =
+                    QCoreApplication::translate("Presets",
+                                                "文件名「%1」与「%2」（%3）冲突且内容不同，未写入。")
+                        .arg(row.file.filename, first.title, first.key);
+                if (!plan.conflicts.contains(row.problem)) plan.conflicts.append(row.problem);
+            }
             return;
         }
         if (row.fromDependency && crossIndex >= 0 && !exactVersions.contains(row.key)) {
