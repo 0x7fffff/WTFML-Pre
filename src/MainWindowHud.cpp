@@ -41,10 +41,12 @@
 #include "controllers/GameSessionController.hpp"
 #include "controllers/HudInstanceOrder.hpp"
 #include "controllers/PlayAfterInstall.hpp"
+#include "controllers/ServerWorkspaceController.hpp"
 #include "agent/AgentSettings.hpp"
 #include "agent/GameBridge.hpp"
 #include "launcher/LauncherManager.hpp"
 #include "manage/ItemIcons.hpp"
+#include "server/ServerRegistry.hpp"
 #include "settings/LauncherSettings.hpp"
 #include "tasks/TaskManager.hpp"
 
@@ -404,8 +406,14 @@ void MainWindow::restoreFromTray() {
 }
 
 void MainWindow::showFromAnotherInstance(const QString &file) {
+    const bool returningFromLogs = m_gameSessionController->isKeepingLiveLogs();
     // 界面回来了，「保留实时日志」那一档就不作数了：之后新开的游戏照常自动弹日志窗。
     m_gameSessionController->resumeLiveLogs();
+    if (returningFromLogs) {
+        m_serverWorkspace->restoreManaged(ServerRegistry::serverIds());
+        updateBottomBarRunState();
+        updateInstanceTreeRunState();
+    }
     // 关主窗那一刻把托盘收起来了（用户要的是「关掉启动器」）；界面回来就照常摆回去。
     if (m_tray != nullptr) m_tray->show();
     expandToFull();

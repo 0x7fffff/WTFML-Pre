@@ -991,7 +991,8 @@ MainWindow::MainWindow(QWidget *parent)
             [this](int sessionId) { exportGameErrorReport(sessionId); },
             // 「启动后」作用在当前形态上（HUD 或完整界面），恢复也回到藏起来之前那个。
             [this] { return activeSurface()->frameGeometry(); },
-            [this] { restoreFromTray(); }},
+            [this] { restoreFromTray(); },
+            [this] { showFromAnotherInstance(QString()); }},
         this);
     m_taskDetail = new TaskDetailController(
         m_activityCenter, m_crashReports, m_versionManager, m_gameSessionController,
