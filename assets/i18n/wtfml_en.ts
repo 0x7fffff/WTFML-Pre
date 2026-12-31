@@ -24321,6 +24321,10 @@ The game can still launch and will download missing assets on first run.</transl
             <translation>Checking %1 server…</translation>
         </message>
         <message>
+            <source>正在通过备用源检查 %1 服务端…</source>
+            <translation>Checking the %1 server using the backup source…</translation>
+        </message>
+        <message>
             <source>无法确认服务端</source>
             <translation>Can't check server availability</translation>
         </message>
@@ -40073,6 +40077,18 @@ Close the app using the port, or change the port in General.</translation>
         <message>
             <source>获取 %1 的版本信息失败：%2</source>
             <translation>Couldn't fetch version info for %1: %2</translation>
+        </message>
+        <message>
+            <source>版本信息不完整或校验失败，请刷新版本列表后重试。</source>
+            <translation>Version data is incomplete or failed verification. Refresh the version list and try again.</translation>
+        </message>
+        <message>
+            <source>首选源和备用源均失败。
+首选源：%1
+备用源：%2</source>
+            <translation>Both sources failed.
+Preferred source: %1
+Backup source: %2</translation>
         </message>
         <message>
             <source>下载 %1</source>

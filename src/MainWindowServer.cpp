@@ -53,8 +53,7 @@
 #include "download/DownloadManager.hpp"
 #include "download/FabricApi.hpp"
 #include "download/ServerInstall.hpp"
-#include "net/ControlGet.hpp"
-#include "net/HttpClient.hpp"
+#include "server/ServerVersionProbe.hpp"
 #include "server/ServerInstallRun.hpp"
 #include "server/ServerModel.hpp"
 #include "server/ServerProcess.hpp"
@@ -74,12 +73,9 @@
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QJsonDocument>
-#include <QJsonParseError>
 #include <QLayout>
 #include <QLineEdit>
 #include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
 #include <QProcess>
 #include <QPushButton>
 #include <QScopedValueRollback>
@@ -454,6 +450,24 @@ void MainWindow::fallbackToServerVersionList(const QString &title, const QString
     }
 }
 
+QJsonObject MainWindow::knownServerVersionJson(const QString &version, QString *manifestUrl) const {
+    const QJsonObject local = m_versionManager->getVersionJson(version);
+    if (ServerInstallRun::hasServerMetadata(local, version)) return local;
+
+    if (const auto *downloads = m_versionManager->downloads()) {
+        for (const auto &entry : downloads->getAvailableVersions()) {
+            if (entry.id != version) continue;
+            if (manifestUrl) *manifestUrl = entry.url;
+            const auto cached = m_probedServerVersionJsons.constFind(version);
+            if (cached != m_probedServerVersionJsons.cend() && cached->first == entry.url) {
+                return cached->second;
+            }
+            break;
+        }
+    }
+    return {};
+}
+
 void MainWindow::openServerPageForGameVersion(const QString &gameVersion) {
     if (m_ui == nullptr) {
         return;
@@ -474,24 +488,11 @@ void MainWindow::openServerPageForGameVersion(const QString &gameVersion) {
         return;
     }
 
-    const QJsonObject localJson = m_versionManager->getVersionJson(version);
-    if (!localJson.isEmpty()) {
-        if (ServerInstall::vanillaServerDownload(localJson).ok()) {
-            m_serverAvailabilityCache.insert(version, true);
-            showNewServerForm(version, true);
-            return;
-        }
-        if (localJson.contains(QStringLiteral("downloads"))) {
-            m_serverAvailabilityCache.insert(version, false);
-            fallbackToServerVersionList(
-                tr("暂无对应服务端"),
-                tr("版本 %1 暂无对应的服务端，已返回服务端版本列表。").arg(version));
-            return;
-        }
-    }
-
-    if (m_serverAvailabilityCache.contains(version)) {
-        if (m_serverAvailabilityCache.value(version)) {
+    MinecraftVersion selected;
+    selected.id = version;
+    const auto known = knownServerVersionJson(version, &selected.url);
+    if (!known.isEmpty()) {
+        if (ServerInstall::vanillaServerDownload(known).ok()) {
             showNewServerForm(version, true);
             return;
         }
@@ -501,19 +502,12 @@ void MainWindow::openServerPageForGameVersion(const QString &gameVersion) {
         return;
     }
 
-    QString officialUrl;
-    if (DownloadManager *downloads = m_versionManager->downloads()) {
-        for (const MinecraftVersion &entry : downloads->getAvailableVersions()) {
-            if (entry.id == version) {
-                officialUrl = entry.url;
-                break;
-            }
-        }
-    }
-    if (officialUrl.isEmpty()) {
+    DownloadManager *downloads = m_versionManager->downloads();
+    if (!downloads || selected.url.isEmpty()) {
         fallbackToServerVersionList(
-            tr("暂无对应服务端"),
-            tr("版本 %1 暂无对应的服务端，已返回服务端版本列表。").arg(version));
+            tr("无法确认服务端"),
+            QCoreApplication::translate("ServerInstallController", "版本清单中无版本 %1。").arg(version),
+            /*isWarning=*/true);
         return;
     }
 
@@ -528,77 +522,21 @@ void MainWindow::openServerPageForGameVersion(const QString &gameVersion) {
     stack->setCurrentIndex(MainWindowUI::downloadServerFormIndex());
     LoadingState::begin(formHost, tr("正在检查 %1 服务端…").arg(version));
 
-    const QUrl parsedOfficial(officialUrl);
-    const bool isLocalTest = parsedOfficial.host() == QLatin1String("127.0.0.1") ||
-                             parsedOfficial.host() == QLatin1String("localhost");
-    DownloadManager *downloads = m_versionManager->downloads();
-    const bool useMirrorFirst =
-        !isLocalTest && downloads != nullptr && downloads->mirrorPreferred();
-    const QString firstUrl =
-        useMirrorFirst ? DownloadManager::mirrorVersionJsonUrl(version) : officialUrl;
-    const QString fallbackUrl = useMirrorFirst ? officialUrl : QString();
-    startServerVersionProbe(version, firstUrl, fallbackUrl, generation);
-}
-
-void MainWindow::startServerVersionProbe(const QString &version, const QString &url,
-                                         const QString &fallbackUrl, int generation) {
-    if (m_serverProbeNetwork == nullptr || generation != m_serverProbeGeneration) {
-        return;
-    }
-    QNetworkRequest request{QUrl(url)};
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                         QNetworkRequest::NoLessSafeRedirectPolicy);
-    m_serverProbeRequest = RequestBudget::ControlGet::start(
-        this, m_serverProbeNetwork, request, HttpClient::kDefaultTimeoutMs,
-        [this, version, fallbackUrl, generation](QNetworkReply *reply, const QString &jobError) {
-            if (generation != m_serverProbeGeneration) {
-                if (reply != nullptr) {
-                    reply->deleteLater();
-                }
-                return;
-            }
+    m_serverProbeRequest = new ServerInstallRun::ServerVersionProbe(
+        this, m_serverProbeNetwork, selected, downloads->serverVersionJsonUrls(selected),
+        [this, version, url = selected.url, generation](const QJsonDocument &doc, const QString &error) {
+            if (generation != m_serverProbeGeneration) return;
             m_serverProbeRequest = nullptr;
-            QByteArray payload;
-            QString errorText = jobError;
-            bool ok = false;
-            if (reply != nullptr) {
-                ok = reply->error() == QNetworkReply::NoError;
-                if (ok) {
-                    payload = reply->readAll();
-                } else {
-                    errorText = reply->errorString();
-                }
-                reply->deleteLater();
-            }
-            if (!ok) {
-                if (!fallbackUrl.isEmpty()) {
-                    startServerVersionProbe(version, fallbackUrl, QString(), generation);
-                    return;
-                }
+            if (!error.isEmpty()) {
                 fallbackToServerVersionList(
                     tr("无法确认服务端"),
-                    tr("未能获取 %1 的版本信息：%2").arg(version, errorText),
-                    /*isWarning=*/true);
-                return;
-            }
-            QJsonParseError parseError;
-            const QJsonDocument doc = QJsonDocument::fromJson(payload, &parseError);
-            if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
-                if (!fallbackUrl.isEmpty()) {
-                    startServerVersionProbe(version, fallbackUrl, QString(), generation);
-                    return;
-                }
-                fallbackToServerVersionList(
-                    tr("无法确认服务端"),
-                    tr("未能解析 %1 的版本信息。").arg(version),
+                    tr("未能获取 %1 的版本信息：%2").arg(version, error),
                     /*isWarning=*/true);
                 return;
             }
             const QJsonObject obj = doc.object();
-            m_probedServerVersionJsons.insert(version, obj);
-            const bool hasServer = ServerInstall::vanillaServerDownload(obj).ok();
-            m_serverAvailabilityCache.insert(version, hasServer);
-            if (!hasServer) {
+            m_probedServerVersionJsons.insert(version, {url, obj});
+            if (!ServerInstall::vanillaServerDownload(obj).ok()) {
                 fallbackToServerVersionList(
                     tr("暂无对应服务端"),
                     tr("版本 %1 暂无对应的服务端，已返回服务端版本列表。").arg(version));
@@ -606,6 +544,10 @@ void MainWindow::startServerVersionProbe(const QString &version, const QString &
             }
             LoadingState::finish(m_ui->getServerFormHost());
             showNewServerForm(version, true);
+        }, HttpClient::kDefaultTimeoutMs, [this, version, generation] {
+            if (generation == m_serverProbeGeneration) {
+                LoadingState::begin(m_ui->getServerFormHost(), tr("正在通过备用源检查 %1 服务端…").arg(version));
+            }
         });
 }
 

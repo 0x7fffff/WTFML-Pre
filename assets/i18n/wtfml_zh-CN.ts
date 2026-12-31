@@ -23866,6 +23866,10 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>正在通过备用源检查 %1 服务端…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>无法确认服务端</source>
             <translation type="unfinished"></translation>
         </message>
@@ -39452,6 +39456,16 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>获取 %1 的版本信息失败：%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>版本信息不完整或校验失败，请刷新版本列表后重试。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>首选源和备用源均失败。
+首选源：%1
+备用源：%2</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
