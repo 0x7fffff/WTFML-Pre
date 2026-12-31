@@ -13,6 +13,7 @@
 #include <QApplication>
 #include <QEvent>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QOperatingSystemVersion>
 #include <QPainter>
 #include <QImageReader>
@@ -22,6 +23,7 @@
 #include <QTimer>
 #include <QVariantAnimation>
 #include <QEasingCurve>
+#include <QtConcurrent/QtConcurrentRun>
 
 #include <cmath>
 #include <optional>
@@ -546,9 +548,9 @@ bool Backdrop::eventFilter(QObject *watched, QEvent *event) {
     } else if (watched == window() && event->type() == QEvent::WindowStateChange &&
                (window()->windowState() & Qt::WindowMinimized)) {
         // 系统最小化会给子控件发 spontaneous hideEvent，不能依赖普通隐藏分支。
-        // 最小化期间不会绘制主窗口，背景图和模糊副本可以安全释放，恢复时按需重建。
+        // 留一张有大小上限的风景预览，恢复首帧不用等整张图解码。
         m_painted = false;
-        releaseImageCache();
+        releaseImageCache(true);
     }
     return QWidget::eventFilter(watched, event);
 }
@@ -607,7 +609,7 @@ void Backdrop::hideEvent(QHideEvent *event) {
     // 窗口真的收起来了（不是最小化）：下次露面先按终值画，不在露面那一刻淡一次。
     if (!event->spontaneous()) {
         m_painted = false;
-        releaseImageCache();
+        releaseImageCache(true);
     }
 }
 
@@ -628,25 +630,26 @@ QColor Backdrop::tint() const {
     return base;
 }
 
+static QImage decodeScene(const QString &path, const QSize &decodeSize) {
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    const QSize sourceSize = reader.size();
+    // 只在解码时缩小。窄长的小图交给画笔裁切放大，避免分配远比窗口大的中间图。
+    if (sourceSize.width() > decodeSize.width() && sourceSize.height() > decodeSize.height())
+        reader.setScaledSize(sourceSize.scaled(decodeSize, Qt::KeepAspectRatioByExpanding));
+    return reader.read();
+}
+
 QImage Backdrop::sourceImage(const QSize &decodeSize) {
     m_sourceExpiry->start();
     if (!m_source.isNull() && m_sourceTarget.width() >= decodeSize.width() &&
         m_sourceTarget.height() >= decodeSize.height())
         return m_source;
     m_sourceTarget = decodeSize;
-    const auto decode = [decodeSize](const QString &path) {
-        QImageReader reader(path);
-        reader.setAutoTransform(true);
-        const QSize sourceSize = reader.size();
-        // 只在解码时缩小。窄长的小图交给画笔裁切放大，避免分配远比窗口大的中间图。
-        if (sourceSize.width() > decodeSize.width() && sourceSize.height() > decodeSize.height())
-            reader.setScaledSize(sourceSize.scaled(decodeSize, Qt::KeepAspectRatioByExpanding));
-        return reader.read();
-    };
     const auto custom = Theme::partImage(Theme::Part::PageBackground);
     const QString builtIn = QStringLiteral(":/assets/scenes/%1.jpg").arg(sceneId());
-    m_source = custom.isSet() ? decode(custom.path) : QImage();
-    if (m_source.isNull()) m_source = decode(builtIn);
+    m_source = custom.isSet() ? decodeScene(custom.path, decodeSize) : QImage();
+    if (m_source.isNull()) m_source = decodeScene(builtIn, decodeSize);
     return m_source;
 }
 
@@ -686,30 +689,9 @@ void Backdrop::rebuildNow() {
     rebuildHero();
 }
 
-void Backdrop::rebuildHero() {
-    // 不在主页（风景没露）也备好这一张：导航轨品牌标按「任一页」取色要量它（colorsUnderAnyPage）。
-    if (!isVisible() || window()->isMinimized() || !m_hero || m_hero->window() != window()) return;
-    const QRect hero = rect();
-    if (hero.isEmpty()) return;
-    if (!m_heroPixmap.isNull() && m_debounce->isActive() && m_heroCacheRect != hero) return;
-    const qreal dpr = devicePixelRatioF();
-    const QSize device = (QSizeF(hero.size()) * dpr).toSize();
-    const Theme::Tokens t = Theme::tokens();
-    const QWidget *rail = findChild<QWidget *>(QStringLiteral("titleBar"));
-    // 雾只在亮主题有；深色主题不把轨宽放进键里，折叠动画时不必每帧重画整张图。
-    const int railWidth = t.railFog > 0 && rail != nullptr && rail->isVisible() ? rail->width() : 0;
-    const QString key = m_sourceKey + QLatin1Char('|') + QString::number(device.width()) + QLatin1Char('x') +
-                        QString::number(device.height()) + QLatin1Char('|') + QString::number(dpr) +
-                        QLatin1Char('|') + t.page.name() + QLatin1Char('|') + t.heroVeil.name() +
-                        QLatin1Char('|') + QString::number(t.heroTop) + QLatin1Char('|') +
-                        QString::number(t.heroScrim) + QLatin1Char('|') + QString::number(t.railFog) +
-                        QLatin1Char('|') + QString::number(railWidth);
-    if (!m_heroPixmap.isNull() && key == m_heroKey) {
-        m_heroCacheRect = hero;
-        return;
-    }
-    m_heroKey = key;
-    QImage sharp = coverScaled(sourceImage(device), device, t.page).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+// 同步首绘和后台恢复共用配方。这里只接收值，不访问窗口或全局主题状态。
+static QImage composeHero(const QImage &source, QSize device, qreal dpr, const Theme::Tokens &t, int railWidth) {
+    QImage sharp = coverScaled(source, device, t.page).convertToFormat(QImage::Format_ARGB32_Premultiplied);
     {
         // 设计稿 tokens.md 第 4 节：四层 hero-veil 色渐变压暗角（左侧线性、底部线性、左上径向
         // 压标题、启动区径向），亮主题再在导航轨下加一层雾。逻辑像素按 dpr 换算。
@@ -753,18 +735,71 @@ void Backdrop::rebuildHero() {
             fog.setColorAt(1.0, veil(0));
             p.fillRect(QRectF(0, 0, railWidth * dpr, h), fog);
         }
-        m_heroSmall = sharp.scaled(qMax(1, device.width() / kDownscale), qMax(1, device.height() / kDownscale),
-                                   Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     }
+    return sharp;
+}
+
+void Backdrop::rebuildHero() {
+    // 不在主页（风景没露）也备好这一张：导航轨品牌标按「任一页」取色要量它（colorsUnderAnyPage）。
+    if (!isVisible() || window()->isMinimized() || !m_hero || m_hero->window() != window()) return;
+    const QRect hero = rect();
+    if (hero.isEmpty()) return;
+    if (!m_heroPixmap.isNull() && m_debounce->isActive() && m_heroCacheRect != hero) return;
+    const qreal dpr = devicePixelRatioF();
+    const QSize device = (QSizeF(hero.size()) * dpr).toSize();
+    const Theme::Tokens t = Theme::tokens();
+    const QWidget *rail = findChild<QWidget *>(QStringLiteral("titleBar"));
+    // 雾只在亮主题有；深色主题不把轨宽放进键里，折叠动画时不必每帧重画整张图。
+    const int railWidth = t.railFog > 0 && rail != nullptr && rail->isVisible() ? rail->width() : 0;
+    const QString key = m_sourceKey + QLatin1Char('|') + QString::number(device.width()) + QLatin1Char('x') +
+                        QString::number(device.height()) + QLatin1Char('|') + QString::number(dpr) +
+                        QLatin1Char('|') + t.page.name() + QLatin1Char('|') + t.heroVeil.name() +
+                        QLatin1Char('|') + QString::number(t.heroTop) + QLatin1Char('|') +
+                        QString::number(t.heroScrim) + QLatin1Char('|') + QString::number(t.railFog) +
+                        QLatin1Char('|') + QString::number(railWidth);
+    if (!m_heroPixmap.isNull() && key == m_heroKey) {
+        m_heroCacheRect = hero;
+        if (m_heroPixmap.size() == device || m_restore) return;
+        // 只有内置背景会留下预览。先让首帧和输入通过，线程池只处理 QImage。
+        const QString path = QStringLiteral(":/assets/scenes/%1.jpg").arg(m_sourceKey);
+        auto *job = new QFutureWatcher<QImage>(this);
+        m_restore = job;
+        connect(job, &QFutureWatcher<QImage>::finished, this, [this, job, key, dpr] {
+            job->deleteLater();
+            if (m_restore != job) return;
+            m_restore = nullptr;
+            if (m_heroKey != key || !isVisible() || window()->isMinimized()) return;
+            m_heroPixmap = QPixmap::fromImage(job->result());
+            m_heroPixmap.setDevicePixelRatio(dpr);
+            update();
+        });
+        job->setFuture(QtConcurrent::run([path, device, dpr, t, railWidth] {
+            return composeHero(decodeScene(path, device), device, dpr, t, railWidth);
+        }));
+        return;
+    }
+    m_restore = nullptr;
+    m_heroKey = key;
+    QImage sharp = composeHero(sourceImage(device), device, dpr, t, railWidth);
+    m_heroSmall = sharp.scaled(qMax(1, device.width() / kDownscale), qMax(1, device.height() / kDownscale),
+                               Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     m_heroPixmap = QPixmap::fromImage(std::move(sharp));
     m_heroPixmap.setDevicePixelRatio(dpr);
     m_heroCacheRect = hero;
 }
 
-void Backdrop::releaseImageCache() {
+void Backdrop::releaseImageCache(bool keepPreview) {
     m_debounce->stop();
     m_sourceExpiry->stop();
     m_source = {};
+    // 仅为内置图保留至多 2.5 MiB 的预览及原来的取色小图。自定义文件可能被替换或移走。
+    if (keepPreview && !m_heroPixmap.isNull() && m_sourceKey == sceneId()) {
+        const QSize limit(1024, 640);
+        if (m_heroPixmap.width() > limit.width() || m_heroPixmap.height() > limit.height())
+            m_heroPixmap = m_heroPixmap.scaled(limit, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        return;
+    }
+    m_restore = nullptr;
     m_frostSmall = {};
     m_heroPixmap = {};
     m_heroSmall = {};

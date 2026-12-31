@@ -21,6 +21,7 @@
 #include <QToolButton>
 #include <QSpinBox>
 #include <QTreeWidget>
+#include <QTimer>
 int UiThemeCheck(QApplication &app) {
 
         Anim::setEnabled(false);
@@ -953,7 +954,7 @@ int UiThemeCheck(QApplication &app) {
                     return img;
                 };
                 const QImage home = shoot(MainWindowUI::homeTabIndex());
-                if (c.brightImage) {
+                if (c.preset == QStringLiteral("dark")) {
                     const auto background = [&](bool hero) {
                         QImage image(backdrop->size(), QImage::Format_RGB32);
                         image.fill(Qt::black);
@@ -971,17 +972,32 @@ int UiThemeCheck(QApplication &app) {
                     window.show();
                     app.processEvents();
                     backdrop->snapHeroToTarget();
-                    expect(sharp != frost && sharp == background(true) && frost == background(false) &&
+                    QImage restored = background(true);
+                    if (!c.brightImage) {
+                        // 内置场景恢复首帧允许用缩略图，但不能只剩磨砂底，后台完成后必须逐像素一致。
+                        expect(restored != frost, "内置场景恢复首帧已有清晰风景");
+                        QElapsedTimer wait;
+                        wait.start();
+                        while (restored != sharp && wait.elapsed() < 4000) {
+                            QEventLoop loop;
+                            QTimer::singleShot(16, &loop, &QEventLoop::quit);
+                            loop.exec();
+                            restored = background(true);
+                        }
+                    }
+                    expect(sharp != frost && sharp == restored && frost == background(false) &&
                                range == backdrop->colorsUnderAnyPage(logo),
-                           "隐藏并清空缓存后，自定义清晰背景、磨砂背景和取色均能恢复");
-                    QImage replacement(48, 400, QImage::Format_RGB32);
-                    replacement.fill(Qt::black);
-                    const bool replaced = replacement.save(brightPath);
-                    backdrop->rebuildNow();
-                    expect(replaced && background(true) != sharp && background(false) != frost,
-                           "同路径换成窄图后，清晰背景和磨砂背景都不再使用旧图");
-                    expect(bright.save(brightPath), "恢复亮背景夹具");
-                    backdrop->rebuildNow();
+                           "隐藏再显示后清晰背景、磨砂背景和取色均能恢复");
+                    if (c.brightImage) {
+                        QImage replacement(48, 400, QImage::Format_RGB32);
+                        replacement.fill(Qt::black);
+                        const bool replaced = replacement.save(brightPath);
+                        backdrop->rebuildNow();
+                        expect(replaced && background(true) != sharp && background(false) != frost,
+                               "同路径换成窄图后，清晰背景和磨砂背景都不再使用旧图");
+                        expect(bright.save(brightPath), "恢复亮背景夹具");
+                        backdrop->rebuildNow();
+                    }
                 }
                 const QList<QColor> homeUnder = backdrop->colorsUnder(logo);  // 主页此刻真正的底（清晰风景）
                 // 主页两颗窗口按钮共用一份墨色：取两颗字形里最实的那一点（最小化那一横落在半像素上，

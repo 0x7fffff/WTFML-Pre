@@ -24,6 +24,7 @@
 #include <QWidget>
 
 class QVariantAnimation;
+template<typename T> class QFutureWatcher;
 
 class QApplication;
 class QPainter;
@@ -171,7 +172,7 @@ protected:
 
 private:
     QImage sourceImage(const QSize &decodeSize);
-    void releaseImageCache();
+    void releaseImageCache(bool keepPreview = false);
     void scheduleRebuild();
     QRect heroRect() const;
     void rebuildHero();
@@ -187,6 +188,7 @@ private:
     QImage m_frostSmall;   // 磨砂绘制和取色共用，按需放大
     QString m_frostKey;
     QPixmap m_heroPixmap;  // 主页场景：清晰图 + 暗角 + 左沿渐隐
+    QFutureWatcher<QImage> *m_restore = nullptr;
     QImage m_heroSmall;    // 主页场景缩小版（量标题底下的明暗）
     QRect m_heroCacheRect;
     bool m_heroCovered = false;
