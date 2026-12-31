@@ -2,6 +2,7 @@
 #include <QCoreApplication>
 #include "UpgradeHistory.hpp"
 #include "UpgradeOptions.hpp"
+#include "UpgradeModPreflight.hpp"
 
 #include "manage/BackupFiles.hpp"
 #include "manage/InstanceFiles.hpp"
@@ -301,18 +302,25 @@ bool saveObject(const QString &path, const QJsonObject &json) {
     const auto bytes = QJsonDocument(json).toJson();
     return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size() && f.commit();
 }
-// A failed attempt can leave `prepared/` holding a full copy of the instance
-// (saving everything, mods, screenshots). The copy has no recovery value until
-// the original is retained: before that point nothing under `versions/` has
-// changed, and a journal without `original/` is ignored by recovery. Keep the
-// transaction directory only when it holds rollback material.
+// 只清理已知的暂存结构。发布后的隔离副本、回滚数据和不认识的内容必须保留。
+bool stagingOnly(const QString &root) {
+    const QDir dir(root);
+    for (const auto &name : dir.entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot)) {
+        if (name != "prepared" && name != "journal.json") return false;
+    }
+    return true;
+}
 void discardUnpublishedStaging(const Request &r) {
     // Never resolve a relative/empty game dir against the process working
     // directory; only a request that passed validation names a real location.
     if (!validate(r).isEmpty()) return;
     const QString root = transactionDir(r);
     if (!QFileInfo(root).isDir() || redirected(root)) return;
-    if (QFileInfo(root + "/original").isDir() || QFileInfo(root + "/replaced").isDir()) return;
+    if (!stagingOnly(root)) return;
+    if (QFileInfo::exists(journalPath(r))) {
+        const QString state = readJournal(r).value("state").toString();
+        if (state != "prepared" && state != "copy_prepared") return;
+    }
     removeTreeWithoutFollowingLinks(root);
 }
 /// 事务目录里没有回滚数据时，这份事务自己打的快照也没有回滚价值：删掉，别让重试一次多一份。
@@ -372,7 +380,7 @@ SpaceEstimate estimateInPlaceSpace(const QString &gameDir, const QString &instan
     const QString root = QDir(gameDir).filePath("versions/" + instanceId);
     if (redirected(root) || !QFileInfo(root).isDir()) return estimate;
     const qint64 margin = 32 * 1024 * 1024;
-    const qint64 ceiling = (std::numeric_limits<qint64>::max() - margin) / 2;
+    const qint64 ceiling = (std::numeric_limits<qint64>::max() - margin) / 3;
     qint64 total = 0;
     QDirIterator it(root, QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
     while (it.hasNext()) {
@@ -384,7 +392,7 @@ SpaceEstimate estimateInPlaceSpace(const QString &gameDir, const QString &instan
         total += size;
     }
     estimate.instanceBytes = total;
-    estimate.neededBytes = total * 2 + margin;
+    estimate.neededBytes = total * 3 + margin;
     const QStorageInfo storage(gameDir);
     estimate.availableBytes = storage.isReady() ? storage.bytesAvailable() : -1;
     estimate.known = true;
@@ -747,63 +755,51 @@ bool applyCoreToCandidate(const Request &r, const Core &core, const QString &can
         result->changes.append(QObject::tr("禁用未验证兼容性的旧模组 %1 个（文件保留为 .disabled）")
                                    .arg(result->disabledMods));
     }
+    if (!UpgradeModPreflight::validateCandidate(candidate, core.loaderName, &result->problem)) return false;
     if (!writeUpdateChangeLog(r, core, candidate, deployed, result)) return false;
     return true;
 }
 
-/// 提交/回滚收尾时写一条升级历史（目标实例一份；副本模式源实例也留一条，同一个事务号）。
-///
-/// 失败不改变升级结果：历史写不进去只在 `problem` 后面补一句，**不把成功报成失败**。
-static void recordUpgradeHistory(const Request &r, const Core &core, const QString &sourceDir,
-                          const QString &targetDir, const QString &startedAt,
-                          [[maybe_unused]] const QString &snapshotZip, bool ok, bool cancelled,
-                          const QString &problem, int copied, int skipped) {
+// 在提交前取来源信息，原地替换成功后目录里的 meta 已经是目标版本。
+static UpgradeHistory::Entry startHistory(const Request &r, const Core &core, const QString &sourceDir) {
     UpgradeHistory::Entry entry;
     entry.transactionId = r.transactionId;
-    entry.sourceId = r.sourceInstanceId;
+    entry.sourceId = QFileInfo(sourceDir).fileName();
     entry.targetId = r.instanceId;
-    entry.targetName = r.label;
-    entry.startedAt = startedAt;
-    entry.finishedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+    entry.startedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     entry.toGameVersion = core.gameVersion;
-    entry.toLoader = core.loaderName.isEmpty()
-                         ? QString()
-                         : core.loaderName + QLatin1Char(' ') + core.loaderVersion;
+    entry.toLoader = (core.loaderName + QLatin1Char(' ') + core.loaderVersion).trimmed();
     entry.categories = r.copyRoots;
-    entry.ok = ok;
-    entry.cancelled = cancelled;
-    entry.problem = problem;
-    entry.copiedFiles = copied;
-    entry.skippedFiles = skipped;
-    // 来源那几格从源实例自己的 wtfml.meta 里读（读不出就留空，不猜）。
-    for (const QString &dir : {sourceDir, targetDir}) {
-        QFile meta(QDir(dir).filePath(QStringLiteral("wtfml.meta")));
-        if (!meta.open(QIODevice::ReadOnly) || meta.size() > 1024 * 1024) {
-            continue;
-        }
-        const QJsonObject object = QJsonDocument::fromJson(meta.readAll()).object();
-        if (object.isEmpty()) {
-            continue;
-        }
-        if (entry.fromGameVersion.isEmpty()) {
-            entry.fromGameVersion = object.value(QStringLiteral("realVersion")).toString();
-        }
-        if (entry.fromLoader.isEmpty()) {
-            entry.fromLoader = object.value(QStringLiteral("loaderName")).toString();
-        }
-        if (!entry.sourceName.isEmpty()) {
-            break;
-        }
-        entry.sourceName = object.value(QStringLiteral("name")).toString();
+    const QString meta = QDir(sourceDir).filePath(QStringLiteral("wtfml.meta"));
+    if (!redirected(meta)) {
+        const auto object = InstanceMetaFile::read(meta);
+        entry.fromGameVersion = object.value("realVersion").toString();
+        entry.fromLoader = (object.value("loaderName").toString() + QLatin1Char(' ')
+                            + object.value("loaderVersion").toString()).trimmed();
+        entry.sourceName = object.value("name").toString();
     }
-    if (!r.copyRoots.isEmpty()) {
-        entry.categories = r.copyRoots;
-    }
-    QString historyProblem;
-    UpgradeHistory::append(targetDir, entry, &historyProblem);
-    if (!sourceDir.isEmpty() && QDir::cleanPath(sourceDir) != QDir::cleanPath(targetDir)) {
-        UpgradeHistory::append(sourceDir, entry, &historyProblem);
-    }
+    if (entry.sourceName.isEmpty()) entry.sourceName = r.label.isEmpty() ? entry.sourceId : r.label;
+    entry.targetName = entry.sourceId == entry.targetId ? entry.sourceName : r.instanceId;
+    return entry;
+}
+
+static void finishHistory(UpgradeHistory::Entry entry, const QString &sourceDir,
+                          const QString &targetDir, const Result &result) {
+    entry.finishedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+    entry.ok = result.ok;
+    entry.cancelled = result.cancelled;
+    entry.problem = result.problem;
+    entry.copiedFiles = result.copiedFiles;
+    entry.skippedFiles = result.skippedFiles;
+    entry.snapshotName = QFileInfo(result.snapshotZip).fileName();
+    entry.rollbackAvailable = result.rollbackAvailable;
+    const auto append = [&](const QString &dir) {
+        if (QFileInfo(dir).isDir() && !redirected(dir) && !redirected(UpgradeHistory::historyPath(dir)))
+            UpgradeHistory::append(dir, entry, nullptr);
+    };
+    append(sourceDir);
+    // 同名冲突或并发创建时，目标可能属于另一份实例。
+    if (result.ok && QDir(sourceDir) != QDir(targetDir)) append(targetDir);
 }
 
 static Result prepareAndCommitImpl(Request r, const Core &core, const std::function<void(Stage)> &progress,
@@ -872,6 +868,7 @@ static Result prepareAndCommitImpl(Request r, const Core &core, const std::funct
     const int disabled = result.disabledMods;
     const QStringList appliedChanges = result.changes;
     result = commitPrepared(r, progress, cancelled);
+    result.copiedFiles = files.size();
     result.disabledMods = disabled;
     result.changes = appliedChanges;
     return result;
@@ -892,13 +889,10 @@ Result prepareAndCommit(Request r, const Core &core, const std::function<void(St
     if (!lock.tryLock()) {
         Result result; result.problem = QCoreApplication::translate("InstanceUpgrade", "升级事务正在使用，未修改实例。"); return result;
     }
-    const QString startedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+    const auto history = startHistory(r, core, originalDir(r));
     const auto result = prepareAndCommitImpl(r, core, progress, cancelled);
     if (!result.ok) discardUnpublishedStaging(r);
-    recordUpgradeHistory(r, core, originalDir(r), originalDir(r), startedAt,
-                         result.snapshotZip, result.ok,
-                         result.cancelled, result.problem, result.copiedFiles,
-                         result.skippedFiles);
+    finishHistory(history, originalDir(r), originalDir(r), result);
     return result;
 }
 
@@ -949,28 +943,16 @@ static Result prepareCopyAndCommitImpl(Request r, const Core &core, const QStrin
     result.problem = checkTree(sourceDir);
     if (!result.problem.isEmpty()) return result;
     QString problem;
-    const auto files = BackupFiles::collectFiles(sourceDir, {}, &problem, cancelled);
+    const auto selected = BackupFiles::collectFiles(sourceDir, {}, &problem, cancelled,
+                                                    r.copyRoots, &result.skippedFiles);
     if (stopped()) return cancelResult(QCoreApplication::translate("InstanceUpgrade", "已取消复制。"));
-    if (!problem.isEmpty() || files.isEmpty()) {
+    if (!problem.isEmpty() || (selected.isEmpty() && !result.skippedFiles)) {
         result.problem = problem.isEmpty() ? QCoreApplication::translate("InstanceUpgrade", "源实例为空。") : problem;
         return result;
     }
-    r.originalFingerprint = fingerprint(files);
-    // 只复制选中的类别（`copyRoots` 为空 = 整棵树，旧行为）。
-    QList<BackupFiles::FileRecord> selected;
-    if (r.copyRoots.isEmpty()) {
-        selected = files;
-    } else {
-        for (const auto &file : files) {
-            const QString first = file.path.section(QLatin1Char('/'), 0, 0);
-            if (r.copyRoots.contains(first) || r.copyRoots.contains(file.path)) {
-                selected.append(file);
-            }
-        }
-    }
+    r.originalFingerprint = fingerprint(selected);
     qint64 size = 0;
     result.copiedFiles = selected.size();
-    result.skippedFiles = files.size() - selected.size();
     for (const auto &file : selected) {
         if (file.size < 0 || size > std::numeric_limits<qint64>::max() - file.size) {
             result.problem = QCoreApplication::translate("InstanceUpgrade", "实例大小溢出，未开始复制。");
@@ -1120,21 +1102,24 @@ Result prepareCopyAndCommit(Request r, const Core &core, const QString &sourceDi
     if (!lock.tryLock()) {
         Result result; result.problem = QCoreApplication::translate("InstanceUpgrade", "副本事务正在使用，未修改实例。"); return result;
     }
-    const QString startedAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
-    const auto result = prepareCopyAndCommitImpl(r, core, sourceDir, progress, cancelled);
-    if (!result.ok) discardUnpublishedStaging(r);
-    if (result.ok) {
-        recordUpgradeHistory(r, core, sourceDir, originalDir(r), startedAt, QString(),
-                             true, false, QString(), result.copiedFiles, result.skippedFiles);
-    } else if (!result.cancelled) {
-        recordUpgradeHistory(r, core, sourceDir, originalDir(r), startedAt, QString(),
-                             false, false, result.problem, result.copiedFiles,
-                             result.skippedFiles);
-    } else {
-        recordUpgradeHistory(r, core, sourceDir, originalDir(r), startedAt, QString(),
-                             false, true, result.problem, result.copiedFiles,
-                             result.skippedFiles);
+    if (QDir(QFileInfo(sourceDir).absolutePath()) != QDir(QDir(r.gameDir).filePath("versions"))
+        || !QFileInfo(sourceDir).isDir() || redirected(sourceDir)
+        || QDir(sourceDir) == QDir(originalDir(r))
+        || (!r.sourceInstanceId.isEmpty() && r.sourceInstanceId != QFileInfo(sourceDir).fileName())) {
+        Result failed;
+        failed.problem = QCoreApplication::translate("InstanceUpgrade", "副本的源实例或目标目录不安全，未复制任何文件。");
+        return failed;
     }
+    const auto history = startHistory(r, core, sourceDir);
+    Core selectedCore = core;
+    if (!r.copyRoots.isEmpty() && !r.copyRoots.contains(QStringLiteral("mods"))) {
+        selectedCore.replacements.clear();
+        selectedCore.keepOldMods.clear();
+        selectedCore.disableOldMods = false;
+    }
+    const auto result = prepareCopyAndCommitImpl(r, selectedCore, sourceDir, progress, cancelled);
+    if (!result.ok && !result.requiresReload) discardUnpublishedStaging(r);
+    finishHistory(history, sourceDir, originalDir(r), result);
     return result;
 }
 
@@ -1204,12 +1189,17 @@ static Result rollbackImpl(const Request &r, bool verifyRetained,
         result.problem = QCoreApplication::translate("InstanceUpgrade", "无法记录回滚阶段，未移动实例文件。");
         return result;
     }
+    const auto restoreState = [&] {
+        writeJournal(r, journal.value("state").toString(), result.snapshotZip);
+    };
     if (hadCurrent && !QDir().rename(original, displaced)) {
+        restoreState();
         result.problem = QCoreApplication::translate("InstanceUpgrade", "无法暂存当前版本，未覆盖或删除任何文件。");
         return result;
     }
     if (!QDir().rename(retained, original)) {
         const bool putBack = !hadCurrent || QDir().rename(displaced, original);
+        if (putBack && hadCurrent) restoreState();
         result.problem = QCoreApplication::translate("InstanceUpgrade", "原目录未能恢复，恢复数据保留在 %1。%2")
             .arg(retained, putBack ? QString() : QCoreApplication::translate("InstanceUpgrade", "当前版本也保留在 replaced 目录中。"));
         return result;
@@ -1300,7 +1290,7 @@ static Result commitPreparedImpl(const Request &r, const std::function<void(Stag
         result.problem = QCoreApplication::translate("InstanceUpgrade", "无法确认磁盘可用空间，未替换实例。");
         return result;
     }
-    if (oldBytes > (std::numeric_limits<qint64>::max() - margin) / 2) {
+    if (oldBytes > (std::numeric_limits<qint64>::max() - margin) / 3) {
         result.problem = QCoreApplication::translate("InstanceUpgrade", "实例大小超出可安全计算的范围。");
         return result;
     }
@@ -1389,7 +1379,7 @@ static Result commitPreparedImpl(const Request &r, const std::function<void(Stag
             result.problem = QCoreApplication::translate("InstanceUpgrade", "已取消，原实例未改变。");
             return false;
         }
-        // 三趟对账各说各的原因：快照自己坏了、原实例在备份期间变了，是两件事。
+        // 读一次原目录，另一次直接比对准备前与快照的两份文件清单。
         const auto mismatch = [&](const QString &root, const QList<BackupFiles::FileRecord> &expected) {
             QString reason;
             return sameFiles(root, expected, cancelled, &reason) ? QString() : reason;
@@ -1406,15 +1396,14 @@ static Result commitPreparedImpl(const Request &r, const std::function<void(Stag
             return false;
         }
         const QString originalProblem = mismatch(original, snapshot.manifest.files);
-        const QString preparedProblem = originalProblem.isEmpty() ? mismatch(original, oldFiles) : QString();
-        if (!originalProblem.isEmpty() || !preparedProblem.isEmpty()) {
+        if (!originalProblem.isEmpty() || fingerprint(snapshot.manifest.files) != fingerprint(oldFiles)) {
             if (stopped()) {
                 result.cancelled = true;
                 result.problem = QCoreApplication::translate("InstanceUpgrade", "已取消，原实例未改变。");
                 return false;
             }
             result.problem = QCoreApplication::translate("InstanceUpgrade", "原实例在备份期间发生变化，未替换实例。%1")
-                                 .arg(originalProblem.isEmpty() ? preparedProblem : originalProblem);
+                                 .arg(originalProblem);
             return false;
         }
         if (stopped()) {
@@ -1541,8 +1530,8 @@ QStringList recoverInterrupted(const QString &gameDir) {
             const QString txn = AppPaths::launcherCacheDirFor(gameDir)
                 + QStringLiteral("/instance-upgrades/") + id;
             const bool shaped = QRegularExpression("^[A-Za-z0-9-]{1,80}$").match(id).hasMatch();
-            if (shaped && !QFileInfo(txn + "/original").isDir()
-                && !QFileInfo(txn + "/replaced").isDir() && workDirIsStale(txn)
+            if (shaped && stagingOnly(txn) && QFileInfo(txn + "/prepared").isDir()
+                && workDirIsStale(txn)
                 && removeTreeWithoutFollowingLinks(txn)) {
                 removeOrphanSnapshot(gameDir, id);
                 messages.append(QCoreApplication::translate("InstanceUpgrade", "已清理未登记的升级暂存：%1").arg(id));
@@ -1573,7 +1562,7 @@ QStringList recoverInterrupted(const QString &gameDir) {
         const QString state = json.value("state").toString();
         // 副本模式（2.1.1）：源实例没被动过，所以**没有**回滚数据；这里只负责
         // 识别并收掉自己留下的暂存。不认识的目录一律不碰。
-        if (state == QLatin1String("copy_prepared")) {
+        if (state == QLatin1String("copy_prepared") && stagingOnly(transactionDir(r))) {
             const bool published = QFileInfo(originalDir(r)).isDir();
             const bool cleaned = removeTreeWithoutFollowingLinks(transactionDir(r));
             messages.append(published
@@ -1582,14 +1571,12 @@ QStringList recoverInterrupted(const QString &gameDir) {
                       .arg(r.instanceId, cleaned ? QString() : QCoreApplication::translate("InstanceUpgrade", "（未能删除暂存文件，需检查）")));
             continue;
         }
-        if (state == QLatin1String("copy_rejected")) {
+        if (state == QLatin1String("copy_rejected") || QFileInfo(transactionDir(r) + "/rejected").exists()) {
             messages.append(QCoreApplication::translate("InstanceUpgrade", "更新副本发布后校验失败，数据保留在：%1")
                                 .arg(transactionDir(r) + QStringLiteral("/rejected")));
             continue;
         }
-        if (state == QLatin1String("committed")
-            && !QFileInfo(transactionDir(r) + "/original").isDir()
-            && !QFileInfo(transactionDir(r) + "/replaced").isDir()) {
+        if (state == QLatin1String("committed") && stagingOnly(transactionDir(r))) {
             // 副本模式那次已成功提交：没有回滚数据，事务目录只剩一份记录，不必再留。
             if (removeTreeWithoutFollowingLinks(transactionDir(r))) {
                 messages.append(QCoreApplication::translate("InstanceUpgrade", "已清理副本升级记录：%1").arg(r.instanceId));
@@ -1597,7 +1584,7 @@ QStringList recoverInterrupted(const QString &gameDir) {
             continue;
         }
         if (state != "prepared" && state != "original_retained" && state != "rollback_pending") continue;
-        if (state == "prepared" && !QFileInfo(transactionDir(r) + "/original").isDir()) {
+        if (state == "prepared" && stagingOnly(transactionDir(r))) {
             // Crash before the original was retained: nothing under versions/ was
             // touched, so the staged copy has no recovery value. Do not leak it.
             // (`prepared` with an original/ directory can only mean the crash hit
@@ -1609,7 +1596,9 @@ QStringList recoverInterrupted(const QString &gameDir) {
             continue;
         }
         if (!QFileInfo(transactionDir(r) + "/original").isDir()) continue;
-        const auto result = rollbackImpl(r, false);
+        // 用户回滚在第一次改名前中断，或失败后已放回当前版本。不能在重启时重试并覆盖新进度。
+        if (state == "rollback_pending" && QFileInfo::exists(originalDir(r))) continue;
+        const auto result = rollbackImpl(r, state == "rollback_pending");
         messages.append(result.rolledBack ? QCoreApplication::translate("InstanceUpgrade", "中断的升级已恢复原实例：%1").arg(r.instanceId)
             : QCoreApplication::translate("InstanceUpgrade", "升级恢复需要处理：%1；%2").arg(r.instanceId, result.problem));
     }

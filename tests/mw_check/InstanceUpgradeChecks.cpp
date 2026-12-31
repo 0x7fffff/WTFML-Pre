@@ -846,7 +846,7 @@ int runInstanceUpgradeChecks() {
         const QString old = r.gameDir + "/versions/Instance";
         check(write(old + "/Instance.json", R"({"id":"Instance"})")
               && write(old + "/Instance.jar", "old-core")
-              && write(old + "/wtfml.meta", R"({"instanceId":"stable-id","name":"User name","customSetting":42})")
+              && write(old + "/wtfml.meta", R"({"instanceId":"stable-id","name":"User name","customSetting":42,"realVersion":"1.20.1","loaderName":"Quilt"})")
               && write(old + "/config/custom.cfg", "user-settings")
               && write(old + "/screenshots/picture.png", "picture")
               && write(old + "/saves/World/level.dat", "world")
@@ -864,7 +864,22 @@ int runInstanceUpgradeChecks() {
         core.mergedJson = QJsonObject{{"id", "Target"}, {"inheritsFrom", "Instance"}, {"jar", "Instance"},
             {"mainClass", "ExampleMain"}, {"downloads", QJsonObject{{"client", QJsonObject{{"sha1",
                 QString::fromLatin1(QCryptographicHash::hash("new-core", QCryptographicHash::Sha1).toHex())}}}}}};
+        const auto estimate = InstanceUpgrade::estimateInPlaceSpace(r.gameDir, r.instanceId);
+        check(estimate.known && estimate.neededBytes == 3 * estimate.instanceBytes + 32 * 1024 * 1024,
+              "initial estimate includes the candidate, snapshot and extraction");
+        auto tight = r;
+        tight.transactionId = "tight";
+        tight.spaceBudgetBytes = estimate.neededBytes - 1;
+        check(!InstanceUpgrade::prepareAndCommit(tight, core).ok && read(old + "/Instance.jar") == "old-core",
+              "below the displayed space requirement nothing is replaced");
         const auto result = InstanceUpgrade::prepareAndCommit(r, core);
+        const auto history = UpgradeHistory::read(old);
+        check(!history.isEmpty() && history.first().sourceId == r.instanceId
+              && history.first().fromGameVersion == "1.20.1" && history.first().fromLoader == "Quilt"
+              && history.first().toGameVersion == "1.21.1" && history.first().rollbackAvailable
+              && history.first().snapshotName == QFileInfo(result.snapshotZip).fileName()
+              && history.first().copiedFiles == result.copiedFiles && result.copiedFiles >= 8,
+              "upgrade history records source metadata, file count, snapshot and rollback");
         check(result.ok && result.disabledMods == 1, "prepare and commit disables unverified old mods");
         check(read(old + "/mods/compatible.jar") == "compatible-mod"
               && !QFileInfo::exists(old + "/mods/compatible.jar.disabled"),
@@ -880,6 +895,20 @@ int runInstanceUpgradeChecks() {
               && read(old + "/saves/World/level.dat") == "world" && read(old + "/mods/old-mod.jar.disabled") == "mod"
               && !QFileInfo::exists(old + "/saves/Unwanted"),
               "all original user content stays and target user content is not imported");
+#ifdef Q_OS_WIN
+        HANDLE held = CreateFileW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(old).utf16()),
+                                  GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                  OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        check(held != INVALID_HANDLE_VALUE, "hold active directory without delete sharing");
+        if (held != INVALID_HANDLE_VALUE) {
+            const auto blocked = InstanceUpgrade::rollback(r);
+            CloseHandle(held);
+            InstanceUpgrade::recoverInterrupted(r.gameDir);
+            check(!blocked.ok && read(old + "/Instance.jar") == "new-core"
+                  && InstanceUpgrade::recoverableTransactions(r.gameDir, r.instanceId).contains(r.transactionId),
+                  "failed rollback does not replace the active version on next start");
+        }
+#endif
     }
     {
         // 2.1.1 副本模式：源实例保持不动，只复制一份候选并完整校验；
@@ -1074,8 +1103,30 @@ int runInstanceUpgradeChecks() {
             r5.copyRoots = {QStringLiteral("saves")};
             r5.sourceInstanceId = QStringLiteral("Source");
             const auto takenResult = InstanceUpgrade::prepareCopyAndCommit(r5, core3, source3);
-            check(!takenResult.ok && read(r3.gameDir + "/versions/Taken/keep.txt") == "keep",
+            check(!takenResult.ok && read(r3.gameDir + "/versions/Taken/keep.txt") == "keep"
+                  && !QFileInfo::exists(UpgradeHistory::historyPath(r3.gameDir + "/versions/Taken")),
                   "★★ U8 目标重名时拒绝且不动那一份");
+
+            auto savesOnly = r5;
+            savesOnly.instanceId = "OnlyWorld";
+            savesOnly.transactionId = "only-world";
+            auto withReplacement = core3;
+            withReplacement.replacements.append(InstanceUpgrade::ModReplacement{});
+            const auto copied = InstanceUpgrade::prepareCopyAndCommit(savesOnly, withReplacement, source3);
+            check(copied.ok && read(r3.gameDir + "/versions/OnlyWorld/saves/W/level.dat") == "w"
+                  && !QFileInfo::exists(r3.gameDir + "/versions/OnlyWorld/mods"),
+                  "saves-only copy ignores even an invalid pending mod replacement");
+            auto rejected = savesOnly;
+            rejected.instanceId = "Fault";
+            rejected.transactionId = "bad-publication";
+            const auto failure = InstanceUpgrade::prepareCopyAndCommit(rejected, core3, source3,
+                [&](InstanceUpgrade::Stage stage) {
+                    if (stage == InstanceUpgrade::Stage::Verify)
+                        write(r3.gameDir + "/versions/Fault/extra", "unexpected");
+                });
+            InstanceUpgrade::recoverInterrupted(r3.gameDir);
+            check(!failure.ok && read(InstanceUpgrade::transactionDir(rejected) + "/rejected/extra") == "unexpected",
+                  "quarantined files survive failure and restart");
 
             // 空间预算不足：预算 0 ⇒ 拒绝、源实例不变。
             InstanceUpgrade::Request r6{r3.gameDir, "CopyBudget",
@@ -2034,7 +2085,7 @@ int runInstanceUpgradeChecks() {
         const auto r = fixture("space-estimate");
         const auto estimate = InstanceUpgrade::estimateInPlaceSpace(r.gameDir, r.instanceId);
         check(estimate.known && estimate.instanceBytes > 0
-                  && estimate.neededBytes >= estimate.instanceBytes * 2,
+                  && estimate.neededBytes >= estimate.instanceBytes * 3,
               "★★ in-place disk requirement is computed before the transaction starts");
         check(!InstanceUpgrade::estimateInPlaceSpace(r.gameDir, QStringLiteral("../escape")).known,
               "disk estimate refuses an unsafe instance name");

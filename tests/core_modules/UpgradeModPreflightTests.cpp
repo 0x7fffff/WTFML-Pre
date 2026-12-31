@@ -207,7 +207,7 @@ void runUpgradeModPreflightTests() {
               declaration.providedIds.contains(QStringLiteral("alias")) &&
               declaration.nestedJarEntries.contains(QStringLiteral("nested.jar")),
               "UPF7 Quilt 读取 quilt_loader 下的声明并忽略可选前置");
-        const QByteArray forge = R"([[dependencies.test]]
+        const QByteArray forge = R"toml([[dependencies.test]]
 modId="server_lib"
 mandatory=true
 versionRange="[1,)"
@@ -217,7 +217,7 @@ modId="common_lib"
 mandatory=true
 versionRange="[1,)"
 side="BOTH"
-)";
+)toml";
         ModDeclarations::parseEntry(QStringLiteral("META-INF/mods.toml"), forge, &declaration,
                                     nullptr, nullptr, ModDeclarations::RuntimeSide::Client);
         check(declaration.requiredDependencies.size() == 1 &&
