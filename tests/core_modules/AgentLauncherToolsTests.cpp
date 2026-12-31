@@ -1990,6 +1990,33 @@ void runAgentLauncherToolsTests() {
               "启动器工具：upgrade.preflight 失败也经 sink 回来",
               delivered.isEmpty() ? QString() : delivered.constLast().summary);
         host.preflightProblem.clear();
+
+        // 原地升级预检：无需 targetId，直接传 gameVersion + loader（及 loaderVersion）。
+        delivered.clear();
+        host.preflightSynchronous = true;
+        const AgentToolResult inplaceResult = autoTools.invoke(callFor(
+            QStringLiteral("upgrade.preflight"),
+            QJsonObject{{QStringLiteral("gameVersion"), QStringLiteral("26.2")},
+                        {QStringLiteral("loader"), QStringLiteral("fabric")},
+                        {QStringLiteral("loaderVersion"), QStringLiteral("0.20.1")}}));
+        check(inplaceResult.status == AgentToolResult::Status::Pending &&
+                  autoDelivered.size() == 2 &&
+                  autoDelivered.constLast().status == AgentToolResult::Status::Ok &&
+                  host.lastPreflightTarget.isEmpty() &&
+                  host.lastPreflightGameVersion == QStringLiteral("26.2") &&
+                  host.lastPreflightLoader == QStringLiteral("fabric") &&
+                  host.lastPreflightLoaderVersion == QStringLiteral("0.20.1"),
+              "启动器工具：upgrade.preflight 支持原地升级目标（gameVersion + loader）");
+        // 省略 loader 时沿用锁定实例的加载器。
+        const AgentToolResult defaultLoaderResult = autoTools.invoke(callFor(
+            QStringLiteral("upgrade.preflight"),
+            QJsonObject{{QStringLiteral("gameVersion"), QStringLiteral("26.2")}}));
+        host.preflightSynchronous = false;
+        check(defaultLoaderResult.status == AgentToolResult::Status::Pending &&
+                  host.lastPreflightGameVersion == QStringLiteral("26.2") &&
+                  !host.lastPreflightLoader.isEmpty(),
+              "启动器工具：upgrade.preflight 省略 loader 时沿用锁定实例加载器",
+              host.lastPreflightLoader);
         tools.setCompletionSink(nullptr);
     }
 

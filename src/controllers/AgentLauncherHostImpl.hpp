@@ -162,6 +162,10 @@ public:
     bool upgradePreflight(const QString &instanceId, const QString &targetId,
                           const UpgradePreflightCompletion &done, QString *problem,
                           QString *errorCode = nullptr) override;
+    bool upgradePreflightTarget(const QString &instanceId, const QString &gameVersion,
+                                const QString &loader, const QString &loaderVersion,
+                                const UpgradePreflightCompletion &done, QString *problem,
+                                QString *errorCode = nullptr) override;
     bool downloadModFile(const AgentHostModTarget &target, const QString &stagingDir,
                          const DownloadCompletion &done, QString *problem) override;
     void cancelModDownload(const QString &stagingDir) override;
@@ -202,6 +206,11 @@ private:
     };
     /// 认领一格只读平台查询（#498/#499）：每发分配独立编号，允许并发；取消时整表清空。
     quint64 beginPlatformQuery();
+    bool startUpgradePreflightJob(const QString &instanceId, const QString &targetId,
+                                  const QString &targetGame, const QString &targetLoader,
+                                  const QString &targetLoaderVersion,
+                                  const UpgradePreflightCompletion &done, QString *problem,
+                                  QString *errorCode);
     /// 认领单槽地址解析：上一发还在飞且没被取消 → 拒绝（回 false）；否则换新编号。
     bool claimPlatformJob(PlatformJob *job, quint64 *idOut, QString *problem);
 
