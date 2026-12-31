@@ -342,6 +342,7 @@ VersionEntry entryFromCurseForgeObject(const QJsonObject &object) {
         rawFileId == static_cast<double>(static_cast<qint64>(rawFileId))
             ? static_cast<qint64>(rawFileId) : 0;
     entry.id = QString::number(fileId);
+    entry.projectId = curseForgePositiveId(object.value(QStringLiteral("modId")));
     // 显示名是作者手填的，有的以换行开头（#187）：只留一行。
     entry.versionNumber = object.value(QStringLiteral("displayName")).toString().simplified();
     entry.name = entry.versionNumber;
@@ -1937,6 +1938,7 @@ static QList<VersionEntry> parseCurseForgeDocument(const QJsonDocument &document
 static VersionEntry entryFromModrinthObject(const QJsonObject &object) {
     VersionEntry entry;
     entry.id = object.value(QStringLiteral("id")).toString();
+    entry.projectId = object.value(QStringLiteral("project_id")).toString();
     entry.versionNumber = object.value(QStringLiteral("version_number")).toString();
     entry.name = object.value(QStringLiteral("name")).toString();
     entry.versionType = object.value(QStringLiteral("version_type")).toString();

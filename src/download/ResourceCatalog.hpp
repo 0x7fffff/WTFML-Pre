@@ -581,6 +581,8 @@ struct VersionEntry {
 
     /// 这一版挂着的服务端包（只有 CurseForge 的整合包有；其余恒空，见 ServerPack）。
     ServerPack serverPack;
+    /// 版本对象声明的所属项目，用来核对批量查询与升级预览。未提供时留空。
+    QString projectId;
 };
 
 // ---------- 资源详情页要用的那几件（都是纯函数，离线钉得住）----------

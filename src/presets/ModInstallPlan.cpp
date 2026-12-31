@@ -244,14 +244,28 @@ static ModInstallPlan planModInstallPass(const ModInstallRequest &request) {
     // 父行 key → 它选中的那一版声明为 incompatible 的项目 key
     QHash<QString, QSet<QString>> incompatible;
 
-    // 已经递进来的引用，按 key 找（替代项目要用）。
+    // 显式选中的项目可能也被另一行当成前置。按项目预登记，避免先访问的依赖丢掉用户锁定的版本。
     QHash<QString, const ModResolveInput *> inputsByKey;
+    QHash<QString, QSet<QString>> exactVersions;
     for (const ModResolveInput &input : request.references) {
         const QString key = input.reference.key();
-        if (!key.isEmpty() && !inputsByKey.contains(key)) {
+        if (key.isEmpty()) continue;
+        const QString pin = input.reference.versionId.trimmed();
+        if (!pin.isEmpty()) exactVersions[key].insert(pin);
+        if (!inputsByKey.contains(key) || (!pin.isEmpty() && inputsByKey.value(key)->reference.versionId.isEmpty())) {
             inputsByKey.insert(key, &input);
         }
     }
+    const auto conflictingPins = [&](const QString &key, ModInstallRow &row) {
+        if (exactVersions.value(key).size() <= 1) return false;
+        QStringList versions = exactVersions.value(key).values();
+        versions.sort();
+        row.status = ModInstallStatus::Incompatible;
+        row.problem = QCoreApplication::translate("Presets", "「%1」存在互不相容的精确前置版本要求：%2。")
+                          .arg(key, versions.join(QStringLiteral(" / ")));
+        if (!plan.conflicts.contains(row.problem)) plan.conflicts.append(row.problem);
+        return true;
+    };
 
     std::function<void(const ModReference &, bool, const ModResolveInput *, int)> visit;
     // 多加载器（universal）发行版把两套加载器的前置合进一份清单：按目标加载器划一遍，
@@ -309,7 +323,7 @@ static ModInstallPlan planModInstallPass(const ModInstallRequest &request) {
                 incompatible[key].insert(depKey);
                 continue;
             }
-            if (!dependency.required() || seen.contains(depKey)) continue;
+            if (!dependency.required() || seen.contains(depKey) || inputsByKey.contains(depKey)) continue;
             if (depth >= request.maxDependencyDepth) {
                 ModInstallRow cut;
                 cut.reference = depRef;
@@ -344,6 +358,11 @@ static ModInstallPlan planModInstallPass(const ModInstallRequest &request) {
             return;  // 同一项目只算一次（引用重复 / 依赖环）
         }
         seen.insert(key);
+        if (conflictingPins(key, row)) {
+            row.title = resolvedTitle(given ? *given : ModResolveInput(), reference);
+            plan.rows.append(row);
+            return;
+        }
 
         // ---------- 实例里已经有了吗 ----------
         if (request.installedKeys.contains(key)) {
@@ -488,7 +507,8 @@ static ModInstallPlan planModInstallPass(const ModInstallRequest &request) {
     };
 
     for (const ModResolveInput &input : request.references) {
-        visit(input.reference, false, &input, 0);
+        const auto *root = inputsByKey.value(input.reference.key(), &input);
+        visit(root->reference, false, root, 0);
     }
 
     // ---------- 冲突复核：声明了 incompatible 的那一项在这一趟里 / 已经装着 ----------
@@ -550,7 +570,6 @@ static ModInstallPlan planModInstallPass(const ModInstallRequest &request) {
 
     // Merge exact constraints before publishing the plan. Project-only identity is
     // insufficient for pinned dependencies; never report an unknown on-disk version as satisfied.
-    QHash<QString, QSet<QString>> exactVersions;
     for (const auto &row : plan.rows) {
         if (row.status != ModInstallStatus::Download && row.status != ModInstallStatus::AlreadyInstalled) continue;
         for (const auto &dependency : row.version.dependencies) {
@@ -576,15 +595,7 @@ static ModInstallPlan planModInstallPass(const ModInstallRequest &request) {
                 break;
             }
             const QString key = platformOfKey(row.key) + QLatin1Char(':') + dependency.projectId.trimmed();
-            if (exactVersions.value(key).size() > 1) {
-                QStringList versions = exactVersions.value(key).values();
-                versions.sort();
-                row.status = ModInstallStatus::Incompatible;
-                row.problem = QCoreApplication::translate("Presets", "「%1」存在互不相容的精确前置版本要求：%2。")
-                                  .arg(key, versions.join(QStringLiteral(" / ")));
-                if (!plan.conflicts.contains(row.problem)) plan.conflicts.append(row.problem);
-                break;
-            }
+            if (conflictingPins(key, row)) break;
             if (!request.installedKeys.contains(key)) continue;
             const QString installed = request.installedVersionIds.value(key).trimmed();
             if (installed == dependency.versionId.trimmed()) continue;
