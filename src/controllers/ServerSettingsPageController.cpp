@@ -115,14 +115,43 @@ void ServerSettingsPageController::open(const QString &serverId) {
                     if (section == static_cast<int>(Section::Logs)) refreshLogs();
                 });
         connect(m_page, &ServerSettingsPage::edited, this, [this] { updateSaveState(); });
-        connect(m_page, &ServerSettingsPage::serverNameChanged, this, [this](const QString &name) {
+        connect(m_page, &ServerSettingsPage::closeWithChangesRequested, this, [this] {
+            const QString id = m_serverId;
+            if (id.isEmpty()) return;
+            const int action = InlineMessage::ask(m_owner.m_ui->overlay(), MessageKind::Question,
+                MainWindow::tr("尚有未保存的修改"),
+                MainWindow::tr("关闭前是否保存此服务端的设置和存档修改？"),
+                {MainWindow::tr("保存并关闭"), MainWindow::tr("放弃修改"), MainWindow::tr("继续编辑")}, 2, 1);
+            if (id != m_serverId) return;
+            if (action == 0) {
+                if (!m_editable) {
+                    InlineMessage::warning(m_owner.m_ui->overlay(), MainWindow::tr("当前无法保存"),
+                                           MainWindowUI::serverSettingsRunningNote());
+                    return;
+                }
+                if (m_page->worldEditor()->isDirty()) saveWorldEditor();
+                if (m_page->worldEditor()->isDirty()) return;
+                save();
+                if (m_page->hasPendingChanges()) return;
+            } else if (action != 1) {
+                return;
+            }
+            m_page->done(QDialog::Rejected);
+        });
+        // 名称与图标立即落盘，只刷新身份栏。整页刷新会把其它页的编辑基线重置为磁盘值。
+        const auto refreshIdentity = [this] {
+            const auto entry = ServerRegistry::describe(m_serverId);
+            m_page->updateIdentity(entry.name.isEmpty() ? m_serverId : entry.name,
+                                   serverHeaderIcon(m_serverId, entry.iconPath));
+        };
+        connect(m_page, &ServerSettingsPage::serverNameChanged, this, [this, refreshIdentity](const QString &name) {
             if (!m_editable || m_serverId.isEmpty() || name.trimmed().isEmpty()) return;
             QString problem;
             const auto info = ServerRegistry::readMeta(m_serverId, &problem);
             if (!problem.isEmpty()) {
                 InlineMessage::information(m_owner.m_ui->overlay(), MainWindow::tr("服务端名称"),
                                            MainWindow::tr("无法读取服务端记录：%1").arg(problem));
-                refresh();
+                refreshIdentity();
                 return;
             }
             if (info.name == name.trimmed()) return;
@@ -131,18 +160,21 @@ void ServerSettingsPageController::open(const QString &serverId) {
             if (!ServerRegistry::writeMeta(m_serverId, updated, &problem)) {
                 InlineMessage::information(m_owner.m_ui->overlay(), MainWindow::tr("服务端名称"),
                                            MainWindow::tr("无法保存服务端名称：%1").arg(problem));
-                refresh();
+                refreshIdentity();
                 return;
             }
             m_owner.refreshServerList();
-            refresh();
+            refreshIdentity();
         });
-        connect(m_page, &ServerSettingsPage::serverIconChangeRequested, this, [this] {
+        connect(m_page, &ServerSettingsPage::serverIconChangeRequested, this, [this, refreshIdentity] {
             if (!m_editable || m_serverId.isEmpty()) return;
+            const QString id = m_serverId;
+            const QString root = ServerRegistry::workingDirectory(id);
             const QString source = QFileDialog::getOpenFileName(
                 m_page, MainWindow::tr("更改服务端图标"), QString(),
                 MainWindow::tr("图片 (*.png *.jpg *.jpeg *.webp)"));
-            if (source.isEmpty()) return;
+            if (source.isEmpty() || !m_editable || id != m_serverId ||
+                QDir(root) != QDir(ServerRegistry::workingDirectory(id))) return;
             QImage image(source);
             if (image.isNull()) {
                 InlineMessage::information(m_owner.m_ui->overlay(), MainWindow::tr("更改服务端图标"),
@@ -151,7 +183,12 @@ void ServerSettingsPageController::open(const QString &serverId) {
             }
             if (image.width() > 512 || image.height() > 512)
                 image = image.scaled(512, 512, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-            const QString target = ServerRegistry::describe(m_serverId).dirPath + QStringLiteral("/icon.png");
+            QString problem;
+            if (!ServerWriteGuard::acquireFileInDirectory(id, root, QStringLiteral("icon.png"), &problem)) {
+                InlineMessage::warning(m_owner.m_ui->overlay(), MainWindow::tr("更改服务端图标"), problem);
+                return;
+            }
+            const QString target = QDir(root).filePath(QStringLiteral("icon.png"));
             QSaveFile file(target);
             if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG") || !file.commit()) {
                 InlineMessage::information(m_owner.m_ui->overlay(), MainWindow::tr("更改服务端图标"),
@@ -159,7 +196,7 @@ void ServerSettingsPageController::open(const QString &serverId) {
                 return;
             }
             m_owner.refreshServerList();
-            refresh();
+            refreshIdentity();
         });
         connect(m_page, &ServerSettingsPage::saveRequested, this, [this] { save(); });
         connect(m_page, &ServerSettingsPage::startRequested, this, [this] {
@@ -180,7 +217,6 @@ void ServerSettingsPageController::open(const QString &serverId) {
         connect(m_page, &ServerSettingsPage::consoleRequested, this, [this] {
             if (!m_serverId.isEmpty()) m_owner.openServerConsole(m_serverId);
         });
-        connect(m_page, &ServerSettingsPage::launchSaveRequested, this, [this] { saveLaunchSettings(); });
         auto *worldEditor = m_page->worldEditor();
         connect(m_page, &ServerSettingsPage::worldChanged, this, [this, worldEditor] {
             const QString previous = QFileInfo(m_worldEditorDir).fileName();
@@ -783,6 +819,15 @@ void ServerSettingsPageController::save() {
     if (page == nullptr || serverId.isEmpty() || !m_editable) {
         return;
     }
+    // 启动参数与 server.properties 分别提交，各自成功后才重设基线，另一份失败可继续编辑。
+    if (page->launchSettingsChanged()) {
+        saveLaunchSettings();
+        if (page->launchSettingsChanged()) return;
+    }
+    if (!page->rawEdited() && page->changedOnly().isEmpty()) {
+        page->setSaveState(false, MainWindowUI::serverSettingsSavedNote());
+        return;
+    }
     const ServerSettingsController::SaveResult result = m_owner.m_serverSettingsController->save(
         serverId, page->rawText(), page->changedOnly());
     if (!result.rejected.isEmpty()) {
@@ -812,6 +857,7 @@ void ServerSettingsPageController::revert() {
     if (page == nullptr || m_serverId.isEmpty() || !m_editable) {
         return;
     }
+    page->revertLaunchSettings();
     // 放弃改动 = 把这一页按盘上那一份重新摆一遍（原文、表单基线、保存带全回到开页那一刻）。
     // NOTE: 这一路**不碰盘**，所以什么都不用问。
     refresh();

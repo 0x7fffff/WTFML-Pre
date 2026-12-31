@@ -812,12 +812,7 @@ ServerSettingsPage::ServerSettingsPage(QWidget *parent) : QDialog(parent) {
         m_launchNativeConsole->setToolTip(tr("启动后在 Windows 命令行窗口查看输出、输入命令和停止服务端。"));
         layout->addWidget(m_launchNativeConsole);
         connect(m_launchNativeConsole, &QCheckBox::toggled, this, &ServerSettingsPage::refreshSectionActions);
-        m_launchSave = new QPushButton(tr("保存启动设置"));
-        m_launchSave->setObjectName(QStringLiteral("serverSettingsSaveLaunch"));
-        Theme::markButton(m_launchSave, Theme::ButtonKind::Accent);
-        layout->addWidget(m_launchSave, 0, Qt::AlignRight);
         layout->addStretch();
-        connect(m_launchSave, &QPushButton::clicked, this, &ServerSettingsPage::launchSaveRequested);
         for (auto *edit : {m_launchJava, m_launchJvm}) {
             connect(edit, &QLineEdit::textChanged, this, &ServerSettingsPage::refreshSectionActions);
         }
@@ -980,14 +975,18 @@ void ServerSettingsPage::setServerName(const QString &name) {
 
 void ServerSettingsPage::setServerIdentity(const QString &name, const QPixmap &icon,
                                            const QString &meta) {
+    updateIdentity(name, icon);
+    if (m_headerMeta != nullptr) {
+        m_headerMeta->setText(meta);
+        m_headerMeta->setVisible(!meta.isEmpty());
+    }
+}
+
+void ServerSettingsPage::updateIdentity(const QString &name, const QPixmap &icon) {
     setServerName(name);
     if (m_headerIcon != nullptr) {
         m_headerIcon->setPixmap(icon);
         m_headerIcon->setVisible(!icon.isNull());
-    }
-    if (m_headerMeta != nullptr) {
-        m_headerMeta->setText(meta);
-        m_headerMeta->setVisible(!meta.isEmpty());
     }
     if (m_overviewIcon != nullptr) {
         m_overviewIcon->setPixmap(icon);
@@ -1916,29 +1915,44 @@ ServerSettingsPage::Values ServerSettingsPage::dirtyValues() const {
     return out;
 }
 
+bool ServerSettingsPage::hasPendingChanges() const {
+    return launchSettingsChanged() || m_rawEdited || !dirtyValues().isEmpty() || m_worldEditor->isDirty();
+}
+
+void ServerSettingsPage::reject() {
+    if (hasPendingChanges()) {
+        emit closeWithChangesRequested();
+        return;
+    }
+    QDialog::reject();
+}
+
 void ServerSettingsPage::refreshSaveBar() {
     if (m_saveNote == nullptr) {
         return;
     }
+    const bool launchDirty = m_launchJvm && launchSettingsChanged();
+    const bool propertiesDirty = !dirtyValues().isEmpty() || m_rawEdited;
     if (!m_editable) {
         // 在跑的时候那句原因盖过一切（用户现在最该知道的是"为什么按不动"）。
         m_saveNote->setText(m_notEditableReason);
     } else {
-        m_saveNote->setText(m_saveNoteText);
+        m_saveNote->setText(launchDirty ? (propertiesDirty ? tr("启动设置和服务端属性尚未保存") : tr("启动设置尚未保存"))
+                                        : m_saveNoteText);
     }
     // 「保存」的灰亮由这一层**再兜一道**：`MainWindow` 那一边说"允许"之外，还得真的
     // 改过点什么 —— 没改过就按下去是白按（而且会把"保存"这两个字的份量花掉）。
     // 在跑的时候一律点不动。
-    const bool dirty = !dirtyValues().isEmpty() || m_rawEdited;
+    const bool dirty = launchDirty || propertiesDirty;
     m_saveNote->parentWidget()->setVisible(section() == Section::Common ||
-        section() == Section::RawText || section() == Section::Backups || dirty);
+        section() == Section::RawText || section() == Section::Launch || section() == Section::Backups || dirty);
     if (m_saveButton != nullptr) {
-        m_saveButton->setEnabled(m_editable && m_saveAllowed && dirty);
+        m_saveButton->setEnabled(m_editable && dirty && (!propertiesDirty || m_saveAllowed));
     }
     if (m_startButton != nullptr) {
         const QString idleText = m_idleRunAction.isEmpty() ? tr("启动服务端") : m_idleRunAction;
         m_startButton->setText(m_running ? tr("停止服务端") : idleText);
-        const bool pending = dirty || (m_launchJava && launchSettingsChanged());
+        const bool pending = dirty;
         m_startButton->setEnabled(m_running ? !m_stopping : m_editable && !pending);
         m_startButton->setToolTip(m_running ? QString()
             : pending ? tr("请先保存或放弃修改") : m_idleRunToolTip);
@@ -1956,7 +1970,6 @@ void ServerSettingsPage::refreshSectionActions() {
     m_launchMemorySlider->setEnabled(m_editable);
     m_launchJvm->setReadOnly(!m_editable);
     m_launchNativeConsole->setEnabled(m_editable);
-    m_launchSave->setEnabled(m_editable && launchSettingsChanged());
     m_worldSelector->setEnabled(m_editable && m_worldSelector->count() > 0);
     m_addWorld->setEnabled(m_editable);
     m_worldEditor->setEnabled(m_editable);

@@ -110,6 +110,7 @@ public:
 
     /// 页眉身份：和实例设置同一套图标 + 名称 + 一行元信息。
     void setServerIdentity(const QString &name, const QPixmap &icon, const QString &meta);
+    void updateIdentity(const QString &name, const QPixmap &icon);
     void setOverview(const QList<QPair<QString, QString>> &facts);
     void setRunButtons(bool running, bool stopping, const QString &idleAction = {},
                        const QString &idleToolTip = {});
@@ -120,6 +121,9 @@ public:
     void setLaunchMemoryCapMb(int capMb);
     LaunchSettings launchSettings() const;
     bool launchSettingsChanged() const { return launchSettings() != m_savedLaunch; }
+    void revertLaunchSettings() { setLaunchSettings(m_savedLaunch); }
+    bool hasPendingChanges() const;
+    void reject() override;
     void setWorlds(const QStringList &worlds, const QString &selected, const QString &startup,
                    const QString &pending = QString());
     QString selectedWorld() const;
@@ -338,7 +342,7 @@ signals:
     void stopRequested();
     void consoleRequested();
     void openDirectoryRequested();
-    void launchSaveRequested();
+    void closeWithChangesRequested();
     void worldChanged();
     void activateWorldRequested();
     void addWorldRequested();
@@ -424,7 +428,6 @@ private:
     int m_launchMemoryCapMb = 0;
     QLineEdit *m_launchJvm = nullptr;
     QCheckBox *m_launchNativeConsole = nullptr;
-    QPushButton *m_launchSave = nullptr;
     LaunchSettings m_savedLaunch;
     QComboBox *m_worldSelector = nullptr;
     WorldSettingsPage *m_worldEditor = nullptr;

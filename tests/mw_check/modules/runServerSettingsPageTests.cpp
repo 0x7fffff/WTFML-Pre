@@ -234,8 +234,15 @@ void runServerSettingsPageTests() {
 
         selectSection(Section::Launch);
         auto *jvm = page->findChild<QLineEdit *>(QStringLiteral("serverSettingsJvm"));
-        auto *saveLaunch = page->findChild<QPushButton *>(QStringLiteral("serverSettingsSaveLaunch"));
+        auto *saveLaunch = save;
         if (jvm && saveLaunch) {
+            jvm->setText(QStringLiteral("-Dtemporary=true"));
+            selectSection(Section::Overview);
+            check(save->isEnabled() && revert && revert->isEnabled() && page->hasPendingChanges(),
+                  "T42 启动设置切页后共享保存和放弃操作");
+            if (revert) revert->click();
+            check(!page->hasPendingChanges() && jvm->text().isEmpty(), "T42 放弃修改会恢复启动参数");
+            selectSection(Section::Launch);
             jvm->setText(QStringLiteral("-Dwtfml.test=1"));
             saveLaunch->click();
         }
@@ -369,6 +376,11 @@ void runServerSettingsPageTests() {
 
         // ---------- ② 表单改一格 → 保存带亮 → 保存 → 盘上只动了那一行 ----------
         textFieldOf(QStringLiteral("motd"))->setText(QStringLiteral("新的说明"));
+        page->serverNameChanged(QStringLiteral("临时名称"));
+        check(title->text() == QStringLiteral("临时名称") &&
+                  textFieldOf(QStringLiteral("motd"))->text() == QStringLiteral("新的说明"),
+              "T42 改名不覆盖尚未保存的属性");
+        page->serverNameChanged(serverId);
         check(save->isEnabled() &&
                   saveNote->text() == MainWindowUI::serverSettingsDirtyFieldsNote(1),
               "★★ T42.2 改了一格 ⇒ 「保存」亮了、小字说的是「已修改 1 项」（那几句话是产品"
@@ -692,6 +704,14 @@ void runServerSettingsPageTests() {
 
         // ---------- ⑩ 收页 ----------
         if (auto *back = host->findChild<QPushButton *>(OverlayHost::overlayBackButtonName())) {
+            PromptAnswerer keepDraft({2});
+            keepDraft.start();
+            back->click();
+            keepDraft.stop();
+            check(keepDraft.answered.size() == 1 && page->hasPendingChanges() &&
+                      textFieldOf(QStringLiteral("motd"))->text() == QStringLiteral("还没保存的说明"),
+                  "T42 返回时继续编辑会保留未保存的内容");
+            if (revert) revert->click();
             back->click();  // 返回箭头 = reject（见 OverlayHost::showPage）
         }
     });
