@@ -7,6 +7,7 @@
 #include "manage/BackupFiles.hpp"
 #include "manage/InstanceFiles.hpp"
 #include "manage/InstanceMetaFile.hpp"
+#include "manage/ResourcePackOptions.hpp"
 #include "manage/FolderManager.hpp"
 #include "util/AppPaths.hpp"
 #include "util/ZipUtil.hpp"
@@ -550,6 +551,7 @@ bool writeUpdateChangeLog(const Request &r, const Core &core, const QString &can
 }  // namespace
 
 bool applyCoreToCandidate(const Request &r, const Core &core, const QString &candidate,
+                          const QList<BackupFiles::FileRecord> &copiedFiles,
                           Result *result) {
     // Read identity/settings from the copied original, never from the target.
     // 这里只**验证**它读得懂：升级要干一大摊事，读不懂的文件得现在就说，别拖到最后
@@ -682,8 +684,20 @@ bool applyCoreToCandidate(const Request &r, const Core &core, const QString &can
         };
         // 平台各有项目号和文件名。同一份 JAR 同时出现在替换项与前置清单时，优先保留用户选的文件。
         QSet<QString> plannedPayloads;
+        QSet<QString> kept(core.keepOldMods.cbegin(), core.keepOldMods.cend());
         for (const ModReplacement &one : core.replacements) {
             if (!automaticAddition(one)) plannedPayloads.insert(payloadKey(one));
+            if (!one.replaces.isEmpty()) kept.remove(one.replaces);
+        }
+        // 只复用已通过 sameFiles 校验、明确保留启用的顶层 JAR。自定义文件名不影响内容判定。
+        if (!kept.isEmpty()) {
+            for (const auto &file : copiedFiles) {
+                if (!file.path.startsWith(QStringLiteral("mods/"))) continue;
+                const auto name = file.path.mid(5);
+                if (!kept.contains(name) || name.contains(QLatin1Char('/')) || name.startsWith(QLatin1Char('.')) ||
+                    !name.endsWith(QStringLiteral(".jar"), Qt::CaseInsensitive)) continue;
+                plannedPayloads.insert(QString::number(file.size) + QLatin1Char(':') + file.sha1.toLower());
+            }
         }
         for (const ModReplacement &one : core.replacements) {
             if (one.fileName.isEmpty() || one.fileName != QFileInfo(one.fileName).fileName()
@@ -864,7 +878,7 @@ static Result prepareAndCommitImpl(Request r, const Core &core, const std::funct
         }
         return result;
     }
-    if (!applyCoreToCandidate(r, core, candidate, &result)) return result;
+    if (!applyCoreToCandidate(r, core, candidate, files, &result)) return result;
     const int disabled = result.disabledMods;
     const QStringList appliedChanges = result.changes;
     result = commitPrepared(r, progress, cancelled);
@@ -1002,33 +1016,48 @@ static Result prepareCopyAndCommitImpl(Request r, const Core &core, const QStrin
         result.problem = QCoreApplication::translate("InstanceUpgrade", "更新副本未通过完整校验，原实例未改变。");
         return result;
     }
-    // U4：资源包启用列表按"真的迁入了哪些包"重建（只在 options / resourcepacks 参与这次复制时做）。
-    if (r.copyRoots.isEmpty() || r.copyRoots.contains(QStringLiteral("options.txt"))
-        || r.copyRoots.contains(QStringLiteral("resourcepacks"))) {
-        const QString optionsPath = candidate + QStringLiteral("/options.txt");
-        if (QFileInfo::exists(optionsPath)) {
-            QFile optionsFile(optionsPath);
-            if (optionsFile.open(QIODevice::ReadOnly)) {
-                const QString optionsText = QString::fromUtf8(optionsFile.readAll());
-                optionsFile.close();
-                QStringList packs;
-                QDirIterator packIt(candidate + QStringLiteral("/resourcepacks"),
-                                    QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot);
-                while (packIt.hasNext()) {
-                    const QFileInfo packInfo(packIt.next());
-                    packs.append(QStringLiteral("file/") + packInfo.fileName());
-                }
-                const QString rewritten =
-                    UpgradeOptions::rewriteKeepingAll(optionsText, packs);
-                QSaveFile optionsOut(optionsPath);
-                if (optionsOut.open(QIODevice::WriteOnly)) {
-                    optionsOut.write(rewritten.toUtf8());
-                    optionsOut.commit();
-                }
-            }
+    // 只改候选副本中的设置。内置资源包没有对应的文件，不能按磁盘名单删掉。
+    const auto updateOptions = [&candidate]() {
+        const QString path = candidate + QStringLiteral("/options.txt");
+        const QFileInfo info(path);
+        if (redirected(path)) return false;
+        if (!info.exists()) return true;
+        QFile file(path);
+        if (!info.isFile() || !file.open(QIODevice::ReadOnly)) return false;
+        const auto bytes = file.read(ResourcePackOptions::byteLimit + 1);
+        if (file.error() != QFileDevice::NoError || bytes.size() > ResourcePackOptions::byteLimit) return false;
+        file.close();
+        const QByteArray bom = bytes.startsWith("\xef\xbb\xbf") ? bytes.left(3) : QByteArray{};
+        const auto text = QString::fromUtf8(bytes.sliced(bom.size()));
+        if (bom + text.toUtf8() != bytes) return false;
+
+        const QString packRoot = candidate + QStringLiteral("/resourcepacks");
+        if (redirected(packRoot)) return false;
+        QStringList packs;
+        QDirIterator packIt(packRoot, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot
+                                          | QDir::NoSymLinks | QDir::Hidden);
+        while (packIt.hasNext()) {
+            const auto pack = packIt.nextFileInfo();
+            if (pack.isJunction()) continue;
+            const bool archive = pack.isFile() && pack.suffix().compare(QStringLiteral("zip"), Qt::CaseInsensitive) == 0;
+            const QFileInfo meta(pack.absoluteFilePath() + QStringLiteral("/pack.mcmeta"));
+            if (archive || (pack.isDir() && meta.isFile() && !meta.isSymLink()))
+                packs.append(QStringLiteral("file/") + pack.fileName());
         }
+        bool ok = false;
+        const auto rewritten = UpgradeOptions::rewriteKeepingAll(text, packs, &ok);
+        if (!ok) return false;
+        if (rewritten == text) return true;
+        const auto output = bom + rewritten.toUtf8();
+        QSaveFile out(path);
+        return out.open(QIODevice::WriteOnly) && out.write(output) == output.size() && out.commit();
+    };
+    if (!updateOptions()) {
+        result.problem = QCoreApplication::translate("InstanceUpgrade",
+            "无法读取或更新副本的 options.txt，请检查资源包列表和文件权限。原实例未改变。");
+        return result;
     }
-    if (!applyCoreToCandidate(r, core, candidate, &result)) return result;
+    if (!applyCoreToCandidate(r, core, candidate, selected, &result)) return result;
     if (stopped()) return cancelResult(QCoreApplication::translate("InstanceUpgrade", "已取消，更新副本未发布。"));
     const int disabled = result.disabledMods;
     const auto newFiles = BackupFiles::collectFiles(candidate, {}, &problem, cancelled);
