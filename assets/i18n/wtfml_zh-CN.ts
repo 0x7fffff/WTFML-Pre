@@ -18146,7 +18146,7 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>主页正选中此实例：启动时内存按设置页的分配，这里的设置在它不被主页选中时生效。</source>
+            <source>整合包建议 %1 MB。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -18418,7 +18418,7 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>每行一条，追加在全局参数之后；相同参数以最后一项为准。</source>
+            <source>每行一条，追加在当前生效的额外 JVM 参数之后。内存参数以最后一项为准。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -18434,11 +18434,11 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>留空时使用全局 Java。</source>
+            <source>输入路径或浏览本机的 Java 可执行文件，清空路径可恢复跟随全局。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>java.exe 的完整路径</source>
+            <source>输入或浏览 Java 路径</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -18446,11 +18446,7 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>选择 java.exe</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>Java 可执行文件 (java.exe);;所有文件 (*)</source>
+            <source>选择 Java 可执行文件</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -20270,6 +20266,10 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>指定 Java…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>Java 管理…</source>
             <translation type="unfinished"></translation>
         </message>
@@ -20307,11 +20307,19 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>选择 java.exe</source>
+            <source>Java 管理</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>Java 可执行文件 (java.exe);;所有文件 (*)</source>
+            <source>正在处理 Java，请稍后再试。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>选择 Java 可执行文件</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Java 可执行文件 (%1);;所有文件 (*)</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -20319,7 +20327,7 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>未选择 java.exe</source>
+            <source>未选择 Java 可执行文件</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -20344,7 +20352,7 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>无法识别 %1 的 Java 主版本。
-请从 Java 安装目录的 bin 文件夹中选择可运行的 java.exe。</source>
+请从 Java 安装目录的 bin 文件夹中选择可运行的 %2。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -20372,10 +20380,6 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>主页选中「%1」时按这里走；其他实例按各自「启动设置」里的分配方式与最大内存。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>实例指定的 Java 版本不符时：会提醒。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -20393,8 +20397,8 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>请选择 Java 安装目录 bin 文件夹中的 java.exe。
-%1</source>
+            <source>请选择 Java 安装目录 bin 文件夹中的 %1。
+%2</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -20431,6 +20435,37 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>已添加 Java %1：%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>JvmMemoryHint</name>
+        <message>
+            <source>追加 JVM 参数</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例额外参数</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>全局额外参数</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>最大内存（-Xmx）优先采用%1中的 %2 MB。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>最大内存（-Xmx）由%1指定，请检查参数值。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>初始内存（-Xms）优先采用%1中的 %2 MB。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>初始内存（-Xms）由%1指定，请检查参数值。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -20684,6 +20719,14 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>JVM 参数指定的初始内存 %1 MB 大于最大内存 %2 MB，请调整 -Xms 或最大内存。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>内存设置冲突</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>本次启动最多分配 %1 MB 内存，整合包最低需要 %2 MB。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -20818,7 +20861,7 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>选择「使用 %1 MB 启动」后，本次按 %1 MB 启动。主页选中此实例时，内存按设置页的分配。</source>
+            <source>选择「使用 %1 MB 启动」后，本次按 %1 MB 启动。已保存的内存设置保持不变。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -24273,7 +24316,7 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>此实例未指定 Java。脚本将使用 PATH 中的 java 命令。</source>
+            <source>未找到可直接使用的 Java %1 路径。脚本将使用 PATH 中的 java 命令。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -25153,7 +25196,7 @@ Minecraft 版本：%3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>自动选择符合游戏版本要求的 Java；可在实例设置中单独指定。</source>
+            <source>作为默认 Java。实例可单独选择自动匹配或指定路径。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -25170,6 +25213,10 @@ Minecraft 版本：%3
         </message>
         <message>
             <source>分配方式</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例和服务端选择「跟随全局」时使用此设置。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -25249,7 +25296,7 @@ Minecraft 版本：%3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>实例参数优先于全局。</source>
+            <source>实例自定义的额外参数会替换这里的全部参数。追加参数最后生效。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -30409,7 +30456,23 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>内存上限</source>
+            <source>内存分配</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>跟随全局</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>自动分配</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>手动分配</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>最大内存</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -30827,7 +30890,7 @@ SHA-256：%2
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>整合包需要 %1 GB 内存，设置页当前最多分配 %2 GB，启动时可能卡顿。</source>
+            <source>整合包需要 %1 GB 内存，此实例当前最多分配 %2 GB，启动时可能卡顿。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -41308,7 +41371,7 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>可分行填写，含空格的参数请用双引号包裹。此处的 -Xmx 会覆盖上方的最大内存。</source>
+            <source>可分行填写，含空格的参数请用双引号包裹。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -41321,6 +41384,18 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>预览和导出均已脱敏，最多保留末尾 512 KiB。预览显示最后 2 万行，超长行折叠中段。分享前请检查聊天内容。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>JVM 参数将最大内存设为 %1 MB，覆盖上方设置。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>初始内存 %1 MB 超过最大内存，启动时会降至最大内存。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>JVM 参数将初始内存设为 %1 MB。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
