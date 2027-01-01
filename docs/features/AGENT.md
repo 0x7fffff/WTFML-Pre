@@ -495,7 +495,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 | `instance.integrity` | 8 秒预算，超时回部分结果并带 `truncated: true`（`checked` 只数真正核对过的那些，摘要写明「超过时间预算，只核对了前 N 个文件」）；只给分组计数；额外返回 `profile {ok, unknown, issues[]}`，摘要写出缺声明/缺文件数量；`profile.unknown=true` 且 `ok=true`（这一趟推不出可核对的坐标）时额外给 `profileNote`，说明 `ok` 只表示没发现问题、不表示核对过 |
 | `instance.classpath` | 只读：检查这个实例启动时真正会放进 classpath 的条目（客户端 jar / 库 / 兄弟 jar），给 `missing`（不在盘上的相对路径）、`missingCount`、`checked` 与按类别汇总的 `kindCounts`；默认 `detail=summary` 在 `missingCount == 0` 时省略 `entries` 并置 `entriesOmitted: true`，有缺失或显式传 `detail=full` 时返回逐条 `entries`（`kind` / `label` / `exists`）。判据与启动同源（`LauncherManager::classpathEntries()`，库走 `LibraryRules::libraryAllowed` + `artifactFor().hasPath()`，含只有 `name`、没有下载地址的那一类）；路径一律相对游戏根，不给盘符。宿主不支持时回 `unsupported_operation` |
 | `mods.list` | 默认给启用/停用数；`detail=full` 列文件名并逐次确认，≤2000 |
-| `settings.get` | 白名单键的非路径字段（`java.path` 只写不读） |
+| `settings.get` | 读取全局设置白名单中的非路径字段（`java.path` 只写不读）。查看锁定实例的实际分配用 `instance.context` |
 | `java.list` / `memory.suggest` | 主版本列表（不接收任何参数，结果 `details: [{major, available, autoSelected}]`）/ 推荐 Xmx、Xms |
 | `backup.list` | 智能体备份（新格式 + 旧库）+ 启动器 zip（zip 只列，`restorable=false`），带 `instanceId`，zip ≤200 条 |
 | `upgrade.inspect` | 候选目标 + 兼容性结论，≤40 个目标。默认每个目标只回 `id` / `gameVersion` / `loaderName` / `compatibility`（代码）；`detail=full` 或点名 `targetId` 时才给 `compatibilityText`（`targetId` 只回那一个目标，找不到回 `not_found`）；`compatibilityText` 用的是向导的默认说法（每个在平台上有目标发行版的模组默认替换为平台适配版），`executionPath` 指向 `upgrade.preflight` |
@@ -532,6 +532,8 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 同一个对象里还带 `minecraftVersionSource`（`meta` / `inheritsfrom` / `manifest` / `clientversion` / `empty`）与可选的 `versionConflicts`（`{"meta":"26.2","inheritsfrom":"26.1"}`）。前面几档取值不一致时不再静默取第一档：这两个字段让调用方看见矛盾并决定报错；`mods.listVersions` / `mods.installFix` / `loader.inspect` 遇到冲突或版本为空直接回一句明确原因，不带着推错的版本去问平台。这句原因经宿主的 `problem` 出参一路原样回到模型（工具结果的 `summary` 与 `error.message`），不被换成一句笼统的「无法开始」。Minecraft 版本认不出来时兼容性分析**跳过**版本判断并记一条 `unknown`，不拿实例名去比。
 
 `diagnostics.startup`、`diagnostics.crash`、`instance.integrity` 自动执行，但结果先经 `AgentDiagnosticProjection`：只留实例名/版本/加载器、Java 主版本、Xmx/Xms、模组数、退出码、崩溃分类、OOM/缺前置等布尔事实、发现的 severity/code/title/hint 与证据 id；Java 路径、数据根、日志/崩溃报告绝对路径、账户、环境变量、原始 stack trace 一律剔除。空结果不报成功。
+
+`instance.context` 和启动诊断按锁定实例解析 Java 与内存，与主页选中项无关。独立自动选择 Java 时，上次缓存或全局指定的路径不代表本次使用的版本。自动分配按当前可用内存和整合包建议重新计算，[手写堆参数](JAVA_MANAGEMENT.md#手写堆参数)对最大堆和初始堆分别生效。修改全局默认值时，实例已有的独立选择仍会生效。
 
 #### 9.4.2 测试启动（Stage 5.1，`AgentLaunchHost`）
 
@@ -570,7 +572,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 - 工作区登记读不出来（登记与 id 不匹配、登记被删、路径不在登记目录下）时，`repair.diff` 与模组工具的错误结果带 `suggestedAction: repair.status`、`suggestedThen: repair.recover` 与 `workspaceRegistrationInvalid: true`；后者让计划步把它归到「原地重试」那一类（见 §8.0）。
 - 事务内写工具（`fs.write`、`mods.setEnabled`、`settings.set`）带 `workspaceId` 只改工作区；不带 `workspaceId` 的直接写和 `backup.restore` 在事务活动期间拒绝。
 - `settings.set` 在事务内只记旧值/新值，`repair.finish(commit)` 时才通过启动器设置写回；旧值不一致、记录缺 `old` 或 `new`、写入失败都拒绝提交，并把这次已经应用的设置写回旧值。
-- `repair.verify` 的测试启动按事务里暂存的新值启动：暂存的 `memory.auto` / `memory.xmx` / `memory.xms` / `java.path` / `java.autoSelect` / `args.extraJvm` 盖在全局那一层上，再走与真启动相同的合成与内存重算，验证结果等于提交后真启动的那一套。
+- `repair.verify` 测试启动先将事务暂存的 `memory.auto`、`memory.xmx`、`memory.xms`、`java.path`、`java.autoSelect` 和 `args.extraJvm` 应用到全局默认值的副本，再按正式启动的规则叠加实例设置、计算内存并处理追加 JVM 参数。测试启动仍遵循隔离工作区的安全限制。
 - 提交前逐个核对源文件 SHA-256 等于基线；源文件被外部修改就拒绝并列出文件。
 - 提交先把「会被覆盖或删除的原文件」写成一份启动器 Files 备份（`versions/.wtfml/cache/backups/files/<id>`，`trigger=repair.commit`），这次新增的文件和改过的启动设置一起记进清单；备份发布成功之前不碰原实例。没有文件差异也没有设置改动的提交按成功的空操作处理，不写备份，`backupIds` 为空。要备份的原文件超过本次事务的预算（不低于 512 MB）、或备份卷空间不够时整次不提交，原实例一个字节不动。
 - 这份备份在实例设置「备份与操作」页的「从快照恢复…」里每次修复一行（「智能体修复前备份：…」）。还原会放回原文件、删掉修复新增的文件（只删内容没变过的，修复后又被改过的保留并在结果里列出）、把设置改回旧值（修复后被玩家改过的那几项列进跳过），还原前先给当前文件做安全备份。`repair.finish` 结果里的 `backupIds` 就是这份备份的 id，`backup.restore` 直接可用。
@@ -726,7 +728,7 @@ MCP、联网、诊断命令是异步的：引擎先返回 `Status::Pending`，�
 - **批准后**：`vanilla` / `loader` 走 `InstallPageController::enqueueInstall()`，`modpack` 走 `ResourceInstallController::installModpackConfirmed()` 并带上搜到的那条 hit 的图标身份（`ResourceCatalog::Hit::iconCacheId()`），实例图标用项目 logo；随后把 `(taskId, instanceName)` 交给 `PlayAfterInstall`，任务成功就正式启动，失败与取消都不启动。装 Fabric 时与安装页默认一致，带上 Fabric API。模型不在这条链上等结果，但结果会**回到这条对话**（见下一节）。
 - **装完的结果回到对话**：`PlayAfterInstall` 在终态时往批准那张卡所属的会话追加一条本地助手消息——「X 已启动。」「X 已装好，但没有启动：原因」「X 安装失败：原因」「X 的安装已取消。」「X 已装好，登录后自动启动。」。消息落盘，下一轮随历史发给模型；失败原因原样带出（Java 自动下载失败中止整条安装时，那一条原因也在里面）。用户中途换了会话时只写盘，不动屏上那一段。这一条链上的导入既弹出「整合包已安装」完成提示，也不弹「导入失败」：原因只在 HUD 浮层和对话里说一遍，任务中心的记录照旧；手工导入的两种提示都不变。
 - **没登录不启动**：装好那一刻账号没就绪（没有离线账号、没登录，或需要重新登录）就不启动，只记下这一个实例：HUD 浮层的登录行写「尚未登录账号」和一个「登录」按钮，登录成功或选中离线账号之后自动启动，只触发一次；待启动记录只在内存里。
-- **内存不够只提醒**：要求值只认一个数——实例里 Memory Settings 的 `minimumClient`，没有才用 CurseForge 清单的 `recommendedRam`。装完那一发启动走主页选中的实例，内存跟设置页走，所以不改实例设置：手动档下生效值低于要求值、且要求值放得进本机**当前**可用内存（不超过可用内存的 80%）时，对话里说一句「整合包需要 6 GB 内存，设置页当前最多分配 4 GB，启动时可能卡顿。」；放不下就只说「整合包需要 6 GB 内存，本机当前可用内存不足，启动时可能卡顿。」。自动档、包里没写要求值、生效值已经够时什么都不说。
+- **安装后的内存提醒**按新安装实例本次生效的堆上限判断。手动上限低于包声明的要求时，在对话里提示一次并保留原设置。判断顺序见[整合包内存](MODPACK_IMPORT.md#整合包内存)。
 - **取消**：会话停止或取消时，引擎把在飞的调用逐个回 `Cancelled`。
 
 限制：安装完成后自动启动只在本次运行内有效，重启后续装完成不自动启动；等登录的那一个实例也只记在内存里。搜索结果与图标身份的缓存只放内存，重启启动器后同一组参数会重新请求。
