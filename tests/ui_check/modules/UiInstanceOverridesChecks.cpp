@@ -246,7 +246,7 @@ int UiInstanceOverridesChecks() {
             // World backup stays under saves; intermediate maintenance menus are not navigation entries.
             const QStringList ownRowKeys = {
                 QStringLiteral("screenshots"), QStringLiteral("replay"), QStringLiteral("structure"),
-                QStringLiteral("diagnosis"), QStringLiteral("logs"), QStringLiteral("operationsmenu"),
+                QStringLiteral("timeline"), QStringLiteral("diagnosis"), QStringLiteral("logs"), QStringLiteral("operationsmenu"),
                 QStringLiteral("migration"), QStringLiteral("upgrade")};
             QStringList strayKeys;
             for (const QString &key : navKeys) {
@@ -301,18 +301,17 @@ int UiInstanceOverridesChecks() {
                       .arg(Dlg::optionalPageKeys().size())
                       .arg(Dlg::filePageKeys().size()));
             // 「快捷方式」不再是一页（那九颗按钮在概览里）。键表少一条 ⇒
-            // 少一页； 起又补上了那一整批**生命周期页**（worldbackup … operationsmenu
-            // 那 16 条），所以 pageCount() 现在是 26 = 钉死 2 + 文件 8 + 生命周期 16。
+            // 少一页，补上生命周期页和历史记录后是 27 = 钉死 2 + 文件 8 + 生命周期 17。
             // 下面这一条把三张表的**关系**钉死，"加一页忘了动表"当场红。
-            check(Dlg::pageCount() == 26 && Dlg::filePageKeys().size() == 8 &&
-                      Dlg::lifecyclePageKeys().size() == 16 &&
+            check(Dlg::pageCount() == 27 && Dlg::filePageKeys().size() == 8 &&
+                      Dlg::lifecyclePageKeys().size() == 17 &&
                       Dlg::pageCount() == Dlg::pinnedPageKeys().size() +
                                              Dlg::filePageKeys().size() +
                                              Dlg::lifecyclePageKeys().size() &&
                       !Dlg::filePageKeys().contains(QStringLiteral("shortcut")) &&
                       Dlg::filePageFirstIndex() == 2,
                   "★ U0a 「快捷方式」不再是一页、那一批生命周期页各占一页 ⇒ 文件页 8 条、"
-                  "生命周期页 16 条、pageCount() == 26",
+                  "生命周期页 17 条、pageCount() == 27",
                   QStringLiteral("pageCount %1 / 文件页 %2 / 生命周期页 %3")
                       .arg(Dlg::pageCount())
                       .arg(Dlg::filePageKeys().size())

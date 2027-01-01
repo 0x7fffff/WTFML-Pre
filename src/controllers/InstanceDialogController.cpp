@@ -226,6 +226,8 @@ void showSchematicDetails(OverlayHost *overlay, QWidget *parent, const QString &
 #include "operations/TransferPlanner.hpp"
 #include "download/DependencyInspection.hpp"
 #include "manage/InstanceIconLookup.hpp"
+#include "manage/UpdateRollback.hpp"
+#include "tasks/TaskHistory.hpp"
 #include "tools/FileHash.hpp"
 #include "util/SystemMemory.hpp"
 #include "util/AppPaths.hpp"
@@ -1441,6 +1443,35 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
                                      InstanceFiles::jarPath(targetId), targetVersion);
             });
 
+    const auto showHistory = [this, &dialog, &targetId] {
+        const QString scope = Tasks::currentGameScope();
+        QList<InstanceSettingsDialog::HistoryEntry> entries;
+        for (const auto &task : m_owner->m_activityCenter->tasks()->finished()) {
+            if (task.targetId != targetId || task.gameScope != scope ||
+                task.kind == Tasks::TaskKind::ServerLaunch || task.kind == Tasks::TaskKind::Java) continue;
+            const QString state = MainWindowUI::taskDetailStateText(
+                ActivityCenterController::presentationState(task.state));
+            const QString title = state + QStringLiteral("  ·  ") + task.title.simplified();
+            QStringList detail{title};
+            if (!task.errorSummary.isEmpty()) detail.append(task.errorSummary.left(3000));
+            if (!task.detail.isEmpty() && task.detail != task.errorSummary) detail.append(task.detail.left(1000));
+            for (const auto &step : task.steps) {
+                if (detail.size() >= 24) break;
+                detail.append(step.name.left(200));
+            }
+            entries.append({QString::number(task.id), title, detail.join(QLatin1Char('\n')),
+                            task.state == Tasks::TaskState::Failed || task.state == Tasks::TaskState::Interrupted,
+                            task.finishedAt.isValid() ? task.finishedAt : task.startedAt});
+        }
+        bool available = false;
+        const auto snapshot = UpdateRollback::read(targetId, &available);
+        dialog.setInstanceHistory(entries, available && snapshot.instanceId == targetId && snapshot.fileCount() > 0);
+    };
+    connect(&dialog, &InstanceSettingsDialog::instanceHistoryRequested, &dialog, showHistory);
+    connect(m_owner->m_activityCenter->tasks(), &Tasks::TaskManager::historyChanged, &dialog,
+            [&dialog, showHistory] {
+                if (dialog.currentPageKey() == QStringLiteral("timeline")) showHistory();
+            }, Qt::QueuedConnection);
     connect(&dialog, &InstanceSettingsDialog::diagnosisRequested, &dialog,
             [this, &dialog, &targetId] {
                 const StartupDiagnosis::Inputs inputs =

@@ -84,6 +84,14 @@ UpdateCenterPage::Report UpdateCenterController::reportFor(const QString &instan
     UpdateCenterPage::Report out;
     out.instanceName = m_owner.instanceDisplayName(instanceId);
 
+    // 回滚点会跨会话保留。即使这次还没有检查更新，也允许从历史记录查看和撤销。
+    bool hasSnapshot = false;
+    const UpdateRollback::Snapshot snapshot = UpdateRollback::read(instanceId, &hasSnapshot);
+    if (hasSnapshot && snapshot.instanceId == instanceId) {
+        out.undoFileCount = snapshot.fileCount();
+        out.undoText = MainWindow::tr("撤销上一次更新（%1 个文件）").arg(snapshot.fileCount());
+    }
+
     const auto result = m_owner.m_instanceUpdateResults.constFind(instanceId);
     if (result == m_owner.m_instanceUpdateResults.constEnd()) {
         // 没查过：这一页**没有结论**可摆（列表整个空着），用户要看到的是这句话 + 下一步。
@@ -138,14 +146,6 @@ UpdateCenterPage::Report UpdateCenterController::reportFor(const QString &instan
     out.summary = ModDependencies::updateSummaryText(result.value().verdicts.size(), outdatedCount);
     out.note = result.value().lookupNote;
 
-    // 回滚点：**每次开页都重新读一遍盘**（不缓存 —— 撤销那一下就是把它用掉，缓存一份就
-    // 会出现"按了撤销、那一颗还在"）。
-    bool hasSnapshot = false;
-    const UpdateRollback::Snapshot snapshot = UpdateRollback::read(instanceId, &hasSnapshot);
-    if (hasSnapshot) {
-        out.undoFileCount = snapshot.fileCount();
-        out.undoText = MainWindow::tr("撤销上一次更新（%1 个文件）").arg(snapshot.fileCount());
-    }
     return out;
 }
 
@@ -333,7 +333,7 @@ void UpdateCenterController::onUndoRequested() {
     QString problem;
     const UpdateRollback::Snapshot snapshot =
         UpdateRollback::read(instanceId, &hasSnapshot, &problem);
-    if (!hasSnapshot) {
+    if (!hasSnapshot || snapshot.instanceId != instanceId) {
         InlineMessage::warning(m_owner.m_ui->overlay(), MainWindow::tr("无可撤销的更新"),
                                problem.isEmpty() ? MainWindow::tr("此实例无回滚点。") : problem);
         return;

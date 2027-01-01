@@ -785,6 +785,7 @@ void InstanceSettingsDialog::applyPageKey(const QString &requestedKey) {
     }
     if (key == QStringLiteral("worldbackup")) refreshLifecycleFiles(key);
     if (key == QStringLiteral("diagnosis")) emit diagnosisRequested();
+    if (key == QStringLiteral("timeline")) emit instanceHistoryRequested();
     if (key == QStringLiteral("migration") || key == QStringLiteral("upgrade")) {
         const QString targetId = transferTarget(key);
         if (key == QStringLiteral("upgrade") || !targetId.isEmpty()) emit transferTargetChosen(key, targetId);
@@ -1980,6 +1981,7 @@ void InstanceSettingsDialog::rebuildNavigationTree() {
              {QStringLiteral("screenshots"), QStringLiteral("replay"),
               QStringLiteral("schematic"), QStringLiteral("structure")});
     auto *maintenance = group(nullptr, tr("维护"), QStringLiteral("maintenance"));
+    leaf(maintenance, QStringLiteral("timeline"));
     leaf(maintenance, QStringLiteral("diagnosis"));
     leaf(maintenance, QStringLiteral("logs"));
     leaf(maintenance, QStringLiteral("operationsmenu"));

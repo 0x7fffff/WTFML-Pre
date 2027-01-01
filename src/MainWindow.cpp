@@ -600,6 +600,9 @@ MainWindow::MainWindow(QWidget *parent)
             [this](const QString &text) { appendLog(text); },
             [this](const QString &context, const QString &instanceId, const QString &crashKey) {
                 askAgentAboutCrash(context, instanceId, crashKey);
+            },
+            [this](const QString &id, const QString &page) {
+                runWhenOverlayFree([this, id, page] { openInstanceSettings(id, page); });
             }},
         this);
     // 工具箱负责工具页的构建与切换，导航入口只传工具键。

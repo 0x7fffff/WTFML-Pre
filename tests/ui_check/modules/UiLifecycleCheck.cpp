@@ -166,9 +166,30 @@ int UiLifecycleCheck(QApplication &app) {
             if (parent && parent->data(0, Qt::UserRole + 1).toString() == QStringLiteral("maintenance"))
                 maintenanceKeys.append((*it)->data(0, Qt::UserRole).toString());
         }
-        expect(maintenanceKeys == QStringList{QStringLiteral("diagnosis"), QStringLiteral("logs"),
+        expect(maintenanceKeys == QStringList{QStringLiteral("timeline"), QStringLiteral("diagnosis"), QStringLiteral("logs"),
                    QStringLiteral("operationsmenu"), QStringLiteral("migration"), QStringLiteral("upgrade")},
-               "maintenance has five functional entries without redundant pages");
+               "maintenance opens with instance history ahead of diagnosis and logs");
+        {
+            dialog.showPage(QStringLiteral("timeline"));
+            auto *list = dialog.findChild<QListWidget *>(QStringLiteral("instanceHistoryList"));
+            auto *errors = dialog.findChild<QCheckBox *>(QStringLiteral("instanceHistoryProblems"));
+            auto *query = dialog.findChild<QLineEdit *>(QStringLiteral("instanceHistorySearch"));
+            const auto now = QDateTime::currentDateTime();
+            dialog.setInstanceHistory({{QStringLiteral("1"), QStringLiteral("older"), QStringLiteral("installed"), false, now.addSecs(-5)},
+                                       {QStringLiteral("2"), QStringLiteral("failure"), QStringLiteral("fabric-api"), true, now}}, false);
+            expect(list && list->count() == 2 && list->item(0)->text().contains(QStringLiteral("failure")),
+                   "history is newest first");
+            if (errors && query && list) {
+                errors->setChecked(true);
+                expect(list->count() == 1, "history can restrict to problems");
+                query->setText(QStringLiteral("installed"));
+                expect(list->count() == 0, "history combines search with problem filter");
+                errors->setChecked(false);
+                expect(list->count() == 1 && list->item(0)->text().contains(QStringLiteral("older")),
+                       "history can search details without reloading");
+            } else expect(false, "history has both filters");
+            dialog.showPage(Dlg::overviewCategoryKey());
+        }
         {
             // #323：版本不支持的功能在左侧导航隐藏，与「显示页面」勾选项一致；跳到被隐藏页回退到概览不崩溃。
             const auto treeHasKey = [navigation](const QString &key) {

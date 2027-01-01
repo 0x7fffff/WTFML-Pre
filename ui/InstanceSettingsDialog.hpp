@@ -340,7 +340,8 @@ public:
                 QStringLiteral("logs"), QStringLiteral("crash"), QStringLiteral("diagnosis"),
                 QStringLiteral("snapshots"), QStringLiteral("export"),
                 QStringLiteral("migration"), QStringLiteral("upgrade"),
-                QStringLiteral("integritymenu"), QStringLiteral("diagnosticsmenu"), QStringLiteral("operationsmenu")};
+                QStringLiteral("integritymenu"), QStringLiteral("diagnosticsmenu"), QStringLiteral("operationsmenu"),
+                QStringLiteral("timeline")};
     }
     static QStringList lifecyclePageTexts() {
         return {QCoreApplication::translate("InstanceSettingsDialog", "世界备份"), QCoreApplication::translate("InstanceSettingsDialog", "截图"), QCoreApplication::translate("InstanceSettingsDialog", "回放"),
@@ -348,7 +349,8 @@ public:
                 QCoreApplication::translate("InstanceSettingsDialog", "日志"), QCoreApplication::translate("InstanceSettingsDialog", "崩溃报告"), QCoreApplication::translate("InstanceSettingsDialog", "检查与诊断"),
                 QCoreApplication::translate("InstanceSettingsDialog", "快照与恢复"), QCoreApplication::translate("InstanceSettingsDialog", "导出整合包"),
                 QCoreApplication::translate("InstanceSettingsDialog", "实例迁移"), QCoreApplication::translate("InstanceSettingsDialog", "版本升级"),
-                QCoreApplication::translate("InstanceSettingsDialog", "检查与修复"), QCoreApplication::translate("InstanceSettingsDialog", "诊断"), QCoreApplication::translate("InstanceSettingsDialog", "备份与操作")};
+                QCoreApplication::translate("InstanceSettingsDialog", "检查与修复"), QCoreApplication::translate("InstanceSettingsDialog", "诊断"), QCoreApplication::translate("InstanceSettingsDialog", "备份与操作"),
+                QCoreApplication::translate("InstanceSettingsDialog", "历史记录")};
     }
     static int pageCount() { return filePageFirstIndex() + filePageKeys().size() + lifecyclePageKeys().size(); }
 
@@ -728,6 +730,15 @@ public:
     /// 还没算出来时摆的那一句（验证工程也拿它当"接没接上"的判据）。
     static QString diagnosisPendingText() { return QCoreApplication::translate("InstanceSettingsDialog", "正在检查…"); }
     void setDiagnosisText(const QString &text);
+
+    struct HistoryEntry {
+        QString key;
+        QString title;
+        QString detail;
+        bool problem = false;
+        QDateTime time;
+    };
+    void setInstanceHistory(const QList<HistoryEntry> &entries, bool canUndoUpdate);
 
     // ---------- 「迁移」与「升级」那两页 ----------
     //
@@ -1839,6 +1850,7 @@ signals:
     void lifecycleBatchRequested(const QString &key, const QStringList &paths, LifecycleBatchAction action);
 
     void diagnosisRequested();
+    void instanceHistoryRequested();
 
     /// 用户在「迁移」/「升级」那一页换了一个目标。
     /// @param key `migration` / `upgrade`
@@ -2307,6 +2319,8 @@ private:
     bool m_autoCheckArmed = false;
     /// 只剩「世界备份」那一张还是普通列表（键 → 控件）。
     QHash<QString, QListWidget *> m_lifecycleLists;
+    QList<HistoryEntry> m_historyEntries;
+    void filterInstanceHistory();
     /// 批量那一发还在跑（确认框和落盘都在它的嵌套事件循环里）：再按一次不重发。
     bool m_lifecycleBatchPending = false;
     QHash<QString, std::function<void()>> m_filePageBuilders;

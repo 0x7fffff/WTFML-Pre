@@ -1096,7 +1096,7 @@ void ResourceInstallController::installNow(ResourceCatalog::Kind kind, const QSt
     // 整合包那一支在上面就交出去了（`installModpackConfirmed()`，问完名字之后）；
     // 走到这里的一定不是整合包。
     request.preserveExisting = preserveExisting;
-    enqueueDownload(Tasks::TaskKind::Download, label, QString(), {}, std::move(request));
+    enqueueDownload(Tasks::TaskKind::Download, label, instanceId, {}, std::move(request));
 }
 
 Tasks::TaskId ResourceInstallController::installModpackConfirmed(

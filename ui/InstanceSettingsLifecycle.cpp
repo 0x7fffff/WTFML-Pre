@@ -411,6 +411,50 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
             }
             if (line) line->addStretch(1);
         };
+        if (key == QStringLiteral("timeline")) {
+            auto *filters = new QWidget(page);
+            auto *row = new QHBoxLayout(filters);
+            row->setContentsMargins(0, 0, 0, 0);
+            auto *search = new QLineEdit(filters);
+            search->setObjectName(QStringLiteral("instanceHistorySearch"));
+            search->setPlaceholderText(tr("搜索本实例的任务和错误"));
+            search->setClearButtonEnabled(true);
+            auto *problems = new QCheckBox(tr("仅异常"), filters);
+            problems->setObjectName(QStringLiteral("instanceHistoryProblems"));
+            row->addWidget(search, 1);
+            row->addWidget(problems);
+            addStaticWidget(filters);
+            auto *list = new QListWidget(page);
+            list->setObjectName(QStringLiteral("instanceHistoryList"));
+            m_lifecycleLists.insert(key, list);
+            list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            list->setTextElideMode(Qt::ElideRight);
+            Theme::applyViewportScrollGutter(list);
+            layout->addWidget(list, 2);
+            auto *detail = new QPlainTextEdit(page);
+            detail->setReadOnly(true);
+            detail->setObjectName(QStringLiteral("instanceHistoryDetail"));
+            detail->setPlaceholderText(tr("暂无匹配记录。这里只显示任务中心仍保留、可确认属于本实例的任务。"));
+            layout->addWidget(detail, 1);
+            connect(list, &QListWidget::currentItemChanged, detail, [detail](QListWidgetItem *item) {
+                detail->setPlainText(item ? item->data(Qt::UserRole + 1).toString() : QString());
+            });
+            connect(search, &QLineEdit::textChanged, this, &InstanceSettingsDialog::filterInstanceHistory);
+            connect(problems, &QCheckBox::toggled, this, &InstanceSettingsDialog::filterInstanceHistory);
+            auto *undo = new QPushButton(tr("查看可撤销的更新"), page);
+            undo->setObjectName(updateCenterButtonName());
+            connect(undo, &QPushButton::clicked, this, [this] {
+                QPointer<InstanceSettingsDialog> self(this);
+                if (close() && self) emit updateCenterRequested();
+            });
+            auto *logs = new QPushButton(tr("查看日志"), page);
+            auto *diagnose = new QPushButton(tr("检查与诊断"), page);
+            connect(logs, &QPushButton::clicked, this, [this] { showPage(QStringLiteral("logs")); });
+            connect(diagnose, &QPushButton::clicked, this, [this] { showPage(QStringLiteral("diagnosis")); });
+            buttonRow({logs, diagnose, undo});
+            undo->hide();
+            return;
+        }
         if (key == QStringLiteral("operationsmenu")) {
             bool firstSection = true;
             const auto section = [page, layout, &firstSection](const QString &text) {
@@ -429,6 +473,8 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
             connect(openSnapshots, &QPushButton::clicked, this,
                     &InstanceSettingsDialog::openSnapshotFolderRequested);
             buttonRow({openSnapshots});
+            section(tr("复制与导出"));
+            buttonRow({findChild<QPushButton *>(copyButtonName()), findChild<QPushButton *>(exportButtonName())});
             section(tr("自定义键位与选项"));
             const auto defaultButton = [this, page](const QString &text, const QString &name, GameDefaultsAction operation) {
                 auto *button = new QPushButton(text, page);
@@ -441,9 +487,8 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
                        defaultButton(tr("存为自定义选项"), QStringLiteral("instanceSaveDefaultOptions"), GameDefaultsAction::SaveOptions),
                        defaultButton(tr("使用自定义选项"), QStringLiteral("instanceUseDefaultOptions"), GameDefaultsAction::UseOptions)},
                       /*singleLine=*/true);
-            section(tr("复制与导出"));
-            buttonRow({findChild<QPushButton *>(copyButtonName()), findChild<QPushButton *>(exportButtonName())});
             section(tr("删除实例"));
+            hint(deleteHint());
             buttonRow({findChild<QPushButton *>(deleteButtonName())});
             layout->addStretch(1);
             return;
@@ -647,6 +692,35 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
             setDiagnosisText(m_diagnosisText);
         }
     }
+}
+
+void InstanceSettingsDialog::setInstanceHistory(const QList<HistoryEntry> &entries, bool canUndoUpdate) {
+    m_historyEntries = entries;
+    std::stable_sort(m_historyEntries.begin(), m_historyEntries.end(),
+                     [](const HistoryEntry &a, const HistoryEntry &b) { return a.time > b.time; });
+    if (auto *undo = findChild<QPushButton *>(updateCenterButtonName()))
+        undo->setVisible(canUndoUpdate);
+    filterInstanceHistory();
+}
+
+void InstanceSettingsDialog::filterInstanceHistory() {
+    auto *list = m_lifecycleLists.value(QStringLiteral("timeline"));
+    if (!list) return;
+    const QString needle = findChild<QLineEdit *>(QStringLiteral("instanceHistorySearch"))->text().trimmed();
+    const bool problems = findChild<QCheckBox *>(QStringLiteral("instanceHistoryProblems"))->isChecked();
+    const QString previous = list->currentItem() ? list->currentItem()->data(Qt::UserRole).toString() : QString();
+    list->clear();
+    for (const HistoryEntry &entry : std::as_const(m_historyEntries)) {
+        if (problems && !entry.problem) continue;
+        if (!needle.isEmpty() && !entry.title.contains(needle, Qt::CaseInsensitive)
+            && !entry.detail.contains(needle, Qt::CaseInsensitive)) continue;
+        const QString time = entry.time.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm"));
+        auto *item = new QListWidgetItem(time + QStringLiteral("   ·   ") + entry.title, list);
+        item->setData(Qt::UserRole, entry.key);
+        item->setData(Qt::UserRole + 1, entry.detail);
+        if (entry.key == previous) list->setCurrentItem(item);
+    }
+    if (!list->currentItem() && list->count()) list->setCurrentRow(0);
 }
 
 void InstanceSettingsDialog::refreshLifecycleFiles(const QString &key) {

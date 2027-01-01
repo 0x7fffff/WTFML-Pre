@@ -38,6 +38,7 @@ public:
         std::function<void(const QString &context, const QString &instanceId,
                            const QString &crashKey)>
             askAgent;
+        std::function<void(const QString &instanceId, const QString &page)> openSettings;
     };
 
     CrashReportController(ActivityCenterController *activity, OverlayHost *overlay,
