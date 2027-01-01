@@ -91,9 +91,10 @@ void runThemeControlsTests() {
                 check(pumpUntil([&confirm] { return confirm.answered.size() == 2; }, 5000),
                       "单独确认后清理外观缓存并提示结果");
                 confirm.stop();
-                check(pumpUntil([&] { return storage->isEnabled() && clearCache->isEnabled(); }, 5000) &&
-                          readBytesAt(lateIcon) == QByteArrayLiteral("new"),
-                      "清理后重新统计并保留盘点之后下载的新图标");
+                check(pumpUntil([&] { return clearCache->isEnabled(); }, 5000),
+                      "清理后重新统计剩余缓存");
+                check(readBytesAt(lateIcon) == QByteArrayLiteral("new"),
+                      "保留盘点之后下载的新图标");
                 for (const QString &path : generatedCache) {
                     check(!QFileInfo::exists(path), "已清除生成的缓存", path);
                 }
@@ -102,6 +103,8 @@ void runThemeControlsTests() {
                 }
             }
             ui->overlay()->dismiss();
+            check(pumpUntil([&] { return storage->isEnabled(); }, 5000),
+                  "关闭存储空间页后设置入口重新可用");
         }
 
         auto *presetCombo = byObjectName<QComboBox>(&w, MainWindowUI::themePresetComboName());

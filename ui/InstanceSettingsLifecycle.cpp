@@ -444,7 +444,6 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
             auto *detail = new QPlainTextEdit(page);
             detail->setReadOnly(true);
             detail->setObjectName(QStringLiteral("instanceHistoryDetail"));
-            layout->addWidget(detail, 1);
             connect(list, &QListWidget::currentItemChanged, detail, [detail](QListWidgetItem *item) {
                 detail->setPlainText(item ? item->data(Qt::UserRole + 1).toString() : QString());
             });
@@ -461,6 +460,7 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
             connect(logs, &QPushButton::clicked, this, [this] { showPage(QStringLiteral("logs")); });
             connect(diagnose, &QPushButton::clicked, this, [this] { showPage(QStringLiteral("diagnosis")); });
             buttonRow({logs, diagnose, undo});
+            layout->addWidget(detail, 1);
             undo->hide();
             filterInstanceHistory();
             return;
