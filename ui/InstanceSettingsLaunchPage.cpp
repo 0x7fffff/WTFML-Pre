@@ -120,6 +120,8 @@ void InstanceSettingsDialog::setupLaunchPage(const GlobalValues &global, const Q
         connect(m_javaRuntimeCombo, &QComboBox::currentIndexChanged, this, [this] {
             JavaRuntimeCombo::applyChoice(m_javaRuntimeCombo, m_javaPathEdit,
                                           m_global.autoJava ? tr("自动选择") : m_global.javaPath);
+            JavaRuntimeCombo::showChoice(m_javaRuntimeCombo, m_javaPathEdit, m_javaSummary,
+                                         m_global.autoJava ? tr("自动选择") : m_global.javaPath);
             if (m_javaRuntimeCombo->currentIndex() == m_javaRuntimeCombo->count() - 1) {
                 m_javaPathEdit->setPlaceholderText(tr("输入或浏览 Java 路径"));
                 m_javaPathEdit->setFocus();
@@ -128,6 +130,8 @@ void InstanceSettingsDialog::setupLaunchPage(const GlobalValues &global, const Q
             notifyEdited();
         });
         connect(m_javaPathEdit, &QLineEdit::textEdited, this, [this](const QString &text) {
+            // 输入过程中允许暂时清空或与已知路径相同，不能因此收起编辑框。
+            if (m_javaRuntimeCombo->currentIndex() == m_javaRuntimeCombo->count() - 1) return;
             JavaRuntimeCombo::select(m_javaRuntimeCombo, text.trimmed(), false);
             if (m_javaRuntimeCombo->currentIndex() == JavaRuntimeCombo::Follow)
                 m_javaPathEdit->setPlaceholderText(m_global.autoJava ? tr("自动选择") : m_global.javaPath);
@@ -143,17 +147,13 @@ void InstanceSettingsDialog::setupLaunchPage(const GlobalValues &global, const Q
             m_javaPathEdit->setText(path);
             m_javaPathEdit->setCursorPosition(0);
             JavaRuntimeCombo::select(m_javaRuntimeCombo, path, false);
+            JavaRuntimeCombo::showChoice(m_javaRuntimeCombo, m_javaPathEdit, m_javaSummary,
+                                         m_global.autoJava ? tr("自动选择") : m_global.javaPath);
             refreshHints();
             notifyEdited();
         });
-        auto *pathGrid = newActionGrid();
-        pathGrid->addWidget(m_javaPathEdit, 0, 0, 1, 2);
-        prepareActionButton(browse);
-        pathGrid->addWidget(browse, 0, 2);
-        for (int column = 0; column < kActionButtonsPerRow; ++column) {
-            pathGrid->setColumnStretch(column, 1);
-        }
-        choiceRow->addLayout(pathGrid, 1);
+        m_javaSummary = JavaRuntimeCombo::addPathControls(qobject_cast<QVBoxLayout *>(cell->layout()),
+                                                         choiceRow, m_javaRuntimeCombo, m_javaPathEdit, browse);
         QTimer::singleShot(0, this, &InstanceSettingsDialog::javaRuntimeChoicesRequested);
     }
 
@@ -166,6 +166,7 @@ void InstanceSettingsDialog::setupLaunchPage(const GlobalValues &global, const Q
         m_memoryModeCombo = new QComboBox(cell);
         m_memoryModeCombo->setObjectName(memoryModeComboName());
         m_memoryModeCombo->setAccessibleName(tr("内存分配"));
+        m_memoryModeCombo->setFixedWidth(SettingsParts::kControlColumn);
         // 三项的**顺序就是下标**：`memoryModeFollowIndex()` / `memoryModeAutoIndex()` /
         // `memoryModeManualIndex()`。那三个函数是档位的唯一出处，这里只是把它们摆成
         // `addItem()` 的先后。
@@ -588,6 +589,8 @@ void InstanceSettingsDialog::updateGameArgs(bool save) {
 void InstanceSettingsDialog::setJavaRuntimeChoices(const QMap<int, QStringList> &choices) {
     if (!m_javaRuntimeCombo) return;
     JavaRuntimeCombo::fill(m_javaRuntimeCombo, m_javaPathEdit, choices, followText(), tr("自动选择"), customText());
+    JavaRuntimeCombo::showChoice(m_javaRuntimeCombo, m_javaPathEdit, m_javaSummary,
+                                 m_global.autoJava ? tr("自动选择") : m_global.javaPath);
     m_javaRuntimeCombo->setToolTip(!choices.isEmpty() ? tr("选择本机 Java") : tr("未检测到本机 Java"));
 }
 
@@ -599,6 +602,8 @@ void InstanceSettingsDialog::applyLaunchValues(const Override &current, const Gl
     // 跟随时只提示全局选择，不能把全局 Java 的当前路径写成实例覆盖。
     m_javaPathEdit->setText(current.javaPath.value_or(QString()));
     JavaRuntimeCombo::select(m_javaRuntimeCombo, m_javaPathEdit->text(), current.autoJava);
+    JavaRuntimeCombo::showChoice(m_javaRuntimeCombo, m_javaPathEdit, m_javaSummary,
+                                 global.autoJava ? tr("自动选择") : global.javaPath);
     m_javaPathEdit->setPlaceholderText(current.autoJava || global.autoJava ? tr("自动选择") : global.javaPath);
     m_javaPathEdit->setCursorPosition(0);
 

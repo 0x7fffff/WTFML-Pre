@@ -124,6 +124,7 @@ public:
     void setLaunchDefaults(int scriptMb, int globalMb, bool globalAuto, bool globalNative,
                            int automaticMb = 0);
     void setLaunchMemoryCapMb(int capMb);
+    void setGlobalMemory(int globalMb, bool globalAuto);
     LaunchSettings launchSettings() const;
     bool launchSettingsChanged() const { return launchSettings() != m_savedLaunch; }
     void revertLaunchSettings() { setLaunchSettings(m_savedLaunch); }
@@ -422,6 +423,7 @@ private:
     QComboBox *m_launchJavaCombo = nullptr;
     QString m_globalJavaHint;
     QLineEdit *m_launchJava = nullptr;
+    QLabel *m_javaSummary = nullptr;
     QPushButton *m_launchBrowse = nullptr;
     QSpinBox *m_launchMemory = nullptr;
     MemorySlider *m_launchMemorySlider = nullptr;

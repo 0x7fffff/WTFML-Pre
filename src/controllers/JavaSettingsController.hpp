@@ -58,6 +58,9 @@ public:
 
 signals:
     void discoveryFinished();
+    /// 设置页可以在实例或服务端页面保留时打开。只在用户提交后同步，不跟随自动估算的计时器。
+    void memoryDefaultsChanged(int maximumMb, int initialMb, bool automatic, int capMb);
+    void javaDefaultChanged(const QString &path, bool automatic);
 
 private:
     void browseManualJava(bool selectAfterCheck);

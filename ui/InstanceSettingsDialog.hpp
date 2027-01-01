@@ -1012,8 +1012,10 @@ public:
     static QString javaPathEditName() { return QStringLiteral("instanceJavaPathEdit"); }
     static QString javaRuntimeComboName() { return QStringLiteral("instanceJavaRuntimeCombo"); }
     void setJavaRuntimeChoices(const QMap<int, QStringList> &choices);
+    void setGlobalJava(const QString &path, bool automatic);
+    void setGlobalMemory(int maximumMb, int initialMb, bool automatic, int capMb);
     /// 只在首次构建启动页前传入本实例的内存预估，避免打开概览时扫描模组目录。
-    void setMemoryPreview(int suggestedMb, int recommendedMb, bool automatic, int initialMb);
+    void setMemoryPreview(int suggestedMb, int recommendedMb, bool usePackDefault);
     static QString browseJavaButtonName() {
         return QStringLiteral("instanceBrowseJavaButton");
     }
@@ -2567,11 +2569,13 @@ private:
     /// —— 见 .hpp 里 setPinned() 那段。
     QString m_pinnedGroupId;
     QLineEdit *m_javaPathEdit = nullptr;
+    QLabel *m_javaSummary = nullptr;
     QComboBox *m_javaRuntimeCombo = nullptr;
     QComboBox *m_memoryModeCombo = nullptr;
     QLabel *m_memoryModeHint = nullptr;
     QLabel *m_memoryHint = nullptr;
     std::optional<int> m_manualMemoryMb;
+    bool m_usePackDefault = false;
     bool m_memoryModeChanged = false;
     QSpinBox *m_memoryMaxSpin = nullptr;
     MemorySlider *m_memoryMaxSlider = nullptr;

@@ -2,6 +2,7 @@
 #include "DesignDefaults.hpp"
 #include "InstanceFilesPage.hpp"
 #include "MemorySlider.hpp"
+#include "SettingsPageParts.hpp"
 #include <QCheckBox>
 #include <QTemporaryDir>
 #include <QMouseEvent>
@@ -45,6 +46,12 @@ int UiServerSettingsChecks() {
               "U37 跟随全局自动内存只显示预估值，不写入服务端覆盖");
         if (mode && spin && slider && hint) {
             const auto followHint = hint->text();
+            page.setGlobalMemory(3072, false);
+            check(mode->maximumWidth() == SettingsParts::kControlColumn && spin->value() == 3072 &&
+                      !slider->hasAutoValue() && slider->valueMb() == 3072 && !page.launchSettingsChanged() &&
+                      spin->maximum() == slider->maximumMb() && spin->singleStep() == MainWindowUI::memoryStepMb() &&
+                      hint->text().contains(QStringLiteral("3072 MB")),
+                  "U37 跟随全局改为手动时清除服务端自动预估，输入框与滑条保持同步");
             page.setLaunchDefaults(2432, 3072, true, false, 5120);
             page.setLaunchSettings({});
             check(mode->count() == 4 && mode->currentIndex() == 0 && hint->text() == followHint &&
@@ -64,6 +71,9 @@ int UiServerSettingsChecks() {
             page.revertLaunchSettings();
             check(mode->currentIndex() == 3 && spin->value() == 2432 && !slider->hasAutoValue(),
                   "U37 撤销内存修改后恢复脚本值和对应模式");
+            page.setGlobalMemory(4096, false);
+            check(spin->value() == 2432 && page.launchSettings().scriptMemory && !page.launchSettingsChanged(),
+                  "U37 修改全局内存不覆盖脚本上限");
             auto *jvm = page.findChild<QPlainTextEdit *>(QStringLiteral("serverSettingsJvm"));
             check(jvm != nullptr, "U37 服务端 JVM 参数编辑框可用");
             if (jvm) {
@@ -79,6 +89,19 @@ int UiServerSettingsChecks() {
             page.setLaunchSettings({});
             check(mode->count() == 3 && mode->currentIndex() == 0 && spin->value() == 3072,
                   "U37 切到没有脚本的服务端时移除上一个脚本选项");
+            auto *java = page.findChild<QComboBox *>(QStringLiteral("serverSettingsJavaCombo"));
+            auto *edit = page.findChild<QLineEdit *>(QStringLiteral("serverSettingsJava"));
+            check(java && edit && edit->parentWidget()->isHidden() &&
+                      java->maximumWidth() == SettingsParts::kControlColumn,
+                  "U37 跟随全局 Java 时只显示路径摘要和限宽选择框");
+            if (java && edit) {
+                java->setCurrentIndex(java->count() - 1);
+                edit->insert(QStringLiteral("/custom/jdk/bin/java"));
+                page.setGlobalJava(QStringLiteral("/opt/java/bin/java"), false);
+                check(!edit->parentWidget()->isHidden() && edit->parentWidget() != java->parentWidget() &&
+                          page.launchSettings().javaPath == QStringLiteral("/custom/jdk/bin/java"),
+                      "U37 自定义路径单独成行，修改全局 Java 保留服务端指定路径");
+            }
         }
     }
     // ---------- U37 「服务端设置」那一整页（M4-4）----------

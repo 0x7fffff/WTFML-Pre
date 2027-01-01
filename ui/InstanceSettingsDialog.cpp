@@ -2083,19 +2083,41 @@ QHBoxLayout *InstanceSettingsDialog::choiceRowOf(const QString &field) const {
     return nullptr;
 }
 
-void InstanceSettingsDialog::setMemoryPreview(int suggestedMb, int recommendedMb, bool automatic, int initialMb) {
+void InstanceSettingsDialog::setGlobalJava(const QString &path, bool automatic) {
+    m_global.javaPath = path;
+    m_global.autoJava = automatic;
+    if (!m_launchPageBuilt || m_javaRuntimeCombo->currentIndex() != JavaRuntimeCombo::Follow) return;
+    const QString inherited = automatic ? tr("自动选择") : path;
+    m_javaPathEdit->setPlaceholderText(inherited);
+    JavaRuntimeCombo::showChoice(m_javaRuntimeCombo, m_javaPathEdit, m_javaSummary, inherited);
+    refreshHints();
+}
+
+void InstanceSettingsDialog::setGlobalMemory(int maximumMb, int initialMb, bool automatic, int capMb) {
+    m_global.xmx = maximumMb;
+    m_global.xms = initialMb;
+    m_global.autoMemory = automatic;
+    m_global.memoryCapMb = capMb;
+    m_usePackDefault = false;
+    if (!m_launchPageBuilt) return;
+    MemoryControls::setLimit(m_memoryMaxSlider, capMb);
+    if (!isCustomChoice(xmsField())) {
+        const QSignalBlocker block(m_memoryMinSpin);
+        m_memoryMinSpin->setValue(initialMb);
+    }
+    refreshHints();
+}
+
+void InstanceSettingsDialog::setMemoryPreview(int suggestedMb, int recommendedMb, bool usePackDefault) {
     m_global.suggestedMemoryMb = suggestedMb;
     m_global.recommendedMemoryMb = recommendedMb;
-    m_global.autoMemory = automatic;
-    if (automatic) {
-        m_global.xmx = suggestedMb;
-        m_global.xms = initialMb;
-    }
+    m_usePackDefault = usePackDefault;
 }
 
 bool InstanceSettingsDialog::effectiveAutoMemory() const {
     const int mode = memoryModeIndex();
-    return mode == memoryModeAutoIndex() || (mode == memoryModeFollowIndex() && m_global.autoMemory);
+    return mode == memoryModeAutoIndex() ||
+           (mode == memoryModeFollowIndex() && (m_global.autoMemory || m_usePackDefault));
 }
 
 void InstanceSettingsDialog::refreshMemoryControls() {
@@ -2107,6 +2129,9 @@ void InstanceSettingsDialog::refreshMemoryControls() {
     const int cap = m_memoryMaxSlider->maximumMb();
     if (automatic) {
         QString hint = memoryAutoDisabledHint();
+        if (m_usePackDefault && memoryModeIndex() == memoryModeFollowIndex())
+            hint = tr("全局内存仍为出厂值 %1 MB，本实例按整合包需要自动分配。").arg(m_global.xmx)
+                   + QLatin1Char('\n') + hint;
         if (m_global.recommendedMemoryMb > 0) {
             hint += QLatin1Char('\n') + tr("整合包建议 %1 MB。").arg(m_global.recommendedMemoryMb);
         }

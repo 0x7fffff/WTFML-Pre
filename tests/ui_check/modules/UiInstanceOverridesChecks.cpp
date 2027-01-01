@@ -3,6 +3,7 @@
 #include "InstanceSettingsPageChoices.hpp"
 #include "MainWindowPageLayout.hpp"
 #include "MemorySlider.hpp"
+#include "SettingsPageParts.hpp"
 int UiInstanceOverridesChecks() {
 
     // ------------------------------------------------------------------
@@ -1448,6 +1449,11 @@ int UiInstanceOverridesChecks() {
                   "U4 但额外参数自定义成空串要留着（那是一种真的意思）");
             auto *path = lineEditOf(dialog, Dlg::javaPathEditName());
             auto *java = choiceCombo(dialog, Dlg::javaPathField());
+            auto *browse = dialog.findChild<QPushButton *>(Dlg::browseJavaButtonName());
+            check(java && java->maximumWidth() == SettingsParts::kControlColumn && browse &&
+                      browse->parentWidget() == path->parentWidget() && !path->parentWidget()->isHidden() &&
+                      path->parentWidget() != java->parentWidget(),
+                  "U4 自定义 Java 在选择框下方单独显示路径与浏览按钮");
             const QString manual = QStringLiteral("/opt/test jdk/bin/java");
             path->setText(manual);
             path->setCursorPosition(3);
@@ -1456,12 +1462,18 @@ int UiInstanceOverridesChecks() {
                       dialog.override().javaPath == manual && !dialog.override().autoJava,
                   "U4 检测完成保留手动指定的未发现 Java 路径与光标");
             java->setCurrentIndex(java->findText(Dlg::tr("自动选择")));
-            check(dialog.override().autoJava && !dialog.override().javaPath && path->text().isEmpty(),
+            check(dialog.override().autoJava && !dialog.override().javaPath && path->text().isEmpty() &&
+                      path->parentWidget()->isHidden(),
                   "U4 切到实例自动选择会移除指定路径");
             setChoice(dialog, Dlg::javaPathField(), false);
             check(!dialog.override().autoJava && !dialog.override().javaPath &&
                       path->placeholderText() == global.javaPath,
                   "U4 切回跟随仅展示全局 Java，不保存路径覆盖");
+            dialog.setGlobalJava(manual, false);
+            auto *summary = dialog.findChild<QLabel *>(Dlg::javaRuntimeComboName() + QStringLiteral("PathSummary"));
+            check(summary && summary->text() == QDir::toNativeSeparators(manual) &&
+                      path->parentWidget()->isHidden() && !dialog.override().javaPath,
+                  "U4 修改全局 Java 后更新路径摘要，跟随时不产生路径覆盖");
         }
 
         // ---- U5 「分配方式」那一行（跟随全局 / 自动分配 / 手动分配）与最大内存那一格 ----
@@ -1479,7 +1491,7 @@ int UiInstanceOverridesChecks() {
             auto *minSpin = dialog.findChild<QSpinBox *>(Dlg::memoryMinSpinName());
             auto *mode = dialog.findChild<QComboBox *>(Dlg::memoryModeComboName());
             auto *slider = dynamic_cast<MemorySlider *>(dialog.findChild<QSlider *>(Dlg::memoryMaxSliderName()));
-            check(mode != nullptr && mode->count() == 3 &&
+            check(mode != nullptr && mode->count() == 3 && mode->maximumWidth() == SettingsParts::kControlColumn &&
                       mode->itemText(Dlg::memoryModeFollowIndex()) == Dlg::memoryModeFollowText() &&
                       mode->itemText(Dlg::memoryModeAutoIndex()) == Dlg::memoryModeAutoText() &&
                       mode->itemText(Dlg::memoryModeManualIndex()) == Dlg::memoryModeManualText(),
@@ -1568,7 +1580,7 @@ int UiInstanceOverridesChecks() {
             int previewRequests = 0;
             QObject::connect(&pack, &Dlg::memoryPreviewRequested, &pack, [&] {
                 ++previewRequests;
-                pack.setMemoryPreview(autoGlobal.suggestedMemoryMb, 6144, true, 1024);
+                pack.setMemoryPreview(autoGlobal.suggestedMemoryMb, 6144, false);
             });
             pack.showPage(Dlg::overviewCategoryKey());
             check(previewRequests == 0, "U5 打开概览不会扫描模组计算内存");
@@ -1582,6 +1594,26 @@ int UiInstanceOverridesChecks() {
                       hintOf(pack, Dlg::xmxField()).contains(QStringLiteral("6144 MB")) &&
                       packHint && packHint->isHidden() && !pack.override().xmx,
                   "U5 自动内存区分整合包建议与本机预估，预估不写入实例");
+            auto *packSlider = dynamic_cast<MemorySlider *>(pack.findChild<QSlider *>(Dlg::memoryMaxSliderName()));
+            int changes = 0;
+            QObject::connect(&pack, &Dlg::settingsEdited, &pack, [&] { ++changes; });
+            pack.setGlobalMemory(4096, 1024, false, 8192);
+            check(packSlider && packSpin && !pack.effectiveAutoMemory() && !packSlider->hasAutoValue() &&
+                      packSpin->value() == 4096 && packSlider->valueMb() == 4096 &&
+                      packSpin->maximum() == 8192 && packSlider->maximumMb() == 8192 &&
+                      hintOf(pack, Dlg::xmxField()) == Dlg::followHint(QStringLiteral("4096 MB")) &&
+                      !pack.override().xmx && changes == 0,
+                  "U5 保留启动页期间全局切到手动，跟随立即显示真实值，清除自动预估且不写回实例");
+            dialog.setGlobalMemory(5120, 1024, false, 8192);
+            check(maxSpin->value() == 2048 && dialog.override().xmx == 2048,
+                  "U5 全局内存变动不改变独立手动分配的草稿");
+            Dlg untouched(instanceDisplayName, instanceDirName, {}, global, {}, true);
+            untouched.setMemoryPreview(5632, 6144, true);
+            untouched.showPage(Dlg::launchCategoryKey());
+            const auto untouchedHint = hintOf(untouched, Dlg::xmxField());
+            check(untouched.effectiveAutoMemory() && untouchedHint.contains(QStringLiteral("4096 MB")) &&
+                      untouchedHint.contains(QStringLiteral("6144 MB")) && !untouched.override().xmx,
+                  "U5 未配置出厂值允许按整合包自动调整，同时说明原始全局值和整合包建议");
         }
 
         {

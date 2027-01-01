@@ -65,6 +65,7 @@
 #include "controllers/InstanceEditorController.hpp"
 #include "controllers/InstanceFileController.hpp"
 #include "controllers/InstanceIconController.hpp"
+#include "controllers/JavaSettingsController.hpp"
 #include "controllers/LaunchController.hpp"
 #include "controllers/LaunchHistoryController.hpp"
 #include "launcher/InstanceGameArguments.hpp"
@@ -1096,11 +1097,17 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
     qInfo() << "[UI timing] settings dialog ctor" << settingsClock.elapsed() << "ms";
     session->setParent(dialogPtr);
     InstanceSettingsDialog &dialog = *dialogPtr;
+    connect(m_owner->m_javaSettingsController, &JavaSettingsController::memoryDefaultsChanged,
+            dialogPtr, &InstanceSettingsDialog::setGlobalMemory);
+    connect(m_owner->m_javaSettingsController, &JavaSettingsController::javaDefaultChanged,
+            dialogPtr, &InstanceSettingsDialog::setGlobalJava);
     connect(dialogPtr, &InstanceSettingsDialog::memoryPreviewRequested, m_owner, [this, dialogPtr, session] {
         auto inherited = m_owner->m_javaSettings->effective();
+        const bool globalAuto = inherited.autoMemory;
         const auto memory = m_owner->resolveMemoryForLaunch(session->targetId, inherited, {});
-        dialogPtr->setMemoryPreview(memory.suggestedMb, memory.declaredRecommendedMb, memory.automatic,
-                                    GlobalJavaSettings::suggestXmsMb(memory.suggestedMb));
+        // 未改动的出厂值可随整合包调整。启动计划的自动档不代表全局选择也改成了自动。
+        dialogPtr->setMemoryPreview(memory.suggestedMb, memory.declaredRecommendedMb,
+                                    !globalAuto && memory.automatic);
     });
     connect(dialogPtr, &InstanceSettingsDialog::javaRuntimeChoicesRequested, dialogPtr, [dialogPtr] {
         const QString javaDir = AppPaths::javaDir();

@@ -23,6 +23,7 @@
 #include "ServerSettingsPage.hpp"
 #include "InstanceFilesPage.hpp"
 #include "controllers/InstanceUpdateCheckController.hpp"
+#include "controllers/JavaSettingsController.hpp"
 #include "server/ServerContent.hpp"
 #include "tools/FileHash.hpp"
 #include "controllers/InstanceEditorController.hpp"
@@ -56,6 +57,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFutureWatcher>
+#include <QSpinBox>
 #include <QImage>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -102,7 +104,13 @@ void ServerSettingsPageController::open(const QString &serverId) {
         // 父对象是主窗口、不是这一层：这一页在覆盖层里的生命周期和别的那几页一样，
         // 归主窗口管（这一层只是拿着一个不拥有的指针）。
         m_page = new ServerSettingsPage(&m_owner);
-        m_page->setLaunchMemoryCapMb(MainWindowUI::memoryCapForTotalMb(SystemMemory::read().totalMb));
+        connect(m_owner.m_javaSettingsController, &JavaSettingsController::javaDefaultChanged,
+                m_page, &ServerSettingsPage::setGlobalJava);
+        connect(m_owner.m_javaSettingsController, &JavaSettingsController::memoryDefaultsChanged,
+                m_page, [page = m_page](int maximumMb, int, bool automatic, int capMb) {
+                    page->setLaunchMemoryCapMb(capMb);
+                    page->setGlobalMemory(maximumMb, automatic);
+                });
         // NOTE: 这一批只接一次（页面复用）。**认人认 `m_serverId`，不认"列表上现在
         // 选中谁"** —— 同控制台那一页那条理由。
         connect(m_page, &ServerSettingsPage::sectionChanged, this,
@@ -390,6 +398,7 @@ void ServerSettingsPageController::open(const QString &serverId) {
     const int autoMb = GlobalJavaSettings::suggestXmxMb(usage.totalMb,
         usage.totalMb > 0 ? usage.availableMb : -1, m_owner.countServerMods(entry.dirPath));
     const int scriptMb = plan.maximumHeapBytes > 0 ? qMax(1, int(plan.maximumHeapBytes >> 20)) : 0;
+    m_page->setLaunchMemoryCapMb(m_owner.m_ui->getMemoryMaxSpin()->maximum());
     m_page->setLaunchDefaults(scriptMb, m_owner.m_javaSettings->xmx(),
         m_owner.m_javaSettings->autoMemory(),
         m_owner.m_settings->serverConsoleStyle() == ServerConsoleStyle::SystemNative, autoMb);

@@ -133,6 +133,8 @@ void JavaSettingsController::openManagePage() {
         connect(m_page, &JavaManageDialog::removeRequested, this, &JavaSettingsController::removeJava);
         connect(m_page, &JavaManageDialog::manualPathRequested, this,
                 [this] { browseManualJava(false); });
+        connect(m_page, &JavaManageDialog::specifyPathRequested, this,
+                [this] { browseManualJava(true); });
         connect(m_page, &JavaManageDialog::addScanDirRequested, this,
                 &JavaSettingsController::browseScanDir);
         connect(m_page, &JavaManageDialog::clearScanDirsRequested, this,
@@ -299,6 +301,7 @@ void JavaSettingsController::onJavaVersionComboChanged(int index) {
 
 void JavaSettingsController::updatePathLabel() {
     refreshVersionCombo();
+    emit javaDefaultChanged(m_settings->javaPath(), m_settings->autoSelectJava());
 }
 
 void JavaSettingsController::useAuto() {
@@ -505,6 +508,8 @@ void JavaSettingsController::setMemoryModeFromUi() {
         m_settings->restoreManualMemory();
     }
     refreshMemory();
+    emit memoryDefaultsChanged(m_settings->xmx(), m_settings->xms(), m_settings->autoMemory(),
+                               m_ui->getMemoryMaxSpin()->maximum());
 }
 
 void JavaSettingsController::refreshMemory() {
@@ -607,6 +612,8 @@ void JavaSettingsController::commitMemoryFromSpin() {
     clampXmsToXmx(value);
     m_settings->save();
     refreshMemory();
+    emit memoryDefaultsChanged(m_settings->xmx(), m_settings->xms(), false,
+                               m_ui->getMemoryMaxSpin()->maximum());
 }
 
 void JavaSettingsController::syncMemorySlider() {
