@@ -2492,7 +2492,7 @@ private:
     /// 跑安装器要哪个 java（**判据和装加载器那条路同一套**：版本 json 说要哪个主版本，
     /// 就用那个）。回 false = 已经弹过窗说清楚为什么了，调用方别再往下走。
     /// 这一档不跑安装器时不碰 java，直接回 true（`*out` 留空）。
-    bool pickServerInstallerJava(const ServerInstall::Request &request, QString *out);
+    bool pickServerInstallerJava(const ServerInstall::Request &request, QString *out, const QString &serverId = {});
     int serverJavaMajor(const QString &gameVersion);
 
     // ---------- 服务端的启动 / 停止 / 控制台 ----------

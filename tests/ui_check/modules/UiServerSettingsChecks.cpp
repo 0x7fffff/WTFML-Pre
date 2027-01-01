@@ -47,17 +47,38 @@ int UiServerSettingsChecks() {
             const auto followHint = hint->text();
             page.setLaunchDefaults(2432, 3072, true, false, 5120);
             page.setLaunchSettings({});
-            check(mode->currentIndex() == 0 && hint->text() != followHint && hint->text().contains(QStringLiteral("2432")) &&
+            check(mode->count() == 4 && mode->currentIndex() == 0 && hint->text() == followHint &&
+                      spin->value() == 5120 && !page.launchSettings().scriptMemory,
+                  "U37 有脚本时仍能跟随全局");
+            ServerSettingsPage::LaunchSettings script;
+            script.scriptMemory = true;
+            page.setLaunchSettings(script);
+            check(mode->currentIndex() == 3 && hint->text() != followHint && hint->text().contains(QStringLiteral("2432")) &&
                       spin->value() == 2432 && !slider->hasAutoValue() && !slider->isEnabled() &&
-                      page.launchSettings().memoryMb == 0,
-                  "U37 启动脚本指定最大内存时，跟随档明确展示脚本值");
+                      page.launchSettings().memoryMb == 0 && page.launchSettings().scriptMemory,
+                  "U37 沿用脚本时明确展示脚本值");
             mode->setCurrentIndex(1);
             check(slider->autoValueMb() == 5120 && spin->value() == 5120 &&
                       page.launchSettings().autoMemory && page.launchSettings().memoryMb == 0,
                   "U37 服务端独立自动分配时显示自动预估值");
             page.revertLaunchSettings();
-            check(mode->currentIndex() == 0 && spin->value() == 2432 && !slider->hasAutoValue(),
+            check(mode->currentIndex() == 3 && spin->value() == 2432 && !slider->hasAutoValue(),
                   "U37 撤销内存修改后恢复脚本值和对应模式");
+            auto *jvm = page.findChild<QPlainTextEdit *>(QStringLiteral("serverSettingsJvm"));
+            check(jvm != nullptr, "U37 服务端 JVM 参数编辑框可用");
+            if (jvm) {
+                jvm->setPlainText(QStringLiteral("\"-XX:MaxHeapSize=1G\"\n-Xms2G"));
+                check(hint->text().contains(QStringLiteral("1024")) && hint->text().contains(QStringLiteral("2048")) &&
+                          hint->toolTip() == hint->text() && spin->value() == 2432 && page.launchSettings().scriptMemory,
+                      "U37 手填 JVM 最大堆和过大的初始堆即时提示，保留脚本选择");
+                jvm->clear();
+                check(hint->text().contains(QStringLiteral("2432")) && !page.launchSettingsChanged(),
+                      "U37 清空手填堆后恢复脚本提示");
+            }
+            page.setLaunchDefaults(0, 3072, false, false, 5120);
+            page.setLaunchSettings({});
+            check(mode->count() == 3 && mode->currentIndex() == 0 && spin->value() == 3072,
+                  "U37 切到没有脚本的服务端时移除上一个脚本选项");
         }
     }
     // ---------- U37 「服务端设置」那一整页（M4-4）----------
