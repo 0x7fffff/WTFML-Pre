@@ -329,9 +329,10 @@ void runEffectiveJavaSettingsTests(const QString &sandbox) {
               "R6 读回来是写进去的那一份");
         {
             const EffectiveJavaSettings got = resolveJavaSettings(global, back);
-            check(got.xmx == 8192 && got.xms == 1024 && got.javaPath == global.javaPath &&
+            check(got.xmx == 8192 && got.xms == 1024 && !got.autoMemory &&
+                      got.autoJava && got.javaPath.isEmpty() &&
                       got.extraJvmArgs == QStringLiteral("-XX:+PerfDisableSharedMem"),
-                  "R6 合成之后：覆盖的两项听实例的，其余三项还是全局的",
+                  "R6 读回后保留实例内存和额外参数，独立自动 Java 不沿用全局手动路径",
                   QStringLiteral("%1 / %2 / %3").arg(got.xmx).arg(got.xms).arg(got.extraJvmArgs));
         }
 
