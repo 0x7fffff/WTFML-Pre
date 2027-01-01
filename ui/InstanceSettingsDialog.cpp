@@ -2093,7 +2093,11 @@ void InstanceSettingsDialog::refreshMemoryControls() {
     MemoryControls::display(m_memoryMaxSlider, m_memoryMaxSpin, shown, automatic, manual);
     const int cap = m_memoryMaxSlider->maximumMb();
     if (automatic) {
-        m_memoryHint->setText(memoryAutoDisabledHint());
+        QString hint = memoryAutoDisabledHint();
+        if (m_global.recommendedMemoryMb > 0) {
+            hint += QLatin1Char('\n') + tr("整合包建议 %1 MB。").arg(m_global.recommendedMemoryMb);
+        }
+        m_memoryHint->setText(hint);
     } else if (!manual) {
         m_memoryHint->setText(followHint(QStringLiteral("%1 MB").arg(m_global.xmx)));
     } else if (shown > cap) {
@@ -2235,9 +2239,13 @@ InstanceSettingsDialog::Override InstanceSettingsDialog::override() const {
         if (m_memoryModeChanged || m_currentOverride.autoMemory.has_value()) result.autoMemory = false;
         result.xmx = m_manualMemoryMb;
     }
-    // 最小内存没有独立编辑入口。保留已有的值，但不能大于最大内存。
-    if (!effectiveAutoMemory() && isCustomChoice(xmsField()) &&
-        !(mode == memoryModeFollowIndex() && m_memoryModeChanged)) {
+    // 旧记录可能在自动档仍留着手动值。只改 Java 等其他设置时，保留这些未生效的字段。
+    if (effectiveAutoMemory() && !m_memoryModeChanged) {
+        result.xmx = m_currentOverride.xmx;
+        result.xms = m_currentOverride.xms;
+    } else if (!effectiveAutoMemory() && isCustomChoice(xmsField()) &&
+               !(mode == memoryModeFollowIndex() && m_memoryModeChanged)) {
+        // 最小内存没有独立编辑入口，生效时不能大于最大内存。
         result.xms = qMin(m_memoryMinSpin->value(), result.xmx.value_or(m_global.xmx));
     }
 

@@ -132,8 +132,7 @@ public:
         QString token;  ///< 存进 wtfml.meta 的代号。
     };
 
-    /// 全局那一层的值。只用来写「跟随全局（当前 …）」那句话 —— 用户要能看见自己
-    /// 跟随的到底是什么数，否则"跟随全局"就是一格写不出内容的空白。
+    /// 全局默认值和当前实例的内存预估，用于展示实际跟随的设置。
     struct GlobalValues {
         QString javaPath;
         int xmx = 0;
@@ -153,19 +152,16 @@ public:
         /// 「跟随全局（当前 …）」那句话 —— 和 javaPath 那几项同一个道理：用户得能看见
         /// 自己跟随的到底是什么。空串 = 调用方没给（那句话说成"跟随全局"不带括号）。
         QString windowModeLabel;
-        /// 全局的窗口大小。**它是"跟随全局"那一档下面那两个数字框的禁用值来源**吗？不是 ——
-        /// 那两个框在「跟随全局」时被整格禁掉，值由全局那份决定；这两个数只用来填
-        /// 「跟随全局（当前 854×480）」那一句。
+        /// 「跟随全局」时数字框和悬停提示共同显示的窗口大小。
         int windowWidth = 0;
         int windowHeight = 0;
         /// 全局那一份启动包装器（空 = 全局也没配）。用来写「跟随全局（当前 …）」那句话。
         QString launchWrapper;
-        /// 主页正选中这个实例：它启动时内存跟设置页走，这一页上的分配方式与最大内存
-        /// 在它不被主页选中时生效。由调用方按 `MainWindow::memoryFollowsSettings()` 填。
-        bool memoryFollowsGlobal = false;
         bool autoJava = false;
-        /// 全局设置页同算法的预估值。启动时才计入模组和整合包的需求。
+        /// 当前实例的自动分配预估值，已考虑整合包建议。
         int suggestedMemoryMb = 0;
+        /// 整合包建议的最大内存，未指定时为 0。实际分配还取决于可用内存。
+        int recommendedMemoryMb = 0;
     };
 
     /**
@@ -205,8 +201,8 @@ public:
     /// 有值的情况。
     ///
     /// NOTE: 「分配方式」那一行有三档：跟随全局（不产出 `autoMemory`）、自动分配
-    /// （`autoMemory = true`）、手动分配（`autoMemory = false`）。自动档下 Xmx / Xms
-    /// 不写 —— 界面这时是禁用的，值由启动时现算。
+    /// （`autoMemory = true`）、手动分配（`autoMemory = false`）。切换到自动档时不写
+    /// Xmx / Xms。旧自动档已有的手动值在未换档时原样保留。
     Override override() const;
 
     /// 高级选项里那两行之一：**追加**在命令行最后的 JVM 参数（写进 meta 的 jvmArgs，
@@ -1017,11 +1013,6 @@ public:
     static QString memoryModeFollowText() { return QCoreApplication::translate("InstanceSettingsDialog", "跟随全局"); }
     static QString memoryModeAutoText() { return QCoreApplication::translate("InstanceSettingsDialog", "自动分配"); }
     static QString memoryModeManualText() { return QCoreApplication::translate("InstanceSettingsDialog", "手动分配"); }
-    /// 主页正选中这个实例时，「分配方式」那一行下面那句话。
-    static QString memoryBoundHint() {
-        return QCoreApplication::translate("InstanceSettingsDialog",
-                                           "主页正选中此实例：启动时内存按设置页的分配，这里的设置在它不被主页选中时生效。");
-    }
     /// 「最大内存」那一行左半边那根条（和设置页同一套，见 MemorySlider.hpp）。
     static QString memoryMaxSliderName() { return QStringLiteral("instanceMemoryMaxSlider"); }
     /// 对象还在、还在跟着盘上的值走，但**整行不显示**。名字留着是因为验证工程还按它找
@@ -1613,7 +1604,7 @@ public:
     /// NOTE: 「之后」那两个字**不许写成 `**之后**`** —— 这一页上没有任何一处设过
     /// `setTextFormat(Qt::MarkdownText)`，星号会原样画在用户眼前（全项目同一条）。
     static QString appendJvmArgsHint() {
-        return QCoreApplication::translate("InstanceSettingsDialog", "每行一条，追加在全局参数之后；相同参数以最后一项为准。");
+        return QCoreApplication::translate("InstanceSettingsDialog", "每行一条，追加在当前生效的额外 JVM 参数之后。内存参数以最后一项为准。");
     }
 
 protected:
