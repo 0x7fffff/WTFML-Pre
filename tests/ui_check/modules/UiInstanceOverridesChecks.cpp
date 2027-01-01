@@ -1565,9 +1565,18 @@ int UiInstanceOverridesChecks() {
                       !pinnedOv.autoMemory.has_value(),
                   "★ U5 全局自动档 + 跟随全局 + 自己钉了最大内存：按手动算，那一格可用、值不被抹掉");
 
-            autoGlobal.recommendedMemoryMb = 6144;
             Dlg pack(instanceDisplayName, instanceDirName, {}, autoGlobal, {}, true);
+            int previewRequests = 0;
+            QObject::connect(&pack, &Dlg::memoryPreviewRequested, &pack, [&] {
+                ++previewRequests;
+                pack.setMemoryPreview(autoGlobal.suggestedMemoryMb, 6144, true, 1024);
+            });
+            pack.showPage(Dlg::overviewCategoryKey());
+            check(previewRequests == 0, "U5 打开概览不会扫描模组计算内存");
             pack.showPage(Dlg::launchCategoryKey());
+            pack.showPage(Dlg::overviewCategoryKey());
+            pack.showPage(Dlg::launchCategoryKey());
+            check(previewRequests == 1, "U5 同一对话内首次打开启动页才计算内存建议");
             const auto *packSpin = pack.findChild<QSpinBox *>(Dlg::memoryMaxSpinName());
             const auto *packHint = pack.findChild<QLabel *>(Dlg::memoryModeHintName());
             check(packSpin && packSpin->value() == autoGlobal.suggestedMemoryMb &&

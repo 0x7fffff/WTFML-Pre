@@ -1072,16 +1072,6 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
     // 不在这儿另读一次系统内存，是为了两页**逐字同一个数**：用户刚在设置页看见"最多 16256"，
     // 切到实例页又是另一个上限的话，两页各说各的。
     global.memoryCapMb = m_owner->m_ui->getMemoryMaxSpin()->maximum();
-    // 预览使用同一份包声明和模组数量。自动档只显示估算值，保存时仍保留自动模式。
-    auto inherited = m_owner->m_javaSettings->effective();
-    const auto memory = m_owner->resolveMemoryForLaunch(versionId, inherited, {});
-    global.suggestedMemoryMb = memory.suggestedMb;
-    global.recommendedMemoryMb = memory.declaredRecommendedMb;
-    global.autoMemory = memory.automatic;
-    if (global.autoMemory) {
-        global.xmx = memory.suggestedMb;
-        global.xms = GlobalJavaSettings::suggestXmsMb(global.xmx);
-    }
     // 这一页**不阻塞开**（`showPage()` 摆上就返回），而整页几十条接线都按引用捕获下面
     // 这几个局部量 —— 它们得活到收页之后，所以放在堆上的会话里（见
     // `InstanceSettingsSession` 那段）。会话的父对象是对话框：这一页被 `deleteLater()`
@@ -1101,6 +1091,12 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
     qInfo() << "[UI timing] settings dialog ctor" << settingsClock.elapsed() << "ms";
     session->setParent(dialogPtr);
     InstanceSettingsDialog &dialog = *dialogPtr;
+    connect(dialogPtr, &InstanceSettingsDialog::memoryPreviewRequested, m_owner, [this, dialogPtr, session] {
+        auto inherited = m_owner->m_javaSettings->effective();
+        const auto memory = m_owner->resolveMemoryForLaunch(session->targetId, inherited, {});
+        dialogPtr->setMemoryPreview(memory.suggestedMb, memory.declaredRecommendedMb, memory.automatic,
+                                    GlobalJavaSettings::suggestXmsMb(memory.suggestedMb));
+    });
     connect(dialogPtr, &InstanceSettingsDialog::javaRuntimeChoicesRequested, dialogPtr, [dialogPtr] {
         const QString javaDir = AppPaths::javaDir();
         auto *watcher = new QFutureWatcher<QMap<int, QStringList>>(dialogPtr);

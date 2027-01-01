@@ -971,15 +971,7 @@ void LaunchController::start(const QString &requestedId) {
                       .arg(m_owner->instanceDisplayName(versionId), javaSettings.javaPath));
     }
 
-    // 挑中的 Java 路径落在**哪一层** —— 这就是"跨作用域污染"那道坎。
-    //
-    // 实例覆盖了 javaPath 的实例**不需要写回任何地方**（所以没有"实例档写回 meta"
-    // 那一步）：那种情况上面刚判成手动档，而手动档下 ensureJavaForVersion() 只有两种
-    // 结局 —— 原样认可那个路径，或者直接失败返回。**它没有能力换一个路径出来**，
-    // 也就是说只要实例钉了路径，这次启动就不可能改到全局配置，污染在结构上不存在。
-    //
-    // 剩下的就只有全局档：自动挑中的路径写回全局配置
-    // （adoptJavaPath() 里那句"值没变就不写盘"也守着同一条）。
+    // 只有跟随全局时才更新全局路径。独立自动不写回，独立指定的变更已写入实例。
     if (!instanceOwnsJavaPath && !override.autoJava) {
         m_owner->m_javaSettings->adoptJavaPath(javaSettings.javaPath);
         if (answer == MainWindow::JavaMismatchAnswer::UseMatchingJava) {

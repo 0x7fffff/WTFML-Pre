@@ -330,9 +330,10 @@ InstanceSettingsDialog::InstanceSettingsDialog(const QString &instanceName,
     // 构造函数里那一串 setChoiceCustom / setValue）：页晚建，值就晚灌一遍。
     m_pageBuilders.insert(overviewCategoryKey(), [this, instanceId] { setupOverviewPage(instanceId); });
     m_pageBuilders.insert(launchCategoryKey(),
-                          [this, current, global, appendJvmArgs, warnJavaMismatch, windowModes] {
-                              setupLaunchPage(global, appendJvmArgs, warnJavaMismatch, windowModes);
-                              applyLaunchValues(current, global);
+                          [this, current, appendJvmArgs, warnJavaMismatch, windowModes] {
+                              emit memoryPreviewRequested();
+                              setupLaunchPage(m_global, appendJvmArgs, warnJavaMismatch, windowModes);
+                              applyLaunchValues(current, m_global);
                           });
     for (const QString &key : filePageKeys())
         m_pageBuilders.insert(key, [this, key] { buildFilePage(key); });
@@ -2078,6 +2079,16 @@ QHBoxLayout *InstanceSettingsDialog::choiceRowOf(const QString &field) const {
         return qobject_cast<QHBoxLayout *>(row->layout());
     }
     return nullptr;
+}
+
+void InstanceSettingsDialog::setMemoryPreview(int suggestedMb, int recommendedMb, bool automatic, int initialMb) {
+    m_global.suggestedMemoryMb = suggestedMb;
+    m_global.recommendedMemoryMb = recommendedMb;
+    m_global.autoMemory = automatic;
+    if (automatic) {
+        m_global.xmx = suggestedMb;
+        m_global.xms = initialMb;
+    }
 }
 
 bool InstanceSettingsDialog::effectiveAutoMemory() const {

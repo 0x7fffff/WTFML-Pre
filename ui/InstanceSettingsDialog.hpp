@@ -997,6 +997,8 @@ public:
     static QString javaPathEditName() { return QStringLiteral("instanceJavaPathEdit"); }
     static QString javaRuntimeComboName() { return QStringLiteral("instanceJavaRuntimeCombo"); }
     void setJavaRuntimeChoices(const QMap<int, QStringList> &choices);
+    /// 只在首次构建启动页前传入本实例的内存预估，避免打开概览时扫描模组目录。
+    void setMemoryPreview(int suggestedMb, int recommendedMb, bool automatic, int initialMb);
     static QString browseJavaButtonName() {
         return QStringLiteral("instanceBrowseJavaButton");
     }
@@ -1637,6 +1639,7 @@ protected:
 signals:
     void gameIconChoicesRequested();
     void javaRuntimeChoicesRequested();
+    void memoryPreviewRequested();
     /// @p key 那一页**刚建出来**（第一次切过去，见 ensurePage()）。
     ///
     /// 给"要在某一页的控件上接线"的调用方用：页是懒建的，开页那一刻 `findChild()` 摸到的

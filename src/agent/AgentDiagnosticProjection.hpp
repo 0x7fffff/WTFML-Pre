@@ -52,13 +52,13 @@ struct InstanceFacts {
     int xmxMb = 0;
     int xmsMb = 0;
     bool autoMemory = true;
-    int suggestedXmxMb = 0;  ///< 仅供本机计算建议值，包含包声明和模组数。
     int modCount = 0;
     int disabledModCount = 0;
     /// 游戏进程此刻是不是真的在跑（`LauncherManager::isVersionRunning()`）。
     bool running = false;
     /// 这个实例正被复制/安装/还原（`installingVersionIds()`）；与 `running` 是两回事（#498）。
     bool installing = false;
+    int suggestedXmxMb = 0;  ///< 仅供本机计算建议值，包含包声明和模组数。
 
     /// 三个来源是否互相矛盾（`versionConflicts` 非空）。
     bool versionConflicted() const { return !versionConflicts.isEmpty(); }
