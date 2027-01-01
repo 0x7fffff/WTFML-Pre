@@ -405,7 +405,8 @@ void ResourceInstallController::onProjectsFinished(const QString &requestKey,
         m_check.pendingKeys.insert(lookup.requestKey);
         owner.m_resourceStore->fetchVersions(lookup.requestKey, lookup.dependency.projectId,
                                              m_check.target.source, m_check.target.gameVersion,
-                                             m_check.target.loader);
+                                             m_check.target.loader,
+                                             /*allPages=*/!lookup.dependency.versionId.isEmpty());
     }
     if (m_check.pendingKeys.isEmpty()) {
         finishDependencyCheck(); // 一条都不缺（走不到：missing 非空才进这一趟）

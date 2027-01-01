@@ -230,7 +230,12 @@ void MainWindow::finishUpdateBatch(bool success, const QString &errorMessage) {
                 for (int i = 0; i < run.pathByFileName.size(); ++i)
                     tasks->setStepState(run.task, i, ok ? Tasks::TaskStepState::Done : Tasks::TaskStepState::Failed, issue);
             }
-            if (run.stagedClient) {
+            // 下载和发布都在后台。换根后的同名实例不能接收旧任务的回滚点与检测状态。
+            const auto currentFolder = run.stagedClient ? instanceFileDirs(id).value(QStringLiteral("mod"))
+                : ServerContent::modsDir(ServerRegistry::workingDirectory(id));
+            const bool sameFolder = !currentFolder.isEmpty() && !run.pathByFileName.isEmpty() &&
+                QFileInfo(run.pathByFileName.constBegin().value()).absolutePath() == QDir(currentFolder).absolutePath();
+            if (run.stagedClient && sameFolder) {
                 UpdateBatchRun result = run;
                 result.succeeded = ok ? run.pathByFileName.values() : QStringList{};
                 result.failedSteps = ok ? 0 : run.pathByFileName.size();
@@ -241,6 +246,7 @@ void MainWindow::finishUpdateBatch(bool success, const QString &errorMessage) {
                 finishClientModUpdates(result, ok, issue, userCancelled);
                 return;
             }
+            if (run.stagedClient) releaseFileOperationBusy(id);
             if (tasks->has(run.task)) {
                 if (userCancelled) tasks->cancel(run.task);
                 else finishTask(run.task, ok, issue);
@@ -248,6 +254,7 @@ void MainWindow::finishUpdateBatch(bool success, const QString &errorMessage) {
             appendLog(ok ? tr("更新「%1」已结束：已替换 %2 个，失败 %3 个。")
                 .arg(run.instanceId).arg(run.pathByFileName.size()).arg(0)
                 : tr("「%1」的更新未完成：%2").arg(run.instanceId, issue));
+            if (!sameFolder) return;
             m_instanceUpdateTargets.remove(run.instanceId);
             m_instanceUpdateResults.remove(run.instanceId);
             m_instanceOutdatedPaths.remove(run.instanceId);
@@ -340,7 +347,7 @@ void MainWindow::finishClientModUpdates(const UpdateBatchRun &run, bool success,
 }
 
 bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
-                                  QList<ModDependencies::Resolved> &extras) {
+                                  QList<ModDependencies::Resolved> &extras, bool explicitCenterRow) {
     const bool server = instanceId.startsWith(QStringLiteral("server:"));
     const QString serverId = server ? instanceId.mid(7) : QString();
     const auto directory = [&] {
@@ -366,6 +373,9 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
     const auto results = m_instanceUpdateResults.value(instanceId).verdicts;
     QHash<QString, ModDependencies::UpdateVerdict> byPath;
     for (const auto &entry : results) byPath.insert(entry.item.path, entry);
+    const auto offered = [&](const QString &path) {
+        return explicitCenterRow || m_instanceOutdatedPaths.value(instanceId).contains(path);
+    };
     const auto valid = [&](const QString &path) {
         const QFileInfo info(path);
         const auto version = targets.value(path);
@@ -373,10 +383,16 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
         return info.isFile() && !info.isSymLink() && !info.isJunction() &&
                !info.fileName().endsWith(InstanceFilesPage::disabledSuffix(), Qt::CaseInsensitive) &&
                info.absolutePath() == mods.absolutePath() && file && !file->url.isEmpty() &&
-               byPath.contains(path) && m_instanceOutdatedPaths.value(instanceId).contains(path);
+               offered(path) && byPath.contains(path) &&
+               byPath.value(path).state == ModDependencies::UpdateState::Outdated;
     };
+    // 模组页全选可能包括未查到更新、固定和忽略项。余下的候选若已移位，整批重新预览。
     paths.removeDuplicates();
-    paths.removeIf([&](const auto &path) { return !valid(path); });
+    paths.removeIf([&](const auto &path) { return !targets.contains(path) || !offered(path); });
+    if (std::any_of(paths.cbegin(), paths.cend(), [&](const auto &path) { return !valid(path); })) {
+        InlineMessage::warning(m_ui->overlay(), tr("更新清单已变化"), tr("文件位置已变化，请刷新后重试。"));
+        return false;
+    }
     if (paths.isEmpty()) {
         if (server) checkServerModUpdates(serverId);
         InlineMessage::information(m_ui->overlay(), tr("无可用更新"), tr("所选项无可安装的更新，请先检查更新。"));
@@ -411,7 +427,7 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
     // 保留项也可能声明对待换版本的约束。只读取这次检查留下的记录，不在打开预览时联网。
     const auto inventory = [&] {
         QHash<QString, QPair<qint64, qint64>> result;
-        for (const auto &info : mods.entryInfoList(QDir::Files | QDir::Hidden))
+        for (const auto &info : QDir(folder).entryInfoList(QDir::Files | QDir::Hidden))
             result.insert(info.absoluteFilePath(), {info.size(), info.lastModified().toMSecsSinceEpoch()});
         return result;
     };
@@ -472,10 +488,8 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
     QHash<QString, QString> waiting;
     QStringList failures;
     QObject scope;
-    std::function<void()> refresh;
-    refresh = [&] {
-        const bool query = complete && complete->isChecked();
-        auto plan = query ? ModDependencies::reviewChanges(rows, target, answers) : base;
+    quint64 generation = 0;
+    const auto present = [&](const ModDependencies::ChangePlan &plan, bool query) {
         QStringList details = plan.conflicts + plan.notes;
         bool blocked = !plan.conflicts.isEmpty();
         extras.clear();
@@ -514,7 +528,27 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
         for (const auto &request : batch) waiting.insert(request.lookup.requestKey, request.key);
         for (const auto &request : batch)
             m_resourceStore->fetchVersions(request.lookup.requestKey, request.lookup.dependency.projectId,
-                                            request.source, target.gameVersion, target.loader);
+                                            request.source, target.gameVersion, target.loader,
+                                            /*allPages=*/request.source == ResourceCatalog::Source::CurseForge);
+    };
+    const auto refresh = [&] {
+        const auto turn = ++generation;
+        const bool query = complete && complete->isChecked();
+        if (!query || answers.isEmpty()) {
+            present(base, query);
+            return;
+        }
+        // 网络回复含完整发行清单。排序、锁版收敛和间接依赖展开只持有值副本。
+        preview.buttonAt(0)->setEnabled(false);
+        auto *watcher = new QFutureWatcher<ModDependencies::ChangePlan>(&scope);
+        connect(watcher, &QFutureWatcher<ModDependencies::ChangePlan>::finished, &scope,
+                [&, watcher, turn] {
+            watcher->deleteLater();
+            if (turn == generation) present(watcher->result(), true);
+        });
+        watcher->setFuture(QtConcurrent::run([rows, target, answers] {
+            return ModDependencies::reviewChanges(rows, target, answers);
+        }));
     };
     connect(m_resourceStore, &ResourceStore::versionsFinished, &scope,
             [&](const QString &key, const QList<ResourceCatalog::VersionEntry> &choices, const QString &error, int) {
@@ -522,7 +556,9 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
         const QString project = waiting.take(key);
         if (!error.isEmpty()) failures.append(tr("%1：%2").arg(project, error));
         else answers.insert(project, choices);
-        if (waiting.isEmpty()) QTimer::singleShot(0, &scope, refresh);
+        if (waiting.isEmpty()) QTimer::singleShot(0, &scope, [&, turn = generation] {
+            if (turn == generation) refresh();
+        });
     });
     const auto cancel = [&] {
         const auto keys = waiting.keys();
@@ -535,6 +571,7 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
     });
     refresh();
     m_ui->overlay()->execPrompt(&preview);
+    ++generation;
     cancel();
     if (preview.clickedIndex() != 0 || !preview.buttonAt(0)->isEnabled()) return false;
     if (!server && (installingVersionIds().contains(instanceId) ||

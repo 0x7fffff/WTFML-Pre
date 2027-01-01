@@ -170,7 +170,7 @@ struct RestoreResult {
  * "失败了，一个都没动"诚实 —— 用户手上现在是半新半旧的，这件事必须看得见）。
  * 抄回去用的是 `QSaveFile`（目标旁写临时文件、commit 时原子替换），**不是**
  * `QFile::remove` + `QFile::copy`：后者删完目标再拷，中途断电就只剩半截，用户当前文件和
- * 回滚文件同时丢失。每次放回去之后还照清单里记的 sha1 对一遍 —— 文件在那儿不等于它是
+ * 回滚文件同时丢失。临时文件提交前后各照清单里记的 sha1 对一遍 —— 文件在那儿不等于它是
  * 对的（对不上按失败记，不装作退回去了）。
  */
 RestoreResult restore(const Snapshot &snapshot, const QString &instanceDir);

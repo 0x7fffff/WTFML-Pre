@@ -19,6 +19,7 @@
 #include <QThread>
 
 #include "manage/FolderManager.hpp"
+#include "manage/RestoreJournal.hpp"
 #include "util/AppPaths.hpp"
 #include "util/WriteDirectoryGuard.hpp"
 
@@ -174,6 +175,8 @@ Snapshot manifestFromJson(const QByteArray &bytes, bool *ok) {
         const QJsonObject one = value.toObject();
         Entry entry;
         entry.relativePath = one.value(kPathField).toString();
+        // 缺少这一位不能推断为「原来不存在」，误判会让撤销把现有文件删除。
+        if (!one.value(kExistedField).isBool()) return Snapshot{};
         entry.existed = one.value(kExistedField).toBool();
         entry.size = qint64(one.value(kSizeField).toDouble(0));
         entry.sha1 = one.value(kSha1Field).toString();
@@ -219,7 +222,7 @@ Snapshot create(const QString &instanceDir, const QString &instanceId,
     // 去重（同一条路径来两次 = 抄两遍、清单里两条），并挡掉不合法的。
     QStringList wanted;
     for (const QString &path : relativePaths) {
-        if (!isSafeRelativePath(path)) {
+        if (!isSafeRelativePath(path) || !RestoreJournal::ordinaryPath(instanceDir, QDir(instanceDir).filePath(path))) {
             if (problemOut != nullptr) {
                 *problemOut = QObject::tr("文件「%1」不在实例目录内，操作已取消。").arg(path);
             }
@@ -245,13 +248,20 @@ Snapshot create(const QString &instanceDir, const QString &instanceId,
     // 摆新的失败 → 改名回来；这一批被拒（discard）→ 改名回来；只有这一批真开起来了，
     // 调用方才 commit() 把它删掉。
     const QString previous = dir + QStringLiteral(".previous");
+    if (!RestoreJournal::ordinaryPath(AppPaths::minecraftDir(), instanceDir) ||
+        !RestoreJournal::ordinaryPath(AppPaths::minecraftDir(), dir) ||
+        !RestoreJournal::ordinaryPath(AppPaths::minecraftDir(), previous)) {
+        if (problemOut) *problemOut = QObject::tr("此回滚点不可用（清单不完整或实例目录不存在）。");
+        return Snapshot{};
+    }
     // An interrupted preparation has not accepted a new batch. Restore the retained
     // snapshot first, including when a partial new directory was already created.
     if (keepPrevious && QFileInfo::exists(previous)) {
         QFile retained(previous + QLatin1Char('/') + manifestName());
         bool valid = false;
         Snapshot retainedSnapshot;
-        if (retained.open(QIODevice::ReadOnly) && retained.size() <= 16 * 1024 * 1024)
+        if (RestoreJournal::ordinaryPath(previous, retained.fileName()) &&
+            retained.open(QIODevice::ReadOnly) && retained.size() <= 16 * 1024 * 1024)
             retainedSnapshot = manifestFromJson(retained.readAll(), &valid);
         retained.close();
         if (!valid || retainedSnapshot.instanceId != instanceId) {
@@ -404,7 +414,8 @@ Snapshot read(const QString &instanceId, bool *ok, QString *problemOut) {
     if (!manifest.exists()) {
         return Snapshot{};  // 没有那一份 —— **不是错误**，从来没更新过就是这样
     }
-    if (!manifest.open(QIODevice::ReadOnly)) {
+    if (!RestoreJournal::ordinaryPath(AppPaths::minecraftDir(), manifest.fileName()) ||
+        manifest.size() > 16 * 1024 * 1024 || !manifest.open(QIODevice::ReadOnly)) {
         if (problemOut != nullptr) {
             *problemOut = QObject::tr("无法读取回滚清单：%1").arg(manifest.errorString());
         }
@@ -414,7 +425,7 @@ Snapshot read(const QString &instanceId, bool *ok, QString *problemOut) {
     manifest.close();
     bool parsed = false;
     Snapshot snapshot = manifestFromJson(bytes, &parsed);
-    if (!parsed) {
+    if (!parsed || snapshot.instanceId != instanceId) {
         if (problemOut != nullptr) {
             *problemOut = QObject::tr("回滚点的清单无法解析（%1），不能用于还原。")
                               .arg(QDir::toNativeSeparators(manifest.fileName()));
@@ -432,6 +443,8 @@ bool discard(const QString &instanceId) {
     if (!WriteDirectoryGuard::acquire(AppPaths::minecraftDir())) return false;
     const QString dir = snapshotDir(instanceId);
     const QString previous = dir + QStringLiteral(".previous");
+    if (!RestoreJournal::ordinaryPath(AppPaths::minecraftDir(), dir) ||
+        !RestoreJournal::ordinaryPath(AppPaths::minecraftDir(), previous)) return false;
     if (QFileInfo::exists(previous)) {
         if (QFileInfo::exists(dir) && !removeTreeWithoutFollowingLinks(dir)) {
             return false;
@@ -447,6 +460,7 @@ bool discard(const QString &instanceId) {
 bool commit(const QString &instanceId) {
     if (!WriteDirectoryGuard::acquire(AppPaths::minecraftDir())) return false;
     const QString previous = snapshotDir(instanceId) + QStringLiteral(".previous");
+    if (!RestoreJournal::ordinaryPath(AppPaths::minecraftDir(), previous)) return false;
     if (!QFileInfo::exists(previous)) {
         return true;
     }
@@ -461,7 +475,12 @@ RestoreResult restore(const Snapshot &snapshot, const QString &instanceDir) {
         result.problems.append(lockProblem);
         return result;
     }
-    if (!snapshot.isValid() || !QFileInfo(instanceDir).isDir()) {
+    const QString expected = snapshotDir(snapshot.instanceId);
+    if (!snapshot.isValid() || !QFileInfo(instanceDir).isDir() ||
+        QDir(instanceDir) != QDir(AppPaths::versionDir(snapshot.instanceId)) ||
+        (snapshot.dir != expected && snapshot.dir != expected + QStringLiteral(".previous")) ||
+        !RestoreJournal::ordinaryPath(AppPaths::minecraftDir(), snapshot.dir) ||
+        !RestoreJournal::ordinaryPath(AppPaths::minecraftDir(), instanceDir)) {
         result.failed = 1;
         result.problems.append(QObject::tr("此回滚点不可用（清单不完整或实例目录不存在）。"));
         return result;
@@ -474,6 +493,11 @@ RestoreResult restore(const Snapshot &snapshot, const QString &instanceDir) {
 
     for (const Entry &entry : snapshot.entries) {
         const QString target = instanceDir + QLatin1Char('/') + entry.relativePath;
+        if (!isSafeRelativePath(entry.relativePath) || !RestoreJournal::ordinaryPath(instanceDir, target)) {
+            ++result.failed;
+            note(QObject::tr("文件「%1」不在实例目录内，操作已取消。").arg(entry.relativePath));
+            continue;
+        }
         if (!entry.existed) {
             // 更新**添**上去的那一份：退回去就是让它消失。
             if (QFileInfo::exists(target)) {
@@ -493,7 +517,7 @@ RestoreResult restore(const Snapshot &snapshot, const QString &instanceDir) {
             continue;
         }
         const QString source = filesDirOf(snapshot.dir) + QLatin1Char('/') + entry.relativePath;
-        if (!QFileInfo(source).isFile()) {
+        if (!QFileInfo(source).isFile() || !RestoreJournal::ordinaryPath(snapshot.dir, source)) {
             ++result.failed;
             note(QObject::tr("回滚点中缺少「%1」。").arg(entry.relativePath));
             continue;
@@ -513,6 +537,7 @@ RestoreResult restore(const Snapshot &snapshot, const QString &instanceDir) {
             continue;
         }
         bool copied = true;
+        QCryptographicHash digest(QCryptographicHash::Sha1);
         QByteArray buffer(256 * 1024, Qt::Uninitialized);
         while (!in.atEnd()) {
             const qint64 got = in.read(buffer.data(), buffer.size());
@@ -520,8 +545,12 @@ RestoreResult restore(const Snapshot &snapshot, const QString &instanceDir) {
                 copied = false;
                 break;
             }
+            digest.addData(QByteArrayView(buffer.constData(), got));
         }
-        if (!copied || !out.commit()) {
+        // 先核对写入临时文件的内容，损坏的回滚副本不能覆盖目前还可用的模组。
+        if (!copied || in.error() != QFile::NoError || out.pos() != entry.size ||
+            QString::fromLatin1(digest.result().toHex()) != entry.sha1 ||
+            !RestoreJournal::ordinaryPath(instanceDir, target) || !out.commit()) {
             ++result.failed;
             note(QObject::tr("无法替换「%1」。").arg(entry.relativePath));
             continue;

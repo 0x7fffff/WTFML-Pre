@@ -1755,7 +1755,8 @@ private:
     // "已有下载任务正在进行"。也就是说那一圈里只有第一条真下得动，剩下 N-1 条全是失败弹框。
     //
     /// 三个入口核对同一批更新。弹窗期间若目标文件、实例或候选发生变化，整批重新预览。
-    bool reviewModUpdates(QString instanceId, QStringList &paths, QList<ModDependencies::Resolved> &extras);
+    bool reviewModUpdates(QString instanceId, QStringList &paths, QList<ModDependencies::Resolved> &extras,
+                          bool explicitCenterRow = false);
     /// 旧模组按原文件名替换。新前置按确认的文件名独占添加。
     void updateInstanceFiles(const QString &instanceId, const QString &pageKey, const QStringList &paths,
                              const QList<ModDependencies::Resolved> &extras = {});

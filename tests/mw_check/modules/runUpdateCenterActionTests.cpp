@@ -319,6 +319,17 @@ void runUpdateCenterActionTests() {
                 statePinned = rowState();
                 pinChipToggled = chipText(MainWindowUI::updateCenterRowPinName(0));
                 policyPinned = policyEntry().pinnedSha1 == hMod.sha1;
+                answerer.stop();
+                PromptAnswerer cancelPinned({1});
+                cancelPinned.start();
+                clickChip(MainWindowUI::updateCenterRowUpdateName(0));
+                cancelPinned.stop();
+                answerer.start();
+                check(cancelPinned.answered.size() == 1 && centrePageOpen() &&
+                          cancelPinned.answered.first().title == QStringLiteral("模组更新差异") &&
+                          policyEntry().pinnedSha1 == hMod.sha1 && rowState() == statePinnedText &&
+                          readBytesAt(modJar) == originalBytes && snapshotFiles() == 0,
+                      "固定项仍可点名单独更新，取消预览保留固定状态和原文件");
                 clickChip(MainWindowUI::updateCenterRowPinName(0));  // 「不再固定」
                 stage = 4;
                 return;

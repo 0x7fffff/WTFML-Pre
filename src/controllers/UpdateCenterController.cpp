@@ -23,6 +23,7 @@
 #include "controllers/UpdateCenterController.hpp"
 #include <QCoreApplication>
 #include "manage/InstanceFiles.hpp"
+#include "controllers/LaunchController.hpp"
 
 #include "MainWindow.hpp"
 #include "MainWindowUI.hpp"
@@ -206,7 +207,9 @@ void UpdateCenterController::onUpdateRequested(const QStringList &paths) {
     // 取消时留在更新中心，保留这次的勾选。
     QStringList selected = paths;
     QList<ModDependencies::Resolved> extras;
-    if (!m_owner.reviewModUpdates(instanceId, selected, extras) || instanceId != m_instanceId) return;
+    // 更新中心的勾选已按 Row::selectable 排除固定和忽略项。单行按钮允许用户点名更新。
+    if (!m_owner.reviewModUpdates(instanceId, selected, extras, paths.size() == 1) ||
+        instanceId != m_instanceId) return;
     // 先收页再入队，连同确认时选定的前置一起冻结。取消留在原页。
     if (m_page != nullptr) {
         m_page->reject();
@@ -310,6 +313,16 @@ void UpdateCenterController::onUndoRequested() {
                                problem.isEmpty() ? MainWindow::tr("此实例无回滚点。") : problem);
         return;
     }
+    const QString target = AppPaths::versionDir(instanceId);
+    const auto idle = [&] {
+        if (!m_owner.installingVersionIds().contains(instanceId) &&
+            !m_owner.runningVersionIds().contains(instanceId) &&
+            !(m_owner.m_launchController && m_owner.m_launchController->isStarting())) return true;
+        InlineMessage::warning(m_owner.m_ui->overlay(), MainWindow::tr("暂时无法更新"),
+                               MainWindow::tr("请关闭游戏，并等待实例安装完成。"));
+        return false;
+    };
+    if (!idle()) return;
     // 问一次再动手：这一下**会覆盖盘上现在的文件**（用户可能已经在游戏里玩了半天、
     // 自己换过东西）。撤销不是一个"点错了也没事"的动作。
     const QString text =
@@ -326,8 +339,17 @@ void UpdateCenterController::onUndoRequested() {
         return;
     }
 
-    const UpdateRollback::RestoreResult result =
-        UpdateRollback::restore(snapshot, AppPaths::versionDir(instanceId));
+    // 确认框运行嵌套事件循环，期间其它任务可能提交一份新回滚点或切换游戏目录。
+    if (!idle()) return;
+    const auto current = UpdateRollback::read(instanceId);
+    if (instanceId != m_instanceId || QDir(target) != QDir(AppPaths::versionDir(instanceId)) ||
+        current.dir != snapshot.dir ||
+        UpdateRollback::manifestToJson(current) != UpdateRollback::manifestToJson(snapshot)) {
+        InlineMessage::warning(m_owner.m_ui->overlay(), MainWindow::tr("更新清单已变化"),
+                               MainWindow::tr("文件位置已变化，请刷新后重试。"));
+        return;
+    }
+    const UpdateRollback::RestoreResult result = UpdateRollback::restore(snapshot, target);
     m_owner.appendLog(MainWindow::tr("撤销「%1」上一次更新：恢复 %2 个、删除 %3 个、失败 %4 个。")
                           .arg(m_owner.instanceDisplayName(instanceId))
                           .arg(result.restored)

@@ -91,6 +91,20 @@ void runUpdateRollbackTests() {
               "★★ ZU2 更新新添的那一个**消失**了（「这个文件原来不在」也是一件事）");
     }
 
+    {
+        writeAt(jei, QByteArrayLiteral("live-contents"));
+        writeAt(snapshot.dir + QStringLiteral("/files/mods/jei.jar"), QByteArrayLiteral("JEI-1.0-BAD"));
+        const auto damaged = UpdateRollback::restore(snapshot, instanceDir);
+        check(damaged.failed == 1 && readAt(jei) == QByteArrayLiteral("live-contents"),
+              "ZU2 同尺寸的回滚副本损坏时保留现有模组");
+        const QString other = temp.filePath(QStringLiteral("versions/another"));
+        QDir().mkpath(other);
+        check(!UpdateRollback::restore(snapshot, other).ok() &&
+                  !QFileInfo::exists(other + QStringLiteral("/shaderpacks/光影.zip")),
+              "ZU2 禁止将回滚点恢复到其它实例");
+        writeAt(jei, QByteArrayLiteral("JEI-1.0-OLD"));
+    }
+
     // ---------- ZU3. 只留最新那一份 ----------
     //
     // 再摆一份（这一次少了 JEI）：上一趟那份要**整个**没掉 —— 留着的话，撤销按钮说的
@@ -131,6 +145,16 @@ void runUpdateRollbackTests() {
               "ZU4 读得动那一份，而且说得清它是哪个实例的", read.instanceId);
         check(read.createdAt.isValid(), "ZU4 时间戳也回来了（界面那句话说「什么时候留的」）");
 
+        auto incomplete = UpdateRollback::manifestToJson(read);
+        incomplete.replace("\"existed\"", "\"missing\"");
+        bool incompleteOk = false;
+        UpdateRollback::manifestFromJson(incomplete, &incompleteOk);
+        check(!incompleteOk, "ZU4 清单缺少文件原始状态时禁止误判为新增文件");
+        auto swapped = read;
+        swapped.instanceId = QStringLiteral("another");
+        writeAt(read.dir + QLatin1Char('/') + UpdateRollback::manifestName(),
+                UpdateRollback::manifestToJson(swapped));
+        check(!UpdateRollback::read(instanceId).isValid(), "ZU4 清单实例与所在目录不符时拒绝还原");
         check(UpdateRollback::discard(instanceId), "ZU4 撤掉了");
         check(!QDir(UpdateRollback::snapshotDir(instanceId)).exists(),
               "★ ZU4 整个目录都没了（不是只删清单）");
