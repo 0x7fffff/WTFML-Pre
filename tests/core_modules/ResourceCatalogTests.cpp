@@ -280,6 +280,42 @@ void runResourceCatalogTests() {
               QStringLiteral("BMC4"),
           "Z2' 模组不套用整合包别名（反向也不漏）");
 
+    {
+        using namespace ResourceCatalog;
+        const auto packTerms = [](const QString &q) { return interactiveSearchTerms(Kind::Modpack, q); };
+        const auto terms = packTerms(QStringLiteral("AtM"));
+        check(terms == QStringList{QStringLiteral("all the mods"), QStringLiteral("atm")} &&
+                  packTerms(QStringLiteral("a t m")) == terms &&
+                  packTerms(QStringLiteral("AllTheMods")) == terms &&
+                  packTerms(QStringLiteral("Atmosphere+")) == QStringList{QStringLiteral("Atmosphere+")} &&
+                  interactiveSearchTerms(Kind::Mod, QStringLiteral("atm")) == QStringList{QStringLiteral("atm")},
+              "Z2 整合包缩写只匹配完整系列，保留原查询，不误认相近词或其他分类");
+        const auto numbered = packTerms(QStringLiteral("ATM-10"));
+        check(numbered == QStringList{QStringLiteral("all the mods 10"), QStringLiteral("atm10")} &&
+                  numbered == packTerms(QStringLiteral("a T m 10")) &&
+                  numbered == packTerms(QStringLiteral("allthemods10")) &&
+                  packTerms(QStringLiteral("BMC4")) ==
+                      QStringList{QStringLiteral("better-mc-forge-bmc4"), QStringLiteral("bmc4")} &&
+                  packTerms(QStringLiteral("SkyFactory4")) ==
+                      QStringList{QStringLiteral("SkyFactory4"), QStringLiteral("sky factory 4")},
+              "Z2 系列号、精确短名与驼峰拆词，查询最多扩展到两个词");
+        Hit family;
+        family.title = QStringLiteral("All the Mods 10 - ATM10");
+        family.slug = QStringLiteral("all-the-mods-10");
+        Hit noise;
+        noise.downloads = 10000000;
+        noise.title = QStringLiteral("ATM : All Tech Mods");
+        noise.slug = QStringLiteral("atmosphere");
+        check(searchRankForTerms(family, terms, Kind::Modpack) < searchRankForTerms(noise, terms, Kind::Modpack),
+              "Z2 全名系列优先于其他同缩写和相邻词前缀，保留平台上的其他结果");
+        const auto first = packTerms(QStringLiteral("atm1"));
+        Hit firstPack;
+        firstPack.title = QStringLiteral("All the Mods 1 - ATM1");
+        family.downloads = 100000;
+        check(searchRankForTerms(firstPack, first, Kind::Modpack) < searchRankForTerms(family, first, Kind::Modpack),
+              "Z2 ATM1 的数字边界不能误命中 ATM10");
+    }
+
     section("Z3. 读真搜索响应（meta/modrinth-search-mod.json）");
 
     QByteArray searchJson;

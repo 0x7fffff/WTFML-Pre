@@ -405,6 +405,8 @@ public:
     static constexpr int kVersionListBodyLimit = 16 * 1024 * 1024;
 
 signals:
+    /// 整合包全名首屏先到先显示，缩写仍在查。最终状态和分页仍只由 searchFinished 提交一次。
+    void searchPreview(const QString &requestKey, const ResourceCatalog::SearchResult &result);
     /// 搜索回来了（成功和失败都发）。
     void searchFinished(const QString &requestKey, const ResourceCatalog::SearchResult &result);
 
@@ -458,7 +460,7 @@ private:
         QNetworkRequest request;
         ResourceCatalog::SearchCursor cursor;
     };
-    void searchNext(const QString &requestKey, ResourceCatalog::Source source,
+    void searchNext(const QString &requestKey, ResourceCatalog::Kind kind, ResourceCatalog::Source source,
                     QList<SearchRequest> requests, ResourceCatalog::SearchResult result);
     /// CurseForge 版本列表的下一页（见 `fetchVersions(..., allPages=true)`）。状态在
     /// `m_versionsPages` 里，取消时整格摘掉即可，不靠 lambda 自持。

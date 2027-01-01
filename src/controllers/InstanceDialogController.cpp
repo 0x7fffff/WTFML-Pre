@@ -345,6 +345,7 @@ QString defaultGroupIdFor(const VersionDisplayParts &part, const VersionManager 
         const QString id = InstanceGroupStore::defaultGroupId(kind);
         return known.contains(id) ? id : QString();
     };
+    if (part.isModpack) return existing(InstanceGroupStore::DefaultKind::Modpack);
     if (!InstancePagesController::loaderName(part, versions).isEmpty())
         return existing(InstanceGroupStore::DefaultKind::Moddable);
     switch (versionChannelOf(versions, part.id)) {
@@ -1163,7 +1164,7 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
     // 三张图标**由这里解好递进去**：ui/ 不做"这个实例默认该长什么样"那个判断（它要读版本
     // json 的 type 和加载器名，是业务层的事），也够不着实例目录下那份 icon.png 的名字
     // （AppPaths 在 src/ 里）。这一层解好、那一层只管画。
-    const VersionDisplayParts parts = m_owner->m_versionManager->displayParts(versionId);
+    const VersionDisplayParts parts = m_owner->m_versionManager->displayParts(versionId, true);
     const int previewSize = InstanceSettingsDialog::iconPreviewSize();
     QPixmap localIcon;
     if (parts.icon == InstanceSettingsDialog::localIconValue()) {

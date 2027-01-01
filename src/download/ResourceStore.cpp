@@ -457,15 +457,23 @@ void ResourceStore::search(const QString &requestKey, ResourceCatalog::Kind kind
             kind, cursor.term, cursor.offset, limit, searchVersion, loader, source, category, base);
         requests.append({resourceRequest(url, headers), cursor});
     }
-    searchNext(requestKey, source, std::move(requests), std::move(result));
+    searchNext(requestKey, kind, source, std::move(requests), std::move(result));
 }
 
-void ResourceStore::searchNext(const QString &requestKey, ResourceCatalog::Source source,
+static void sortSearchHits(ResourceCatalog::SearchResult &result, ResourceCatalog::Kind kind) {
+    if (result.searchTerms.isEmpty() || result.searchTerms.first().isEmpty()) return;
+    std::stable_sort(result.hits.begin(), result.hits.end(), [&result, kind](const auto &left, const auto &right) {
+        return ResourceCatalog::searchRankForTerms(left, result.searchTerms, kind) <
+               ResourceCatalog::searchRankForTerms(right, result.searchTerms, kind);
+    });
+}
+
+void ResourceStore::searchNext(const QString &requestKey, ResourceCatalog::Kind kind, ResourceCatalog::Source source,
                                QList<SearchRequest> requests, ResourceCatalog::SearchResult result) {
     // Keep one active request per site under the original key, including cancellation and mirror fallback.
     const SearchRequest current = requests.takeFirst();
     startResourceGet(requestKey, current.request,
-        [this, requestKey, source, cursor = current.cursor,
+        [this, requestKey, kind, source, cursor = current.cursor,
          requests = std::move(requests), result = std::move(result)]
         (QNetworkReply *reply, const QString &jobError) mutable {
             const QString action = QCoreApplication::translate("ResourceStore", "搜索");
@@ -497,7 +505,14 @@ void ResourceStore::searchNext(const QString &requestKey, ResourceCatalog::Sourc
             }
 
             if (result.problem.isEmpty() && !requests.isEmpty()) {
-                searchNext(requestKey, source, std::move(requests), std::move(result));
+                if (kind == ResourceCatalog::Kind::Modpack && cursor.offset == 0 && !result.hits.isEmpty()) {
+                    sortSearchHits(result, kind);
+                    // 先接续请求再通知界面。预览出现后切换查询，取消键已能取消后一个词。
+                    searchNext(requestKey, kind, source, std::move(requests), result);
+                    emit searchPreview(requestKey, result);
+                } else {
+                    searchNext(requestKey, kind, source, std::move(requests), std::move(result));
+                }
                 return;
             }
             if (!result.problem.isEmpty()) {
@@ -513,12 +528,7 @@ void ResourceStore::searchNext(const QString &requestKey, ResourceCatalog::Sourc
                 });
                 result.totalHits = static_cast<int>(result.hits.size());
             }
-            if (!result.searchTerms.first().isEmpty()) {
-                std::stable_sort(result.hits.begin(), result.hits.end(), [&result](const auto &left, const auto &right) {
-                    return ResourceCatalog::searchRankForTerms(left, result.searchTerms) <
-                           ResourceCatalog::searchRankForTerms(right, result.searchTerms);
-                });
-            }
+            sortSearchHits(result, kind);
             emit searchFinished(requestKey, result);
         });
 }

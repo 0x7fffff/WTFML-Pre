@@ -2270,7 +2270,7 @@ QStringList VersionManager::versionJvmArgs(const QString &versionId) const {
     return args;
 }
 
-VersionDisplayParts VersionManager::displayParts(const QString &versionId) const {
+VersionDisplayParts VersionManager::displayParts(const QString &versionId, bool includeOrigin) const {
     // id 永远用参数填，不从文件里取：元数据文件是可以被用户手改的，而 id 是真正
     // 进 --version 和文件路径的那个值，必须由调用方（本地扫描 / 在线清单）决定。
     VersionDisplayParts parts;
@@ -2278,6 +2278,12 @@ VersionDisplayParts VersionManager::displayParts(const QString &versionId) const
 
     QString metaPath;
     const QJsonObject meta = readVersionMeta(versionId, &metaPath);
+    if (includeOrigin) {
+        // 旧实例可能只留有成功导入报告，不能等到 meta 非空才查。
+        const auto origin = ModpackInstallReport::installedOrigin(QFileInfo(metaPath).absolutePath(), meta);
+        parts.isModpack = origin.isPack();
+        parts.modpackName = origin.name;
+    }
     if (meta.isEmpty()) {
         return parts;
     }
@@ -2318,7 +2324,7 @@ VersionDisplayParts VersionManager::displayParts(const QString &versionId) const
 }
 
 VersionDisplayParts VersionManager::resolvedDisplayParts(const QString &versionId) const {
-    VersionDisplayParts parts = displayParts(versionId);
+    VersionDisplayParts parts = displayParts(versionId, true);
     if (parts.realVersion.trimmed().isEmpty()) {
         parts.realVersion = instanceDisplayGameVersion(versionId);
     }
