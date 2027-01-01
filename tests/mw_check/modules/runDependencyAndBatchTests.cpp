@@ -128,9 +128,12 @@ void runDependencyAndBatchTests() {
                url.toUtf8() + QByteArrayLiteral("\",\"filename\":\"") + fileName.toUtf8() +
                QByteArrayLiteral("\",\"size\":10,\"primary\":true}]}]");
     };
+    const QByteArray releaseBytes = QByteArrayLiteral("T31-V1-XYZ");
+    const QString releaseName = QStringLiteral("模组丙-1.0.0.jar");
+    const QString releasePath = dirV + QStringLiteral("/mods/") + releaseName;
     api.modrinthVersionListByProject.insert(
         modProject,
-        versionJson(QStringLiteral("V1"), QStringLiteral("1.0.0"), QStringLiteral("模组丙.jar"),
+        versionJson(QStringLiteral("V1"), QStringLiteral("1.0.0"), releaseName,
                     modFileUrl,
                     // ★ 同一条 required 前置**写了两遍**（R7）。接口允许作者这样写，而按条数
                     // 等回信的一方会永远差一发：产品必须按项目号去重，只问一发、只等一发。
@@ -139,7 +142,8 @@ void runDependencyAndBatchTests() {
                     QByteArrayLiteral("[{\"project_id\":\"DEPPROJB\",\"version_id\":null,"
                                       "\"dependency_type\":\"required\"},"
                                       "{\"project_id\":\"DEPPROJB\",\"version_id\":null,"
-                                      "\"dependency_type\":\"required\"}]")));
+                                      "\"dependency_type\":\"required\"}]"))
+            .replace("\"aa\"", '"' + QCryptographicHash::hash(releaseBytes, QCryptographicHash::Sha1).toHex() + '"'));
     const QByteArray newestDependency = versionJson(
         QStringLiteral("D2"), QStringLiteral("2.1.0"), QStringLiteral("前置乙-新版.jar"),
         apiRoot + QStringLiteral("/dep-b-latest.jar"), QByteArrayLiteral("[]"));
@@ -471,6 +475,22 @@ void runDependencyAndBatchTests() {
               "★★ T31.1 而且下进的是**这个实例的 mods/**（日志里那行带着它的绝对路径），"
               "前置也落在同一个目录",
               destNative);
+
+        // 从详情再次选择同一版时，不应因主文件存在而漏掉前置。同名不同内容仍应整批拒绝。
+        writeFileAt(releasePath, releaseBytes);
+        api.requests.clear();
+        const auto alreadyHere = runPass(QStringLiteral("T31.1c"), true, 2);
+        const auto fetched = alreadyHere.newRequests.join(QLatin1Char('\n'));
+        check(fetched.contains(QStringLiteral("/dep-b.jar")) && !fetched.contains(QStringLiteral("/mod-c.jar"))
+                  && !fetched.contains(QStringLiteral("/dep-b-latest.jar")) && readBytesAt(releasePath) == releaseBytes,
+              "T31.1c 已有同版主模组时只补所选前置，原件保持不变", fetched.left(250));
+        const QByteArray different = QByteArrayLiteral("T31-V1-ABC");
+        writeFileAt(releasePath, different);
+        api.requests.clear();
+        const auto collision = runPass(QStringLiteral("T31.1d"), true, 2);
+        check(collision.promptCount == 2 && !collision.newRequests.join(QLatin1Char('\n')).contains(QStringLiteral(".jar"))
+                  && readBytesAt(releasePath) == different,
+              "T31.1d 同名同大小但内容不同，提示冲突且不下载、不覆盖");
 
         QByteArray wrongLoader = newestDependency;
         wrongLoader.replace("\"fabric\"", "\"forge\"");

@@ -948,6 +948,39 @@ void ResourceInstallController::installNow(ResourceCatalog::Kind kind, const QSt
     if (!targetStillAvailable(target)) {
         return;
     }
+    // 在已安装模组的详情里再次选择同一份文件时，只补所选前置。
+    // 同名不能证明是同一版本，后台核对内容，始终不覆盖主文件。
+    if (preserveExisting && !extras.isEmpty() && kind == ResourceCatalog::Kind::Mod &&
+        !instanceId.isEmpty()) {
+        const auto path = QDir(destinationDir).filePath(resourceFile.filename);
+        if (occupiedDownloadPath(path)) {
+            m_check = DependencyCheck{};
+            m_check.active = true;
+            auto *watcher = new QFutureWatcher<bool>(this);
+            connect(watcher, &QFutureWatcher<bool>::finished, this,
+                    [this, watcher, target, extras, name = resourceFile.filename] {
+                watcher->deleteLater();
+                if (watcher->result()) {
+                    installDependenciesNow(extras, target);
+                } else if (targetStillAvailable(target)) {
+                    InlineMessage::warning(m_owner.m_ui->overlay(), MainWindow::tr("下载失败"),
+                        MainWindow::tr("目标位置已有文件「%1」，未重复下载。").arg(name));
+                }
+                m_check.active = false;
+                drainPendingUpdateChecks();
+            });
+            watcher->setFuture(QtConcurrent::run([path, sha1 = resourceFile.sha1, size = resourceFile.size] {
+                const QFileInfo info(path);
+                ModpackExport::FileHashes hashes;
+                return sha1.size() == 40 && info.isFile() && !info.isSymLink() && !info.isJunction()
+                    && (size <= 0 || info.size() == size)
+                    && !occupiedDownloadPath(path + QStringLiteral(".disabled"))
+                    && ModpackExport::hashFile(path, false, &hashes, nullptr)
+                    && hashes.sha1.compare(sha1, Qt::CaseInsensitive) == 0;
+            }));
+            return;
+        }
+    }
     const QString dependencyDir =
         extras.isEmpty() ? QString() : QDir(target.instanceDirectory).filePath(QStringLiteral("mods"));
     for (const ModDependencies::Resolved &extra : extras) {

@@ -6,6 +6,7 @@
 #include "ServerConsolePage.hpp"
 #include "GameLogWindow.hpp"
 #include "ToggleSwitch.hpp"
+#include <QPlainTextEdit>
 #include <QTextBlock>
 #include <QTextBlockFormat>
 #include <cstdio>
@@ -1141,28 +1142,31 @@ void runServerSettingsPageTests() {
                 check(available, "T42 启用后自动查询新版本并激活批量更新", details());
                 if (available) {
                     PromptAnswerer cancel({1});
+                    QString differences;
+                    cancel.prepareFirstAnswer = [&] {
+                        auto *text = currentPrompt()->findChild<QPlainTextEdit *>(QStringLiteral("modUpdateDifferenceText"));
+                        if (text && text->isVisible()) differences = text->toPlainText();
+                        return true;
+                    };
                     cancel.start();
                     click(Action::Update);
                     cancel.stop();
                     check(cancel.answered.size() == 1 && cancel.answered.first().text.contains(id)
-                              && cancel.answered.first().text.contains(QStringLiteral("renamed.jar"))
-                              && cancel.answered.first().text.contains(QStringLiteral("2.0"))
+                              && differences.contains(QStringLiteral("renamed.jar"))
+                              && differences.contains(QStringLiteral("2.0"))
                               && downloads == 0 && readBytes(enabled) == originalBytes,
                           "T42 更新预览列出所选服务端、模组和目标版本，取消不下载");
 
                     // 确认框保持打开时外部更换文件。旧计划必须在请求下载前作废。
                     const QByteArray external = QByteArrayLiteral("T42-external-change");
-                    QTimer mutate;
-                    mutate.setSingleShot(true);
-                    QObject::connect(&mutate, &QTimer::timeout, &mutate, [&] {
-                        writeFileAt(enabled, external);
-                    });
                     PromptAnswerer stale({0, 0});
-                    mutate.start(0);
+                    stale.prepareFirstAnswer = [&] {
+                        writeFileAt(enabled, external);
+                        return readBytes(enabled) == external;
+                    };
                     stale.start();
                     click(Action::Update);
                     stale.stop();
-                    mutate.stop();
                     check(stale.answered.size() == 2 && downloads == 0 && readBytes(enabled) == external,
                           "T42 确认期间文件已更换时拒绝旧更新方案，外部修改保留");
                     writeFileAt(enabled, originalBytes);

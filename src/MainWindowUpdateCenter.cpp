@@ -470,6 +470,7 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
     }
     const auto base = ModDependencies::reviewChanges(rows, target);
     QString message = tr("将更新 %1 项。请核对目标版本与前置变化。").arg(paths.size());
+    if (server) message.prepend(tr("服务端：%1").arg(serverId) + QLatin1Char('\n'));
     if (!server && ModpackInstallReport::installedOrigin(AppPaths::versionDir(instanceId)).isPack())
         message += QLatin1Char('\n') + tr("这是整合包实例。单独更新模组可能影响兼容性，建议优先查看整合包的新版本。");
     InlineMessageBox preview(MessageKind::Question, server ? tr("更新服务端模组") : tr("模组更新差异"),
