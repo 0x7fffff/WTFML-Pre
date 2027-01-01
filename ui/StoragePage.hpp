@@ -62,7 +62,7 @@ public:
             row.action->setAccessibleName(tr("%1 · %2").arg(title, row.action->text()));
             Theme::markButton(row.action, recovery ? Theme::ButtonKind::Danger : Theme::ButtonKind::Neutral);
             line->addWidget(row.action);
-            group->addRow({title, help, {}, SettingsParts::Placement::Natural}, box);
+            group->addRow({title, help, {}, SettingsParts::Placement::Natural, {}}, box);
         };
         add(common, Appearance, QStringLiteral("storageAppearance"), tr("外观、图标和服务器状态"),
             tr("保留手动导入的皮肤。联网外观缓存由启动器共用。"));
