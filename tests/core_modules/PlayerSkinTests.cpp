@@ -362,6 +362,9 @@ void runPlayerSkinTests(const QString &sandbox) {
         int accountRequests = 0;
         bool authenticated = false;
         bool sameAccount = true;
+        bool wrongPublicId = false;
+        bool exposedAuthorization = false;
+        int publicStatus = 200;
         int profileRequests = 0;
         int textureRequests = 0;
         int listRequests = 0;
@@ -369,13 +372,21 @@ void runPlayerSkinTests(const QString &sandbox) {
             while (auto *socket = server.nextPendingConnection()) {
                 QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
                 QObject::connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
-                    const QByteArray request = socket->readAll();
-                    if (socket->property("answered").toBool()) return;
+                    const QByteArray request = socket->property("request").toByteArray() + socket->readAll();
+                    socket->setProperty("request", request);
+                    if (!request.contains("\r\n\r\n") || socket->property("answered").toBool()) return;
                     socket->setProperty("answered", true);
                     QByteArray body = png;
+                    int status = 200;
+                    if (!request.startsWith("GET /minecraft/profile ")) {
+                        exposedAuthorization |= request.toLower().contains("authorization:");
+                    }
                     if (request.startsWith("GET /profile/")) {
                         ++profileRequests;
                         body = profileBody;
+                        if (wrongPublicId) body.replace(uuid.toUtf8(), QByteArray(32, 'a'));
+                        status = publicStatus;
+                        if (status != 200) body.clear();
                     } else if (request.startsWith("GET /minecraft/profile ")) {
                         ++accountRequests;
                         authenticated = request.toLower().contains("authorization: bearer fixture-token");
@@ -388,7 +399,7 @@ void runPlayerSkinTests(const QString &sandbox) {
                         ++listRequests;
                         body = listBody;
                     }
-                    socket->write("HTTP/1.1 200 OK\r\nContent-Length: " +
+                    socket->write("HTTP/1.1 " + QByteArray::number(status) + " Test\r\nContent-Length: " +
                                   QByteArray::number(body.size()) +
                                   "\r\nConnection: close\r\n\r\n");
                     socket->write(body);
@@ -457,6 +468,7 @@ void runPlayerSkinTests(const QString &sandbox) {
                              });
             holds = fillControlLane();
             store.fetchTexture(textureUrl);
+            store.fetchTexture(textureUrl);
             pump(150);
             check(textureRequests == 0 && textures == 0,
                   "T8 额度占满时下贴图也只排队（那一发还没发出去）");
@@ -465,7 +477,39 @@ void runPlayerSkinTests(const QString &sandbox) {
                       QFile::exists(gotPath),
                   "T8 名额回来就下贴图、过 PNG 判据、落盘",
                   QDir::toNativeSeparators(gotPath));
+            check(!exposedAuthorization, "T8 公开档案和贴图请求不携带账号凭据");
 
+            int unavailable = 0;
+            QObject::connect(&store, &PlayerSkinStore::profileUnavailable, &store, [&] { ++unavailable; });
+            wrongPublicId = true;
+            store.refreshForUuid(uuid);
+            check(pumpUntil([&] { return unavailable == 1; }, 2000) && profiles == 3 &&
+                      !store.fetching({}), "T8 公开档案错号时保留上次结果并结束加载提示");
+            wrongPublicId = false;
+            publicStatus = 429;
+            store.refreshForUuid(uuid);
+            check(pumpUntil([&] { return unavailable == 2; }, 2000) && !store.fetching({}),
+                  "T8 限流保留已有外观，退避期间不挂加载提示");
+            const int before = profileRequests;
+            store.refreshForUuid(uuid);
+            pump(100);
+            check(profileRequests == before && profiles == 3, "T8 限流期间重复刷新不会再次请求");
+            publicStatus = 200;
+        }
+        {
+            PlayerSkinStore store;
+            int delivered = 0;
+            QObject::connect(&store, &PlayerSkinStore::profileReady, &store,
+                             [&](const QString &, const PlayerSkinProfile &) { ++delivered; });
+            sameAccount = true;
+            const int before = accountRequests;
+            store.refreshForUuid(uuid, QStringLiteral("fixture-token"));
+            store.selectAccount(QString(32, QLatin1Char('b')));
+            check(pumpUntil([&] { return store.skinApi()->cachedCapes(uuid) != nullptr; }, 2000) &&
+                      delivered == 0, "T8 切换账号后只保留原账号的内存缓存，不投递给当前账号");
+            store.refreshForUuid(uuid, QStringLiteral("fixture-token"), /*reuseFresh=*/true);
+            check(delivered == 1 && accountRequests == before + 1 && !store.fetching({}),
+                  "T8 切回原账号直接复用刚到的档案，无需再次请求");
         }
 
         // 排队中的作业跟着对象一起删掉：名额腾出来也不许偷偷发。

@@ -3101,10 +3101,8 @@ private:
     // 开页那一刻的快照），收页之后由 openGroupDialogNow() 里那条 pageClosed 钩子收掉，
     // 所以这一格只在"开着"的这一段有效。
     GroupDialog *m_groupDialog = nullptr;
-    // 玩家外观的数据层（免鉴权问官方 + 内容寻址的本地缓存）。
+    // 主页与账号页共用同一次账号档案请求，SkinApi 随 PlayerSkinStore 释放。
     PlayerSkinStore *m_skinStore;
-    // 改外观那一层（**要令牌**：换皮肤、换披风）。和上面那个是两条路，见 SkinApi.hpp
-    // 文件头那句分工。
     SkinApi *m_skinApi;
     PlayerSkinController *m_playerSkin = nullptr;
     // 「账号与皮肤」那个窗。**懒建**：没点过那个入口就是空的（见

@@ -12,6 +12,7 @@
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
 #include <QUuid>
+#include <utility>
 
 namespace {
 
@@ -238,12 +239,15 @@ void SkinApi::requestOwnedCapes(const QString &uuid, const QString &token) {
                 emit ownedCapesFinished(uuid, failureText(reply, tr("读取披风失败")));
                 return;
             }
-            if (QJsonDocument::fromJson(reply.raw).isNull()) {
+            const auto object = QJsonDocument::fromJson(reply.raw).object();
+            const QString id = object.value(QStringLiteral("id")).toString().remove(QLatin1Char('-'));
+            // 调用方传入去横线、小写的 UUID。错号响应连披风列表也不能覆盖。
+            if (id.isEmpty() || id.compare(uuid, Qt::CaseInsensitive) != 0) {
                 emit ownedCapesFinished(uuid, tr("披风列表响应格式无效。"));
                 return;
             }
-            m_capeCache.insert(uuid, {parseCapes(reply.raw), QDeadlineTimer(kCapeFreshnessMs)});
-            emit authenticatedProfileReceived(uuid, reply.raw);
+            m_capeCache.insert(uuid, {parseCapes(reply.raw), parseCurrentSkin(reply.raw),
+                                      QDeadlineTimer(kCapeFreshnessMs)});
             emit ownedCapesFinished(uuid, {});
         });
     m_capeRequests.insert(uuid, job);
@@ -255,13 +259,28 @@ const QList<OwnedCape> *SkinApi::cachedCapes(const QString &uuid, bool freshOnly
         ? nullptr : &it->capes;
 }
 
-void SkinApi::discardCapes(const QString &uuid) {
+SkinSummary SkinApi::cachedSkin(const QString &uuid) const {
+    const auto it = m_capeCache.constFind(uuid);
+    return it == m_capeCache.cend() ? SkinSummary{} : it->skin;
+}
+
+void SkinApi::clearCapeCache() {
+    for (auto *job : std::as_const(m_capeRequests)) delete job;
+    m_capeRequests.clear();
+    m_capeCache.clear();
+}
+
+void SkinApi::cancelCapeRequest(const QString &uuid) {
     delete m_capeRequests.take(uuid);
+}
+
+void SkinApi::discardCapes(const QString &uuid) {
+    cancelCapeRequest(uuid);
     m_capeCache.remove(uuid);
 }
 
 void SkinApi::updateCachedCape(const QString &uuid, const QString &capeId) {
-    delete m_capeRequests.take(uuid);
+    cancelCapeRequest(uuid);
     const auto entry = m_capeCache.find(uuid);
     if (entry != m_capeCache.end()) {
         for (OwnedCape &cape : entry->capes) {

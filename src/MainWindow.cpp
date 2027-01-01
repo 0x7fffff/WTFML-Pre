@@ -333,7 +333,7 @@ MainWindow::MainWindow(QWidget *parent)
       m_javaRuntimeController(new JavaRuntimeController(this)),
       m_groupStore(new InstanceGroupStore(this)),
       m_skinStore(new PlayerSkinStore(this)),
-      m_skinApi(new SkinApi(this)),
+      m_skinApi(m_skinStore->skinApi()),
       m_playerSkin(new PlayerSkinController(m_authManager, m_skinStore, this)) {
     // 安装页那一层（要装哪个原版、选中哪条加载器、名称框里那份"用户改过没有"）。
     // NOTE: 它的构造里**特意不碰那棵树的界面** —— 第一次重画是进安装页的 `openPage()`；

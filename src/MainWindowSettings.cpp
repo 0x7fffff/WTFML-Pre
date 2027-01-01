@@ -126,9 +126,12 @@ void MainWindow::applySettingsToUi() {
     // 测试地址覆盖（**产品永远是空串**）：必须在第一次 fetchAvailableVersions() / 皮肤
     // 刷新之前落到数据层，否则那一发已经打到官方地址上了。
     m_versionManager->setVersionManifestUrlOverride(m_settings->versionManifestUrlOverride());
-    PlayerSkinStore::setEndpointOverrides(m_settings->sessionServerBaseOverride(),
-                                          m_settings->textureBaseOverride());
-    SkinApi::setBaseUrlOverride(m_settings->minecraftServicesBaseOverride());
+    // 外观请求会带上内存里有效的 Minecraft 令牌。只有验证程序可以从配置注入本机夹具。
+    if (QCoreApplication::instance()->property("wtfml.testLegacyLauncherPaths").toBool()) {
+        PlayerSkinStore::setEndpointOverrides(m_settings->sessionServerBaseOverride(),
+                                              m_settings->textureBaseOverride());
+        SkinApi::setBaseUrlOverride(m_settings->minecraftServicesBaseOverride());
+    }
     // 灌值时把信号全挡上：下面这些控件现在反映的是**盘上的值**，不是用户改的。
     // 不挡的话每条 currentIndexChanged/valueChanged 都会触发一遍"保存"，白写几次盘，
     // 更要紧的是那几条槽里还夹着真动作（改「窗口模式」会顺手灰/亮那一行）。

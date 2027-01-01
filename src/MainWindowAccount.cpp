@@ -140,13 +140,14 @@ void MainWindow::setupAccountSkinDialog() {
         });
         watcher->setFuture(QtConcurrent::run([] { return AccountStore::unlockSavedOnlineAccounts(); }));
     });
-    connect(m_skinApi, &SkinApi::authenticatedProfileReceived,
-            m_skinStore, &PlayerSkinStore::applyAuthenticatedProfile, Qt::UniqueConnection);
 #endif
     connect(m_skinApi, &SkinApi::ownedCapesFinished, this,
-            [this](const QString &uuid, const QString &error) {
-                if (uuid != AccountStore::activeUuid() ||
-                    !m_authManager->loggedIn() || m_authManager->loginInFlight()) {
+            [this](const QString &key, const QString &error) {
+                const QString uuid = AccountStore::activeUuid();
+                if (!m_skinStore->isCurrentAccount(key) || key != PlayerSkinStore::uuidKey(uuid) ||
+                    !m_accountSkinDialog->isVisible() ||
+                    m_authManager->accountKind() != AuthManager::AccountKind::Microsoft ||
+                    m_authManager->loginInFlight()) {
                     return;
                 }
                 m_accountSkinDialog->setCapeLoading({});
@@ -255,14 +256,11 @@ void MainWindow::refreshAccountSkin(bool forceCapeRefresh) {
     if (!online) {
         return;
     }
-    if (m_accountSkinDialog->capesOwner() != uuid) {
-        applyCachedCapes(uuid);
-    }
-    if (!m_accountSkinDialog->isVisible()) {
-        return;
-    }
+    if (!m_accountSkinDialog->isVisible()) return;
+    // 只有打开账号页才取未穿戴的披风缩略图。
+    if (m_accountSkinDialog->capesOwner() != uuid || !forceCapeRefresh) applyCachedCapes(uuid);
     QString token = m_authManager->savedAccessToken();
-    if (token.isEmpty() || m_authManager->tokenSecondsLeft() <= 0) {
+    if (token.isEmpty() || m_authManager->tokenSecondsLeft() <= 0 || m_authManager->needsRelogin()) {
         if (!forceCapeRefresh || (!m_capeTokenRefreshUuid.isEmpty() && m_capeTokenRefreshUuid != uuid)) {
             m_accountSkinDialog->setStatusError(tr("登录凭据已过期，披风列表未更新。"), uuid);
             return;
@@ -294,16 +292,16 @@ void MainWindow::refreshAccountSkin(bool forceCapeRefresh) {
             return;
         }
     }
-    if (!forceCapeRefresh && m_skinApi->cachedCapes(uuid, /*freshOnly=*/true)) {
+    if (!forceCapeRefresh && m_skinApi->cachedCapes(PlayerSkinStore::uuidKey(uuid), /*freshOnly=*/true)) {
         m_accountSkinDialog->setStatusError({});  // 列表刚取到过、这一趟不再请求：没有结果可等，旧原因已过时
         return;
     }
     m_accountSkinDialog->setCapeLoading(tr("正在获取披风列表…"));
-    m_skinApi->requestOwnedCapes(uuid, token);
+    m_skinStore->refreshForUuid(uuid, token);
 }
 
 void MainWindow::applyCachedCapes(const QString &uuid) {
-    const auto *capes = m_skinApi->cachedCapes(uuid);
+    const auto *capes = m_skinApi->cachedCapes(PlayerSkinStore::uuidKey(uuid));
     if (capes == nullptr) {
         return;
     }
@@ -617,7 +615,7 @@ void MainWindow::onAccountRemoveRequested(const QString &uuid) {
         InlineMessage::warning(m_ui->overlay(), tr("账号已删除"),
                                tr("未能完全删除本地皮肤副本和模型设置，请检查文件是否被占用。"));
     }
-    m_skinApi->discardCapes(uuid);
+    m_skinApi->discardCapes(PlayerSkinStore::uuidKey(uuid));
     appendLog(tr("已删除账号「%1」。").arg(name));
     refreshAccountSkin();
 }
@@ -672,8 +670,10 @@ void MainWindow::onSkinUploadRequested(const QString &path, const QString &varia
                                tr("当前是第三方认证账号，皮肤由认证服务器管理，不能上传到官方皮肤服务。"));
         return;
     }
+    const QString uuid = PlayerSkinStore::uuidKey(m_authManager->playerUuid());
     QString error;
     const QString token = m_authManager->loadSavedToken(&error);
+    if (uuid != PlayerSkinStore::uuidKey(m_authManager->playerUuid()) || m_authManager->loginInFlight()) return;
     if (token.isEmpty()) {
         InlineMessage::warning(m_ui->overlay(), tr("上传皮肤失败"), error);
         return;
@@ -682,6 +682,8 @@ void MainWindow::onSkinUploadRequested(const QString &path, const QString &varia
         InlineMessage::warning(m_ui->overlay(), tr("上传皮肤失败"), error);
         return;
     }
+    m_skinApi->discardCapes(uuid);
+    if (uuid != PlayerSkinStore::uuidKey(m_authManager->playerUuid())) return;
     appendLog(tr("皮肤已上传（模型 %1）。").arg(variant));
     // 换完立刻重拉一遍：预览要显示**刚传上去的**那一张，而不是等下次开窗。
     refreshAccountSkin();
@@ -790,14 +792,15 @@ void MainWindow::changeCape(const QString &capeId) {
     const bool ok = hide ? m_skinApi->hideCape(token, &error)
                          : m_skinApi->setActiveCape(token, capeId, &error);
     if (ok) {
-        m_skinApi->updateCachedCape(uuid, capeId);
+        m_skinApi->updateCachedCape(PlayerSkinStore::uuidKey(uuid), capeId);
+        if (AccountStore::activeUuid() != uuid || m_authManager->loginInFlight()) return;
         // 接口写成功不等于档案请求马上能拿到新地址（Mojang 那边有传播延迟）。先把
         // 列表里这一件的地址按当前档案落下来，主页和预览立即换图，不等下一次刷新。
         QString capeUrl = hide ? QString() : m_accountSkinDialog->capeUrl(capeId);
         bool capeFound = hide || !capeUrl.isEmpty();
         if (!hide && !capeFound) {
             // 列表还没拿到地址时退回缓存列表，两条来源看的是同一批披风。
-            if (const auto *capes = m_skinApi->cachedCapes(uuid)) {
+            if (const auto *capes = m_skinApi->cachedCapes(PlayerSkinStore::uuidKey(uuid))) {
                 for (const OwnedCape &cape : *capes) {
                     if (cape.id == capeId) {
                         capeUrl = cape.url;
@@ -874,10 +877,6 @@ void MainWindow::onLoginSucceeded(const QString &playerName) {
     if (m_loginPrompt != nullptr) m_loginPrompt->close();
     // 底栏左下的用户名和头像都换成真名 —— 这是"启动器有反应"里最该看见的那一下
     updateBottomBar();
-    // 外观也要跟着换成**这个账号**的：底下那行名字已经变了，右栏还画着上一个人的
-    // 皮肤，是这一屏里最容易看出来"没跟上"的一处。这里走的是和开窗同一条路
-    // （先默认外观兜底，再拿缓存，最后后台刷），所以离线勾着时也一样不联网。
-    startPlayerSkinLoad();
 #ifndef Q_OS_LINUX
     // 这次登录的凭据要**收进多账号列表**（列表里就多一条，或者更新已有的那一条）：
     // 不收的话，用户切到别的账号之后就再也回不到这一个了 —— 那是这一整块功能最要紧的
@@ -889,16 +888,10 @@ void MainWindow::onLoginSucceeded(const QString &playerName) {
         appendLog(tr("保存账号到列表失败：%1").arg(accountError));
     }
 #endif
-    if (m_accountSkinDialog != nullptr) {
-        m_skinApi->discardCapes(AccountStore::activeUuid());
-        m_accountSkinDialog->clearCapes();
-        refreshAccountSkin();
-    }
-#ifdef Q_OS_LINUX
-    if (m_accountSkinDialog == nullptr || !m_accountSkinDialog->isVisible()) {
-        m_skinStore->refreshForUuid(m_authManager->playerUuid(), m_authManager->savedAccessToken());
-    }
-#endif
+    // 登录和从盘上恢复账号走同一条外观路径，避免公开档案和账号档案同时返回。
+    m_skinApi->discardCapes(PlayerSkinStore::uuidKey(m_authManager->playerUuid()));
+    if (m_accountSkinDialog != nullptr) m_accountSkinDialog->clearCapes();
+    refreshAccountSkin();
     // 装好了、就等着登录的那一个（HUD 修复 #2）：HUD 那一行收掉，接着自动启动，只这一次。
     const bool installWaiting =
         m_playAfterInstall != nullptr && !m_playAfterInstall->waitingForLogin().isEmpty();

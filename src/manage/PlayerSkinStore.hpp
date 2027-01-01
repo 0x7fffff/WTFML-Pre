@@ -38,11 +38,17 @@
 
 #include <QByteArray>
 #include <QDateTime>
+#include <QHash>
 #include <QObject>
+#include <QTimer>
 #include <QString>
 #include <QUrl>
+#include <functional>
+#include <utility>
 
 class QNetworkAccessManager;
+class SkinApi;
+namespace RequestBudget { class ControlGet; }
 
 /// 一份解出来的档案。空字符串 = 这个人没有那一样。
 struct PlayerSkinProfile {
@@ -102,9 +108,11 @@ public:
     static PlayerSkinProfile parseProfileJson(const QByteArray &body, QString *errorOut = nullptr);
 
     /// 一次响应属于哪种结果（判据见 ProfileFetchOutcome）。
-    static ProfileFetchOutcome classifyProfileResponse(int httpStatus, const QByteArray &body);
+    static ProfileFetchOutcome classifyProfileResponse(int httpStatus, const QByteArray &body,
+                                                       PlayerSkinProfile *parsed = nullptr,
+                                                       QString *errorOut = nullptr);
 
-    /// 被限流（429）之后，这段时间里**一个请求都不再发**（毫秒）。
+    /// 公开档案被限流（429）后暂停查询的时间（毫秒）。
     ///
     /// NOTE: 不按这个退避，被挡那一下之后**每次刷新照样再去问一遍**，于是每问一次被挡
     /// 一次、日志里再添一行 —— 看着像启动器坏了，其实是自己在往限流窗口里撞。
@@ -116,7 +124,7 @@ public:
     static bool withinThrottleBackoff(const QDateTime &throttledUntil, const QDateTime &now);
 
     /// 某个贴图 URL 在本地缓存里的路径：`<skinsDir>/<sha1(url)>.png`（见文件头）。
-    /// NOTE: 静态而不是成员：它只依赖 AppPaths（当前游戏目录），不依赖这个对象的任何状态。
+    /// NOTE: 静态而不是成员：它只依赖 AppPaths（启动器数据目录），不依赖这个对象的任何状态。
     static QString cachePathForUrl(const QString &url);
 
     /// 把档案里那个贴图地址变成**真去取**时用的 QUrl。无效 QUrl = 这个地址不能取。
@@ -190,19 +198,19 @@ public:
     // 拿不到回复（排队到点 / 被掐 / 管理器先没）仍然发 failed()：调用方要靠它把
     // "正在获取"那一格落回去（和以前"超时 = 网络错误"的收场一致）。
 
-    /**
-     * @brief 异步要一次档案，回来发 profileReady()。
-     *
-     * 查不到（204）和被限流（429）都**不发信号**，只记一行日志：前者多半是限流或者一个
-     * 已经注销的账号，后者明确就是限流 —— 两种情况下手上那份缓存（或者默认外观）都比
-     * "清空"更接近用户想看到的。429 还会顺带**退避**（见 kThrottleBackoffMs），
-     * 退避窗口里连着调用这个方法也不会再发请求。其余失败发 failed()。
-     *
-     * @param uuid 带不带横线都行（见 uuidKey()）。认不出来直接不发请求。
-     */
-    /// 同时用于独立档案请求与账号管理的披风列表响应。
-    bool applyAuthenticatedProfile(const QString &uuid, const QByteArray &body);
-    void refreshForUuid(const QString &uuid, const QString &accessToken = {});
+    /// 主页和账号页共用的账号档案接口，随本对象销毁。
+    SkinApi *skinApi() const { return m_skinApi; }
+    /// 切换身份或启动器根目录时取消上一轮预览，空 UUID 表示离线、第三方或已登出。
+    bool selectAccount(const QString &uuid);
+    bool isCurrentAccount(const QString &key) const;
+    void cancelProfileRefresh();
+    /// 仅使用现有令牌。账号档案不可用时按 UUID 查询公开档案。
+    void refreshForUuid(const QString &uuid, const QString &accessToken = {}, bool reuseFresh = false);
+    bool fetching(const QString &skinUrl) const;
+
+    /// Core 只看 PNG 文件头。界面可额外验证图片确实能解码，损坏的缓存按缺图处理。
+    using TextureValidator = std::function<bool(const QByteArray &)>;
+    void setTextureValidator(TextureValidator validator) { m_textureValidator = std::move(validator); }
 
     /**
      * @brief 异步要一张贴图，回来发 textureReady()。
@@ -230,6 +238,8 @@ signals:
     void profileReady(const QString &uuid, const PlayerSkinProfile &profile);
     /// 一张贴图在本地就绪了。@param path 本地文件路径 —— 界面自己去读成 QImage。
     void textureReady(const QString &url, const QString &path);
+    /// 204 / 429 等没有新档案的结果也要结束加载提示。
+    void profileUnavailable();
     /// 出错了。**调用方只记日志**（见文件头）。
     void failed(const QString &message);
 
@@ -238,6 +248,17 @@ private:
     /// 而这一个请求是可选的外观请求，不该拖着用户的东西。见 kTransferTimeoutMs。
     /// NOTE: 管理器 ≠ 名额。两发请求都走 `RequestBudget::ControlGet`，排队/截止在那边管。
     QNetworkAccessManager *m_network;
+    SkinApi *m_skinApi;
+    QString m_accountKey;
+    QString m_skinsDir;
+    RequestBudget::ControlGet *m_publicJob = nullptr;
+    QHash<QString, RequestBudget::ControlGet *> m_textureJobs;
+    QTimer m_publicRetry;
+    TextureValidator m_textureValidator;
+
+    void requestPublicProfile(bool mayRetry);
+    bool applyAccountProfile();
+    bool usableTexture(const QByteArray &bytes) const;
 
     /// 被限流之后"什么时候可以再问"。从没被限流过就是无效值（见 withinThrottleBackoff：
     /// 判据是"无效 = 没被限流过"，所以不需要再加一个布尔量）。
