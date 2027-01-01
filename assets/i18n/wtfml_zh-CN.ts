@@ -16570,6 +16570,18 @@ Minecraft %2 / %3 %4</source>
             <source> / %1 个文件 / %2</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>可撤销</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>先撤销之后的 %1 次更新</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>还原点 · %1 · %2</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>InstanceEditorController</name>
@@ -17619,6 +17631,10 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>写入 %1 失败。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>整合包</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -18948,6 +18964,10 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>按当前版本新建服务端，可预览模组并选择存档。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>全局内存仍为出厂值 %1 MB，本实例按整合包需要自动分配。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -20286,6 +20306,26 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>不可用，请检查文件路径。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>「指定 Java」会同时添加并全局选用。「添加 Java」只登记路径，移除登记时保留文件。下载的 Java 保存在启动器目录的 WTFML 文件夹。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>指定 Java…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>选择本机的 Java 可执行文件，验证后设为全局默认。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>登记本机的 Java 可执行文件，保留当前选择。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>复制路径</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -25211,6 +25251,60 @@ Minecraft 版本：%3
             <source>另有 %1 项已变化、已不存在或正在使用，已跳过。</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>将撤销「%1」在 %2 的更新。
+恢复 %3 个文件，移除新增的 %4 个文件。
+
+%5
+
+按从新到旧的顺序撤销。旧版还原点可能覆盖手动修改，请先核对文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>撤销「%1」的更新</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>还原点 %1 · 恢复 %2 个，移除 %3 个。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>文件已恢复，但未能整理还原点。请检查磁盘和文件占用。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法整理「%1」的回滚点，请检查磁盘和文件占用。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1  ·  %2 的测试副本  ·  %3</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>请返回调整所选模组，解决冲突后再更新。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法确认更新：%1
+%2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>前置查询失败。请稍后重试，或取消勾选并自行核对前置。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>前置资料不完整。请取消勾选并自行核对前置。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在检查必需前置，完成后才能确认更新。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无法添加前置。请检查同名文件、禁用项和下载信息。</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>MainWindowDownloadPage</name>
@@ -27305,6 +27399,14 @@ Minecraft 版本：%3
             <source>控制台行为</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>显示已安装模组加载器的普通实例，不含整合包。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>仅显示有整合包导入记录的实例。</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>McpClient</name>
@@ -28005,6 +28107,22 @@ SHA-256：%2
         </message>
         <message>
             <source>接口返回的版本不支持实例的游戏版本或加载器，未采用。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1（项目名称未知）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1（版本号未知）</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>返回后先取消勾选「%1」，再核对其余更新。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>请先为「%1」选择匹配的版本，或暂缓这项更新。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -38893,6 +39011,10 @@ Minecraft %2 / %3
             <source>搜索%1失败：%2</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>本页没有新的整合包。</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>ResourceStore</name>
@@ -41525,6 +41647,10 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>共 %1 个插件</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>输入或浏览 Java 路径</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -46902,6 +47028,21 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>无可清理项</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+    <context>
+        <name>DependencyPreview</name>
+        <message>
+            <source>联网查询缺少的名称</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在查询名称…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已查询名称，未识别的条目保留编号</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

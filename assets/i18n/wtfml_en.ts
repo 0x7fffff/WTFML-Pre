@@ -16810,6 +16810,18 @@ The corresponding entry in the game's servers.dat will also be removed.</transla
             <source> / %1 个文件 / %2</source>
             <translation> / %1 files / %2</translation>
         </message>
+        <message>
+            <source>可撤销</source>
+            <translation>Can undo</translation>
+        </message>
+        <message>
+            <source>先撤销之后的 %1 次更新</source>
+            <translation>Undo the %1 later updates first</translation>
+        </message>
+        <message>
+            <source>还原点 · %1 · %2</source>
+            <translation>Restore point · %1 · %2</translation>
+        </message>
     </context>
     <context>
         <name>InstanceEditorController</name>
@@ -17916,6 +17928,10 @@ Use a different instance name to keep the existing progress. To resume that impo
         <message>
             <source>写入 %1 失败。</source>
             <translation>Couldn't write %1.</translation>
+        </message>
+        <message>
+            <source>整合包</source>
+            <translation>Modpacks</translation>
         </message>
     </context>
     <context>
@@ -19246,6 +19262,10 @@ In-place upgrade keeps all user files.</translation>
         <message>
             <source>按当前版本新建服务端，可预览模组并选择存档。</source>
             <translation>Create a server for this version. Preview the mods and choose a world to copy.</translation>
+        </message>
+        <message>
+            <source>全局内存仍为出厂值 %1 MB，本实例按整合包需要自动分配。</source>
+            <translation>Global memory is still at the default of %1 MB. This instance uses the modpack recommendation.</translation>
         </message>
     </context>
     <context>
@@ -20610,6 +20630,26 @@ Full snapshot: %1</translation>
         <message>
             <source>不可用，请检查文件路径。</source>
             <translation>Unavailable. Check the file path.</translation>
+        </message>
+        <message>
+            <source>「指定 Java」会同时添加并全局选用。「添加 Java」只登记路径，移除登记时保留文件。下载的 Java 保存在启动器目录的 WTFML 文件夹。</source>
+            <translation>Choose Java adds a runtime and sets it as the global default. Add Java only registers the path. Removing a registration keeps the files. Downloaded runtimes are in the WTFML folder next to the launcher.</translation>
+        </message>
+        <message>
+            <source>指定 Java…</source>
+            <translation>Choose Java…</translation>
+        </message>
+        <message>
+            <source>选择本机的 Java 可执行文件，验证后设为全局默认。</source>
+            <translation>Select a local Java executable to verify and use as the global default.</translation>
+        </message>
+        <message>
+            <source>登记本机的 Java 可执行文件，保留当前选择。</source>
+            <translation>Register a local Java executable and keep the current selection.</translation>
+        </message>
+        <message>
+            <source>复制路径</source>
+            <translation>Copy path</translation>
         </message>
     </context>
     <context>
@@ -25763,6 +25803,66 @@ Target file: %3
             <source>另有 %1 项已变化、已不存在或正在使用，已跳过。</source>
             <translation>Skipped %1 items that changed, disappeared, or are in use.</translation>
         </message>
+        <message>
+            <source>将撤销「%1」在 %2 的更新。
+恢复 %3 个文件，移除新增的 %4 个文件。
+
+%5
+
+按从新到旧的顺序撤销。旧版还原点可能覆盖手动修改，请先核对文件。</source>
+            <translation>Undo the update to “%1” from %2?
+This will restore %3 files and remove %4 additions.
+
+%5
+
+Updates are undone newest first. Check the files before proceeding, as older restore points may overwrite manual changes.</translation>
+        </message>
+        <message>
+            <source>撤销「%1」的更新</source>
+            <translation>Undo update to “%1”</translation>
+        </message>
+        <message>
+            <source>还原点 %1 · 恢复 %2 个，移除 %3 个。</source>
+            <translation>Restore point %1 · Restored %2 and removed %3.</translation>
+        </message>
+        <message>
+            <source>文件已恢复，但未能整理还原点。请检查磁盘和文件占用。</source>
+            <translation>Files restored, but the restore point could not be retired. Check the disk and close programs using the files.</translation>
+        </message>
+        <message>
+            <source>无法整理「%1」的回滚点，请检查磁盘和文件占用。</source>
+            <translation>Could not rotate restore points for “%1”. Check the disk and close programs using the files.</translation>
+        </message>
+        <message>
+            <source>%1  ·  %2 的测试副本  ·  %3</source>
+            <translation>%1  ·  Test copy of %2  ·  %3</translation>
+        </message>
+        <message>
+            <source>请返回调整所选模组，解决冲突后再更新。</source>
+            <translation>Go back and adjust the selected mods to resolve the conflict before updating.</translation>
+        </message>
+        <message>
+            <source>无法确认更新：%1
+%2</source>
+            <translation>Update blocked. %1
+%2</translation>
+        </message>
+        <message>
+            <source>前置查询失败。请稍后重试，或取消勾选并自行核对前置。</source>
+            <translation>Dependency lookup failed. Try again later or uncheck this option and verify dependencies yourself.</translation>
+        </message>
+        <message>
+            <source>前置资料不完整。请取消勾选并自行核对前置。</source>
+            <translation>Dependency data is incomplete. Uncheck this option and verify dependencies yourself.</translation>
+        </message>
+        <message>
+            <source>正在检查必需前置，完成后才能确认更新。</source>
+            <translation>Checking required dependencies. You can confirm the update when this finishes.</translation>
+        </message>
+        <message>
+            <source>无法添加前置。请检查同名文件、禁用项和下载信息。</source>
+            <translation>Could not add dependencies. Check duplicate filenames, disabled mods and download details.</translation>
+        </message>
     </context>
     <context>
         <name>MainWindowDownloadPage</name>
@@ -27863,6 +27963,14 @@ You can still remove online players with "Kick…"; output appears in the consol
             <source>控制台行为</source>
             <translation>Console behavior</translation>
         </message>
+        <message>
+            <source>显示已安装模组加载器的普通实例，不含整合包。</source>
+            <translation>Show regular instances with a mod loader, excluding modpacks.</translation>
+        </message>
+        <message>
+            <source>仅显示有整合包导入记录的实例。</source>
+            <translation>Show only instances with a modpack import record.</translation>
+        </message>
     </context>
     <context>
         <name>McpClient</name>
@@ -28614,6 +28722,22 @@ Installed dependencies in this instance haven't been checked. Download them toge
         <message>
             <source>前置依赖过深或版本要求反复变化，请分批处理。</source>
             <translation>The dependency chain is too deep or the version requirements keep changing. Try a smaller batch.</translation>
+        </message>
+        <message>
+            <source>%1（项目名称未知）</source>
+            <translation>%1 (unknown project name)</translation>
+        </message>
+        <message>
+            <source>%1（版本号未知）</source>
+            <translation>%1 (unknown version)</translation>
+        </message>
+        <message>
+            <source>返回后先取消勾选「%1」，再核对其余更新。</source>
+            <translation>Go back, deselect “%1” and review the remaining updates.</translation>
+        </message>
+        <message>
+            <source>请先为「%1」选择匹配的版本，或暂缓这项更新。</source>
+            <translation>Choose a matching version of “%1” or postpone this update.</translation>
         </message>
     </context>
     <context>
@@ -39599,6 +39723,10 @@ Current file: %2</translation>
             <source>搜索%1失败：%2</source>
             <translation>Couldn't search %1: %2</translation>
         </message>
+        <message>
+            <source>本页没有新的整合包。</source>
+            <translation>No new modpacks on this page.</translation>
+        </message>
     </context>
     <context>
         <name>ResourceStore</name>
@@ -42242,6 +42370,10 @@ Backup source: %2</translation>
         <message>
             <source>共 %1 个插件</source>
             <translation>%1 plugins</translation>
+        </message>
+        <message>
+            <source>输入或浏览 Java 路径</source>
+            <translation>Enter a Java path or click Browse</translation>
         </message>
     </context>
     <context>
@@ -47745,6 +47877,21 @@ This copy already asked it to bring its window up but got no answer. Find it on 
         <message>
             <source>无可清理项</source>
             <translation>Nothing to clean up</translation>
+        </message>
+    </context>
+    <context>
+        <name>DependencyPreview</name>
+        <message>
+            <source>联网查询缺少的名称</source>
+            <translation>Look up missing names online</translation>
+        </message>
+        <message>
+            <source>正在查询名称…</source>
+            <translation>Looking up names…</translation>
+        </message>
+        <message>
+            <source>已查询名称，未识别的条目保留编号</source>
+            <translation>Lookup complete. Unidentified items still show IDs.</translation>
         </message>
     </context>
 </TS>
