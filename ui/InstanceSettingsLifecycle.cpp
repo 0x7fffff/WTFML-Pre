@@ -444,8 +444,8 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
             auto *undo = new QPushButton(tr("查看可撤销的更新"), page);
             undo->setObjectName(updateCenterButtonName());
             connect(undo, &QPushButton::clicked, this, [this] {
-                QPointer<InstanceSettingsDialog> self(this);
-                if (close() && self) emit updateCenterRequested();
+                if (!leaveBlockedByUnsavedEdits()) emit updateCenterRequested();
+                reject();
             });
             auto *logs = new QPushButton(tr("查看日志"), page);
             auto *diagnose = new QPushButton(tr("检查与诊断"), page);

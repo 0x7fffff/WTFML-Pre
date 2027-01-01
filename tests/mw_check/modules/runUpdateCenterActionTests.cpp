@@ -570,6 +570,41 @@ void runUpdateCenterActionTests() {
               stateAfterUndo);
     }
 
+    // 模拟重开启动器，不做联网检测。历史记录提供的是到更新中心的入口，仍须确认才会还原。
+    {
+        const auto saved = UpdateRollback::create(dirV, idV, {QStringLiteral("mods/更新中心模组.jar")});
+        check(saved.fileCount() == 1, "T38.6 为离线撤销准备回滚点");
+        auto policy = UpdatePolicy::load(UpdatePolicy::storePath());
+        const auto untouched = QStringLiteral("mods/untouched.jar");
+        UpdatePolicy::setPinned(policy, idV, untouched, hMod.sha1);
+        check(UpdatePolicy::save(policy, UpdatePolicy::storePath()), "T38.6 保留另一模组的固定版本");
+        MainWindow reopened;
+        reopened.show();
+        QApplication::processEvents();
+        auto *host = reopened.ui()->overlay();
+        QMetaObject::invokeMethod(&reopened, "openInstanceSettings", Qt::DirectConnection,
+                                  Q_ARG(QString, idV), Q_ARG(QString, QStringLiteral("timeline")));
+        auto review = [&] { return host->findChild<QPushButton *>(InstanceSettingsDialog::updateCenterButtonName()); };
+        const bool found = pumpUntil([&] { return review() && review()->isVisible(); }, 5000);
+        check(found, "T38.6 从历史记录查看可撤销的更新");
+        if (found) {
+            review()->click();
+            auto undo = [&] { return host->findChild<QPushButton *>(MainWindowUI::updateCenterUndoName()); };
+            const bool ready = pumpUntil([&] { return undo() && undo()->isVisible(); }, 5000);
+            check(ready, "T38.6 未查更新也能进入原撤销确认流程");
+            if (ready) {
+                PromptAnswerer confirm({0});
+                confirm.start();
+                undo()->click();
+                confirm.stop();
+                check(confirm.answered.size() == 1 && undo() && undo()->isHidden() &&
+                          UpdatePolicy::entryOf(UpdatePolicy::load(UpdatePolicy::storePath()), idV, untouched)
+                                  .pinnedSha1 == hMod.sha1,
+                      "T38.6 离线撤销后入口收起，未检查的固定版本仍保留");
+            }
+        }
+        host->closeOverlay();
+    }
     restoreSettings();
     check(AppPaths::minecraftDir() == originalDir, "T38.9 数据根目录换回来了");
 }

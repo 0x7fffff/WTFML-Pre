@@ -88,15 +88,13 @@ bool isAbnormal(const Facts &facts) {
 }
 
 bool logShowsMissingDependency(const QString &logText) {
-    // 三句**加载器自己打的**原文（大小写不敏感，因为有的加载器把整行大写）：
+    // 仅有版本要求不代表前置缺失，需同时看到加载器的缺失结论。
     // Forge / NeoForge：`Missing or unsupported mandatory dependencies:`（ModSorter.verifyDependencyVersions）
     // Fabric：`requires ... which is missing!`（ModResolver）
-    // Fabric（另一种收尾）：`requires any version of ...`（ModResolver）
     // 认的是"它说了"，不是"我们按清单猜"—— 猜错了用户会去删一个没问题的模组。
     static const char *const kNeedles[] = {
         "missing or unsupported mandatory dependencies",
         "which is missing!",
-        "requires any version of",
     };
     return containsAny(logText, kNeedles);
 }

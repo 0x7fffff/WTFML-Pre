@@ -150,6 +150,8 @@ void runGameExitDiagnosisTests() {
     check(GameExitDiagnosis::logShowsMissingDependency(
               QStringLiteral("Mod 'a' requires any version of mod 'b', which is missing!")),
           "ZP4 Fabric 那句");
+    check(!GameExitDiagnosis::logShowsMissingDependency(QStringLiteral("Mod requires any version of fabric-api, installed 0.85")),
+          "ZP4 只列出版本要求不等于缺前置");
     check(!GameExitDiagnosis::logShowsMissingDependency(QStringLiteral("Loaded 42 mods")),
           "★ ZP4 没说不许猜（认的是加载器自己那句原文，不是我们按清单猜）");
     check(GameExitDiagnosis::logShowsModLoadingFailure(

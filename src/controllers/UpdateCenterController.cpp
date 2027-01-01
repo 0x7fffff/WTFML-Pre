@@ -374,7 +374,12 @@ void UpdateCenterController::onUndoRequested() {
     }
     // 放回去的那几条结论翻回「有新版本」，目标就是刚撤掉的那一版（#143）。
     const auto checked = m_owner.m_instanceUpdateResults.find(instanceId);
-    if (checked != m_owner.m_instanceUpdateResults.end()) {
+    if (checked == m_owner.m_instanceUpdateResults.end()) {
+        // 从历史记录直接撤销时没有联网结果。空列表不能证明其它固定版本已经失效。
+        refreshPageIfOpen(instanceId);
+        return;
+    }
+    {
         const QDir instanceDir(AppPaths::versionDir(instanceId));
         for (ModDependencies::UpdateVerdict &verdict : checked->verdicts) {
             const auto sha1 =
