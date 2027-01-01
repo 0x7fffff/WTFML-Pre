@@ -21729,6 +21729,10 @@ Change its Java path in Instance settings or switch to Global.</translation>
     <context>
         <name>MainWindow</name>
         <message>
+            <source>这是整合包实例。单独更新模组可能影响兼容性，建议优先查看整合包的新版本。</source>
+            <translation>Updating mods individually may break this modpack. Check for a newer pack release first.</translation>
+        </message>
+        <message>
             <source>这不是无界面资源安装的续传记录。</source>
             <translation>This is not a headless resource-install recovery record.</translation>
         </message>

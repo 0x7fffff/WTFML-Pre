@@ -21374,6 +21374,10 @@ Minecraft %2 / %3 %4</source>
     <context>
         <name>MainWindow</name>
         <message>
+            <source>这是整合包实例。单独更新模组可能影响兼容性，建议优先查看整合包的新版本。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>这不是无界面资源安装的续传记录。</source>
             <translation type="unfinished"></translation>
         </message>

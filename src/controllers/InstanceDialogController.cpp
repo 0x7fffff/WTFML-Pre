@@ -15,6 +15,7 @@
 #include "MainWindow.hpp"
 #include "manage/BackupFiles.hpp"
 #include "manage/ModpackInstallReport.hpp"
+#include "manage/InstanceMetaFile.hpp"
 #include "ConfigFileEditorPage.hpp"
 #include "ResourcePackPage.hpp"
 #include "InlineMessage.hpp"
@@ -1472,6 +1473,21 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
             entries.append({QString::number(task.id), title, detail.join(QLatin1Char('\n')),
                             task.state == Tasks::TaskState::Failed || task.state == Tasks::TaskState::Interrupted,
                             task.finishedAt.isValid() ? task.finishedAt : task.startedAt});
+        }
+        const QHash<QString, QString> names{{QStringLiteral("memory"), tr("内存分配")},
+                                            {QStringLiteral("java"), tr("Java 选择")},
+                                            {QStringLiteral("arguments"), tr("启动参数")},
+                                            {QStringLiteral("window"), tr("窗口模式")},
+                                            {QStringLiteral("appearance"), tr("图标和页面")}};
+        const auto meta = m_owner->m_versionManager->versionMeta(targetId);
+        for (const auto &change : InstanceMetaFile::recentSettingsChanges(meta)) {
+            QStringList labels;
+            for (const auto &category : change.categories)
+                if (names.contains(category)) labels.append(names.value(category));
+            if (labels.isEmpty()) continue;
+            const auto title = tr("已更改设置 · %1").arg(labels.join(QStringLiteral(" / ")));
+            entries.append({QStringLiteral("settings-") + change.at.toString(Qt::ISODateWithMs),
+                            title, title, false, change.at});
         }
         bool available = false;
         const auto snapshot = UpdateRollback::read(targetId, &available);

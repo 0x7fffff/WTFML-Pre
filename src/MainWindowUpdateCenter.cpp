@@ -43,6 +43,7 @@
 #include "manage/InstanceFiles.hpp"
 #include "manage/VersionManager.hpp"
 #include "manage/UpdateRollback.hpp"
+#include "manage/ModpackInstallReport.hpp"
 #include "util/AppPaths.hpp"
 #include "OverlayHost.hpp"
 #include <QCheckBox>
@@ -452,8 +453,11 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
                 ModDependencies::updateCompatibilityLine(version, target.loader, target.gameVersion)));
     }
     const auto base = ModDependencies::reviewChanges(rows, target);
+    QString message = tr("将更新 %1 项。请核对目标版本与前置变化。").arg(paths.size());
+    if (!server && ModpackInstallReport::installedOrigin(AppPaths::versionDir(instanceId)).isPack())
+        message += QLatin1Char('\n') + tr("这是整合包实例。单独更新模组可能影响兼容性，建议优先查看整合包的新版本。");
     InlineMessageBox preview(MessageKind::Question, server ? tr("更新服务端模组") : tr("模组更新差异"),
-        tr("将更新 %1 项。请核对目标版本与前置变化。").arg(paths.size()), {tr("确认更新"), tr("取消")}, 0, -1);
+        message, {tr("确认更新"), tr("取消")}, 0, -1);
     preview.setResponsiveSize(0.74, 0.80, 580, 960, 440, 760);
     auto *text = new QPlainTextEdit;
     text->setObjectName(QStringLiteral("modUpdateDifferenceText"));

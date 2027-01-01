@@ -435,6 +435,18 @@ void runUpdateCenterActionTests() {
                   "background update check finishes without navigation");
             check(currentPageOverlay() == host && host->findChild<InstanceSettingsDialog *>(),
                   "background result preserves the active instance page");
+            if (activity) {
+                auto *tasks = activity->tasks();
+                tasks->succeed(tasks->begin(Tasks::TaskKind::Backup, QStringLiteral("fixture-current"), idV));
+                tasks->succeed(tasks->begin(Tasks::TaskKind::Backup, QStringLiteral("fixture-other"), QStringLiteral("other")));
+            }
+            page->showPage(QStringLiteral("timeline"));
+            auto *history = page->findChild<QListWidget *>(QStringLiteral("instanceHistoryList"));
+            auto *undo = page->findChild<QPushButton *>(InstanceSettingsDialog::updateCenterButtonName());
+            check(history && history->findItems(QStringLiteral("fixture-current"), Qt::MatchContains).size() == 1 &&
+                      history->findItems(QStringLiteral("fixture-other"), Qt::MatchContains).isEmpty() &&
+                      undo && undo->isHidden(),
+                  "历史记录只列出本实例任务，无回滚点时隐藏撤销入口");
             QMetaObject::invokeMethod(page, "updateCenterRequested", Qt::DirectConnection);
 
             if (auto *back = host->findChild<QPushButton *>(OverlayHost::overlayBackButtonName())) {
