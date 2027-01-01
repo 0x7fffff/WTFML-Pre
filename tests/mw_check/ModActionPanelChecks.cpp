@@ -767,6 +767,7 @@ int runModActionPanelChecks() {
           cacheSecond.found.first().currentVersion.dependencyMetadataKnown,
           "current-version cache survives load-save-load without network or loss of known-empty dependencies");
     auto cachedMetadata = cacheEntry.value(QStringLiteral("currentVersion")).toObject();
+    cachedMetadata.insert(QStringLiteral("loaders"), QJsonArray{"fabric", "neoforge"});
     cachedMetadata.insert(QStringLiteral("dependencies"), QJsonArray{QJsonObject{
         {"project_id", "dep"}, {"version_id", "pin"}, {"dependency_type", "required"}}});
     cacheEntry.insert(QStringLiteral("currentVersion"), cachedMetadata);
@@ -775,6 +776,7 @@ int runModActionPanelChecks() {
     InstanceIconLookup::lookup({cachedFile.absoluteFilePath()}, cacheOptions);
     const auto cachedDependencies = InstanceIconLookup::lookup({cachedFile.absoluteFilePath()}, cacheOptions);
     check(cachedDependencies.found.size() == 1 && cachedDependencies.found.first().currentVersion.dependencies.size() == 1 &&
+          cachedDependencies.found.first().currentVersion.loaders == QStringList{QStringLiteral("fabric"), QStringLiteral("neoforge")} &&
           cachedDependencies.found.first().currentVersion.dependencies.first().versionId == QStringLiteral("pin"),
           "current dependency project, type and pin survive cache serialization");
     const auto cfVersions = ResourceCatalog::parseCurseForgeVersions(R"({"data":[{"id":7,"fileName":"x.jar","dependencies":[{"modId":1,"relationType":2},{"modId":2,"relationType":5},{"modId":3,"relationType":1}]}]})");

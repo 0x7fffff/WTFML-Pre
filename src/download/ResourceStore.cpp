@@ -208,14 +208,32 @@ static QString dependencyLabelKey(ResourceCatalog::Source source, const QString 
 QString ResourceStore::dependencyLabel(ResourceCatalog::Source source, const QString &project,
                                        const QString &version) const {
     const auto *label = m_dependencyLabels.object(dependencyLabelKey(source, project, version));
-    return label ? *label : QString();
+    return label ? label->label : QString();
 }
 
 void ResourceStore::rememberDependencyLabel(ResourceCatalog::Source source, const QString &project,
                                            const QString &version, const QString &label) {
     if (label.isEmpty() || label.size() > 512 || project.isEmpty() || project.contains(QLatin1Char('|')) ||
         version.contains(QLatin1Char('|'))) return;
-    m_dependencyLabels.insert(dependencyLabelKey(source, project, version), new QString(label));
+    const auto key = dependencyLabelKey(source, project, version);
+    if (auto *entry = m_dependencyLabels.object(key)) entry->label = label;
+    else m_dependencyLabels.insert(key, new DependencyMetadata{label, {}});
+}
+
+QStringList ResourceStore::dependencyLoaders(ResourceCatalog::Source source, const QString &project,
+                                              const QString &version) const {
+    if (project.contains(QLatin1Char('|')) || version.contains(QLatin1Char('|'))) return {};
+    const auto *entry = m_dependencyLabels.object(dependencyLabelKey(source, project, version));
+    return entry ? entry->loaders : QStringList();
+}
+
+void ResourceStore::rememberDependencyLoaders(ResourceCatalog::Source source, const QString &project,
+                                               const QString &version, const QStringList &loaders) {
+    if (loaders.isEmpty() || loaders.size() > 64 || project.isEmpty() || project.contains(QLatin1Char('|')) ||
+        version.contains(QLatin1Char('|'))) return;
+    const auto key = dependencyLabelKey(source, project, version);
+    if (auto *entry = m_dependencyLabels.object(key)) entry->loaders = loaders;
+    else m_dependencyLabels.insert(key, new DependencyMetadata{{}, loaders});
 }
 
 void ResourceStore::setCurseForgeApiKey(const QString &apiKey) { m_curseForgeApiKey = apiKey.trimmed(); }

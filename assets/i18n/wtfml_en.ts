@@ -16556,12 +16556,8 @@ Mods copied as-is may not load.</translation>
             <translation>Dependencies and conflicts</translation>
         </message>
         <message>
-            <source>根据已启用的模组检查依赖。可在这里补装缺少的前置。</source>
-            <translation>Dependencies are checked against enabled mods. You can install missing dependencies here.</translation>
-        </message>
-        <message>
-            <source>根据已启用的模组检查依赖。</source>
-            <translation>Dependencies are checked against enabled mods.</translation>
+            <source>只补装已启用模组缺少的必需前置。可选前置仅供参考。</source>
+            <translation>Only missing requirements of enabled mods can be installed here. Optional dependencies are listed for reference.</translation>
         </message>
         <message>
             <source>选择目标实例。同名文件不会被覆盖。</source>
@@ -22004,12 +22000,16 @@ Change its Java path in Instance settings or switch to Global.</translation>
             <translation>Project not found. Check the resource platform and project ID.</translation>
         </message>
         <message>
-            <source>必需前置</source>
-            <translation>Required dependencies</translation>
+            <source>补全前置</source>
+            <translation>Install missing dependencies</translation>
         </message>
         <message>
-            <source>请选择此模组的必需前置。</source>
-            <translation>Choose the required dependencies for this mod.</translation>
+            <source>这里只列出平台标为必需的前置。可选前置不会自动下载。</source>
+            <translation>Only dependencies marked as required by the provider are listed here. Optional dependencies are never downloaded automatically.</translation>
+        </message>
+        <message>
+            <source>当前加载器没有需要补装的前置。</source>
+            <translation>No dependencies need to be installed for this loader.</translation>
         </message>
         <message>
             <source>按所选下载</source>
@@ -28359,6 +28359,14 @@ File ID: %1</translation>
     </context>
     <context>
         <name>ModDependencies</name>
+        <message>
+            <source>%1 [当前加载器不适用] %2</source>
+            <translation>%1 [Not applicable to this loader] %2</translation>
+        </message>
+        <message>
+            <source>%1：不同声明要求的固定版本不一致，请先核对。</source>
+            <translation>%1 requires conflicting versions. Check the version requirements before installing.</translation>
+        </message>
         <message>
             <source>未提供项目号</source>
             <translation>Missing project ID</translation>
@@ -47886,6 +47894,10 @@ This copy already asked it to bring its window up but got no answer. Find it on 
     </context>
     <context>
         <name>DependencyPreview</name>
+        <message>
+            <source>正在核对前置适用的加载器…</source>
+            <translation>Checking which mod loaders the dependencies support…</translation>
+        </message>
         <message>
             <source>正在补充项目名称和版本号…</source>
             <translation>Looking up project names and version numbers…</translation>

@@ -195,7 +195,8 @@ QString updateCompatibilityLine(const ResourceCatalog::VersionEntry &version,
 
 QString inspectInstalledDependencies(const QList<InstalledItem> &selected,
                                      const QList<InstalledItem> &inventory,
-                                     const NamesBySource &knownNames) {
+                                     const NamesBySource &knownNames,
+                                     const QHash<ResourceCatalog::Source, Target> &targets) {
     const auto disabled = [](const InstalledItem &item) { return item.path.endsWith(QStringLiteral(".disabled"), Qt::CaseInsensitive); };
     const auto fileName = [&knownNames](const InstalledItem &item) {
         if (item.title.isEmpty() || item.title == item.projectId) {
@@ -259,8 +260,13 @@ QString inspectInstalledDependencies(const QList<InstalledItem> &selected,
         if (version.dependencies.isEmpty()) lines.append(QCoreApplication::translate("ModDependencies", "该版本明确声明无依赖。"));
         const auto versions = activeVersions.value(item.source);
         if (disabled(item)) lines.append(QCoreApplication::translate("ModDependencies", "当前未启用，仅展示缓存声明，不纳入运行依赖/冲突判断。"));
+        const auto target = targets.value(item.source);
+        const auto scope = scopeDependenciesForLoader(version, target.loader, item.source, target.projectLoaders);
+        for (const auto &filtered : scope.filtered)
+            lines.append(QCoreApplication::translate("ModDependencies", "%1 [当前加载器不适用] %2")
+                             .arg(names.project(filtered.dependency.projectId), filtered.reason));
         QSet<QString> declared;
-        for (const auto &dep : version.dependencies) {
+        for (const auto &dep : scope.applicable) {
             lines.append(QCoreApplication::translate("ModDependencies", "声明：") + dependencyLabel(dep, names));
             const auto key = dep.projectId + QLatin1Char('|') + dep.versionId;
             if (declared.contains(key)) lines.append(QCoreApplication::translate("ModDependencies", "需确认：依赖声明重复，不作完整兼容判断。"));
@@ -336,6 +342,34 @@ QList<ResourceCatalog::Dependency> dependenciesForLoader(
     return scopeDependenciesForLoader(version, loader, source, projectLoaders).applicable;
 }
 
+static bool universalFor(const QStringList &loaders, const QString &wanted, ResourceCatalog::Source source) {
+    if (wanted.isEmpty() || loaders.size() < 2) return false;
+    bool matches = false, other = false;
+    for (const auto &loader : loaders) {
+        const auto key = ResourceCatalog::loaderRequestValue(loader, source);
+        if (key.isEmpty()) continue;
+        if (key == wanted) matches = true;
+        else other = true;
+    }
+    return matches && other;
+}
+
+static bool excludesLoader(const ResourceCatalog::Dependency &dep, const QString &wanted,
+                           ResourceCatalog::Source source, const QStringList &declared) {
+    if (wanted.isEmpty() || !dep.required() || !dep.versionId.isEmpty() || declared.isEmpty()) return false;
+    for (const auto &name : declared) {
+        const auto value = ResourceCatalog::loaderRequestValue(name, source);
+        if (value.isEmpty() || value == wanted) return false;
+    }
+    return true;
+}
+
+bool excludesLookup(const Lookup &lookup, const Target &target) {
+    return lookup.universalOnly && target.projectLoaders &&
+           excludesLoader(lookup.dependency, ResourceCatalog::loaderRequestValue(target.loader, target.source),
+                          target.source, target.projectLoaders(lookup.dependency.projectId));
+}
+
 LoaderScopedDependencies scopeDependenciesForLoader(
     const ResourceCatalog::VersionEntry &version, const QString &loader,
     ResourceCatalog::Source source, const ProjectLoaderLookup &projectLoaders) {
@@ -345,19 +379,15 @@ LoaderScopedDependencies scopeDependenciesForLoader(
     const QString wanted = ResourceCatalog::loaderRequestValue(loader, source);
     // 只有**多加载器（universal）**发行版才筛：单加载器的那份清单本来就只服务一个加载器，
     // 作者写错了也该由下载那一关报出来，而不是在这里悄悄丢掉。
-    if (wanted.isEmpty() || !projectLoaders || version.loaders.size() < 2) {
+    if (!projectLoaders || !universalFor(version.loaders, wanted, source)) {
         scope.applicable = version.dependencies;
         return scope;
     }
-    const auto supports = [&wanted, source](const QString &declared) {
-        return ResourceCatalog::loaderRequestValue(declared, source) == wanted;
-    };
     for (const ResourceCatalog::Dependency &dependency : version.dependencies) {
         const QStringList declared = dependency.projectId.isEmpty()
             ? QStringList() : projectLoaders(dependency.projectId);
         // 锁了 versionId 的不动（作者钉版本是显式表态）；项目没声明加载器（不知道）不动。
-        if (!dependency.required() || !dependency.versionId.isEmpty() || declared.isEmpty() ||
-            std::any_of(declared.cbegin(), declared.cend(), supports)) {
+        if (!excludesLoader(dependency, wanted, source, declared)) {
             scope.applicable.append(dependency);
             continue;
         }
@@ -371,16 +401,16 @@ LoaderScopedDependencies scopeDependenciesForLoader(
     return scope;
 }
 
-QList<ResourceCatalog::Dependency> requiredDependenciesOf(
+static QList<ResourceCatalog::Dependency> collectRequired(
     const ResourceCatalog::VersionEntry &version, const QString &loader,
-    ResourceCatalog::Source source, const ProjectLoaderLookup &projectLoaders) {
+    ResourceCatalog::Source source, const ProjectLoaderLookup &projectLoaders, QSet<QString> *conflicts) {
     QList<ResourceCatalog::Dependency> out;
     // 同一个项目**只留一条**（R7）。接口给的清单里作者把同一条 required 写重了是允许的；
     // 两份往下走会变成两发**同钥匙**的版本请求 —— `ResourceStore::fetchVersions()` 按钥匙
     // 去重（第二发把第一发 abort 掉、**而且不回调**），而调用方按条数等回信的话
     // `pending` 永远归不了零，这一趟安装静默不发生。去重放在这里：展示清单和缺失判定
     // 读的是同一份，两处都不会再列出同一个名字。
-    QSet<QString> seen;
+    QHash<QString, qsizetype> seen;
     for (const ResourceCatalog::Dependency &dependency :
          dependenciesForLoader(version, loader, source, projectLoaders)) {
         // 这两条都是"不算必装依赖"，但理由不一样：
@@ -395,13 +425,24 @@ QList<ResourceCatalog::Dependency> requiredDependenciesOf(
         if (dependency.projectId.isEmpty()) {
             continue;
         }
-        if (seen.contains(dependency.projectId)) {
+        const auto found = seen.constFind(dependency.projectId);
+        if (found != seen.cend()) {
+            auto &pin = out[found.value()].versionId;
+            if (pin.isEmpty()) pin = dependency.versionId;
+            else if (conflicts && !dependency.versionId.isEmpty() && dependency.versionId != pin)
+                conflicts->insert(dependency.projectId);
             continue;
         }
-        seen.insert(dependency.projectId);
+        seen.insert(dependency.projectId, out.size());
         out.append(dependency);
     }
     return out;
+}
+
+QList<ResourceCatalog::Dependency> requiredDependenciesOf(
+    const ResourceCatalog::VersionEntry &version, const QString &loader,
+    ResourceCatalog::Source source, const ProjectLoaderLookup &projectLoaders) {
+    return collectRequired(version, loader, source, projectLoaders, nullptr);
 }
 
 QList<ResourceCatalog::Dependency> displayedRequiredDependencies(
@@ -419,16 +460,19 @@ QList<Lookup> missingRequiredDependencies(const ResourceCatalog::VersionEntry &v
                                           const QSet<QString> &installedKeys,
                                           const Target &target) {
     QList<Lookup> out;
-    // 「什么算必装前置」「同一项目只留一条」那几条判据在 requiredDependenciesOf() 里
-    // （**唯一一处**），这里只往下接第三条 —— 已经装着了就不再下一份。
-    for (const ResourceCatalog::Dependency &dependency :
-         requiredDependenciesOf(version, target.loader, target.source, target.projectLoaders)) {
+    QSet<QString> conflicts;
+    const bool universal = universalFor(version.loaders, ResourceCatalog::loaderRequestValue(target.loader, target.source),
+                                        target.source);
+    for (const auto &dependency :
+         collectRequired(version, target.loader, target.source, target.projectLoaders, &conflicts)) {
         if (installedKeys.contains(target.installedKey(dependency.projectId))) {
             continue;
         }
 
         Lookup lookup;
         lookup.dependency = dependency;
+        lookup.universalOnly = universal && dependency.versionId.isEmpty();
+        lookup.conflictingPins = conflicts.contains(dependency.projectId);
         // 地址和钥匙都走 ResourceCatalog 那两个唯一出处（两个来源的参数名不一样，
         // 而且 CurseForge 那边加载器要的是**数字**，见 versionsUrl 里那段）。
         const QString consumer = target.requestConsumer.isEmpty()
@@ -626,6 +670,10 @@ Plan buildPlan(const QList<Lookup> &lookups,
             label = projectId;
         }
 
+        if (lookup.conflictingPins) {
+            plan.unresolved.append(QCoreApplication::translate("ModDependencies", "%1：不同声明要求的固定版本不一致，请先核对。").arg(label));
+            continue;
+        }
         const auto answersIt = answers.constFind(lookup.requestKey);
         if (answersIt == answers.constEnd()) {
             // 钥匙不在表里 = 那一发没回来（或者回来时没被记下来）。和"它没有版本"分开说。
@@ -1055,20 +1103,31 @@ QString dependencyPromptHead(ResourceCatalog::Kind kind) {
 QList<Lookup> missingRequiredDependenciesForSelected(const QList<InstalledItem> &selected,
                                                      const QList<InstalledItem> &inventory,
                                                      const Target &target) {
+    const auto active = [&](const InstalledItem &item) {
+        return item.source == target.source && !item.path.endsWith(QStringLiteral(".disabled"), Qt::CaseInsensitive);
+    };
     QSet<QString> installedKeys;
-    for (const InstalledItem &item : inventory) {
-        if (item.projectId.isEmpty() || item.source != target.source) continue;
-        installedKeys.insert(target.installedKey(item.projectId));
-    }
+    for (const auto &item : inventory)
+        if (active(item) && !item.projectId.isEmpty()) installedKeys.insert(target.installedKey(item.projectId));
+
     QList<Lookup> missing;
-    QSet<QString> seen;
-    for (const InstalledItem &item : selected) {
-        if (item.source != target.source || item.currentVersion.id.isEmpty()) continue;
-        for (const Lookup &lookup :
-             missingRequiredDependencies(item.currentVersion, installedKeys, target)) {
-            if (seen.contains(lookup.dependency.projectId)) continue;
-            seen.insert(lookup.dependency.projectId);
-            missing.append(lookup);
+    QHash<QString, qsizetype> seen;
+    for (const auto &item : selected) {
+        if (!active(item) || item.currentVersion.id.isEmpty()) continue;
+        for (const auto &lookup : missingRequiredDependencies(item.currentVersion, installedKeys, target)) {
+            const auto &id = lookup.dependency.projectId;
+            const auto found = seen.constFind(id);
+            if (found == seen.cend()) {
+                seen.insert(id, missing.size());
+                missing.append(lookup);
+                continue;
+            }
+            auto &prior = missing[found.value()];
+            prior.universalOnly &= lookup.universalOnly;
+            const auto &pin = lookup.dependency.versionId;
+            auto &previous = prior.dependency.versionId;
+            prior.conflictingPins |= lookup.conflictingPins || (!previous.isEmpty() && !pin.isEmpty() && previous != pin);
+            if (previous.isEmpty()) previous = pin;
         }
     }
     return missing;

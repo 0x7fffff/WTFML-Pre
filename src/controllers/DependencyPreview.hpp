@@ -1,6 +1,6 @@
 /**
  * @file DependencyPreview.hpp
- * @brief 更新差异和前置报告共用的只读明细。名称查询不改安装清单或锁版判据。
+ * @brief 更新差异和前置报告共用的只读明细。标题不参与判断，加载器只认对应项目和精确发行版的声明。
  */
 #pragma once
 
@@ -26,6 +26,7 @@ class DependencyPreview final : public QWidget {
         Source source;
         QStringList projects;
         QString version;
+        bool scope = false;
     };
 public:
     explicit DependencyPreview(ResourceStore *store, const QString &objectName)
@@ -72,11 +73,13 @@ public:
             if (error.isEmpty()) {
                 for (const auto &hit : hits) {
                     if (hit.source != request.source || !request.projects.contains(hit.projectId)) continue;
+                    rememberLoaders(hit.source, hit.projectId, {}, hit.explicitLoaders);
                     auto &labels = names[hit.source];
-                    labels.remember(hit.projectId, {}, hit.title);
+                    if (!labels.projects.contains(hit.projectId)) labels.remember(hit.projectId, {}, hit.title);
                     remember(hit.source, hit.projectId, {}, labels.projects.value(hit.projectId));
                 }
             }
+            if (request.scope) finishScopeRequest();
             pump();
         });
         const auto receive = [this](const QString &key, const QString &project, const Version &version,
@@ -84,9 +87,11 @@ public:
             if (!m_active.contains(key) || m_active.value(key).version.isEmpty()) return;
             const auto request = m_active.take(key);
             if (error.isEmpty() && version.id == request.version && request.projects.contains(project)) {
+                rememberLoaders(request.source, project, version.id, version.loaders);
                 names[request.source].remember(project, version);
                 remember(request.source, project, version.id, names[request.source].releases.value(project).value(version.id));
             }
+            if (request.scope) finishScopeRequest();
             pump();
         };
         connect(store, &ResourceStore::modrinthVersionFinished, this, receive);
@@ -100,6 +105,7 @@ public:
         m_redraw.stop();
         m_refresh = {};
         m_queue.clear();
+        m_pendingScope = 0;
         m_lookup->hide();
         const auto keys = m_active.keys();
         m_active.clear();
@@ -127,6 +133,38 @@ public:
         if (m_needed.value(source).contains(project)) observeCurrent(source, project, version);
     }
 
+    // 只为缺少且未锁版的前置确认加载器。旧缓存即使已有名称，也可能缺父发行版的加载器。
+    void observeScope(const ModDependencies::InstalledItem &item, const QSet<QString> &missing) {
+        const auto &version = item.currentVersion;
+        if (version.id.isEmpty() || version.loaders.size() == 1 ||
+            item.path.endsWith(QStringLiteral(".disabled"), Qt::CaseInsensitive)) return;
+        for (const auto &dep : version.dependencies) {
+            if (!dep.required() || !dep.versionId.isEmpty() || !missing.contains(dep.projectId)) continue;
+            if (valid(item.source, dep.projectId)) m_scopeProjects[item.source].insert(dep.projectId);
+            if (version.loaders.isEmpty() && valid(item.source, item.projectId) && valid(item.source, version.id))
+                m_scopeVersions[item.source][item.projectId].insert(version.id);
+        }
+    }
+
+    bool checkingScope() const { return m_pendingScope > 0; }
+
+    ModDependencies::LoaderScopedDependencies scopeFor(Source source, const Version &version,
+                                                         const QString &loader) const {
+        return ModDependencies::scopeDependenciesForLoader(version, loader, source,
+            [loaders = m_projects.value(source)](const QString &id) { return loaders.value(id); });
+    }
+
+    void applyScope(QList<ModDependencies::InstalledItem> &items,
+                    QHash<Source, ModDependencies::Target> &targets) const {
+        for (auto &item : items) {
+            if (item.currentVersion.loaders.isEmpty())
+                item.currentVersion.loaders = m_versions.value(item.source).value(item.projectId).value(item.currentVersion.id);
+        }
+        for (auto it = targets.begin(); it != targets.end(); ++it) {
+            it->projectLoaders = [loaders = m_projects.value(it.key())](const QString &id) { return loaders.value(id); };
+        }
+    }
+
     // 优先取本次会话已看过的项目和版本。不同平台的同号项目、同一项目的不同发行版不能混用。
     void prepare(const QHash<QString, ResourceCatalog::Hit> &hits,
                  const QHash<QString, QList<Version>> &versions, std::function<void()> refresh,
@@ -141,10 +179,29 @@ public:
             const auto &id = parts.at(2);
             const auto pins = m_needed.value(source).value(id);
             if (pins.isEmpty()) continue;
-            for (const auto &entry : it.value())
-                if (pins.contains(entry.id)) names[source].remember(id, entry);
+            for (const auto &entry : it.value()) {
+                if (!pins.contains(entry.id) || (!entry.projectId.isEmpty() && entry.projectId != id)) continue;
+                names[source].remember(id, entry);
+                if (!entry.loaders.isEmpty()) m_versions[source][id].insert(entry.id, entry.loaders);
+            }
+        }
+        // 先保留核验所需的查询名额，避免被可选前置的版本名占完。每个平台仍只发一批项目查询。
+        if (m_store) {
+            for (const auto source : ResourceCatalog::allSources()) {
+                const auto parents = m_scopeVersions.value(source);
+                for (auto it = parents.cbegin(); it != parents.cend(); ++it) {
+                    for (const auto &pin : it.value()) {
+                        auto &loaders = m_versions[source][it.key()][pin];
+                        if (loaders.isEmpty()) loaders = m_store->dependencyLoaders(source, it.key(), pin);
+                        if (!loaders.isEmpty() || m_queue.size() >= 12) continue;
+                        m_queue.append(Request{source, {it.key()}, pin, true});
+                        ++m_pendingScope;
+                    }
+                }
+            }
         }
         bool needsIndex = false;
+        QHash<Source, QStringList> scopeIds;
         for (const auto source : ResourceCatalog::allSources()) {
             const auto projects = m_needed.value(source);
             auto &labels = names[source];
@@ -155,8 +212,16 @@ public:
                 identity.projectId = id;
                 const QString key = identity.iconCacheId();
                 const auto hit = hits.constFind(key);
-                if (!labels.projects.contains(id) && hit != hits.cend() && hit->source == source && hit->projectId == id)
-                    labels.remember(id, {}, hit->title);
+                if (hit != hits.cend() && hit->source == source && hit->projectId == id) {
+                    if (!labels.projects.contains(id)) labels.remember(id, {}, hit->title);
+                }
+                // 搜索分类可能不完整。优先用已核实的项目详情，不根据分类排除必需项。
+                auto loaders = m_store ? m_store->dependencyLoaders(source, id) : QStringList();
+                if (loaders.isEmpty() && hit != hits.cend() && hit->source == source && hit->projectId == id)
+                    loaders = hit->explicitLoaders;
+                if (!loaders.isEmpty()) m_projects[source].insert(id, loaders);
+                else if (m_store && m_scopeProjects.value(source).contains(id) && scopeIds[source].size() < 50)
+                    scopeIds[source].append(id);
                 if (!labels.projects.contains(id)) labels.remember(id, {}, projectTitles.value(key));
                 if (!valid(source, id)) continue;
                 if (!labels.projects.contains(id) && m_store)
@@ -169,25 +234,32 @@ public:
                         labels.releases[id].insert(pin, cached);
                         continue;
                     }
-                    if (m_queue.size() >= 12) continue;
+                    if (m_queue.size() >= 12 || m_scopeVersions.value(source).value(id).contains(pin)) continue;
                     m_queue.append(Request{source, {id}, pin});
                 }
             }
         }
-        if (!m_store || (!needsIndex && m_queue.isEmpty())) return;
+        m_pendingScope += scopeIds.size();
+        if (!m_store || (!needsIndex && m_queue.isEmpty() && scopeIds.isEmpty())) return;
         m_refresh = std::move(refresh);
+        updateLookupText();
         m_lookup->show();
         // 先绘制已知项目。弹窗关闭或被重新准备后，已排队的旧回调不再发请求。
-        QTimer::singleShot(0, this, [this, needsIndex, generation = m_generation] {
+        QTimer::singleShot(0, this, [this, needsIndex, scopeIds, generation = m_generation] {
             if (!m_store || generation != m_generation) return;
-            if (!needsIndex) { pump(); return; }
-            ModNameIndex::whenLocalReady(this, [this, generation](const ModNameIndex &index) {
+            if (!needsIndex) {
+                for (auto it = scopeIds.cbegin(); it != scopeIds.cend(); ++it)
+                    m_queue.prepend(Request{it.key(), it.value(), {}, true});
+                pump();
+                return;
+            }
+            ModNameIndex::whenLocalReady(this, [this, generation, scopeIds](const ModNameIndex &index) {
                 if (!m_store || generation != m_generation) return;
                 const auto mode = ModNameIndex::displayMode();
                 for (const auto source : ResourceCatalog::allSources()) {
                     const auto projects = m_needed.value(source);
                     auto &labels = names[source];
-                    QStringList ids;
+                    QStringList ids = scopeIds.value(source);
                     for (auto it = projects.cbegin(); it != projects.cend(); ++it) {
                         const auto &id = it.key();
                         if (!valid(source, id) || labels.projects.contains(id)) continue;
@@ -200,9 +272,9 @@ public:
                                 continue;
                             }
                         }
-                        if (ids.size() < 50) ids.append(id);
+                        if (ids.size() < 50 && !ids.contains(id)) ids.append(id);
                     }
-                    if (!ids.isEmpty()) m_queue.prepend(Request{source, ids, {}});
+                    if (!ids.isEmpty()) m_queue.prepend(Request{source, ids, {}, scopeIds.contains(source)});
                 }
                 pump();
             });
@@ -229,6 +301,25 @@ public:
     ModDependencies::NamesBySource names;
 
 private:
+    void updateLookupText() {
+        m_lookup->setText(checkingScope()
+            ? QCoreApplication::translate("DependencyPreview", "正在核对前置适用的加载器…")
+            : QCoreApplication::translate("DependencyPreview", "正在补充项目名称和版本号…"));
+    }
+
+    void finishScopeRequest() {
+        --m_pendingScope;
+        updateLookupText();
+        scheduleRefresh();
+    }
+
+    void rememberLoaders(Source source, const QString &id, const QString &pin, const QStringList &loaders) {
+        if (loaders.isEmpty() || !m_store) return;
+        if (pin.isEmpty()) m_projects[source].insert(id, loaders);
+        else m_versions[source][id].insert(pin, loaders);
+        m_store->rememberDependencyLoaders(source, id, pin, loaders);
+    }
+
     void scheduleRefresh() {
         if (!m_redraw.isActive()) m_redraw.start(80);
     }
@@ -271,6 +362,11 @@ private:
     QTimer m_redraw;
     quint64 m_generation = 0;
     QHash<Source, QHash<QString, QSet<QString>>> m_needed;
+    QHash<Source, QSet<QString>> m_scopeProjects;
+    QHash<Source, QHash<QString, QSet<QString>>> m_scopeVersions;
+    QHash<Source, QHash<QString, QStringList>> m_projects;
+    QHash<Source, QHash<QString, QHash<QString, QStringList>>> m_versions;
+    qsizetype m_pendingScope = 0;
     QList<Request> m_queue;
     QHash<QString, Request> m_active;
     std::function<void()> m_refresh;

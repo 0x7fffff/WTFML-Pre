@@ -387,7 +387,7 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
         }
     }
 
-    // 保留项也可能声明对待换版本的约束。只读取这次检查留下的记录，不在打开预览时联网。
+    // 保留项也可能声明对待换版本的约束。先显示本次检查结果，缺失的加载器声明在后台核对。
     const auto inventory = [&] {
         QHash<QString, QPair<qint64, qint64>> result;
         for (const auto &info : QDir(folder).entryInfoList(QDir::Files | QDir::Hidden))
@@ -432,25 +432,49 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
     for (const auto &row : std::as_const(rows))
         if (row.changed) changed[row.source].insert(row.projectId);
     for (const auto &row : std::as_const(rows)) {
-        for (const auto &dep : row.version.dependencies)
+        QSet<QString> missing;
+        for (const auto &dep : row.version.dependencies) {
             if (row.changed || changed.value(row.source).contains(dep.projectId)) report->observe(row.source, dep);
+            if (row.changed && dep.required() && !versions.value(row.source).contains(dep.projectId))
+                missing.insert(dep.projectId);
+        }
+        // 本轮目标版来自平台，沿用它自己的加载器，不能拿项目支持范围代替发行版。
+        if (!missing.isEmpty() && row.version.loaders.size() >= 2 && !target.loader.isEmpty()) {
+            ModDependencies::InstalledItem item;
+            item.source = row.source;
+            item.projectId = row.projectId;
+            item.currentVersion = row.version;
+            report->observeScope(item, missing);
+        }
     }
     for (const auto &row : std::as_const(rows)) report->observeInstalled(row.source, row.projectId, row.version);
     QStringList lines;
     ModDependencies::ChangePlan base;
+    QList<ModDependencies::PlannedMod> scopedRows;
     const auto rebuild = [&] {
         lines.clear();
+        // 先按每行自己的平台做裁剪。异步检查只拿值副本，两个平台的同号项目不能共用声明。
+        scopedRows = rows;
+        for (auto &row : scopedRows)
+            row.version.dependencies = report->scopeFor(row.source, row.version, target.loader).applicable;
         for (const auto &path : paths) {
             const auto entry = byPath.value(path);
             const auto source = entry.item.source;
-            const auto version = targets.value(path);
+            auto version = targets.value(path);
+            auto current = entry.currentVersion;
+            const auto scope = report->scopeFor(source, version, target.loader);
+            version.dependencies = scope.applicable;
+            current.dependencies = report->scopeFor(source, current, target.loader).applicable;
             lines.append(tr("%1\n%2\n目标文件：%3\n%4")
                 .arg(QFileInfo(path).fileName(), ModDependencies::updateDifferenceText(
-                    entry.currentVersion, version, versions.value(source), report->names.value(source)),
+                    current, version, versions.value(source), report->names.value(source)),
                     version.primaryFile()->filename,
                     ModDependencies::updateCompatibilityLine(version, target.loader, target.gameVersion)));
+            for (const auto &filtered : scope.filtered)
+                lines.append(QCoreApplication::translate("ModDependencies", "%1 [当前加载器不适用] %2")
+                    .arg(report->names.value(source).project(filtered.dependency.projectId), filtered.reason));
         }
-        base = ModDependencies::reviewChanges(rows, target, {}, report->names);
+        base = ModDependencies::reviewChanges(scopedRows, target, {}, report->names);
     };
     QString message = tr("将更新 %1 项。请核对目标版本与前置变化。").arg(paths.size());
     if (server) message.prepend(tr("服务端：%1").arg(serverId) + QLatin1Char('\n'));
@@ -492,7 +516,7 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
             }
             if (!blocked) extras = plan.downloads;
         }
-        if (!plan.pending.isEmpty() && (!query || (failures.isEmpty() && plan.conflicts.isEmpty() && plan.notes.isEmpty()))) {
+        if (!report->checkingScope() && !plan.pending.isEmpty() && (!query || (failures.isEmpty() && plan.conflicts.isEmpty() && plan.notes.isEmpty()))) {
             details.prepend(query ? tr("正在检查必需前置…") :
                 tr("有 %1 个必需前置未在已识别的模组中找到，请确认已安装。").arg(plan.pending.size()));
         }
@@ -523,7 +547,13 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
     };
     const auto refresh = [&] {
         const auto turn = ++generation;
-        const bool query = complete && complete->isChecked();
+        if (complete) complete->setVisible(!base.pending.isEmpty());
+        const bool query = complete && complete->isChecked() && !base.pending.isEmpty();
+        if (query && report->checkingScope()) {
+            preview.buttonAt(0)->setEnabled(false);
+            report->showStatus(QCoreApplication::translate("DependencyPreview", "正在核对前置适用的加载器…"));
+            return;
+        }
         if (!query || answers.isEmpty()) {
             present(base, query);
             return;
@@ -537,7 +567,7 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
             watcher->deleteLater();
             if (turn == generation) present(watcher->result(), true);
         });
-        watcher->setFuture(QtConcurrent::run([rows, target, answers, names = report->names] {
+        watcher->setFuture(QtConcurrent::run([rows = scopedRows, target, answers, names = report->names] {
             return ModDependencies::reviewChanges(rows, target, answers, names);
         }));
     };

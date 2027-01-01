@@ -947,10 +947,22 @@ void runResourceCatalogTests() {
         };
         check(exact({multi, locked}) && exact({locked, multi}),
               "Z6d 合并无锁和锁版声明时保留精确版本，不能按多加载器规则筛掉");
+        for (const QStringList &loaders : {QStringList{QStringLiteral("fabric"), QStringLiteral("Fabric")},
+                                          QStringList{QStringLiteral("fabric"), QStringLiteral("unknown")},
+                                          QStringList{QStringLiteral("forge"), QStringLiteral("neoforge")}}) {
+            auto ambiguous = multi;
+            ambiguous.currentVersion.loaders = loaders;
+            const auto outcome = missing({ambiguous});
+            check(outcome.size() == 1 && !outcome.first().universalOnly,
+                  "Z6d 只有包含目标的两个已知不同加载器才视为该目标的通用版");
+        }
         const auto conflict = missing({locked, otherLock});
         check(conflict.size() == 1 && conflict.first().dependency.projectId == libraryId &&
                   conflict.first().conflictingPins && !conflict.first().universalOnly,
               "Z6d 同一项目要求两个不同的精确版本时标明冲突");
+        const auto plan = ModDependencies::buildPlan(conflict, {});
+        check(plan.downloads.isEmpty() && plan.unresolved.join(QString()).contains(QStringLiteral("固定版本不一致")),
+              "Z6d 冲突锁版不生成任意下载");
     }
 
     // 挑一版：钉了版本必须正好是那条、没钉取最新的一条；挑不出来要**说得出为什么**。

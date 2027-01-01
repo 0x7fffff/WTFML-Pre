@@ -171,7 +171,7 @@ QList<ResourceCatalog::Dependency> dependenciesForLoader(
 /// 不在这里为了精简 UI 隐藏真实依赖，否则
 /// `missingRequiredDependencies()` 也会看不见它，用户选「全部下载」时反而不会装。
 ///
-/// 同一个项目在清单里出现两次时**只留第一条**（按项目号去重）：两发同钥匙的版本请求
+/// 同一个项目在清单里出现两次时**只查一次，保留锁版约束**：两发同钥匙的版本请求
 /// 在 `ResourceStore` 那边第二发会把第一发掐掉、而且不回调，按条数等回信的一方
 /// `pending` 永远归不了零。展示清单也读这一份，所以同一个名字不会列两遍。
 QList<ResourceCatalog::Dependency> requiredDependenciesOf(
@@ -193,7 +193,13 @@ struct Lookup {
     ResourceCatalog::Dependency dependency;
     QString url;
     QString requestKey;
+    // 合并多个根后，只有所有声明均来自多加载器发行版且未钉版本，才能按项目信息筛除。
+    bool universalOnly = false;
+    bool conflictingPins = false;
 };
+
+/// 项目资料可能在缺项列表生成后才返回。复用报告的筛选条件，不用空版本列表推测适用性。
+bool excludesLookup(const Lookup &lookup, const Target &target);
 
 /**
  * @brief 这个版本声明的必装前置里，目标实例**还缺哪几个**。

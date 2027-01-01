@@ -16325,11 +16325,7 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>根据已启用的模组检查依赖。可在这里补装缺少的前置。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>根据已启用的模组检查依赖。</source>
+            <source>只补装已启用模组缺少的必需前置。可选前置仅供参考。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -21649,11 +21645,15 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>必需前置</source>
+            <source>补全前置</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>请选择此模组的必需前置。</source>
+            <source>这里只列出平台标为必需的前置。可选前置不会自动下载。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>当前加载器没有需要补装的前置。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -27795,6 +27795,14 @@ SHA-256：%2
     </context>
     <context>
         <name>ModDependencies</name>
+        <message>
+            <source>%1 [当前加载器不适用] %2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1：不同声明要求的固定版本不一致，请先核对。</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>未提供项目号</source>
             <translation type="unfinished"></translation>
@@ -47042,6 +47050,10 @@ Minecraft %2 / %3
     </context>
     <context>
         <name>DependencyPreview</name>
+        <message>
+            <source>正在核对前置适用的加载器…</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>正在补充项目名称和版本号…</source>
             <translation type="unfinished"></translation>

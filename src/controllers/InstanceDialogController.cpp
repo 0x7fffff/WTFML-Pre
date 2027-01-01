@@ -2345,10 +2345,14 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
                         item.title = found->hit.title; item.sha1 = found->sha1;
                         item.currentVersion = found->currentVersion;
                         const auto previous = checked.constFind(path);
-                        if (!item.currentVersion.dependencyMetadataKnown && !item.sha1.isEmpty() &&
-                            previous != checked.cend() && previous->item.sha1 == item.sha1 &&
-                            previous->item.source == item.source && previous->item.projectId == item.projectId)
-                            item.currentVersion = previous->currentVersion;
+                        if (!item.sha1.isEmpty() && previous != checked.cend() && previous->item.sha1 == item.sha1 &&
+                            previous->item.source == item.source && previous->item.projectId == item.projectId) {
+                            const auto &known = previous->currentVersion;
+                            if (!item.currentVersion.dependencyMetadataKnown && known.dependencyMetadataKnown)
+                                item.currentVersion = known;
+                            if (item.currentVersion.loaders.isEmpty() && !known.id.isEmpty() && known.id == item.currentVersion.id)
+                                item.currentVersion.loaders = known.loaders;
+                        }
                     }
                     inventory.append(item);
                     if (paths.contains(path)) selected.append(item);
@@ -2357,18 +2361,18 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
                     InlineMessage::information(m_owner->m_ui->overlay(), tr("选择已变化"),
                         tr("选中的文件已不存在，请刷新列表后重试。")); return;
                 }
-                // 缺项只按离线资料计算。异步补名只改变报告文字。
-                QList<QPair<ResourceCatalog::Source, QList<ModDependencies::Lookup>>> bySource;
+                // 先用已启用文件找出候选项。补齐旧缓存缺失的加载器资料后，报告与下载共用最终清单。
+                QHash<ResourceCatalog::Source, ModDependencies::Target> scopes;
+                QHash<ResourceCatalog::Source, QSet<QString>> candidates;
                 for (const auto source : ResourceCatalog::allSources()) {
                     const auto target = m_owner->dependencyTargetFor(targetId, source);
-                    const auto missing = ModDependencies::missingRequiredDependenciesForSelected(
-                        selected, inventory, target);
-                    if (!missing.isEmpty()) bySource.append({source, missing});
+                    scopes.insert(source, target);
+                    const auto missing = ModDependencies::missingRequiredDependenciesForSelected(selected, inventory, target);
+                    for (const auto &entry : missing) candidates[source].insert(entry.dependency.projectId);
                 }
-                const bool canComplete = !bySource.isEmpty() && m_owner->m_resourceInstall != nullptr;
+                const bool canComplete = !candidates.isEmpty() && m_owner->m_resourceInstall != nullptr;
                 InlineMessageBox box(MessageKind::Information, tr("前置与冲突"),
-                    canComplete ? tr("根据已启用的模组检查依赖。可在这里补装缺少的前置。")
-                                : tr("根据已启用的模组检查依赖。"),
+                    tr("只补装已启用模组缺少的必需前置。可选前置仅供参考。"),
                     canComplete ? QStringList{tr("关闭"), tr("补全前置")}
                                 : QStringList{tr("关闭")},
                     0, -1);
@@ -2394,17 +2398,32 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
                 for (const auto &item : std::as_const(selected)) {
                     if (item.currentVersion.dependencyMetadataKnown) report->observe(item.source, item.currentVersion);
                     report->observeCurrent(item.source, item.projectId, item.currentVersion);
+                    if (!scopes.value(item.source).loader.isEmpty())
+                        report->observeScope(item, candidates.value(item.source));
                 }
                 for (const auto &item : std::as_const(inventory))
                     report->observeInstalled(item.source, item.projectId, item.currentVersion);
-                const auto display = [report, selected, inventory] {
-                    report->showReport(ModDependencies::inspectInstalledDependencies(selected, inventory, report->names));
+                QList<QPair<ResourceCatalog::Source, QList<ModDependencies::Lookup>>> bySource;
+                const auto display = [report, &box, &bySource, &selected, &inventory, &scopes] {
+                    report->applyScope(selected, scopes);
+                    bySource.clear();
+                    for (const auto source : ResourceCatalog::allSources()) {
+                        const auto missing = ModDependencies::missingRequiredDependenciesForSelected(
+                            selected, inventory, scopes.value(source));
+                        if (!missing.isEmpty()) bySource.append({source, missing});
+                    }
+                    if (auto *button = box.buttonAt(1)) {
+                        button->setVisible(!bySource.isEmpty());
+                        button->setEnabled(!report->checkingScope() && !bySource.isEmpty());
+                    }
+                    report->showReport(ModDependencies::inspectInstalledDependencies(selected, inventory, report->names, scopes));
                 };
                 report->prepare(m_owner->m_resourceHits, m_owner->m_resourceVersions, display, m_owner->m_projectTitles);
                 display();
                 m_owner->m_ui->overlay()->execPrompt(&box);
+                const bool complete = canComplete && box.clickedIndex() == 1 && !report->checkingScope();
                 report->cancelLookups();
-                if (canComplete && box.clickedIndex() == 1) {
+                if (complete) {
                     for (const auto &[source, missing] : bySource)
                         m_owner->m_resourceInstall->completeInstanceDependencies(targetId, missing, source);
                 }

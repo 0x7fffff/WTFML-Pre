@@ -333,7 +333,9 @@ private:
         bool installedKnown = false;
     };
 
-    /// 起一趟前置检查：问名字 → 逐条问版本 → `finishDependencyCheck()`。
+    /// 按主体发行版和前置项目的加载器声明复核，保留锁版和未知项。
+    void filterDependencies(ModDependencies::Target &target, QList<ModDependencies::Lookup> &missing,
+                            const QList<ResourceCatalog::Hit> &hits);
     void startDependencyCheck(ResourceCatalog::Kind kind, const QString &displayTitle,
                               const ResourceCatalog::VersionEntry &version,
                               const InstallTarget &destination,

@@ -7,6 +7,7 @@
 #include <QFormLayout>
 #include <QFutureWatcher>
 #include <QPointer>
+#include <QPushButton>
 #include <QScopeGuard>
 #include <QScopedValueRollback>
 #include <QScrollArea>
@@ -369,6 +370,25 @@ void ResourceInstallController::startDependencyCheck(ResourceCatalog::Kind kind,
     owner.m_resourceStore->fetchProjects(m_check.titleRequestKey, ids, m_check.target.source);
 }
 
+void ResourceInstallController::filterDependencies(ModDependencies::Target &target,
+                                                     QList<ModDependencies::Lookup> &missing,
+                                                     const QList<ResourceCatalog::Hit> &hits) {
+    QHash<QString, QStringList> declared;
+    for (const auto &hit : hits) {
+        if (hit.source != target.source || hit.projectId.isEmpty()) continue;
+        const auto &loaders = hit.explicitLoaders;
+        if (loaders.isEmpty()) continue;
+        declared.insert(hit.projectId, loaders);
+        m_owner.m_resourceStore->rememberDependencyLoaders(hit.source, hit.projectId, {}, loaders);
+    }
+    for (const auto &lookup : std::as_const(missing)) {
+        const auto &id = lookup.dependency.projectId;
+        if (!declared.contains(id)) declared.insert(id, m_owner.m_resourceStore->dependencyLoaders(target.source, id));
+    }
+    target.projectLoaders = [declared](const QString &id) { return declared.value(id); };
+    missing.removeIf([&target](const auto &lookup) { return ModDependencies::excludesLookup(lookup, target); });
+}
+
 void ResourceInstallController::onProjectsFinished(const QString &requestKey,
                                                    const QList<ResourceCatalog::Hit> &hits,
                                                    const QString &problem) {
@@ -388,6 +408,7 @@ void ResourceInstallController::onProjectsFinished(const QString &requestKey,
     // 名字进**会话级**那个缓存（详情页那一行读的是同一份）。取不到名字的那几条**不写**：
     // 写一个空串进去等于把"还没问过"说成"问过了、它没名字"。
     owner.rememberProjectTitles(hits, m_check.target.source);
+    filterDependencies(m_check.target, m_check.missing, hits);
 
     // 逐条去问"它有哪些版本"。**同一批发出去**（一把钥匙一个项目，互相不撞）——
     // 串起来问的话，N 个前置就是 N 个往返，而它们本来就互不相干。
@@ -399,7 +420,7 @@ void ResourceInstallController::onProjectsFinished(const QString &requestKey,
     m_check.answers.clear();
     m_check.pendingKeys.clear();
     for (const ModDependencies::Lookup &lookup : m_check.missing) {
-        if (m_check.pendingKeys.contains(lookup.requestKey)) {
+        if (lookup.conflictingPins || m_check.pendingKeys.contains(lookup.requestKey)) {
             continue;
         }
         m_check.pendingKeys.insert(lookup.requestKey);
@@ -409,7 +430,7 @@ void ResourceInstallController::onProjectsFinished(const QString &requestKey,
                                              /*allPages=*/!lookup.dependency.versionId.isEmpty());
     }
     if (m_check.pendingKeys.isEmpty()) {
-        finishDependencyCheck(); // 一条都不缺（走不到：missing 非空才进这一趟）
+        finishDependencyCheck(); // 筛掉其他加载器专用前置，或所有声明都存在锁版冲突。
     }
 }
 
@@ -449,6 +470,19 @@ void ResourceInstallController::finishDependencyCheck() {
     if (!targetStillAvailable(check.destination)) {
         if (check.dependenciesOnly) {
             drainPendingUpdateChecks();
+        }
+        return;
+    }
+
+    if (check.missing.isEmpty() && std::none_of(check.version.dependencies.cbegin(), check.version.dependencies.cend(),
+            [](const auto &dep) { return dep.required() && dep.projectId.isEmpty(); })) {
+        if (check.dependenciesOnly) {
+            InlineMessage::information(owner.m_ui->overlay(), MainWindow::tr("补全前置"),
+                                       MainWindow::tr("当前加载器没有需要补装的前置。"));
+            drainPendingUpdateChecks();
+        } else {
+            installNow(check.kind, check.title, check.version, {}, check.destination, check.projectIconId,
+                       check.kind == ResourceCatalog::Kind::Mod);
         }
         return;
     }
@@ -572,8 +606,8 @@ void ResourceInstallController::presentInstanceDependencies(
         m_owner.appendLog(MainWindow::tr("未能确认已安装模组：%1").arg(inventory.problem));
     }
 
-    InlineMessageBox prompt(MessageKind::Question, MainWindow::tr("必需前置"),
-                            MainWindow::tr("请选择此模组的必需前置。"),
+    InlineMessageBox prompt(MessageKind::Question, MainWindow::tr("补全前置"),
+                            MainWindow::tr("这里只列出平台标为必需的前置。可选前置不会自动下载。"),
                             {MainWindow::tr("取消"), MainWindow::tr("按所选下载")}, 1, 0);
     auto *scroll = new QScrollArea(&prompt);
     scroll->setWidgetResizable(true);
@@ -674,6 +708,11 @@ void ResourceInstallController::presentInstanceDependencies(
         const bool addingDuplicate = std::any_of(
             duplicateSelectors.cbegin(), duplicateSelectors.cend(),
             [](const auto *selector) { return selector->currentData().toLongLong() >= 0; });
+        if (check.dependenciesOnly) {
+            const bool selected = std::any_of(selectors.cbegin(), selectors.cend(),
+                [](const auto *selector) { return selector->currentData().toLongLong() >= 0; });
+            prompt.buttonAt(1)->setEnabled(selected);
+        }
         QStringList notes;
         if (!unresolvedNote.isEmpty()) notes.append(unresolvedNote);
         if (addingDuplicate) {
@@ -681,7 +720,7 @@ void ResourceInstallController::presentInstanceDependencies(
         }
         prompt.setNote(notes.join(QLatin1Char('\n')));
     };
-    for (auto *selector : duplicateSelectors) {
+    for (auto *selector : selectors) {
         connect(selector, &QComboBox::currentIndexChanged, &prompt, [updateNote] { updateNote(); });
     }
     updateNote();
@@ -695,6 +734,7 @@ void ResourceInstallController::presentInstanceDependencies(
             extras.append(plan.choices.value(check.missing.at(i).dependency.projectId).at(index));
         }
     }
+    if (check.dependenciesOnly && extras.isEmpty()) return;
     if (!reviewDownloadSelection(check, extras, &inventory)) return;
     if (check.dependenciesOnly) {
         // 「补全前置」没有主文件。保留原有文件，只提交玩家在选择框中选中的前置。

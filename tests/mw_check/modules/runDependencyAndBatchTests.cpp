@@ -2,6 +2,7 @@
 #include "controllers/ResourceInstallController.hpp"
 #include "controllers/DependencyPreview.hpp"
 #include "download/DependencyInspection.hpp"
+#include "manage/InstanceIconLookup.hpp"
 #include "ui_check/modules/UiInstanceFilesTestHelpers.hpp"
 
 #include <algorithm>
@@ -105,6 +106,74 @@ void runDependencyAndBatchTests() {
         QApplication::processEvents();
         check(updates == completed && labels.requests.size() == before,
               "T31.0 关闭报告后不再启动排队中的查询或接收补名回调");
+    }
+
+    // Zoomify 的同一发行版包含两个加载器的前置。旧身份缓存已能显示名字，却没有加载器。
+    {
+        FakeLookupApi scopeApi;
+        check(scopeApi.start(), "T31.0 跨加载器前置使用单独的本地接口");
+        scopeApi.modrinthProjectsReply = R"([{"id":"1vrSzlao","title":"KotlinLangForge","loaders":["forge","neoforge"]}])";
+        scopeApi.extraGetReplies.insert(QStringLiteral("/v2/version/2G1MPaaj"),
+            R"({"id":"2G1MPaaj","project_id":"w7ThoJFB","version_number":"2.17.2","loaders":["fabric","neoforge"]})");
+        ResourceStore store;
+        store.setModrinthApiBaseOverride(scopeApi.modrinthBase());
+        const auto source = ResourceCatalog::Source::Modrinth;
+        const auto forge = QStringLiteral("1vrSzlao");
+        const auto optional = QStringLiteral("mOgUt4GM");
+        ModDependencies::InstalledItem zoom;
+        zoom.path = QStringLiteral("/mods/renamed.jar");
+        zoom.projectId = QStringLiteral("w7ThoJFB");
+        zoom.title = QStringLiteral("Zoomify");
+        auto &version = zoom.currentVersion;
+        version.id = QStringLiteral("2G1MPaaj");
+        version.versionNumber = QStringLiteral("2.17.2");
+        version.dependencyMetadataKnown = true;
+        version.dependencies = {{forge, {}, QStringLiteral("required")}, {optional, {}, QStringLiteral("optional")}};
+        QHash<ResourceCatalog::Source, ModDependencies::Target> targets;
+        auto &target = targets[source];
+        target.gameVersion = QStringLiteral("26.2");
+        target.loader = QStringLiteral("fabric");
+        const auto populate = [&](DependencyPreview &report) {
+            report.names[source].remember(zoom.projectId, version, zoom.title);
+            report.names[source].remember(forge, {}, QStringLiteral("KotlinLangForge"));
+            report.names[source].remember(optional, {}, QStringLiteral("Mod Menu"));
+            report.observe(source, version);
+            report.observeCurrent(source, zoom.projectId, version);
+            report.observeScope(zoom, {forge});
+        };
+        DependencyPreview first(&store, QStringLiteral("inspection"));
+        populate(first);
+        int draws = 0;
+        first.prepare({}, {}, [&] { ++draws; });
+        check(first.checkingScope() && pumpUntil([&] { return !first.checkingScope() && draws > 0; }, 5000) &&
+              scopeApi.requests.size() == 2, "T31.0 项目名称已知也只补查缺失前置项目与精确父版本");
+        QList<ModDependencies::InstalledItem> current{zoom};
+        first.applyScope(current, targets);
+        const auto report = ModDependencies::inspectInstalledDependencies(current, current, first.names, targets);
+        check(report.contains(QStringLiteral("KotlinLangForge [当前加载器不适用]")) &&
+              report.contains(QStringLiteral("Mod Menu [可选]")) && !report.contains(QStringLiteral("需确认")) &&
+              ModDependencies::missingRequiredDependenciesForSelected(current, current, targets.value(source)).isEmpty(),
+              "T31.0 Fabric 不补 KotlinLangForge，真正可选的 Mod Menu 单独标注", report);
+        auto neo = targets.value(source);
+        neo.loader = QStringLiteral("neoforge");
+        const auto required = ModDependencies::missingRequiredDependenciesForSelected(current, current, neo);
+        check(required.size() == 1 && required.first().dependency.projectId == forge &&
+              ModDependencies::excludesLookup(required.first(), targets.value(source)) &&
+              !ModDependencies::excludesLookup(required.first(), neo),
+              "T31.0 NeoForge 保留必需项，延后取得的项目加载器遵循同一规则");
+        DependencyPreview reopened(&store, QStringLiteral("inspection"));
+        populate(reopened);
+        reopened.prepare({}, {}, [] {});
+        current = {zoom};
+        reopened.applyScope(current, targets);
+        QApplication::processEvents();
+        check(!reopened.checkingScope() && scopeApi.requests.size() == 2 &&
+              ModDependencies::missingRequiredDependenciesForSelected(current, current, targets.value(source)).isEmpty() &&
+              store.dependencyLoaders(ResourceCatalog::Source::CurseForge, forge).isEmpty() &&
+              store.dependencyLoaders(source, zoom.projectId).isEmpty(),
+              "T31.0 会话内复用核实结果，平台、项目和发行版互不串用");
+        store.releaseMemoryCache();
+        check(store.dependencyLoaders(source, forge).isEmpty(), "T31.0 清理会话缓存后不复用加载器声明");
     }
 
     QSettings sandbox;
@@ -786,7 +855,10 @@ void runDependencyAndBatchTests() {
                     auto *choice = box->findChild<QComboBox *>();
                     const int index = choice ? choice->findText(QStringLiteral("下载 2.2.0")) : -1;
                     if (index < 0) { box->reject(); return; }
+                    choice->setCurrentIndex(0);
+                    check(!box->buttonAt(1)->isEnabled(), "单独补前置未选择文件时禁用下载");
                     choice->setCurrentIndex(index);
+                    check(box->buttonAt(1)->isEnabled(), "选择可下载的前置后允许确认");
                     selected = true;
                     box->buttonAt(1)->click();
                 });
@@ -969,6 +1041,52 @@ void runDependencyAndBatchTests() {
               QStringLiteral("目录原样还在=%1 说了那句话=%2")
                   .arg(batch.nestedKept ? QStringLiteral("是") : QStringLiteral("**不是**"),
                        batch.nestedSaid ? QStringLiteral("是") : QStringLiteral("**不是**")));
+        // 从实例页真的打开报告，模拟旧缓存没有发行版加载器、项目名也要补查的情形。
+        if (overlay->isOpen()) overlay->dismiss();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QMetaObject::invokeMethod(&w, "openInstanceSettings", Qt::DirectConnection, Q_ARG(QString, alternateId));
+        auto *page = overlay->findChild<InstanceSettingsDialog *>();
+        bool filtered = false;
+        QString inspection;
+        if (page) {
+            const auto path = AppPaths::versionDir(alternateId) + QStringLiteral("/mods/multi.jar");
+            writeFileAt(path, QByteArrayLiteral("UNIVERSAL"));
+            InstanceIconLookup::Options options;
+            options.cacheDir = AppPaths::instanceIconCacheDir();
+            options.cacheKey = alternateId;
+            const QFileInfo file(path);
+            ResourceCatalog::Hit owner;
+            owner.projectId = QStringLiteral("SharedParent");
+            owner.title = QStringLiteral("Shared Parent");
+            const QJsonObject meta{{"id", "Multi31"}, {"version_number", "3.1"}, {"dependencies", QJsonArray{
+                QJsonObject{{"project_id", "OtherLoader31"}, {"dependency_type", "required"}},
+                QJsonObject{{"project_id", "Optional31"}, {"dependency_type", "optional"}}}}};
+            const QJsonObject cached{{"size", file.size()}, {"mtime", file.lastModified().toMSecsSinceEpoch()},
+                {"hit", ResourceCatalog::hitToJson(owner)}, {"currentVersion", meta}};
+            writeFileAt(InstanceIconLookup::cachePath(options), QJsonDocument(QJsonObject{
+                {"version", InstanceIconLookup::kCacheVersion}, {"files", QJsonObject{{file.absoluteFilePath(), cached}}}}).toJson());
+            api.modrinthProjectsReply = R"([{"id":"OtherLoader31","title":"Other Loader","loaders":["neoforge"]},{"id":"Optional31","title":"Extra Mod"}])";
+            api.extraGetReplies.insert(QStringLiteral("/v2/version/Multi31"),
+                R"({"id":"Multi31","project_id":"SharedParent","version_number":"3.1","loaders":["fabric","neoforge"]})");
+            QElapsedTimer timeout;
+            timeout.start();
+            QTimer observe;
+            QObject::connect(&observe, &QTimer::timeout, [&] {
+                auto *box = currentPrompt();
+                if (!box) return;
+                auto *text = box->findChild<QPlainTextEdit *>(QStringLiteral("modDependencyInspectionText"));
+                if (text) inspection = text->toPlainText();
+                filtered = inspection.contains(QStringLiteral("Other Loader [当前加载器不适用]")) &&
+                    inspection.contains(QStringLiteral("Extra Mod [可选]")) &&
+                    (!box->buttonAt(1) || !box->buttonAt(1)->isVisible());
+                if (filtered || timeout.elapsed() > 5000) box->reject();
+            });
+            observe.start(20);
+            page->modInspectDependenciesRequested({file.absoluteFilePath()});
+            observe.stop();
+            overlay->dismiss();
+        }
+        check(filtered, "T31.4 前置报告补查旧缓存后自动收起无用的补装按钮，保留可选与不适用说明", inspection);
     }
 
     resetAccountFixture();
