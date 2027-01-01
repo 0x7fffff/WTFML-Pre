@@ -881,6 +881,78 @@ void runResourceCatalogTests() {
         }
     }
 
+    // 实例页「补全前置」按启用状态和所选模组的全部约束合并，选择次序不应决定结果。
+    {
+        using Item = ModDependencies::InstalledItem;
+        ModDependencies::Target target;
+        target.instanceId = QStringLiteral("1.21.1-fabric");
+        target.gameVersion = QStringLiteral("1.21.1");
+        target.loader = QStringLiteral("fabric");
+        const auto libraryId = QStringLiteral("library");
+        const auto pin = QStringLiteral("lib-v1");
+        const auto mod = [&](const QString &id, bool universal, const QString &requiredVersion = {}) {
+            Item item;
+            item.path = QStringLiteral("/mods/%1.jar").arg(id);
+            item.projectId = id;
+            item.currentVersion.id = id + QStringLiteral("-v1");
+            item.currentVersion.projectId = id;
+            item.currentVersion.gameVersions = {target.gameVersion};
+            item.currentVersion.loaders = {target.loader};
+            if (universal) item.currentVersion.loaders.append(QStringLiteral("neoforge"));
+            item.currentVersion.dependencyMetadataKnown = true;
+            item.currentVersion.dependencies.append({libraryId, requiredVersion, QStringLiteral("required")});
+            return item;
+        };
+        const auto missing = [&](const QList<Item> &selected, QList<Item> inventory = {}) {
+            inventory.append(selected);
+            return ModDependencies::missingRequiredDependenciesForSelected(selected, inventory, target);
+        };
+        const Item multi = mod(QStringLiteral("multi"), true);
+        const Item otherMulti = mod(QStringLiteral("other-multi"), true);
+        const Item single = mod(QStringLiteral("single"), false);
+        const Item locked = mod(QStringLiteral("locked"), true, pin);
+        const Item otherLock = mod(QStringLiteral("other-lock"), true, QStringLiteral("lib-v2"));
+
+        Item library;
+        library.path = QStringLiteral("/mods/library.jar");
+        library.projectId = libraryId;
+        library.currentVersion.id = pin;
+        library.currentVersion.projectId = libraryId;
+        library.currentVersion.gameVersions = {target.gameVersion};
+        library.currentVersion.loaders = {target.loader};
+        check(missing({locked}, {library}).isEmpty(), "Z6d 已启用且版本吻合的前置不重复下载");
+        library.path += QStringLiteral(".disabled");
+        const auto disabled = missing({locked}, {library});
+        check(disabled.size() == 1 && disabled.first().dependency.projectId == libraryId &&
+                  disabled.first().dependency.versionId == pin,
+              "Z6d 已禁用的前置即使版本吻合也不能满足依赖");
+        Item inactive = single;
+        inactive.path += QStringLiteral(".disabled");
+        check(missing({inactive}).isEmpty(), "Z6d 禁用的主模组不触发补全前置");
+
+        const auto universal = missing({multi, otherMulti, inactive});
+        check(universal.size() == 1 && universal.first().universalOnly && !universal.first().conflictingPins,
+              "Z6d 启用的引用方全是多加载器且未锁版时，可按目标加载器筛选共享前置");
+        const auto mixed = missing({multi, single});
+        const auto reversed = missing({single, multi});
+        check(mixed.size() == 1 && !mixed.first().universalOnly &&
+                  reversed.size() == 1 && !reversed.first().universalOnly,
+              "Z6d 有单加载器模组依赖同一项目时保留前置，与选择顺序无关");
+
+        const auto exact = [&](const QList<Item> &selected) {
+            const auto result = missing(selected);
+            return result.size() == 1 && result.first().dependency.projectId == libraryId &&
+                   result.first().dependency.versionId == pin && !result.first().conflictingPins &&
+                   !result.first().universalOnly;
+        };
+        check(exact({multi, locked}) && exact({locked, multi}),
+              "Z6d 合并无锁和锁版声明时保留精确版本，不能按多加载器规则筛掉");
+        const auto conflict = missing({locked, otherLock});
+        check(conflict.size() == 1 && conflict.first().dependency.projectId == libraryId &&
+                  conflict.first().conflictingPins && !conflict.first().universalOnly,
+              "Z6d 同一项目要求两个不同的精确版本时标明冲突");
+    }
+
     // 挑一版：钉了版本必须正好是那条、没钉取最新的一条；挑不出来要**说得出为什么**。
     {
         ModDependencies::Resolved picked;
