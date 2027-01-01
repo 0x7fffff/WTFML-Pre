@@ -135,28 +135,17 @@ StartupDiagnosis::Inputs MainWindow::startupDiagnosisInputs(const QString &versi
     QString loaderVersion;
     inputs.loaderName = InstancePagesController::loaderName(parts, m_versionManager, &loaderVersion);
     inputs.loaderVersion = loaderVersion;
-    inputs.requiredJavaMajor = m_versionManager->getVersionJson(versionId)
-                                  .value(QStringLiteral("javaVersion"))
-                                  .toObject()
-                                  .value(QStringLiteral("majorVersion"))
-                                  .toInt(-1);
-
-    const JavaSettingsOverride override = javaOverrideForLaunch(versionId);
-    const EffectiveJavaSettings java = resolveJavaSettings(m_javaSettings->effective(), override);
+    inputs.requiredJavaMajor = requiredJavaMajor(versionId, m_versionManager->getVersionJson(versionId));
+    const auto overrides = javaOverrideForLaunch(versionId);
+    auto java = resolveJavaSettings(m_javaSettings->effective(), overrides);
+    const auto plan = resolveMemoryForLaunch(versionId, java, overrides);
     inputs.configuredJavaPath = java.javaPath;
-    inputs.autoSelectJava = override.usesAutomaticJava(m_javaSettings->autoSelectJava());
+    inputs.autoSelectJava = java.autoJava;
     inputs.autoMemory = java.autoMemory;
-    const SystemMemory::Usage usage = SystemMemory::read();
-    inputs.systemTotalMb = usage.totalMb;
-    inputs.systemAvailableMb = usage.availableMb;
-    if (java.autoMemory) {
-        inputs.xmxMb = GlobalJavaSettings::suggestXmxMb(usage.totalMb, usage.availableMb,
-                                                       instanceModCount(versionId));
-        inputs.xmsMb = GlobalJavaSettings::suggestXmsMb(inputs.xmxMb);
-    } else {
-        inputs.xmxMb = java.xmx;
-        inputs.xmsMb = java.xms;
-    }
+    inputs.systemTotalMb = plan.totalMb;
+    inputs.systemAvailableMb = plan.availableMb;
+    inputs.xmxMb = java.xmx;
+    inputs.xmsMb = java.xms;
 
     inputs.modsDir = InstancePagesController::fileDirs(versionId).value(QStringLiteral("mod"));
     inputs.versionDir = AppPaths::versionDir(versionId);

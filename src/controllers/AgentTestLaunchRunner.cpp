@@ -77,13 +77,6 @@ QString assetIndexFor(const QJsonObject &json) {
     return index;
 }
 
-int javaMajorFor(const QJsonObject &json) {
-    int major = json.value(QStringLiteral("javaVersion")).toObject()
-                    .value(QStringLiteral("majorVersion")).toInt();
-    if (major <= 0) major = 21;
-    return major;
-}
-
 QStringList unsafeJvmOptions(const QString &text) {
     QStringList found;
     const QStringList parts = text.split(QRegularExpression(QStringLiteral("\\s+")),
@@ -702,8 +695,9 @@ bool AgentTestLaunchRunner::start(const QString &instanceId, const QString &work
             applyStagedJavaSettings(transaction.settings, &globalJava, &allowAutoSelect);
         }
     }
+    globalJava.autoJava = allowAutoSelect;
     m_javaSettings = resolveJavaSettings(globalJava, override);
-    allowAutoSelect = override.usesAutomaticJava(allowAutoSelect);
+    allowAutoSelect = m_javaSettings.autoJava;
     m_owner->resolveMemoryForLaunch(instanceId, m_javaSettings, override);
     m_versionJvmArgs = m_owner->m_versionManager->versionJvmArgs(instanceId);
     if (unsafeJvmArgs()) {
@@ -754,7 +748,8 @@ bool AgentTestLaunchRunner::start(const QString &instanceId, const QString &work
     const QString workspaceRoot = m_workspaceRoot;
     const QString versionId = m_versionId;
     const bool copyNeeded = m_ephemeral;
-    const int javaMajor = javaMajorFor(versionJson);
+    m_requiredJavaMajor = MainWindow::requiredJavaMajor(instanceId, versionJson);
+    const int javaMajor = m_requiredJavaMajor;
     const QString component = versionJson.value(QStringLiteral("javaVersion"))
                                   .toObject()
                                   .value(QStringLiteral("component"))
@@ -870,7 +865,7 @@ void AgentTestLaunchRunner::onPrepared(const Prepared &prepared) {
     }
     m_args = m_owner->m_launcherManager->generateJvmArguments(
         QStringLiteral("0"), m_instanceId, assetIndexFor(m_versionJson), m_versionJson,
-        m_javaSettings, true, javaMajorFor(m_versionJson), m_versionJvmArgs,
+        m_javaSettings, true, m_requiredJavaMajor, m_versionJvmArgs,
         QStringLiteral("WTFML-Test"), QString(), window, screen, quickPlay, &roots);
     if (m_args.isEmpty()) {
         finishAll(QCoreApplication::translate("AgentTestLaunchRunner", "未能生成启动参数。"));

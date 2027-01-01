@@ -560,16 +560,7 @@ void JavaSettingsController::refreshMemory() {
                    .arg(memoryText(usage.totalMb), memoryText(usage.availableMb))
                    .arg(m_settings->xms());
     }
-    // 这一行管的是主页选中的那个实例；没被选中的实例用它们自己在「实例设置 → 启动」里定的
-    // 分配方式与最大内存（见 MainWindow::memoryFollowsSettings()）。
-    if (m_host.boundInstanceName) {
-        const QString name = m_host.boundInstanceName();
-        if (!name.isEmpty()) {
-            hint += QLatin1Char('\n') +
-                    tr("主页选中「%1」时按这里走；其他实例按各自「启动设置」里的分配方式与最大内存。")
-                        .arg(name);
-        }
-    }
+    hint += QLatin1Char('\n') + tr("这里设置默认内存。实例和服务端选择「跟随全局」时使用此设置。");
     m_ui->getMemoryHint()->setText(hint);
 
     // 自动档在设置页露着的时候才需要每 2 秒刷新一次；其他情况立刻停掉。

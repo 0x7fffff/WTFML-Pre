@@ -1644,6 +1644,7 @@ QString GlobalJavaSettings::javaPath() const { return m_javaPath; }
 EffectiveJavaSettings GlobalJavaSettings::effective() const {
     EffectiveJavaSettings settings;
     settings.javaPath = m_javaPath;
+    settings.autoJava = m_autoSelectJava;
     settings.xmx = m_xmx;
     settings.xms = m_xms;
     settings.autoMemory = m_memoryAuto;

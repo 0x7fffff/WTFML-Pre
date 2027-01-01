@@ -52,6 +52,7 @@ struct InstanceFacts {
     int xmxMb = 0;
     int xmsMb = 0;
     bool autoMemory = true;
+    int suggestedXmxMb = 0;  ///< 仅供本机计算建议值，包含包声明和模组数。
     int modCount = 0;
     int disabledModCount = 0;
     /// 游戏进程此刻是不是真的在跑（`LauncherManager::isVersionRunning()`）。
