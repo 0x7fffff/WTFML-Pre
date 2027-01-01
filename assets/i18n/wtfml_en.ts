@@ -16556,12 +16556,12 @@ Mods copied as-is may not load.</translation>
             <translation>Dependencies and conflicts</translation>
         </message>
         <message>
-            <source>只读检查当前启用文件及有效缓存；缺失的前置可在这里直接补装。</source>
-            <translation>Read-only check of enabled files and the valid cache; missing dependencies can be installed from here.</translation>
+            <source>根据已启用的模组检查依赖。可在这里补装缺少的前置。</source>
+            <translation>Dependencies are checked against enabled mods. You can install missing dependencies here.</translation>
         </message>
         <message>
-            <source>只读检查当前启用文件及有效缓存。</source>
-            <translation>Read-only check of the enabled files and the valid cache.</translation>
+            <source>根据已启用的模组检查依赖。</source>
+            <translation>Dependencies are checked against enabled mods.</translation>
         </message>
         <message>
             <source>选择目标实例。同名文件不会被覆盖。</source>
@@ -47894,16 +47894,8 @@ This copy already asked it to bring its window up but got no answer. Find it on 
     <context>
         <name>DependencyPreview</name>
         <message>
-            <source>联网查询缺少的名称</source>
-            <translation>Look up missing names online</translation>
-        </message>
-        <message>
-            <source>正在查询名称…</source>
-            <translation>Looking up names…</translation>
-        </message>
-        <message>
-            <source>已查询名称，未识别的条目保留编号</source>
-            <translation>Lookup complete. Unidentified items still show IDs.</translation>
+            <source>正在补充项目名称和版本号…</source>
+            <translation>Looking up project names and version numbers…</translation>
         </message>
     </context>
 </TS>

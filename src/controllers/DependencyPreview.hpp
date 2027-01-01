@@ -5,14 +5,15 @@
 #pragma once
 
 #include "download/ModDependencies.hpp"
+#include "download/ModNameIndex.hpp"
 #include "download/ResourceStore.hpp"
 #include <QCoreApplication>
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QPointer>
-#include <QPushButton>
 #include <QRegularExpression>
 #include <QScrollBar>
+#include <QTimer>
 #include <QUuid>
 #include <QVBoxLayout>
 #include <functional>
@@ -49,25 +50,32 @@ public:
         text->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         text->setMinimumHeight(120);
         layout->addWidget(text, 1);
-        m_lookup = new QPushButton(QCoreApplication::translate("DependencyPreview", "联网查询缺少的名称"), this);
-        m_lookup->setObjectName(QStringLiteral("modDependencyLookupNames"));
-        m_lookup->setAutoDefault(false);
+        m_lookup = new QLabel(QCoreApplication::translate("DependencyPreview", "正在补充项目名称和版本号…"), this);
+        m_lookup->setObjectName(QStringLiteral("modDependencyLookupStatus"));
+        m_lookup->setTextFormat(Qt::PlainText);
         m_lookup->hide();
-        layout->addWidget(m_lookup, 0, Qt::AlignLeft);
+        layout->addWidget(m_lookup);
         if (!store) return;
-        connect(m_lookup, &QPushButton::clicked, this, [this] {
-            m_lookup->setEnabled(false);
-            m_lookup->setText(QCoreApplication::translate("DependencyPreview", "正在查询名称…"));
-            pump();
+        m_redraw.setSingleShot(true);
+        connect(&m_redraw, &QTimer::timeout, this, [this] {
+            const auto refresh = m_refresh;
+            if (refresh) refresh();
+        });
+        connect(store, &QObject::destroyed, this, [this] {
+            m_store.clear();
+            cancelLookups();
         });
         connect(store, &ResourceStore::projectsFinished, this,
                 [this](const QString &key, const QList<ResourceCatalog::Hit> &hits, const QString &error) {
             if (!m_active.contains(key) || !m_active.value(key).version.isEmpty()) return;
             const auto request = m_active.take(key);
             if (error.isEmpty()) {
-                for (const auto &hit : hits)
-                    if (hit.source == request.source && request.projects.contains(hit.projectId))
-                        names[hit.source].remember(hit.projectId, {}, hit.title);
+                for (const auto &hit : hits) {
+                    if (hit.source != request.source || !request.projects.contains(hit.projectId)) continue;
+                    auto &labels = names[hit.source];
+                    labels.remember(hit.projectId, {}, hit.title);
+                    remember(hit.source, hit.projectId, {}, labels.projects.value(hit.projectId));
+                }
             }
             pump();
         });
@@ -75,8 +83,10 @@ public:
                                     const QString &error) {
             if (!m_active.contains(key) || m_active.value(key).version.isEmpty()) return;
             const auto request = m_active.take(key);
-            if (error.isEmpty() && version.id == request.version && request.projects.contains(project))
+            if (error.isEmpty() && version.id == request.version && request.projects.contains(project)) {
                 names[request.source].remember(project, version);
+                remember(request.source, project, version.id, names[request.source].releases.value(project).value(version.id));
+            }
             pump();
         };
         connect(store, &ResourceStore::modrinthVersionFinished, this, receive);
@@ -86,12 +96,14 @@ public:
     ~DependencyPreview() override { cancelLookups(); }
 
     void cancelLookups() {
+        ++m_generation;
+        m_redraw.stop();
         m_refresh = {};
         m_queue.clear();
-        if (!m_store) return;
+        m_lookup->hide();
         const auto keys = m_active.keys();
         m_active.clear();
-        for (const auto &key : keys) m_store->cancelVersions(key);
+        if (m_store) for (const auto &key : keys) m_store->cancelVersions(key);
     }
 
     void observe(Source source, const ResourceCatalog::Dependency &dep) {
@@ -104,15 +116,23 @@ public:
         for (const auto &dep : version.dependencies) observe(source, dep);
     }
 
+    void observeCurrent(Source source, const QString &project, const Version &version) {
+        if (!project.isEmpty() && !version.id.isEmpty() &&
+            (version.projectId.isEmpty() || version.projectId == project))
+            m_needed[source][project].insert(version.id);
+    }
+
     // 指定的版本和当前计划使用的版本都可能只带编号，两个都要能补名。
     void observeInstalled(Source source, const QString &project, const Version &version) {
-        if (!project.isEmpty() && !version.id.isEmpty() && m_needed.value(source).contains(project))
-            m_needed[source][project].insert(version.id);
+        if (m_needed.value(source).contains(project)) observeCurrent(source, project, version);
     }
 
     // 优先取本次会话已看过的项目和版本。不同平台的同号项目、同一项目的不同发行版不能混用。
     void prepare(const QHash<QString, ResourceCatalog::Hit> &hits,
-                 const QHash<QString, QList<Version>> &versions, std::function<void()> refresh) {
+                 const QHash<QString, QList<Version>> &versions, std::function<void()> refresh,
+                 const QHash<QString, QString> &projectTitles = {}) {
+        cancelLookups();
+        if (m_needed.isEmpty()) return;
         for (auto it = versions.cbegin(); it != versions.cend(); ++it) {
             const auto parts = it.key().split(QLatin1Char('|'));
             Source source;
@@ -124,30 +144,69 @@ public:
             for (const auto &entry : it.value())
                 if (pins.contains(entry.id)) names[source].remember(id, entry);
         }
-        int releases = 0;
+        bool needsIndex = false;
         for (const auto source : ResourceCatalog::allSources()) {
             const auto projects = m_needed.value(source);
             auto &labels = names[source];
-            QStringList ids;
             for (auto it = projects.cbegin(); it != projects.cend(); ++it) {
                 const auto id = it.key();
-                const auto hit = hits.constFind(ResourceCatalog::sourceKey(source) + QLatin1Char('-') + id);
-                if (hit != hits.cend() && hit->source == source && hit->projectId == id)
+                ResourceCatalog::Hit identity;
+                identity.source = source;
+                identity.projectId = id;
+                const QString key = identity.iconCacheId();
+                const auto hit = hits.constFind(key);
+                if (!labels.projects.contains(id) && hit != hits.cend() && hit->source == source && hit->projectId == id)
                     labels.remember(id, {}, hit->title);
+                if (!labels.projects.contains(id)) labels.remember(id, {}, projectTitles.value(key));
                 if (!valid(source, id)) continue;
-                if (!labels.projects.contains(id) && ids.size() < 50) ids.append(id);
+                if (!labels.projects.contains(id) && m_store)
+                    labels.remember(id, {}, m_store->dependencyLabel(source, id, {}));
+                if (!labels.projects.contains(id)) needsIndex = true;
                 for (const auto &pin : it.value()) {
-                    if (releases >= 12 || labels.releases.value(id).contains(pin) || !valid(source, pin)) continue;
+                    if (!m_store || labels.releases.value(id).contains(pin) || !valid(source, pin)) continue;
+                    const auto cached = m_store->dependencyLabel(source, id, pin);
+                    if (!cached.isEmpty()) {
+                        labels.releases[id].insert(pin, cached);
+                        continue;
+                    }
+                    if (m_queue.size() >= 12) continue;
                     m_queue.append(Request{source, {id}, pin});
-                    ++releases;
                 }
             }
-            if (!ids.isEmpty()) m_queue.prepend(Request{source, ids, {}});
         }
-        if (m_store && !m_queue.isEmpty()) {
-            m_refresh = std::move(refresh);
-            m_lookup->show();
-        }
+        if (!m_store || (!needsIndex && m_queue.isEmpty())) return;
+        m_refresh = std::move(refresh);
+        m_lookup->show();
+        // 先绘制已知项目。弹窗关闭或被重新准备后，已排队的旧回调不再发请求。
+        QTimer::singleShot(0, this, [this, needsIndex, generation = m_generation] {
+            if (!m_store || generation != m_generation) return;
+            if (!needsIndex) { pump(); return; }
+            ModNameIndex::whenLocalReady(this, [this, generation](const ModNameIndex &index) {
+                if (!m_store || generation != m_generation) return;
+                const auto mode = ModNameIndex::displayMode();
+                for (const auto source : ResourceCatalog::allSources()) {
+                    const auto projects = m_needed.value(source);
+                    auto &labels = names[source];
+                    QStringList ids;
+                    for (auto it = projects.cbegin(); it != projects.cend(); ++it) {
+                        const auto &id = it.key();
+                        if (!valid(source, id) || labels.projects.contains(id)) continue;
+                        const auto match = index.match(source, id, {}, {});
+                        if (match.projectIdentity && match.entry) {
+                            const auto name = ModNameIndex::displayName(match.entry->original, match.entry, mode);
+                            labels.remember(id, {}, name.isEmpty() ? match.entry->chinese : name);
+                            if (labels.projects.contains(id)) {
+                                scheduleRefresh();
+                                continue;
+                            }
+                        }
+                        if (ids.size() < 50) ids.append(id);
+                    }
+                    if (!ids.isEmpty()) m_queue.prepend(Request{source, ids, {}});
+                }
+                pump();
+            });
+        });
     }
 
     void showStatus(const QString &message) {
@@ -170,6 +229,16 @@ public:
     ModDependencies::NamesBySource names;
 
 private:
+    void scheduleRefresh() {
+        if (!m_redraw.isActive()) m_redraw.start(80);
+    }
+
+    void remember(Source source, const QString &project, const QString &version, const QString &label) {
+        if (label.isEmpty() || !m_store) return;
+        m_store->rememberDependencyLabel(source, project, version, label);
+        scheduleRefresh();
+    }
+
     static bool valid(Source source, const QString &id) {
         static const QRegularExpression mr(QStringLiteral("\\A[A-Za-z0-9]{1,64}\\z"));
         static const QRegularExpression cf(QStringLiteral("\\A[1-9][0-9]{0,14}\\z"));
@@ -185,17 +254,22 @@ private:
             else if (request.source == Source::Modrinth) m_store->fetchModrinthVersion(key, request.version);
             else m_store->fetchCurseForgeVersion(key, request.version);
         }
-        if (m_active.isEmpty() && m_queue.isEmpty() && m_refresh) {
-            m_lookup->setText(QCoreApplication::translate("DependencyPreview", "已查询名称，未识别的条目保留编号"));
+        if (m_active.isEmpty() && m_queue.isEmpty()) {
+            m_lookup->hide();
             auto refresh = std::move(m_refresh);
-            refresh();
+            if (m_redraw.isActive()) {
+                m_redraw.stop();
+                if (refresh) refresh();
+            }
         }
     }
 
     QLabel *status;
     QPlainTextEdit *text;
     QPointer<ResourceStore> m_store;
-    QPushButton *m_lookup;
+    QLabel *m_lookup;
+    QTimer m_redraw;
+    quint64 m_generation = 0;
     QHash<Source, QHash<QString, QSet<QString>>> m_needed;
     QList<Request> m_queue;
     QHash<QString, Request> m_active;

@@ -198,15 +198,35 @@ ResourceStore::~ResourceStore() { abortAll(); }
 
 void ResourceStore::releaseMemoryCache() {
     m_icons.clear();
+    m_dependencyLabels.clear();
+}
+
+static QString dependencyLabelKey(ResourceCatalog::Source source, const QString &project, const QString &version) {
+    return ResourceCatalog::sourceKey(source) + QLatin1Char('|') + project + QLatin1Char('|') + version;
+}
+
+QString ResourceStore::dependencyLabel(ResourceCatalog::Source source, const QString &project,
+                                       const QString &version) const {
+    const auto *label = m_dependencyLabels.object(dependencyLabelKey(source, project, version));
+    return label ? *label : QString();
+}
+
+void ResourceStore::rememberDependencyLabel(ResourceCatalog::Source source, const QString &project,
+                                           const QString &version, const QString &label) {
+    if (label.isEmpty() || label.size() > 512 || project.isEmpty() || project.contains(QLatin1Char('|')) ||
+        version.contains(QLatin1Char('|'))) return;
+    m_dependencyLabels.insert(dependencyLabelKey(source, project, version), new QString(label));
 }
 
 void ResourceStore::setCurseForgeApiKey(const QString &apiKey) { m_curseForgeApiKey = apiKey.trimmed(); }
 
 void ResourceStore::setCurseForgeApiBaseOverride(const QString &base) {
+    if (m_curseForgeApiBaseOverride != base.trimmed()) m_dependencyLabels.clear();
     m_curseForgeApiBaseOverride = base.trimmed();
 }
 
 void ResourceStore::setModrinthApiBaseOverride(const QString &base) {
+    if (m_modrinthApiBaseOverride != base.trimmed()) m_dependencyLabels.clear();
     m_modrinthApiBaseOverride = base.trimmed();
 }
 

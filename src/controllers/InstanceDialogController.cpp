@@ -2347,7 +2347,7 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
                     InlineMessage::information(m_owner->m_ui->overlay(), tr("选择已变化"),
                         tr("选中的文件已不存在，请刷新列表后重试。")); return;
                 }
-                // 缺项只按离线资料计算。用户主动查询名称时，回信只改变报告文字。
+                // 缺项只按离线资料计算。异步补名只改变报告文字。
                 QList<QPair<ResourceCatalog::Source, QList<ModDependencies::Lookup>>> bySource;
                 for (const auto source : ResourceCatalog::allSources()) {
                     const auto target = m_owner->dependencyTargetFor(targetId, source);
@@ -2357,29 +2357,40 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
                 }
                 const bool canComplete = !bySource.isEmpty() && m_owner->m_resourceInstall != nullptr;
                 InlineMessageBox box(MessageKind::Information, tr("前置与冲突"),
-                    canComplete ? tr("只读检查当前启用文件及有效缓存；缺失的前置可在这里直接补装。")
-                                : tr("只读检查当前启用文件及有效缓存。"),
+                    canComplete ? tr("根据已启用的模组检查依赖。可在这里补装缺少的前置。")
+                                : tr("根据已启用的模组检查依赖。"),
                     canComplete ? QStringList{tr("关闭"), tr("补全前置")}
                                 : QStringList{tr("关闭")},
                     0, -1);
                 box.setResponsiveSize(0.82, 0.84, 580, 1080, 440, 850);
                 auto *report = new DependencyPreview(m_owner->m_resourceStore, QStringLiteral("modDependencyInspectionText"));
                 box.setContent(report);
-                for (const auto &item : inventory)
-                    report->names[item.source].remember(item.projectId, item.currentVersion, item.title);
+                // 同一个文件的备用平台身份也可以解释另一平台的项目号，但不加入已安装清单。
+                for (const auto &found : cached.found)
+                    report->names[found.hit.source].remember(found.hit.projectId, found.currentVersion, found.hit.title);
                 const auto targets = m_owner->m_instanceUpdateTargets.value(targetId);
                 for (const auto &entry : std::as_const(checked)) {
                     auto &names = report->names[entry.item.source];
+                    names.remember(entry.item.projectId, entry.item.currentVersion);
                     names.remember(entry.item.projectId, entry.currentVersion, entry.item.title);
+                    if (!entry.latestVersionId.isEmpty() && !entry.latestVersionNumber.isEmpty()) {
+                        ResourceCatalog::VersionEntry latest;
+                        latest.id = entry.latestVersionId;
+                        latest.versionNumber = entry.latestVersionNumber;
+                        names.remember(entry.item.projectId, latest);
+                    }
                     names.remember(entry.item.projectId, targets.value(entry.item.path));
                 }
-                for (const auto &item : std::as_const(selected)) report->observe(item.source, item.currentVersion);
+                for (const auto &item : std::as_const(selected)) {
+                    if (item.currentVersion.dependencyMetadataKnown) report->observe(item.source, item.currentVersion);
+                    report->observeCurrent(item.source, item.projectId, item.currentVersion);
+                }
                 for (const auto &item : std::as_const(inventory))
                     report->observeInstalled(item.source, item.projectId, item.currentVersion);
                 const auto display = [report, selected, inventory] {
                     report->showReport(ModDependencies::inspectInstalledDependencies(selected, inventory, report->names));
                 };
-                report->prepare(m_owner->m_resourceHits, m_owner->m_resourceVersions, display);
+                report->prepare(m_owner->m_resourceHits, m_owner->m_resourceVersions, display, m_owner->m_projectTitles);
                 display();
                 m_owner->m_ui->overlay()->execPrompt(&box);
                 report->cancelLookups();

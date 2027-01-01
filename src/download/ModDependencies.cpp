@@ -197,7 +197,11 @@ QString inspectInstalledDependencies(const QList<InstalledItem> &selected,
                                      const QList<InstalledItem> &inventory,
                                      const NamesBySource &knownNames) {
     const auto disabled = [](const InstalledItem &item) { return item.path.endsWith(QStringLiteral(".disabled"), Qt::CaseInsensitive); };
-    const auto fileName = [](const InstalledItem &item) {
+    const auto fileName = [&knownNames](const InstalledItem &item) {
+        if (item.title.isEmpty() || item.title == item.projectId) {
+            const auto name = knownNames.value(item.source).projects.value(item.projectId);
+            if (!name.isEmpty()) return name;
+        }
         return item.title.isEmpty() ? QString(item.path).replace(QLatin1Char('\\'), QLatin1Char('/')).section(QLatin1Char('/'), -1) : item.title;
     };
     const auto projectKey = [](const InstalledItem &item) {

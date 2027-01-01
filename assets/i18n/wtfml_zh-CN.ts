@@ -16325,11 +16325,11 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>只读检查当前启用文件及有效缓存；缺失的前置可在这里直接补装。</source>
+            <source>根据已启用的模组检查依赖。可在这里补装缺少的前置。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>只读检查当前启用文件及有效缓存。</source>
+            <source>根据已启用的模组检查依赖。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -47046,15 +47046,7 @@ Minecraft %2 / %3
     <context>
         <name>DependencyPreview</name>
         <message>
-            <source>联网查询缺少的名称</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>正在查询名称…</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>已查询名称，未识别的条目保留编号</source>
+            <source>正在补充项目名称和版本号…</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

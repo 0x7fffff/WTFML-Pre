@@ -40,24 +40,70 @@ void runDependencyAndBatchTests() {
         report.observe(source, entry);
         int updates = 0;
         report.prepare({}, {}, [&] { ++updates; });
-        auto *lookup = report.findChild<QPushButton *>(QStringLiteral("modDependencyLookupNames"));
-        check(lookup && !lookup->isHidden() && labels.requests.isEmpty() && !updates,
-              "T31.0 打开前置报告不自动查询名称");
-        if (lookup) lookup->click();
-        const bool received = pumpUntil([&] { return updates == 1; }, 5000);
+        auto *status = report.findChild<QLabel *>(QStringLiteral("modDependencyLookupStatus"));
+        check(!report.findChild<QPushButton *>(QStringLiteral("modDependencyLookupNames")) &&
+                  status && !status->isHidden() && labels.requests.isEmpty() && !updates,
+              "T31.0 未知名称自动在后台补充，打开报告时直接显示已有内容");
+        const bool received = pumpUntil([&] { return updates > 0 && status && status->isHidden(); }, 5000);
         const auto names = report.names.value(source);
         check(received && labels.requests.size() == 3 && labels.count(QStringLiteral("modrinth-projects")) == 1 &&
                   names.project(QStringLiteral("Library")) == QStringLiteral("Friendly Library") &&
                   names.release(QStringLiteral("Library"), QStringLiteral("Pin42")) == QStringLiteral("4.2") &&
                   names.release(QStringLiteral("Library"), QStringLiteral("Pin43")).contains(QStringLiteral("版本号未知")),
               "T31.0 按需异步补名，重复请求去重，发行版所属项目不符时保留编号");
+        const auto completed = updates;
+        const auto before = labels.requests.size();
+        DependencyPreview cached(&store, QStringLiteral("modDependencyInspectionText"));
+        cached.observe(source, entry.dependencies.first());
+        cached.prepare({}, {}, [&] { ++updates; });
+        QApplication::processEvents();
+        check(cached.names.value(source).project(QStringLiteral("Library")) == QStringLiteral("Friendly Library") &&
+                  cached.names.value(source).release(QStringLiteral("Library"), QStringLiteral("Pin42")) ==
+                      QStringLiteral("4.2") &&
+                  store.dependencyLabel(ResourceCatalog::Source::CurseForge, QStringLiteral("Library"), {}).isEmpty() &&
+                  store.dependencyLabel(source, QStringLiteral("Other"), QStringLiteral("Pin42")).isEmpty() &&
+                  labels.requests.size() == before && updates == completed,
+              "T31.0 再开报告直接命中成功缓存，项目、来源和版本分别隔离");
+        DependencyPreview known(&store, QStringLiteral("modDependencyInspectionText"));
+        ResourceCatalog::VersionEntry version;
+        version.id = QStringLiteral("LocalVersion");
+        version.projectId = QStringLiteral("LocalProject");
+        version.versionNumber = QStringLiteral("9.9");
+        ResourceCatalog::Hit item;
+        item.source = source;
+        item.projectId = version.projectId;
+        const auto versionKey = ResourceCatalog::versionsRequestKey(item.projectId, {}, {}, source);
+        known.observeCurrent(source, item.projectId, version);
+        known.prepare({}, {{versionKey, {version}}}, [&] { ++updates; },
+                      {{item.iconCacheId(), QStringLiteral("From details")}});
+        QApplication::processEvents();
+        check(known.names.value(source).project(item.projectId) == QStringLiteral("From details") &&
+                  known.names.value(source).release(item.projectId, version.id) == version.versionNumber &&
+                  labels.requests.size() == before && updates == completed,
+              "T31.0 复用详情标题和已见版本，资料齐全不发请求");
+        ModDependencies::InstalledItem unnamed;
+        unnamed.source = source;
+        unnamed.path = QStringLiteral("renamed.jar");
+        unnamed.projectId = item.projectId;
+        unnamed.currentVersion.id = version.id;
+        const auto details = ModDependencies::inspectInstalledDependencies({unnamed}, {unnamed}, known.names);
+        check(details.contains(QStringLiteral("From details")) && details.contains(version.versionNumber),
+              "T31.0 来源只给编号时报告标题和当前版本使用已有名称");
+        DependencyPreview indexed(&store, QStringLiteral("modDependencyInspectionText"));
+        const QString sodium = QStringLiteral("AANobbMI");
+        indexed.observe(source, ResourceCatalog::Dependency{sodium, {}, QStringLiteral("required")});
+        bool indexedReady = false;
+        indexed.prepare({}, {}, [&] { indexedReady = true; });
+        check(pumpUntil([&] { return indexedReady; }, 5000) &&
+                  indexed.names.value(source).projects.contains(sodium) && labels.requests.size() == before,
+              "T31.0 本地已核实的项目编号可直接补名，不联网");
         DependencyPreview dismissed(&store, QStringLiteral("modDependencyInspectionText"));
         dismissed.observe(source, entry);
         dismissed.prepare({}, {}, [&] { ++updates; });
-        if (auto *button = dismissed.findChild<QPushButton *>(QStringLiteral("modDependencyLookupNames"))) button->click();
         dismissed.cancelLookups();
         QApplication::processEvents();
-        check(updates == 1, "T31.0 关闭报告后不再接收补名回调");
+        check(updates == completed && labels.requests.size() == before,
+              "T31.0 关闭报告后不再启动排队中的查询或接收补名回调");
     }
 
     QSettings sandbox;
