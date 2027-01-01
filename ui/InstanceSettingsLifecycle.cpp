@@ -459,7 +459,9 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
             auto *diagnose = new QPushButton(tr("检查与诊断"), page);
             connect(logs, &QPushButton::clicked, this, [this] { showPage(QStringLiteral("logs")); });
             connect(diagnose, &QPushButton::clicked, this, [this] { showPage(QStringLiteral("diagnosis")); });
-            buttonRow({logs, diagnose, undo});
+            // 历史页只有三项短操作。换行布局的 heightForWidth 会把列表与详情的
+            // 首选高度一起传到外层滚动区，导致小窗口连实例标题都被滚走。
+            buttonRow({logs, diagnose, undo}, true);
             layout->addWidget(detail, 1);
             undo->hide();
             filterInstanceHistory();

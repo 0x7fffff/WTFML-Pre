@@ -669,6 +669,20 @@ void MainWindow::onManageStorage() {
                 page->setUsage(kind, items.size(), BackupFiles::sizeText(sumCacheBytes(items)));
             };
             show(StoragePage::Temporary, plan.safe);
+            // 复用盘点结果。只读展示来源实例和副本时间，不再遍历目录，也不需要先点清理。
+            if (!plan.safe.isEmpty()) {
+                QStringList lines{cacheCategorySummary(plan.safe)};
+                for (const auto &item : plan.safe) {
+                    if (item.category != LauncherCacheJanitor::Category::AgentWorkspace) continue;
+                    lines.append(tr("%1  ·  %2 的测试副本  ·  %3")
+                        .arg(item.lastTouched.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm")),
+                             item.instanceId.simplified(), BackupFiles::sizeText(item.bytes)));
+                }
+                auto *box = page->breakdown;
+                box->setPlainText(lines.join(QLatin1Char('\n')));
+                box->setFixedHeight(qMin(6, box->blockCount()) * box->fontMetrics().lineSpacing() + 28);
+                box->show();
+            }
             show(StoragePage::Snapshots, plan.snapshots);
             show(StoragePage::Files, plan.filesBackups);
             show(StoragePage::Rollback, plan.rollback);

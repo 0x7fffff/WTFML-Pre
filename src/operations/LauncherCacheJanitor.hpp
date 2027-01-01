@@ -68,7 +68,7 @@ struct Item {
     QString path;          ///< 绝对路径
     qint64 bytes = 0;      ///< 这一份占多少字节（`Options::measure` 为假时是 0）
     QDateTime lastTouched; ///< 落盘时间（判保留期用）：快照取文件的修改时间，Files 备份取清单里的 `createdAt`
-    /// 这一份属于哪个实例（实例快照 / Files 备份 / 升级回滚数据；其余类别空）。
+    /// 这一份属于哪个实例（工作区副本 / 实例快照 / Files 备份 / 升级回滚数据）。
     QString instanceId;
     /// 程序自己做出来的（还原前、升级前、智能体写 / 修 / 装之前），不是用户点出来的。
     /// zip 按文件名里的安全记号认，Files 备份按清单里的 `trigger` 认。

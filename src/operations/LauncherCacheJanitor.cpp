@@ -268,6 +268,7 @@ void scanWorkspaces(const QString &gameDir, const Options &options, const Contex
         Item item;
         item.category = Category::AgentWorkspace;
         item.id = record.id;
+        item.instanceId = record.sourceInstanceId;
         item.path = record.rootPath;
         item.lastTouched = record.updatedAt.isValid() ? record.updatedAt : record.createdAt;
         if (!ctx.transactionProblem.isEmpty()) {

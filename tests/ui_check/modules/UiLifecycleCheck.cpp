@@ -2,6 +2,8 @@
 #include <QScrollBar>
 #include <QThread>
 #include <QStackedWidget>
+#include <QScrollArea>
+#include <QPlainTextEdit>
 int UiLifecycleCheck(QApplication &app) {
 
         if (app.arguments().contains(QStringLiteral("--lifecycle-preview"))) {
@@ -30,6 +32,33 @@ int UiLifecycleCheck(QApplication &app) {
                    "destroyed prompt exits embedded loop and closes overlay");
         }
         using Dlg = InstanceSettingsDialog;
+        {
+            QWidget anchor;
+            anchor.resize(1068, 593);
+            QWidget home(&anchor);
+            OverlayHost host(&anchor, &home);
+            anchor.show();
+            auto *page = new Dlg(QStringLiteral("Timeline"), QStringLiteral("test"),
+                                 Dlg::Override(), Dlg::GlobalValues(), {}, true);
+            host.showPage(page, QStringLiteral("Settings"));
+            page->setHeaderMeta(QStringLiteral("Fabric / Minecraft"));
+            page->showPage(QStringLiteral("timeline"));
+            auto *scroll = host.findChild<QScrollArea *>(OverlayHost::overlayPageScrollName());
+            auto *detail = page->findChild<QPlainTextEdit *>(QStringLiteral("instanceHistoryDetail"));
+            for (int h : {593, 530, 690}) {
+                anchor.resize(1068, h);
+                page->setInstanceHistory({{QStringLiteral("1"), QStringLiteral("failed"),
+                    QStringLiteral("missing file\n").repeated(100), true, QDateTime::currentDateTime()}}, h != 593);
+                for (int i = 0; i < 5; ++i) app.processEvents();
+                if (scroll) scroll->verticalScrollBar()->setValue(1000);
+                expect(scroll && scroll->verticalScrollBar()->maximum() == 0 &&
+                       page->mapTo(scroll->viewport(), QPoint()).y() >= 0 && detail &&
+                       detail->verticalScrollBar()->maximum() > 0 &&
+                       detail->mapTo(scroll->viewport(), detail->rect().bottomLeft()).y() < scroll->viewport()->height(),
+                       "history scrolls inside details and keeps instance header in view");
+            }
+            page->reject();
+        }
         Dlg dialog(QStringLiteral("Test"), QStringLiteral("test"), Dlg::Override(),
                    Dlg::GlobalValues(), {}, true);
         auto *lastLaunch = dialog.findChild<QLabel *>(QStringLiteral("instanceLastLaunch"));

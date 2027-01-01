@@ -1489,9 +1489,28 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
             entries.append({QStringLiteral("settings-") + change.at.toString(Qt::ISODateWithMs),
                             title, title, false, change.at});
         }
-        bool available = false;
-        const auto snapshot = UpdateRollback::read(targetId, &available);
-        dialog.setInstanceHistory(entries, available && snapshot.instanceId == targetId && snapshot.fileCount() > 0);
+        const auto points = UpdateRollback::history(targetId);
+        for (qsizetype i = 0; i < points.size(); ++i) {
+            const auto &point = points.at(i);
+            const auto status = i == 0 ? tr("可撤销") : tr("先撤销之后的 %1 次更新").arg(i);
+            QStringList lines{tr("还原点 · %1 · %2").arg(status, InstanceFilesPage::formatSize(point.totalBytes()))};
+            for (const auto &entry : point.entries) {
+                if (lines.size() > 20) { lines << QStringLiteral("…"); break; }
+                lines << entry.relativePath;
+            }
+            const auto detail = lines.join(QLatin1Char('\n'));
+            auto row = std::find_if(entries.begin(), entries.end(), [&](const auto &e) {
+                return point.taskId && e.key == QString::number(point.taskId) && e.time >= point.createdAt;
+            });
+            if (row != entries.end()) {
+                row->title += QStringLiteral(" · ") + status;
+                row->detail = detail + QLatin1Char('\n') + row->detail;
+            } else {
+                // 旧格式或任务历史已被轮换，仍展示可用的还原点。
+                entries.append({QStringLiteral("point-%1").arg(i), lines.first(), detail, false, point.createdAt});
+            }
+        }
+        dialog.setInstanceHistory(entries, !points.isEmpty());
     };
     connect(&dialog, &InstanceSettingsDialog::instanceHistoryRequested, &dialog, showHistory);
     connect(m_owner->m_activityCenter->tasks(), &Tasks::TaskManager::historyChanged, &dialog,

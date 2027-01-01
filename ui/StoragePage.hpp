@@ -11,6 +11,7 @@
 #include <QDialog>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QVBoxLayout>
 
@@ -67,6 +68,11 @@ public:
             tr("保留手动导入的皮肤。联网外观缓存由启动器共用。"));
         add(common, Temporary, QStringLiteral("storageTemporary"), tr("临时文件和旧报告"),
             tr("已结束的智能体工作区副本、过期暂存和旧操作报告。"));
+        breakdown = new QPlainTextEdit(body);
+        breakdown->setObjectName(QStringLiteral("storageTemporaryBreakdown"));
+        breakdown->setAccessibleName(tr("临时文件和旧报告"));
+        breakdown->setReadOnly(true);
+        form->addWidget(breakdown);
         auto *recovery = new SettingsParts::SettingsGroup(tr("恢复数据"), body);
         form->addWidget(recovery);
         add(recovery, Snapshots, QStringLiteral("storageSnapshots"), tr("实例快照"),
@@ -89,6 +95,7 @@ public:
     void setBusy(const QString &message) {
         status->setText(message);
         refresh->setEnabled(false);
+        breakdown->hide();
         skipped->hide();
         for (const Row &row : rows) {
             row.action->setEnabled(false);
@@ -104,6 +111,7 @@ public:
     }
 
     Row rows[Count]{};
+    QPlainTextEdit *breakdown;
     QPushButton *refresh;
     QPushButton *skipped;
     QLabel *status;

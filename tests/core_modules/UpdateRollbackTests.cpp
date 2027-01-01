@@ -1,4 +1,5 @@
 #include "Support.hpp"
+#include <QCryptographicHash>
 
 void runUpdateRollbackTests() {
     section("ZU. 更新中心：更新前的轻量回滚点");
@@ -268,6 +269,51 @@ void runUpdateRollbackTests() {
         const auto restored = UpdateRollback::restore(saved, instanceDir);
         check(restored.ok() && restored.removed == 1 && !QFileInfo::exists(path),
               "ZU6 仅移除与本次更新摘要相符的新增前置");
+    }
+    {
+        const auto id = QStringLiteral("rolling");
+        const auto root = AppPaths::versionDir(id);
+        const auto name = QStringLiteral("mods/demo.jar");
+        const auto file = QDir(root).filePath(name);
+        const auto body = [](int i) { return QByteArray("version-") + QByteArray::number(i); };
+        const auto prepare = [&](int i) {
+            const auto hash = QString::fromLatin1(QCryptographicHash::hash(body(i), QCryptographicHash::Sha1).toHex());
+            return UpdateRollback::create(root, id, {name}, &problem, true, {}, {{name, hash}}, i);
+        };
+        writeAt(file, body(0));
+        bool rotated = true;
+        for (int i = 1; i <= 22; ++i) {
+            if (!prepare(i).isValid()) { rotated = false; break; }
+            writeAt(file, body(i));
+            if (!UpdateRollback::commit(id)) { rotated = false; break; }
+        }
+        const auto points = UpdateRollback::history(id);
+        check(rotated && points.size() == 20 && points.front().taskId == 22 && points.back().taskId == 3,
+              "ZU7 连续更新只保留最近 20 次，与时钟精度无关", problem);
+        check(prepare(23).isValid() && UpdateRollback::discard(id) &&
+              UpdateRollback::history(id).size() == 20 && UpdateRollback::read(id).taskId == 22,
+              "ZU7 未发布的新批次不淘汰旧还原点");
+        writeAt(file, QByteArray("manual"));
+        check(!UpdateRollback::restore(UpdateRollback::read(id), root).ok() && readAt(file) == "manual",
+              "ZU7 手动替换的版本不能被较早还原点覆盖");
+        writeAt(file, body(22));
+        bool unwound = true;
+        for (int i = 22; i >= 3; --i) {
+            const auto point = UpdateRollback::read(id);
+            if (!UpdateRollback::restore(point, root).ok() || !UpdateRollback::consume(point) ||
+                readAt(file) != body(i - 1) || UpdateRollback::consume(point)) { unwound = false; break; }
+        }
+        check(unwound && UpdateRollback::history(id).isEmpty(), "ZU7 逐批撤销，已消费的旧清单不能再弹出下一份");
+        // 只改变夹具清单中的计费大小，不在测试机上写出几百 MB 的文件。
+        auto large = prepare(24);
+        if (large.isValid()) {
+            large.entries.first().size = UpdateRollback::kMaxBytes;
+            writeAt(large.dir + QLatin1Char('/') + UpdateRollback::manifestName(),
+                    UpdateRollback::manifestToJson(large));
+        }
+        check(large.isValid() && UpdateRollback::commit(id) && prepare(25).isValid() &&
+              UpdateRollback::commit(id) && UpdateRollback::history(id).size() == 1,
+              "ZU8 字节预算先于数量生效");
     }
     AppPaths::setMinecraftDir(originalDir);
     check(AppPaths::minecraftDir() == originalDir, "ZU9 数据根目录换回来了");

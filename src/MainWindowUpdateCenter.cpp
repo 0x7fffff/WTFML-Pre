@@ -43,6 +43,7 @@
 #include "manage/InstanceFiles.hpp"
 #include "manage/VersionManager.hpp"
 #include "manage/UpdateRollback.hpp"
+#include "manage/RestoreJournal.hpp"
 #include "manage/ModpackInstallReport.hpp"
 #include "util/AppPaths.hpp"
 #include "OverlayHost.hpp"
@@ -240,8 +241,8 @@ void MainWindow::finishUpdateBatch(bool success, const QString &errorMessage) {
                 result.succeeded = ok ? run.pathByFileName.values() : QStringList{};
                 result.failedSteps = ok ? 0 : run.pathByFileName.size();
                 result.lines.clear();
-                if (ok) UpdateRollback::commit(id);
-                else UpdateRollback::discard(id);
+                if (!(ok ? UpdateRollback::commit(id) : UpdateRollback::discard(id)))
+                    appendLog(tr("无法整理「%1」的回滚点，请检查磁盘和文件占用。").arg(id));
                 releaseFileOperationBusy(id);
                 finishClientModUpdates(result, ok, issue, userCancelled);
                 return;
@@ -268,6 +269,15 @@ void MainWindow::finishUpdateBatch(bool success, const QString &errorMessage) {
         });
         watcher->setFuture(QtConcurrent::run([publish = run.publishStaged, ready] { return publish(ready); }));
         return;
+    }
+    // 普通更新会逐个写入。部分成功也保留整批回滚点，全部失败时优先恢复已有的上一份。
+    const auto point = UpdateRollback::read(run.instanceId);
+    if (point.isValid() && point.taskId == run.task && !run.pathByFileName.isEmpty() &&
+        RestoreJournal::ordinaryPath(AppPaths::versionDir(run.instanceId), run.pathByFileName.cbegin().value())) {
+        const bool skip = run.succeeded.isEmpty() && (!success || userCancelled || run.failedSteps)
+            && QFileInfo::exists(point.dir + QStringLiteral(".previous"));
+        if (!(skip ? UpdateRollback::discard(run.instanceId) : UpdateRollback::commit(run.instanceId)))
+            appendLog(tr("无法整理「%1」的回滚点，请检查磁盘和文件占用。").arg(run.instanceId));
     }
     finishClientModUpdates(run, success, errorMessage, userCancelled);
 }

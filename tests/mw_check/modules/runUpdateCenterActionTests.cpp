@@ -108,12 +108,12 @@ void runUpdateCenterActionTests() {
         QByteArrayLiteral("\",\"date_published\":\"2026-09-01T00:00:00Z\","
                           "\"game_versions\":[\"1.20.1\"],\"loaders\":[\"fabric\"],"
                           "\"files\":[{\"hashes\":{"
-                          "\"sha1\":\"2222222222222222222222222222222222222222\","
+                          "\"sha1\":\"a9993e364706816aba3e25717850c26c9cd0d89d\","
                           "\"sha512\":\"aa\"},"
                           "\"url\":\"") +
         deadUrl.toUtf8() +
         QByteArrayLiteral("\",\"filename\":\"") + targetFileName.toUtf8() +
-        QByteArrayLiteral("\",\"size\":10,\"primary\":true}]}}");
+        QByteArrayLiteral("\",\"size\":3,\"primary\":true}]}}");
     // CurseForge 那一支也要答得上话（那一趟反查每回都发指纹那一发）：空结果、没有未匹配的。
     api.curseForgeReply =
         QByteArrayLiteral("{\"data\":{\"exactMatches\":[],\"unmatchedFingerprints\":[]}}");
@@ -393,9 +393,8 @@ void runUpdateCenterActionTests() {
                 undoShownAfterFail = true;
                 undoTextAfterFail = undo->text();
                 snapshotAfterFail = snapshotFiles();
-                // 把那一个文件改成别的字节（"更新之后你自己又动过它"那种样子）—— 撤销必须
-                // 真把它退回去，才说明退的是**内容**，而不是"反正一样就什么都没干"。
-                writeFileAt(modJar, QByteArrayLiteral("T38-CHANGED-BY-USER"));
+                // 模拟该版本已经写入。用户另行替换的第三个版本由核心测试覆盖，不能直接覆盖。
+                writeFileAt(modJar, QByteArrayLiteral("abc"));
                 undo->click();  // → 问一句（答话器答它）→ 真还原
                 stage = 6;
                 return;
@@ -453,6 +452,8 @@ void runUpdateCenterActionTests() {
             }
             page->showPage(QStringLiteral("timeline"));
             auto *history = page->findChild<QListWidget *>(QStringLiteral("instanceHistoryList"));
+            check(history && !history->findItems(QStringLiteral("撤销「"), Qt::MatchContains).isEmpty(),
+                  "撤销更新完成后在本实例历史中有独立事件");
             auto *undo = page->findChild<QPushButton *>(InstanceSettingsDialog::updateCenterButtonName());
             check(history && history->findItems(QStringLiteral("fixture-current"), Qt::MatchContains).size() == 1 &&
                       history->findItems(QStringLiteral("fixture-other"), Qt::MatchContains).isEmpty() &&

@@ -453,9 +453,12 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
     }
     if (server.isEmpty()) {
         QString rollbackProblem;
+        QHash<QString, QString> afterHashes;
+        for (qsizetype i = 0; i < request.files.size(); ++i)
+            afterHashes.insert(relativePaths.at(i), request.files.at(i).sha1);
         const UpdateRollback::Snapshot snapshot =
             UpdateRollback::create(instanceDir, instanceId, relativePaths, &rollbackProblem,
-                                   /*keepPrevious=*/true, request.addedHashes);
+                                   /*keepPrevious=*/true, request.addedHashes, afterHashes, task);
         if (!snapshot.isValid()) {
             appendLog(tr("「%1」未更新，创建回滚点失败（%2）。")
                           .arg(instanceDisplayName(instanceId), rollbackProblem));
@@ -512,12 +515,11 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
         // 没开起来：账本里那一条**当场收尾**（它占着队列，留着后面的任务就永远等它），
         // 回滚点也一起撤掉（一个字节都没动过，留着只会让更新中心上那颗「撤销上一次更新」
         // 指向一次没发生的更新）。
+        if (m_updateBatch.task != task) return; // 同步终态信号已经完成收尾。
         m_activityCenter->tasks()->fail(m_updateBatch.task, tr("无法开始批量更新。"));
         m_downloadTaskLedger->clearOwnerIf(m_updateBatch.task);
         m_updateBatch = UpdateBatchRun{};
         UpdateRollback::discard(instanceId);
-    } else if (!publish) {
-        UpdateRollback::commit(instanceId);
     }
     // NOTE: 这一批下完之后**不刷新那一页**。理由：换的是同一个文件名，列表上那一行
     // 一个字都不会变；而"可更新"那几颗计数在收尾时按**真换成功的**那几条摘掉

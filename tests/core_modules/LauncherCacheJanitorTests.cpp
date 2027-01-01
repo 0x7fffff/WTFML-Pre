@@ -643,6 +643,8 @@ void runLauncherCacheJanitorTests() {
     const QString openRoot = store.workspaceRoot(openId);
 
     const auto *oldItem = itemFor(items, oldRoot);
+    check(oldItem && oldItem->instanceId == QStringLiteral("1.20.1-forge"),
+          "缓存清理：工作区明细显示来源实例，不按测试副本目录名猜测");
     check(oldItem != nullptr && oldItem->reclaimable && oldItem->autoClean && oldItem->bytes > 0,
           "缓存清理：已结束且过保留期的工作区可回收，自动档会删");
     const auto *freshItem = itemFor(items, freshRoot);

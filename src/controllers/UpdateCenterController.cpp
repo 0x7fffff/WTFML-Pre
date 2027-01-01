@@ -24,6 +24,7 @@
 #include <QCoreApplication>
 #include "manage/InstanceFiles.hpp"
 #include "controllers/LaunchController.hpp"
+#include "controllers/ActivityCenterController.hpp"
 
 #include "MainWindow.hpp"
 #include "MainWindowUI.hpp"
@@ -89,8 +90,8 @@ UpdateCenterPage::Report UpdateCenterController::reportFor(const QString &instan
     bool hasSnapshot = false;
     const UpdateRollback::Snapshot snapshot = UpdateRollback::read(instanceId, &hasSnapshot);
     if (hasSnapshot && snapshot.instanceId == instanceId) {
-        out.undoFileCount = snapshot.fileCount();
-        out.undoText = MainWindow::tr("撤销上一次更新（%1 个文件）").arg(snapshot.fileCount());
+        out.undoFileCount = snapshot.entries.size();
+        out.undoText = MainWindow::tr("撤销上一次更新（%1 个文件）").arg(out.undoFileCount);
     }
 
     const auto result = m_owner.m_instanceUpdateResults.constFind(instanceId);
@@ -325,16 +326,20 @@ void UpdateCenterController::onUndoRequested() {
     if (!idle()) return;
     // 问一次再动手：这一下**会覆盖盘上现在的文件**（用户可能已经在游戏里玩了半天、
     // 自己换过东西）。撤销不是一个"点错了也没事"的动作。
-    const QString text =
-        MainWindow::tr("将撤销「%1」的上次更新。\n\n• 恢复 %2 个文件\n• 移除更新新增的 %3 个文件\n\n更新后对这些文件所做的修改将被覆盖。")
-            .arg(m_owner.instanceDisplayName(instanceId))
-            .arg(snapshot.fileCount())
-            .arg(snapshot.addedCount());
+    const auto when = snapshot.createdAt.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+    QStringList paths;
+    for (const auto &entry : snapshot.entries) {
+        if (paths.size() == 5) { paths << QStringLiteral("…"); break; }
+        paths << entry.relativePath;
+    }
+    const QString text = MainWindow::tr("将撤销「%1」在 %2 的更新。\n恢复 %3 个文件，移除新增的 %4 个文件。\n\n%5\n\n按从新到旧的顺序撤销。旧版还原点可能覆盖手动修改，请先核对文件。")
+        .arg(m_owner.instanceDisplayName(instanceId), when)
+        .arg(snapshot.fileCount()).arg(snapshot.addedCount()).arg(paths.join(QLatin1Char('\n')));
     // 就一颗「继续」：这一问的目的是把"会发生什么"说在前面（不是二选一），所以
     // `destructiveIndex` 留空 —— 撤销本身是要用户想清楚才按的，但把它标成一档"危险动作"
     // 的红按钮，和这一段想说的"可以退回去"反而矛盾。
     if (InlineMessage::ask(m_owner.m_ui->overlay(), MessageKind::Warning,
-                           MainWindow::tr("撤销上一次更新"), text, {MainWindow::tr("撤销")}, 0, -1)
+                           MainWindow::tr("撤销上一次更新"), text, {MainWindow::tr("撤销"), MainWindow::tr("取消")}, 1, -1)
         != 0) {
         return;
     }
@@ -349,7 +354,18 @@ void UpdateCenterController::onUndoRequested() {
                                MainWindow::tr("文件位置已变化，请刷新后重试。"));
         return;
     }
+    auto *activity = m_owner.m_activityCenter;
+    const auto task = activity->begin(Tasks::TaskKind::Other,
+        MainWindow::tr("撤销「%1」的更新").arg(m_owner.instanceDisplayName(instanceId)), instanceId);
     const UpdateRollback::RestoreResult result = UpdateRollback::restore(snapshot, target);
+    const bool consumed = result.ok() && UpdateRollback::consume(snapshot);
+    const auto detail = MainWindow::tr("还原点 %1 · 恢复 %2 个，移除 %3 个。")
+        .arg(when).arg(result.restored).arg(result.removed) + QLatin1Char('\n') + paths.join(QLatin1Char('\n'));
+    const auto problemText = result.ok() && !consumed
+        ? MainWindow::tr("文件已恢复，但未能整理还原点。请检查磁盘和文件占用。")
+        : result.problems.join(QLatin1Char('\n'));
+    activity->tasks()->setDetail(task, detail);
+    activity->finish(task, consumed, problemText, false);
     m_owner.appendLog(MainWindow::tr("撤销「%1」上一次更新：恢复 %2 个、删除 %3 个、失败 %4 个。")
                           .arg(m_owner.instanceDisplayName(instanceId))
                           .arg(result.restored)
@@ -365,10 +381,9 @@ void UpdateCenterController::onUndoRequested() {
                 .arg(result.removed)
                 .arg(result.failed)
                 .arg(result.problems.join(QStringLiteral("\n"))));
+    } else if (!consumed) {
+        InlineMessage::warning(m_owner.m_ui->overlay(), MainWindow::tr("撤销上一次更新"), problemText);
     } else {
-        // 全退回去了：这一份回滚点**用掉了**（删掉 —— 留着的话下一次开页还会露一颗
-        // 「撤销上一次更新」，而它指向的那次更新已经不存在了）。
-        UpdateRollback::discard(instanceId);
         m_owner.appendLog(
             MainWindow::tr("「%1」已恢复到更新前的状态。").arg(m_owner.instanceDisplayName(instanceId)));
     }

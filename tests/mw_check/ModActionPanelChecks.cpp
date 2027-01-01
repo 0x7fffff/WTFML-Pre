@@ -305,6 +305,17 @@ int runModActionPanelChecks() {
         QApplication::processEvents();
     }
     check(!enable->text().isEmpty() && !enable->icon().isNull(), "wide batch bar shows icons with text labels");
+    for (int w : {760, 480, 760}) {
+        page.resize(w, 640);
+        QApplication::processEvents();
+        if (w == 760) {
+            auto *more = page.findChild<QPushButton *>(QStringLiteral("modMoreActions"));
+            check(!enable->text().isEmpty() && !disable->text().isEmpty() && more &&
+                      !more->text().isEmpty() && more->geometry().right() < clear->geometry().left(),
+                  "standard instance width shows labeled mod actions after shrinking and growing");
+            if (!preview.isEmpty()) page.grab().save(preview + QStringLiteral("/mods-standard.png"));
+        }
+    }
     page.resize(560, 640); QApplication::processEvents();
     auto *moreActions = page.findChild<QPushButton *>(QStringLiteral("modMoreActions"));
     const auto insidePage = [&page](QWidget *w) {
