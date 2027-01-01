@@ -1993,11 +1993,8 @@ private:
     void onLauncherBehaviourChanged();
     /// 「语言」那一格（界面语言）：落盘 + 提示重启 + 可选「立即重启」。
     void onLanguageChanged();
-    void onClearLauncherCache();
-    /// 「游戏目录缓存 → 清理缓存…」（#471、#519）：盘点 `versions/.wtfml/cache` 里可回收的那几类，
-    /// 按类别分堆、一堆问一次再删（工作区副本 / 暂存 / 旧报告一份，实例快照一份，智能体文件
-    /// 备份一份，升级回滚数据一份）。见 `operations/LauncherCacheJanitor.hpp`。
-    void onClearGameDirCache();
+    /// 打开存储空间页后才在后台盘点。每次操作只确认和处理选中的一类。
+    void onManageStorage();
     /// 「启动器数据 → 自动清理旧备份」那个勾选框（#519）：落盘，下次启动那趟回收照它办。
     void onAutoCleanProgramBackupsChanged();
     /// 缓存清理此刻的判据输入：谁在跑、谁在被改、哪个智能体会话还开着、设置里那个开关。

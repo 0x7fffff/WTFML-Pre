@@ -478,17 +478,11 @@ void MainWindowUI::setupSettingsLaunchPanel(QStackedWidget *stack) {
     addRow(data, QCoreApplication::translate("MainWindowSettingsPage", "启动器日志"), exportLauncherLogButton,
            Placement::Natural, QCoreApplication::translate("MainWindowSettingsPage",
                "反馈问题时请附上此文件。"));
-    clearLauncherCacheButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "清除缓存…"), form);
-    clearLauncherCacheButton->setObjectName(QStringLiteral("clearLauncherCacheButton"));
-    Theme::markButton(clearLauncherCacheButton, Theme::ButtonKind::Accent);
-    addRow(data, QCoreApplication::translate("MainWindowSettingsPage", "本地缓存"), clearLauncherCacheButton,
-           Placement::Natural, QCoreApplication::translate("MainWindowSettingsPage", "清除外观、图标和服务器状态的缓存。"));
-    clearGameDirCacheButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "清理缓存…"), form);
-    clearGameDirCacheButton->setObjectName(QStringLiteral("clearGameDirCacheButton"));
-    Theme::markButton(clearGameDirCacheButton, Theme::ButtonKind::Accent);
-    addRow(data, QCoreApplication::translate("MainWindowSettingsPage", "游戏目录缓存"), clearGameDirCacheButton,
-           Placement::Natural,
-           QCoreApplication::translate("MainWindowSettingsPage", "清理智能体工作区副本、过期暂存和旧报告；实例快照与智能体备份会单独询问。"));
+    manageStorageButton = new QPushButton(QCoreApplication::translate("MainWindowSettingsPage", "管理存储空间…"), form);
+    manageStorageButton->setObjectName(QStringLiteral("manageStorageButton"));
+    Theme::markButton(manageStorageButton, Theme::ButtonKind::Accent);
+    addRow(data, QCoreApplication::translate("MainWindowSettingsPage", "存储空间"), manageStorageButton,
+           Placement::Natural, QCoreApplication::translate("MainWindowSettingsPage", "查看缓存、临时文件与恢复数据的大小，按类别清理。"));
     {
         // 「自动清理旧备份」（#519）：默认开。checked 状态由 MainWindow 灌（值在 LauncherSettings）。
         auto *autoClean = new QCheckBox(

@@ -932,10 +932,8 @@ void ConnectionsController::setup() {
             &MainWindow::onLanguageChanged);
     connect(m_owner->m_ui->getExportLauncherLogButton(), &QPushButton::clicked, m_owner,
             &MainWindow::exportLauncherLog);
-    connect(m_owner->m_ui->getClearLauncherCacheButton(), &QPushButton::clicked, m_owner,
-            &MainWindow::onClearLauncherCache);
-    connect(m_owner->m_ui->getClearGameDirCacheButton(), &QPushButton::clicked, m_owner,
-            &MainWindow::onClearGameDirCache);
+    connect(m_owner->m_ui->getManageStorageButton(), &QPushButton::clicked, m_owner,
+            [owner = m_owner] { owner->runWhenOverlayFree([owner] { owner->onManageStorage(); }); });
     connect(m_owner->m_ui->getAutoCleanProgramBackupsCheck(), &QCheckBox::toggled, m_owner,
             &MainWindow::onAutoCleanProgramBackupsChanged);
     connect(m_owner->m_ui->getFirstRunTestButton(), &QPushButton::clicked, m_owner,

@@ -3791,9 +3791,8 @@ public:
     QComboBox *getGameLogWindowModeCombo() const { return gameLogWindowModeCombo; }
     QComboBox *getServerConsoleStyleCombo() const { return serverConsoleStyleCombo; }
     QComboBox *getServerConsoleBehaviorCombo() const { return serverConsoleBehaviorCombo; }
-    QPushButton *getClearLauncherCacheButton() const { return clearLauncherCacheButton; }
+    QPushButton *getManageStorageButton() const { return manageStorageButton; }
     QPushButton *getExportLauncherLogButton() const { return exportLauncherLogButton; }
-    QPushButton *getClearGameDirCacheButton() const { return clearGameDirCacheButton; }
     QCheckBox *getAutoCleanProgramBackupsCheck() const { return autoCleanProgramBackupsCheck; }
     QPushButton *getFirstRunTestButton() const { return firstRunTestButton; }
     QComboBox *getDownloadConcurrencyCombo() const { return downloadConcurrencyCombo; }
@@ -4191,9 +4190,8 @@ private:
     QLineEdit *curseForgeApiKeyEdit = nullptr;
     /// 「下载」栏里那个勾选框。
     QCheckBox *downloadAutoIntoInstanceCheck = nullptr;
-    QPushButton *clearLauncherCacheButton = nullptr;
+    QPushButton *manageStorageButton = nullptr;
     QPushButton *exportLauncherLogButton = nullptr;
-    QPushButton *clearGameDirCacheButton = nullptr;
     /// 「启动器数据」里「自动清理旧备份」那个勾选框（#519）。
     QCheckBox *autoCleanProgramBackupsCheck = nullptr;
     QPushButton *firstRunTestButton = nullptr;

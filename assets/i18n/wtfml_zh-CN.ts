@@ -21762,35 +21762,7 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>清除以下游戏目录中的外观、图标和服务器状态缓存？账号、存档、备份和手动导入的皮肤会保留。
-
-%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>部分缓存未清除</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>以下缓存目录无法清理。请检查目录权限和链接后重试。
-
-%1</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>缓存已清除</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>磁盘缓存已清除。重启后会重新加载外观、图标和服务器状态。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>%1：%2 项，%3</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>缓存已清理</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -21822,31 +21794,11 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>另有 %1 份实例快照，占 %2。删除后无法用它们还原实例。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>删除快照</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
             <source>删除智能体备份</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>另有 %1 份智能体文件备份，占 %2。删除后对应的智能体写入、修复和安装无法撤销。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>保留</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>没有可清理的缓存</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>游戏目录里没有可回收的缓存。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -21861,10 +21813,6 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>删除回滚数据</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>另有 %1 项升级回滚数据，占 %2。删除后无法回滚这些原地升级。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -25091,6 +25039,55 @@ Minecraft 版本：%3
             <source>强制结束服务端「%1」可能丢失未保存的存档数据。确认强制结束？</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>管理存储空间</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在统计可清理的空间…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>查看 %1 份受保护的备份</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已跳过无法访问的缓存目录或链接。
+%1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>游戏目录已切换</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>请重新打开存储空间页。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在清理…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>清理完成</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>清除启动器共用的外观缓存及此游戏目录的图标、服务器状态缓存？手动导入的皮肤会保留。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>删除 %1 份实例快照（%2）？删除后无法用它们还原实例。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>删除 %1 份智能体文件备份（%2）？删除后对应的写入、修复和安装无法撤销。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>删除 %1 项升级回滚数据（%2）？删除后无法回滚这些原地升级。</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>MainWindowDownloadPage</name>
@@ -25138,18 +25135,6 @@ Minecraft 版本：%3
         </message>
         <message>
             <source>启动器数据</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>清除缓存…</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>本地缓存</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>清除外观、图标和服务器状态的缓存。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -25309,10 +25294,6 @@ Minecraft 版本：%3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>清理智能体工作区副本、过期暂存和旧报告；实例快照与智能体备份会单独询问。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>可选择固定主题或跟随系统。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -25422,14 +25403,6 @@ Minecraft 版本：%3
         </message>
         <message>
             <source>启动器日志</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>清理缓存…</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>游戏目录缓存</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -25678,6 +25651,18 @@ Minecraft 版本：%3
         </message>
         <message>
             <source>游戏版本使用官方源，模组等资源仍可使用 MCIM 镜像。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>管理存储空间…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>存储空间</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>查看缓存、临时文件与恢复数据的大小，按类别清理。</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -46674,4 +46659,87 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
     </context>
-    </TS>
+        <context>
+        <name>StoragePage</name>
+        <message>
+            <source>游戏目录 · %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>缓存和临时文件</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>重新统计</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>删除…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>清理…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 · %2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>外观、图标和服务器状态</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>保留手动导入的皮肤。联网外观缓存由启动器共用。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>临时文件和旧报告</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已结束的智能体工作区副本、过期暂存和旧操作报告。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>恢复数据</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>实例快照</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>删除后无法还原这些快照。世界备份会保留。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>智能体文件备份</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>删除后无法撤销对应的文件修改。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>升级回滚数据</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>删除后无法回滚对应的实例升级。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>正在统计可清理的空间…</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>%1 项 · %2</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>无可清理项</source>
+            <translation type="unfinished"></translation>
+        </message>
+    </context>
+</TS>

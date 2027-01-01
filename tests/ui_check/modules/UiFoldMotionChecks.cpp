@@ -285,7 +285,7 @@ int UiFoldMotionChecks(QApplication &app) {
         const QStringList keys = MainWindowUI::settingsCategoryKeys();
         const QList<QPair<QString, QStringList>> alwaysVisible{
             {QStringLiteral("launch"), {MainWindowUI::gameLogWindowModeComboName(), MainWindowUI::javaWarnMismatchCheckName(),
-                                        QStringLiteral("clearLauncherCacheButton")}},
+                                        QStringLiteral("manageStorageButton")}},
             {QStringLiteral("look"), {MainWindowUI::homeFavoriteCountSpinName()}},
             {QStringLiteral("download"), {MainWindowUI::warnMissingDependenciesCheckName()}},
         };

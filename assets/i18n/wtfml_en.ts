@@ -22117,40 +22117,8 @@ Change its Java path in Instance settings or switch to Global.</translation>
             <translation>Clear cache</translation>
         </message>
         <message>
-            <source>清除以下游戏目录中的外观、图标和服务器状态缓存？账号、存档、备份和手动导入的皮肤会保留。
-
-%1</source>
-            <translation>Clear cached skins, icons, and server status for this game directory? Accounts, worlds, backups, and manually imported skins will be kept.
-
-%1</translation>
-        </message>
-        <message>
-            <source>部分缓存未清除</source>
-            <translation>Some cache files couldn't be cleared</translation>
-        </message>
-        <message>
-            <source>以下缓存目录无法清理。请检查目录权限和链接后重试。
-
-%1</source>
-            <translation>These cache folders couldn't be cleared. Check permissions and links, then try again.
-
-%1</translation>
-        </message>
-        <message>
-            <source>缓存已清除</source>
-            <translation>Cache cleared</translation>
-        </message>
-        <message>
-            <source>磁盘缓存已清除。重启后会重新加载外观、图标和服务器状态。</source>
-            <translation>Disk cache cleared. Skins, icons, and server status will reload after restart.</translation>
-        </message>
-        <message>
             <source>%1：%2 项，%3</source>
             <translation>%1: %3 (items: %2)</translation>
-        </message>
-        <message>
-            <source>缓存已清理</source>
-            <translation>Cache cleared</translation>
         </message>
         <message>
             <source>已清理 %1 项，释放 %2。</source>
@@ -22185,32 +22153,12 @@ Change its Java path in Instance settings or switch to Global.</translation>
             <translation>Delete instance snapshots</translation>
         </message>
         <message>
-            <source>另有 %1 份实例快照，占 %2。删除后无法用它们还原实例。</source>
-            <translation>There are also %1 instance snapshots taking up %2. Once deleted, the instance can't be restored from them.</translation>
-        </message>
-        <message>
             <source>删除快照</source>
             <translation>Delete snapshots</translation>
         </message>
         <message>
             <source>删除智能体备份</source>
             <translation>Delete Agent backups</translation>
-        </message>
-        <message>
-            <source>另有 %1 份智能体文件备份，占 %2。删除后对应的智能体写入、修复和安装无法撤销。</source>
-            <translation>There are also %1 Agent file backups taking up %2. Once deleted, the matching Agent writes, repairs and installs can't be undone.</translation>
-        </message>
-        <message>
-            <source>保留</source>
-            <translation>Keep</translation>
-        </message>
-        <message>
-            <source>没有可清理的缓存</source>
-            <translation>No cache to clear</translation>
-        </message>
-        <message>
-            <source>游戏目录里没有可回收的缓存。</source>
-            <translation>The game directory has no cache to clear.</translation>
         </message>
         <message>
             <source>清理缓存</source>
@@ -22227,10 +22175,6 @@ Change its Java path in Instance settings or switch to Global.</translation>
         <message>
             <source>删除回滚数据</source>
             <translation>Delete rollback data</translation>
-        </message>
-        <message>
-            <source>另有 %1 项升级回滚数据，占 %2。删除后无法回滚这些原地升级。</source>
-            <translation>Upgrade rollback data also takes up %2 (items: %1). Once it's deleted, those in-place upgrades can't be rolled back.</translation>
         </message>
         <message>
             <source>无法打开测试窗口</source>
@@ -25588,6 +25532,56 @@ Exit details: %4
             <source>强制结束服务端「%1」可能丢失未保存的存档数据。确认强制结束？</source>
             <translation>Forcing server “%1” to stop may cause the loss of unsaved world data. Force stop?</translation>
         </message>
+        <message>
+            <source>管理存储空间</source>
+            <translation>Manage storage</translation>
+        </message>
+        <message>
+            <source>正在统计可清理的空间…</source>
+            <translation>Calculating space you can free…</translation>
+        </message>
+        <message>
+            <source>查看 %1 份受保护的备份</source>
+            <translation>View protected backups (%1)</translation>
+        </message>
+        <message>
+            <source>已跳过无法访问的缓存目录或链接。
+%1</source>
+            <translation>Skipped inaccessible cache folders or links.
+%1</translation>
+        </message>
+        <message>
+            <source>游戏目录已切换</source>
+            <translation>Game folder changed</translation>
+        </message>
+        <message>
+            <source>请重新打开存储空间页。</source>
+            <translation>Reopen Manage storage to check the new folder.</translation>
+        </message>
+        <message>
+            <source>正在清理…</source>
+            <translation>Cleaning up…</translation>
+        </message>
+        <message>
+            <source>清理完成</source>
+            <translation>Cleanup complete</translation>
+        </message>
+        <message>
+            <source>清除启动器共用的外观缓存及此游戏目录的图标、服务器状态缓存？手动导入的皮肤会保留。</source>
+            <translation>Clear the shared appearance cache and the icons and server status for this game folder? Skins you imported will be kept.</translation>
+        </message>
+        <message>
+            <source>删除 %1 份实例快照（%2）？删除后无法用它们还原实例。</source>
+            <translation>Delete %1 instance snapshots (%2)? You won’t be able to restore instances from them.</translation>
+        </message>
+        <message>
+            <source>删除 %1 份智能体文件备份（%2）？删除后对应的写入、修复和安装无法撤销。</source>
+            <translation>Delete %1 agent file backups (%2)? You won’t be able to undo the corresponding edits, repairs, or installs.</translation>
+        </message>
+        <message>
+            <source>删除 %1 项升级回滚数据（%2）？删除后无法回滚这些原地升级。</source>
+            <translation>Delete rollback data for %1 upgrades (%2)? You won’t be able to undo those upgrades.</translation>
+        </message>
     </context>
     <context>
         <name>MainWindowDownloadPage</name>
@@ -25636,18 +25630,6 @@ Exit details: %4
         <message>
             <source>启动器数据</source>
             <translation>Launcher data</translation>
-        </message>
-        <message>
-            <source>清除缓存…</source>
-            <translation>Clear cache…</translation>
-        </message>
-        <message>
-            <source>本地缓存</source>
-            <translation>Local cache</translation>
-        </message>
-        <message>
-            <source>清除外观、图标和服务器状态的缓存。</source>
-            <translation>Clear cached skins, icons, and server status.</translation>
         </message>
         <message>
             <source>打开测试窗口</source>
@@ -25806,10 +25788,6 @@ Exit details: %4
             <translation>Attach this file when you report a problem.</translation>
         </message>
         <message>
-            <source>清理智能体工作区副本、过期暂存和旧报告；实例快照与智能体备份会单独询问。</source>
-            <translation>Clears Agent workspace copies, expired temp files and old reports; instance snapshots and Agent backups are asked about separately.</translation>
-        </message>
-        <message>
             <source>可选择固定主题或跟随系统。</source>
             <translation>Choose a fixed theme or follow the system.</translation>
         </message>
@@ -25920,14 +25898,6 @@ Exit details: %4
         <message>
             <source>启动器日志</source>
             <translation>Launcher log</translation>
-        </message>
-        <message>
-            <source>清理缓存…</source>
-            <translation>Clean up cache…</translation>
-        </message>
-        <message>
-            <source>游戏目录缓存</source>
-            <translation>Game directory cache</translation>
         </message>
         <message>
             <source>自动清理旧备份</source>
@@ -26176,6 +26146,18 @@ Exit details: %4
         <message>
             <source>游戏版本使用官方源，模组等资源仍可使用 MCIM 镜像。</source>
             <translation>Game versions use official sources. Mods and other resources can still use the MCIM mirror.</translation>
+        </message>
+        <message>
+            <source>管理存储空间…</source>
+            <translation>Manage storage…</translation>
+        </message>
+        <message>
+            <source>存储空间</source>
+            <translation>Storage</translation>
+        </message>
+        <message>
+            <source>查看缓存、临时文件与恢复数据的大小，按类别清理。</source>
+            <translation>Check cache, temporary file, and recovery data sizes. Clean up one category at a time.</translation>
         </message>
     </context>
     <context>
@@ -47421,4 +47403,87 @@ This copy already asked it to bring its window up but got no answer. Find it on 
 This copy already asked it to bring its window up but got no answer. Find it on the taskbar or in a game log window.</translation>
         </message>
     </context>
-    </TS>
+        <context>
+        <name>StoragePage</name>
+        <message>
+            <source>游戏目录 · %1</source>
+            <translation>Game folder · %1</translation>
+        </message>
+        <message>
+            <source>缓存和临时文件</source>
+            <translation>Cache and temporary files</translation>
+        </message>
+        <message>
+            <source>重新统计</source>
+            <translation>Refresh</translation>
+        </message>
+        <message>
+            <source>删除…</source>
+            <translation>Delete…</translation>
+        </message>
+        <message>
+            <source>清理…</source>
+            <translation>Clean up…</translation>
+        </message>
+        <message>
+            <source>%1 · %2</source>
+            <translation>%1 · %2</translation>
+        </message>
+        <message>
+            <source>外观、图标和服务器状态</source>
+            <translation>Appearance, icons, and server status</translation>
+        </message>
+        <message>
+            <source>保留手动导入的皮肤。联网外观缓存由启动器共用。</source>
+            <translation>Imported skins are kept. The launcher shares cached appearances across game folders.</translation>
+        </message>
+        <message>
+            <source>临时文件和旧报告</source>
+            <translation>Temporary files and old reports</translation>
+        </message>
+        <message>
+            <source>已结束的智能体工作区副本、过期暂存和旧操作报告。</source>
+            <translation>Inactive agent workspace copies, expired temporary files, and old reports.</translation>
+        </message>
+        <message>
+            <source>恢复数据</source>
+            <translation>Recovery data</translation>
+        </message>
+        <message>
+            <source>实例快照</source>
+            <translation>Instance snapshots</translation>
+        </message>
+        <message>
+            <source>删除后无法还原这些快照。世界备份会保留。</source>
+            <translation>Deleted snapshots can’t be restored. World backups are kept.</translation>
+        </message>
+        <message>
+            <source>智能体文件备份</source>
+            <translation>Agent file backups</translation>
+        </message>
+        <message>
+            <source>删除后无法撤销对应的文件修改。</source>
+            <translation>Deleting these backups prevents you from undoing those file changes.</translation>
+        </message>
+        <message>
+            <source>升级回滚数据</source>
+            <translation>Upgrade rollback data</translation>
+        </message>
+        <message>
+            <source>删除后无法回滚对应的实例升级。</source>
+            <translation>Deleting this data prevents you from rolling back those upgrades.</translation>
+        </message>
+        <message>
+            <source>正在统计可清理的空间…</source>
+            <translation>Calculating space you can free…</translation>
+        </message>
+        <message>
+            <source>%1 项 · %2</source>
+            <translation>%1 items · %2</translation>
+        </message>
+        <message>
+            <source>无可清理项</source>
+            <translation>Nothing to clean up</translation>
+        </message>
+    </context>
+</TS>

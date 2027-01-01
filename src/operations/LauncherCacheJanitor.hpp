@@ -115,8 +115,7 @@ struct CleanResult {
     qint64 freedBytes = 0; ///< 按调用方给的那份清单算出来的释放量
 };
 
-/// 手动「清理缓存…」按类别分堆的结果（#519）。**一堆问一次**，顺序照成员声明的次序：
-/// 先问 `safe`，再问 `snapshots`、`filesBackups`，最后问 `rollback`。
+/// 存储空间页按类别分组。恢复数据只能通过对应类别单独确认。
 struct PromptPlan {
     QList<Item> safe;         ///< 工作区副本、过期暂存、旧报告
     QList<Item> snapshots;    ///< 实例快照
@@ -125,8 +124,7 @@ struct PromptPlan {
     /// 两类备份里认不出、被占用、被事务引用的那些：一条都不动，列给用户看原因。
     QList<Item> skipped;
 
-    /// 四堆按问的先后排好（空的也在）：工作区 / 暂存 / 报告 → 实例快照 → 智能体文件备份
-    /// → 升级回滚数据。**一堆问一次**，`MainWindow::onClearGameDirCache()` 照这个次序走。
+    /// 按存储空间页上的显示顺序返回四组，含空组。
     QList<QList<Item>> order() const;
 };
 
