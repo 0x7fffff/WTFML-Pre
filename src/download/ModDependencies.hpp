@@ -88,6 +88,8 @@ struct Target {
     /// 前置项目自己声明的加载器（可选）。空 = 不知道 ⇒ 一条都不筛，见
     /// `scopeDependenciesForLoader()` 那四条判据。
     ProjectLoaderLookup projectLoaders;
+    bool server = false;
+
 
     /**
      * @brief "这个项目号"在**已经装了什么**那张表里叫什么。
@@ -392,6 +394,34 @@ struct UpdateVerdict {
     QString reason;
     ResourceCatalog::VersionEntry currentVersion;
 };
+
+/// 最终要启用的文件。替换项目只传新版本，保留项用于检查反向约束。
+struct PlannedMod {
+    ResourceCatalog::Source source;
+    QString projectId;
+    ResourceCatalog::VersionEntry version;
+    bool changed = true;
+};
+
+struct DependencyRequest {
+    ResourceCatalog::Source source;
+    Lookup lookup;
+    QString key;
+};
+
+struct ChangePlan {
+    QList<DependencyRequest> pending;
+    QList<Resolved> downloads;
+    QStringList conflicts;
+    QStringList notes;
+};
+
+/// 只拒绝明确声明仅适用于另一端的版本。单端正向标签无法排除另一端。
+bool supportsRuntime(const ResourceCatalog::VersionEntry &version, bool server);
+
+/// 复用下载页选版规则。answers 按 Target::installedKey 区分平台，未查询和无可用版本分开处理。
+ChangePlan reviewChanges(const QList<PlannedMod> &mods, const Target &target,
+                         const QHash<QString, QList<ResourceCatalog::VersionEntry>> &answers = {});
 
 /// An empty scope replaces the whole result; a partial check preserves unqueried files.
 QList<UpdateVerdict> mergeScopedUpdates(const QList<UpdateVerdict> &previous,

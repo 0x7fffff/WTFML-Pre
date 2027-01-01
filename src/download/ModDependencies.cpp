@@ -489,6 +489,7 @@ QList<ResourceCatalog::VersionEntry> compatibleVersions(
     const QString loader = ResourceCatalog::loaderRequestValue(target.loader, target.source);
     QList<ResourceCatalog::VersionEntry> out = versions;
     out.removeIf([&](const ResourceCatalog::VersionEntry &entry) {
+        if (!supportsRuntime(entry, target.server)) return true;
         if (!target.gameVersion.isEmpty() && !entry.gameVersions.isEmpty() &&
             !entry.gameVersions.contains(target.gameVersion)) {
             return true;
@@ -634,6 +635,135 @@ Plan buildPlan(const QList<Lookup> &lookups,
     return plan;
 }
 
+bool supportsRuntime(const ResourceCatalog::VersionEntry &version, bool server) {
+    const QString side = version.environment.trimmed().toLower();
+    return side != (server ? QStringLiteral("client_only") : QStringLiteral("server_only"));
+}
+
+ChangePlan reviewChanges(const QList<PlannedMod> &mods, const Target &target,
+                         const QHash<QString, QList<ResourceCatalog::VersionEntry>> &answers) {
+    const auto keyFor = [](ResourceCatalog::Source source, const QString &id) {
+        Target scope;
+        scope.source = source;
+        return scope.installedKey(id);
+    };
+
+    QHash<QString, QString> installed;
+    QSet<QString> changed, duplicates;
+    for (const auto &mod : mods) {
+        if (mod.projectId.isEmpty()) continue;
+        const QString key = keyFor(mod.source, mod.projectId);
+        if (installed.contains(key)) duplicates.insert(key);
+        installed.insert(key, mod.version.id);
+        if (mod.changed) changed.insert(key);
+    }
+
+    // 下一层可能给上一层追加精确版本约束。每轮从用户选定的根重新计算，
+    // 旧候选带来的前置随它一起退出，冲突或非收敛的组合不能悄悄选第一版。
+    QList<PlannedMod> extras;
+    QHash<QString, QString> previous;
+    for (int round = 0; round < 16; ++round) {
+        ChangePlan plan;
+        QHash<QString, DependencyRequest> required;
+        QStringList order;
+        auto touched = changed;
+        for (auto it = previous.cbegin(); it != previous.cend(); ++it) touched.insert(it.key());
+        for (const auto &key : duplicates) if (touched.contains(key))
+            plan.conflicts.append(QCoreApplication::translate("ModDependencies", "%1 有多份启用文件，请先处理重复项。").arg(key));
+        const auto rows = mods + extras;
+        for (const auto &mod : rows) {
+            Target scope = target;
+            scope.source = mod.source;
+            const auto &version = mod.version;
+            const QString name = !version.name.isEmpty() ? version.name : mod.projectId;
+            if (mod.changed && !supportsRuntime(version, target.server))
+                plan.conflicts.append(QCoreApplication::translate("ModDependencies", "%1 仅适用于另一端。").arg(name));
+            for (const auto &dep : dependenciesForLoader(version, scope.loader, scope.source, scope.projectLoaders)) {
+                if (!dep.required() && dep.type != QStringLiteral("incompatible")) continue;
+                if (dep.projectId.isEmpty()) {
+                    if (mod.changed && dep.required())
+                        plan.notes.append(QCoreApplication::translate("ModDependencies", "%1 的必需前置缺少项目号，无法自动补全。").arg(name));
+                    continue;
+                }
+                const QString key = scope.installedKey(dep.projectId);
+                if (!mod.changed && !touched.contains(key)) continue;
+                const bool present = installed.contains(key) || previous.contains(key);
+                const QString current = installed.value(key, previous.value(key));
+                if (!dep.required()) {
+                    if (present && (dep.versionId.isEmpty() || dep.versionId == current))
+                        plan.conflicts.append(QCoreApplication::translate("ModDependencies", "%1 与 %2 冲突。").arg(name, key));
+                    else if (present && current.isEmpty())
+                        plan.notes.append(QCoreApplication::translate("ModDependencies", "无法确认 %1 的已安装版本。").arg(key));
+                    continue;
+                }
+                if (duplicates.contains(key)) {
+                    plan.conflicts.append(QCoreApplication::translate("ModDependencies", "%1 有多份启用文件，请先处理重复项。").arg(key));
+                    continue;
+                }
+                if (installed.contains(key)) {
+                    if (!dep.versionId.isEmpty() && current.isEmpty())
+                        plan.notes.append(QCoreApplication::translate("ModDependencies", "无法确认 %1 的已安装版本。").arg(key));
+                    else if (!dep.versionId.isEmpty() && current != dep.versionId)
+                        plan.conflicts.append(QCoreApplication::translate("ModDependencies", "%1 需要 %2 的版本 %3，计划使用 %4。")
+                                                  .arg(name, key, dep.versionId, current));
+                    continue;
+                }
+                if (required.contains(key)) {
+                    auto &pin = required[key].lookup.dependency.versionId;
+                    if (!dep.versionId.isEmpty() && !pin.isEmpty() && dep.versionId != pin)
+                        plan.conflicts.append(QCoreApplication::translate("ModDependencies", "%1 同时需要版本 %2 和 %3。")
+                                                  .arg(key, pin, dep.versionId));
+                    if (pin.isEmpty()) pin = dep.versionId;
+                    continue;
+                }
+                // 从保留项来的反向约束只参与锁版，不能让已被移除的候选变成根。
+                if (!mod.changed && !previous.contains(key)) continue;
+                Lookup lookup;
+                lookup.dependency = dep;
+                lookup.requestKey = versionsKeyFor(scope.requestConsumer, dep.projectId, scope.gameVersion,
+                                                   scope.loader, scope.source);
+                required.insert(key, {scope.source, lookup, key});
+                order.append(key);
+                if (order.size() > 128) {
+                    plan.conflicts.append(QCoreApplication::translate("ModDependencies", "必需前置过多，请分批处理。"));
+                    return plan;
+                }
+            }
+        }
+        QList<PlannedMod> next;
+        QHash<QString, QString> chosen;
+        for (const QString &key : order) {
+            const auto &request = required.value(key);
+            if (!answers.contains(key)) {
+                plan.pending.append(request);
+                continue;
+            }
+            auto versions = answers.value(key);
+            const auto &id = request.lookup.dependency.projectId;
+            versions.removeIf([&](const ResourceCatalog::VersionEntry &entry) {
+                return entry.id.isEmpty() || (!entry.projectId.isEmpty() && entry.projectId != id) ||
+                       !supportsRuntime(entry, target.server) ||
+                       !versionSupportsTarget(entry, target.gameVersion, target.loader, request.source, true);
+            });
+            const auto resolved = buildPlan({request.lookup}, {{request.lookup.requestKey, versions}}, {{id, key}});
+            plan.conflicts.append(resolved.unresolved);
+            if (resolved.downloads.isEmpty()) continue;
+            const auto &download = resolved.downloads.first();
+            next.append({request.source, id, download.version});
+            chosen.insert(key, download.version.id);
+            plan.downloads.append(download);
+        }
+        plan.conflicts.removeDuplicates();
+        plan.notes.removeDuplicates();
+        if (previous == chosen) return plan;
+        previous = std::move(chosen);
+        extras = std::move(next);
+    }
+    ChangePlan failed;
+    failed.conflicts.append(QCoreApplication::translate("ModDependencies", "前置依赖过深或版本要求反复变化，请分批处理。"));
+    return failed;
+}
+
 namespace {
 
 UpdateVerdict judgeUpdateImpl(const InstalledItem &item,
@@ -670,7 +800,8 @@ UpdateVerdict judgeUpdateImpl(const InstalledItem &item,
         // 只拿**声明支持目标实例**的条目录判：接口没有按筛条件返回时（或者筛条件被
         // 忽略时）不能把另一个游戏版本 / 加载器的版本当成"这个实例的最新版"。
         candidates.removeIf([&](const ResourceCatalog::VersionEntry &version) {
-            return !versionSupportsTarget(version, target->gameVersion, target->loader,
+            return !supportsRuntime(version, target->server) ||
+                   !versionSupportsTarget(version, target->gameVersion, target->loader,
                                           item.source, item.loaderApplies);
         });
         if (candidates.isEmpty()) {
@@ -739,8 +870,9 @@ UpdateVerdict judgeUpdateAgainstLatestImpl(const InstalledItem &item,
         return verdict;
     }
     if (target != nullptr &&
-        !versionSupportsTarget(latest, target->gameVersion, target->loader, item.source,
-                               item.loaderApplies)) {
+        (!supportsRuntime(latest, target->server) ||
+         !versionSupportsTarget(latest, target->gameVersion, target->loader, item.source,
+                                item.loaderApplies))) {
         // 接口说这一条是"这个哈希的最新版"，可它自己声明的游戏版本 / 加载器不是
         // 这个实例的 —— 那不是"有新版本"，是"这一条用不了"。
         verdict.reason = updateVersionTargetMismatchText();

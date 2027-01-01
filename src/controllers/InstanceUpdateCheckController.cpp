@@ -165,6 +165,7 @@ void InstanceUpdateCheckController::checkServerUpdates(const QString &serverId) 
     if (entry.dirPath.isEmpty() || ServerContent::modsDir(entry.dirPath) != m_serverMods.folder) return;
     ModDependencies::Target target;
     target.instanceId = QStringLiteral("server:") + serverId;
+    target.server = true;
     target.gameVersion = entry.gameVersion;
     target.loader = ServerInstall::flavorToken(entry.flavor);
     target.source = ResourceCatalog::Source::Modrinth;
