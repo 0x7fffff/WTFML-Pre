@@ -990,8 +990,9 @@ void LaunchController::start(const QString &requestedId) {
     }
     const bool hasCustomHeap = memory.customMax;
     // 手动档只提示包明确写出的建议值，低于最低要求时优先提示最低值。
-    const int packRecommendedMb = javaSettings.autoMemory ? memory.recommendedMb
-        : javaSettings.xmx < memory.minimumMb ? 0 : memory.declaredRecommendedMb;
+    const bool offerRecommendation = javaSettings.autoMemory ||
+        (memory.declaredRecommendedMb > 0 && javaSettings.xmx >= memory.minimumMb);
+    const int packRecommendedMb = offerRecommendation ? memory.recommendedMb : 0;
     const auto conflict = JvmMemoryArgs::conflictReason(javaSettings.xms, javaSettings.xmx);
     if (!conflict.isEmpty()) {
         failReason = conflict;
