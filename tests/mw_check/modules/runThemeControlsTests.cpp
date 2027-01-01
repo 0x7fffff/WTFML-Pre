@@ -83,14 +83,17 @@ void runThemeControlsTests() {
                           QFileInfo::exists(generatedCache.first()),
                       "默认取消，保留缓存");
 
+                const QString lateIcon = AppPaths::iconCacheDir() + QStringLiteral("/after-scan.icon");
+                writeFileAt(lateIcon, QByteArrayLiteral("new"));
                 PromptAnswerer confirm({0, 0});
                 confirm.start();
                 clearCache->click();
                 check(pumpUntil([&confirm] { return confirm.answered.size() == 2; }, 5000),
                       "单独确认后清理外观缓存并提示结果");
                 confirm.stop();
-                check(pumpUntil([&] { return storage->isEnabled() && !clearCache->isEnabled(); }, 5000),
-                      "清理后更新存储空间页");
+                check(pumpUntil([&] { return storage->isEnabled() && clearCache->isEnabled(); }, 5000) &&
+                          readBytesAt(lateIcon) == QByteArrayLiteral("new"),
+                      "清理后重新统计并保留盘点之后下载的新图标");
                 for (const QString &path : generatedCache) {
                     check(!QFileInfo::exists(path), "已清除生成的缓存", path);
                 }

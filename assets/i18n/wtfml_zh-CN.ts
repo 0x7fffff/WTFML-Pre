@@ -25164,6 +25164,10 @@ Minecraft 版本：%3
             <source>删除 %1 项升级回滚数据（%2）？删除后无法回滚这些原地升级。</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>另有 %1 项已变化、已不存在或正在使用，已跳过。</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>MainWindowDownloadPage</name>

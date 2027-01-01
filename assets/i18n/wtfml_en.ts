@@ -25716,6 +25716,10 @@ Target file: %3
             <source>暂时无法更新</source>
             <translation>Can't update right now</translation>
         </message>
+        <message>
+            <source>另有 %1 项已变化、已不存在或正在使用，已跳过。</source>
+            <translation>Skipped %1 items that changed, disappeared, or are in use.</translation>
+        </message>
     </context>
     <context>
         <name>MainWindowDownloadPage</name>

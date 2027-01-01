@@ -521,10 +521,12 @@ void MainWindow::onLanguageChanged() {
 
 namespace {
 
+using CacheFileStamps = QHash<QString, QPair<qint64, qint64>>;  // 路径 → 大小、修改时间
 struct CacheUsage {
     qsizetype count = 0;
     qint64 bytes = 0;
     QStringList failed;
+    CacheFileStamps files;
 };
 
 // 打开页面时固定路径。皮肤目录同时存放手动导入的文件，盘点和清理共用同一份文件名白名单。
@@ -532,7 +534,7 @@ struct AppearanceCache {
     QStringList dirs{AppPaths::iconCacheDir(), AppPaths::instanceIconCacheDir(), AppPaths::serverCacheDir()};
     QString skins = AppPaths::skinsDir();
 
-    CacheUsage inspect(bool remove = false) const {
+    CacheUsage inspect(const CacheFileStamps *confirmed = nullptr) const {
         static const QRegularExpression cachedSkin(
             QStringLiteral(R"(\A(?:[0-9a-f]{40}\.png|profile-[0-9a-f]{32}\.json|default-[0-9a-f]{32}-.+\.png)\z)"));
         CacheUsage result;
@@ -553,9 +555,18 @@ struct AppearanceCache {
                 if (!skinDir && file.isDir()) pending.append(file.absoluteFilePath());
                 if (!file.isFile() || (skinDir && !cachedSkin.match(file.fileName()).hasMatch())) continue;
                 const qint64 bytes = file.size();
-                if (remove && !QFile::remove(file.absoluteFilePath())) {
-                    failed |= QFileInfo::exists(file.absoluteFilePath());
-                    continue;
+                const auto filePath = file.absoluteFilePath();
+                const auto stamp = qMakePair(bytes, file.lastModified().toMSecsSinceEpoch());
+                if (confirmed) {
+                    // 盘点后补下载的文件不在确认范围内，即便它用了相同的缓存名。
+                    const auto seen = confirmed->constFind(filePath);
+                    if (seen == confirmed->cend() || seen.value() != stamp) continue;
+                    if (!AppPaths::ordinaryMigrationPath(filePath) || !QFile::remove(filePath)) {
+                        failed |= QFileInfo::exists(filePath);
+                        continue;
+                    }
+                } else {
+                    result.files.insert(filePath, stamp);
                 }
                 ++result.count;
                 result.bytes += bytes;
@@ -641,6 +652,10 @@ void MainWindow::onManageStorage() {
 
     const auto inventory = std::make_shared<StorageInventory>();
     const auto scan = [this, gameDir, appearance, page, inventory] {
+        if (gameDir != AppPaths::minecraftDir()) {
+            page->setBusy(tr("请重新打开存储空间页。"));
+            return;
+        }
         page->setBusy(tr("正在统计可清理的空间…"));
         const auto options = cacheJanitorOptions();
         auto *watcher = new QFutureWatcher<StorageInventory>(page);
@@ -677,14 +692,21 @@ void MainWindow::onManageStorage() {
     });
 
     // 提示框会运行嵌套事件循环，确认后再检查目录和活动实例。只向后端传入这一次选择的类别。
-    const auto clean = [this, page = QPointer<StoragePage>(page), scan, gameDir, appearance](
+    const auto clean = [this, page = QPointer<StoragePage>(page), scan, gameDir, appearance, inventory](
                            const QString &title, const QString &text, const QString &accept,
-                           const Items &chosen, bool local = false) {
-        if (!local && chosen.isEmpty()) return;
+                           Items chosen, bool local = false) {
+        const CacheFileStamps files = local ? inventory->appearance.files : CacheFileStamps{};
+        const qsizetype approved = local ? files.size() : chosen.size();
+        if (!approved) return;
+        if (gameDir != AppPaths::minecraftDir()) {
+            page->setBusy(tr("请重新打开存储空间页。"));
+            return;
+        }
         const int choice = InlineMessage::ask(m_ui->overlay(), MessageKind::Question, title, text,
                                                {accept, tr("取消")}, 1, local ? -1 : 0);
         if (choice != 0 || !page) return;
         if (gameDir != AppPaths::minecraftDir()) {
+            page->setBusy(tr("请重新打开存储空间页。"));
             InlineMessage::warning(m_ui->overlay(), tr("游戏目录已切换"), tr("请重新打开存储空间页。"));
             return;
         }
@@ -693,7 +715,7 @@ void MainWindow::onManageStorage() {
         button->setEnabled(false);
         const auto options = cacheJanitorOptions();
         auto *watcher = new QFutureWatcher<CacheUsage>(this);
-        connect(watcher, &QFutureWatcher<CacheUsage>::finished, this, [this, watcher, page, button, scan] {
+        connect(watcher, &QFutureWatcher<CacheUsage>::finished, this, [this, watcher, page, button, scan, approved] {
             const auto result = watcher->result();
             watcher->deleteLater();
             button->setEnabled(true);
@@ -701,18 +723,20 @@ void MainWindow::onManageStorage() {
             scan();
             if (!page->isVisible()) return;
             if (result.failed.isEmpty()) {
-                InlineMessage::information(m_ui->overlay(), tr("清理完成"),
-                    tr("已清理 %1 项，释放 %2。").arg(result.count).arg(BackupFiles::sizeText(result.bytes)));
+                QString summary = tr("已清理 %1 项，释放 %2。").arg(result.count).arg(BackupFiles::sizeText(result.bytes));
+                if (result.count < approved)
+                    summary += QLatin1Char('\n') + tr("另有 %1 项已变化、已不存在或正在使用，已跳过。").arg(approved - result.count);
+                InlineMessage::information(m_ui->overlay(), tr("清理完成"), summary);
             } else {
                 InlineMessage::warning(m_ui->overlay(), tr("部分缓存未清理"),
                     tr("以下目录无法清理。检查目录权限和占用后重试。\n\n%1")
                         .arg(result.failed.join(QLatin1Char('\n'))));
             }
         });
-        watcher->setFuture(QtConcurrent::run([gameDir, appearance, chosen, options, local] {
-            if (local) return appearance.inspect(true);
+        watcher->setFuture(QtConcurrent::run([gameDir, appearance, chosen, options, local, files] {
+            if (local) return appearance.inspect(&files);
             const auto result = LauncherCacheJanitor::clean(gameDir, chosen, options);
-            return CacheUsage{result.removed.size(), result.freedBytes, result.failed};
+            return CacheUsage{result.removed.size(), result.freedBytes, result.failed, {}};
         }));
     };
     connect(page->rows[StoragePage::Appearance].action, &QPushButton::clicked, page, [clean] {
