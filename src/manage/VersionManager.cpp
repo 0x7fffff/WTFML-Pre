@@ -2086,7 +2086,7 @@ bool VersionManager::copyInstanceFrom(const QString &sourceDir, const QString &s
 
     // ---------- 第 4 步：改这一份自己的 wtfml.meta ----------
     //
-    // 两件事，缺一不可：
+    // - 新副本没有自己的设置修改记录，不继承来源实例的时间线。
     // - `instanceId`（稳定 id）**必须换一个**：它是"从生到死跟着这个实例"的，两份实例
     // 共用一个 id，分组归属、图标这些认人的地方就会把副本当成源（那正是这个字段存在
     // 要挡的事）。
@@ -2100,7 +2100,8 @@ bool VersionManager::copyInstanceFrom(const QString &sourceDir, const QString &s
         QString metaError;
         if (!InstanceMetaFile::mergeWrite(
                 metaPath,
-                QJsonObject{{kDisplayNameField, name}, {kInstanceIdField, newInstanceId()}},
+                QJsonObject{{kDisplayNameField, name}, {kInstanceIdField, newInstanceId()},
+                            {QLatin1String(InstanceMetaFile::kSettingsHistoryKey), QJsonValue::Null}},
                 &metaError)) {
             // 读不懂就不合并（reason 由 mergeWrite 给：读不懂 / 版本不认识 / 写不进）。
             // 源目录里那份一个字都没动过，用户回去还看得见它。
