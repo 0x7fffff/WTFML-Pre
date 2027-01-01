@@ -14,6 +14,7 @@
 
 #include "MainWindow.hpp"
 #include "manage/BackupFiles.hpp"
+#include "manage/ModpackInstallReport.hpp"
 #include "ConfigFileEditorPage.hpp"
 #include "ResourcePackPage.hpp"
 #include "InlineMessage.hpp"
@@ -1111,6 +1112,15 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
         }));
     });
     dialog.setLastLaunch(LaunchHistory::lastStartedAt(m_owner->m_launchHistory->records(), versionId));
+    const auto packOrigin = ModpackInstallReport::installedOrigin(AppPaths::versionDir(versionId), instanceMeta);
+    if (packOrigin.isPack()) {
+        const auto url = packOrigin.versionsUrl();
+        dialog.setModpackOrigin(packOrigin.name, packOrigin.version, packOrigin.platform, !url.isEmpty());
+        if (!url.isEmpty()) connect(dialogPtr, &InstanceSettingsDialog::modpackVersionsRequested, this, [this, url] {
+            if (!QDesktopServices::openUrl(QUrl(url)))
+                InlineMessage::warning(m_owner->m_ui->overlay(), tr("项目网页"), tr("无法在浏览器中打开整合包版本列表。"));
+        });
+    }
     const auto playTime = m_owner->m_launchHistory->completedPlayTime(
         m_owner->m_versionManager->instanceId(versionId));
     dialog.setPlayTime(LaunchHistory::playTimeText(playTime.totalMs),

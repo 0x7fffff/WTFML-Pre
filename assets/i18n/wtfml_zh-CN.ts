@@ -15709,6 +15709,10 @@ Minecraft：%2%3
     <context>
         <name>InstanceDialogController</name>
         <message>
+            <source>无法在浏览器中打开整合包版本列表。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>请关闭游戏，并等待当前操作完成后再试。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -17672,6 +17676,26 @@ Minecraft %2 / %3 %4</source>
     </context>
     <context>
         <name>InstanceSettingsDialog</name>
+        <message>
+            <source>整合包</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>查看整合包版本</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>在浏览器中打开整合包的版本列表。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>单独更新模组可能使整合包无法启动，建议优先更新整合包。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>更换游戏版本或加载器可能使整合包无法启动，建议先查看新版。</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>自动选择</source>
             <translation type="unfinished"></translation>

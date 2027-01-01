@@ -1249,7 +1249,7 @@ private slots:
     /// 直接沿用现有的 @p taskId 推进任务中心步骤并进入导入。
     void importModpackOneClick(const QString &zipPath, const QString &confirmedInstanceName,
                                Tasks::TaskId taskId = Tasks::invalidTaskId(), const QString &coverCacheId = {},
-                               const QString &packTitle = {});
+                               const QString &packTitle = {}, const ModpackImport::Origin &origin = {});
 
     void markOneClickModpack(const QString &instanceId) { m_oneClickModpackIds.insert(instanceId); }
     bool takeOneClickModpack(const QString &instanceId) { return m_oneClickModpackIds.remove(instanceId); }
@@ -3053,6 +3053,7 @@ private:
         QString gameRoot;
         QString coverCacheId;
         QString packTitle;
+        ModpackImport::Origin packOrigin;
     };
     QHash<QString, PendingModpackImport> m_pendingModpackImports;
     /// 下载页「整合包」详情页上某一版的**服务端包**下回来落在哪 —— 下完之后要接着解压成

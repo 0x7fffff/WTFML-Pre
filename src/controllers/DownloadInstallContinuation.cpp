@@ -24,7 +24,7 @@ QJsonObject MainWindow::snapshotDownloadContinuation() const {
     if (pending != m_pendingModpackImports.cend() && pending->taskId == m_downloadTaskLedger->task()) {
         return {{"kind", "modpack"}, {"root", pending->gameRoot}, {"instance", pending->instanceName},
                 {"archive", QFileInfo(pending->path).absoluteFilePath()}, {"coverCacheId", pending->coverCacheId},
-                {"packTitle", pending->packTitle}};
+                {"packTitle", pending->packTitle}, {"modpack", pending->packOrigin.toJson()}};
     }
     auto intent = m_versionManager->downloadContinuation();
     if (intent.isEmpty() || intent.value("kind") == "modpack" ||
@@ -91,9 +91,10 @@ bool MainWindow::continueDownloadInstallation(Tasks::TaskId id, const QJsonObjec
         beginFolderSwitchHold();
         const QString coverCacheId = intent.value("coverCacheId").toString();
         const QString packTitle = intent.value("packTitle").toString();
-        QTimer::singleShot(0, this, [this, archive, instance, id, coverCacheId, packTitle] {
+        const auto origin = ModpackImport::Origin::fromJson(intent.value("modpack").toObject());
+        QTimer::singleShot(0, this, [this, archive, instance, id, coverCacheId, packTitle, origin] {
             m_importController->importModpackOneClick(archive, instance, id, /*allowRename=*/false, coverCacheId,
-                                                      packTitle);
+                                                      packTitle, origin);
             endFolderSwitchHold();
         });
         return true;

@@ -884,6 +884,10 @@ public:
     /// NOTE: 三张图都由调用方解好，这一层不碰盘 —— 它只在用户**刚挑了一张新图**的时候
     /// 读那个路径（那一下它手上只有一条路径，见 pickedIconPath()）。
     void setLastLaunch(const QDateTime &at);
+    /// 仅在确认实例来自整合包时调用。项目网址由业务层验证，界面不接收任意链接。
+    void setModpackOrigin(const QString &name, const QString &version, const QString &platform,
+                          bool versionsAvailable);
+    QWidget *makeModpackNotice(QWidget *parent, const QString &pageKey);
     void setPlayTime(const QString &total, const QString &last);
     void setIcon(const QString &icon, const QPixmap &defaultMark,
                  const QPixmap &localMark = QPixmap());
@@ -1695,6 +1699,7 @@ signals:
     void settingsEdited();
     /// 用户点了概览里的「重置游玩时间」；清掉这个实例已记录的累计与上次时长。
     void resetPlayTimeRequested();
+    void modpackVersionsRequested();
 
     /**
      * @brief 「实例名」那一格改完了（用户按下回车，或者离开那一格）。
@@ -2538,6 +2543,9 @@ private:
     /// 那一张预览。边长固定（见 .cpp 里 kIconPreviewSize）—— 换图时整行不该跟着跳。
     QLabel *m_iconPreview = nullptr;
     QLabel *m_lastLaunchLabel = nullptr;
+    QWidget *m_modpackOverview = nullptr;
+    QString m_modpackTitle;
+    bool m_modpackVersionsAvailable = false;
     QLabel *m_playTimeLabel = nullptr;
     /// 八颗候选按钮，下标与 VersionIcons::iconCandidateKeys() 一一对应。
     QList<QToolButton *> m_iconButtons;

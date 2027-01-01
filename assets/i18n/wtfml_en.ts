@@ -15917,6 +15917,10 @@ Instance folder: %1</translation>
     <context>
         <name>InstanceDialogController</name>
         <message>
+            <source>无法在浏览器中打开整合包版本列表。</source>
+            <translation>Could not open the modpack version list in your browser.</translation>
+        </message>
+        <message>
             <source>请关闭游戏，并等待当前操作完成后再试。</source>
             <translation>Close the game and wait for the current operation to finish, then try again.</translation>
         </message>
@@ -17968,6 +17972,26 @@ Use a different instance name to keep the existing progress. To resume that impo
     </context>
     <context>
         <name>InstanceSettingsDialog</name>
+        <message>
+            <source>整合包</source>
+            <translation>Modpack</translation>
+        </message>
+        <message>
+            <source>查看整合包版本</source>
+            <translation>View modpack versions</translation>
+        </message>
+        <message>
+            <source>在浏览器中打开整合包的版本列表。</source>
+            <translation>Open the modpack version list in your browser.</translation>
+        </message>
+        <message>
+            <source>单独更新模组可能使整合包无法启动，建议优先更新整合包。</source>
+            <translation>Updating individual mods can stop this modpack from launching. Check for a modpack update first.</translation>
+        </message>
+        <message>
+            <source>更换游戏版本或加载器可能使整合包无法启动，建议先查看新版。</source>
+            <translation>Changing the game version or loader can stop this modpack from launching. Check for a newer modpack release first.</translation>
+        </message>
         <message>
             <source>自动选择</source>
             <translation>Automatically select</translation>

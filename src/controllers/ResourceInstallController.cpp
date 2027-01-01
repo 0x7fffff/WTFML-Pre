@@ -138,6 +138,7 @@ struct ResourceInstallController::QueuedDownload {
     QString confirmedName;
     QString projectIconId;
     QString displayTitle;
+    ModpackImport::Origin packOrigin;
     int dependencyCount = 0;
     QString dependencyDir;
     bool dependenciesOnly = false;  // 只补前置：提示换一句
@@ -1069,7 +1070,8 @@ void ResourceInstallController::installNow(ResourceCatalog::Kind kind, const QSt
         // 它在抽取之前根本走不到（那一段牌子还举着），所以照它的原话弹「当前正忙」——
         // 两种都不会冒出一句谁也看不懂的话。
         QString problem;
-        if (installModpackConfirmed(displayTitle, version, confirmedName, projectIconId, &problem)
+        if (installModpackConfirmed(displayTitle, version, confirmedName, projectIconId, &problem,
+                                    owner.m_resourceHits.value(projectIconId))
             == Tasks::invalidTaskId()) {
             const bool importBusy =
                 problem == MainWindow::tr("另一个整合包仍在导入，请待其结束后再试。");
@@ -1101,7 +1103,7 @@ void ResourceInstallController::installNow(ResourceCatalog::Kind kind, const QSt
 
 Tasks::TaskId ResourceInstallController::installModpackConfirmed(
     const QString &displayTitle, const ResourceCatalog::VersionEntry &version,
-    const QString &confirmedName, const QString &iconId, QString *problem) {
+    const QString &confirmedName, const QString &iconId, QString *problem, const ResourceCatalog::Hit &project) {
     // 全程不问、不弹框：完整界面里那些问话（等提示关掉、问实例名、重名就再问一遍）全在
     // installNow() 里，问完才来这里；HUD 那条无界面入口则由模型问完再来。
     MainWindow &owner = m_owner;
@@ -1179,6 +1181,11 @@ Tasks::TaskId ResourceInstallController::installModpackConfirmed(
     request.confirmedName = confirmedName;
     request.projectIconId = iconId;
     request.displayTitle = displayTitle;
+    // 确认时绑定当前选择；下载排队后切换详情页或平台不改变这次安装的来源。
+    if (!project.projectId.isEmpty() && (version.projectId.isEmpty() || version.projectId == project.projectId)) {
+        request.packOrigin = {true, displayTitle, version.versionNumber, ResourceCatalog::sourceKey(project.source),
+                              project.projectId, version.id, project.slug};
+    }
 
     // NOTE: 这里**不**举「导入流程中」那块牌子：`sharedDownloaderIdle()` 会把它算成
     // "别人占着下载器"，于是空闲时也一路报「已加入队列」。抽取之前入队那一刻那块牌子
@@ -1483,7 +1490,7 @@ void ResourceInstallController::startQueuedDownload(Tasks::TaskId task, const Qu
         if (hit != owner.m_resourceHits.cend()) owner.m_resourceStore->requestIcon(hit.value());
         owner.m_pendingModpackImports.insert(
             label, {modpackPath, request.confirmedName, task, request.gameRoot, request.projectIconId,
-                    request.displayTitle});
+                    request.displayTitle, request.packOrigin});
     }
     if (!request.serverPackPath.isEmpty()) {
         owner.m_pendingServerPackInstalls.insert(

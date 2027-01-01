@@ -266,6 +266,7 @@ void InstanceSettingsDialog::buildFilePage(const QString &key) {
             files->setActionPanelEnabled(true, leading);
             files->setSummaryText(filesCountText(key));
             if (key == QStringLiteral("mod")) {
+                if (auto *notice = makeModpackNotice(listHost, key)) target->addWidget(notice);
                 files->setModMenu(true);
                 files->setModNamingScope(m_instanceDir);
                 for (auto it = m_pendingModNames.cbegin(); it != m_pendingModNames.cend(); ++it)

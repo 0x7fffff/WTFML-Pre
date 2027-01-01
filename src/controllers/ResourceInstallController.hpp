@@ -93,12 +93,13 @@ public:
     /// @param version 详情页选中的那一版（含下载地址；地址不经过模型）。
     /// @param confirmedName 调用方已经确认过的实例名（**不再问**）。
     /// @param iconId 图标缓存键（`m_resourceHits` 的键；空 = 不收那一页）。
+    /// @param project 选中版本所属的真实平台条目。图标是独立的显示选项，不当作来源。
     /// @param problem 失败时写一句给用户看的中文原因（沿用原句），成功时清空。
     /// @return 任务号；失败回 `Tasks::invalidTaskId()`。
     Tasks::TaskId installModpackConfirmed(const QString &displayTitle,
                                           const ResourceCatalog::VersionEntry &version,
                                           const QString &confirmedName, const QString &iconId,
-                                          QString *problem);
+                                          QString *problem, const ResourceCatalog::Hit &project = {});
 
     /// 下载页「整合包」详情页上某一版的**服务端包**（CurseForge 的 "Server Packs"）。
     ///

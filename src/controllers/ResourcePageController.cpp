@@ -679,7 +679,7 @@ void ResourcePageController::onDownloadFinished(const QString &label, bool succe
         m_owner.beginFolderSwitchHold();
         QTimer::singleShot(0, this, [this, pending, activeTask] {
             m_owner.importModpackOneClick(pending.path, pending.instanceName, activeTask, pending.coverCacheId,
-                                          pending.packTitle);
+                                          pending.packTitle, pending.packOrigin);
             m_owner.endFolderSwitchHold();
         });
         return;
