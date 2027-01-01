@@ -1,5 +1,6 @@
 #include "Support.hpp"
 #include "controllers/ResourceInstallController.hpp"
+#include "controllers/DependencyPreview.hpp"
 #include "ui_check/modules/UiInstanceFilesTestHelpers.hpp"
 
 #include <algorithm>
@@ -19,6 +20,45 @@ void runDependencyAndBatchTests() {
 
     FakeLookupApi api;
     check(api.start(), "T31.0 假接口服务器起来了");
+
+    {
+        FakeLookupApi labels;
+        check(labels.start(), "T31.0 前置名称使用独立本地接口");
+        labels.modrinthProjectsReply = R"([{"id":"Library","title":"Friendly Library","slug":"library"}])";
+        labels.extraGetReplies.insert(QStringLiteral("/v2/version/Pin42"),
+            R"({"id":"Pin42","project_id":"Library","version_number":"4.2"})");
+        labels.extraGetReplies.insert(QStringLiteral("/v2/version/Pin43"),
+            R"({"id":"Pin43","project_id":"Other","version_number":"4.3"})");
+        ResourceStore store;
+        store.setModrinthApiBaseOverride(labels.modrinthBase());
+        const auto source = ResourceCatalog::Source::Modrinth;
+        ResourceCatalog::VersionEntry entry;
+        entry.dependencies = {{QStringLiteral("Library"), QStringLiteral("Pin42"), QStringLiteral("required")},
+                              {QStringLiteral("Library"), QStringLiteral("Pin43"), QStringLiteral("optional")}};
+        DependencyPreview report(&store, QStringLiteral("modDependencyInspectionText"));
+        report.observe(source, entry);
+        report.observe(source, entry);
+        int updates = 0;
+        report.prepare({}, {}, [&] { ++updates; });
+        auto *lookup = report.findChild<QPushButton *>(QStringLiteral("modDependencyLookupNames"));
+        check(lookup && !lookup->isHidden() && labels.requests.isEmpty() && !updates,
+              "T31.0 打开前置报告不自动查询名称");
+        if (lookup) lookup->click();
+        const bool received = pumpUntil([&] { return updates == 1; }, 5000);
+        const auto names = report.names.value(source);
+        check(received && labels.requests.size() == 3 && labels.count(QStringLiteral("modrinth-projects")) == 1 &&
+                  names.project(QStringLiteral("Library")) == QStringLiteral("Friendly Library") &&
+                  names.release(QStringLiteral("Library"), QStringLiteral("Pin42")) == QStringLiteral("4.2") &&
+                  names.release(QStringLiteral("Library"), QStringLiteral("Pin43")).contains(QStringLiteral("版本号未知")),
+              "T31.0 按需异步补名，重复请求去重，发行版所属项目不符时保留编号");
+        DependencyPreview dismissed(&store, QStringLiteral("modDependencyInspectionText"));
+        dismissed.observe(source, entry);
+        dismissed.prepare({}, {}, [&] { ++updates; });
+        if (auto *button = dismissed.findChild<QPushButton *>(QStringLiteral("modDependencyLookupNames"))) button->click();
+        dismissed.cancelLookups();
+        QApplication::processEvents();
+        check(updates == 1, "T31.0 关闭报告后不再接收补名回调");
+    }
 
     QSettings sandbox;
     const QVariant foldersBefore = sandbox.value(QStringLiteral("Launcher/Folders"));

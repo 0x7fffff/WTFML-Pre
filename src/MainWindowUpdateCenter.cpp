@@ -37,6 +37,7 @@
 #include "controllers/MainWindowViewData.hpp"
 #include "controllers/PresetController.hpp"
 #include "controllers/InstanceIconController.hpp"
+#include "controllers/DependencyPreview.hpp"
 #include "download/ResourceStore.hpp"
 #include "download/ServerInstall.hpp"
 #include "launcher/LauncherManager.hpp"
@@ -443,7 +444,14 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
     };
     const auto stamps = inventory();
     QList<ModDependencies::PlannedMod> rows;
-    QHash<int, QHash<QString, QString>> versions, names;
+    QHash<ResourceCatalog::Source, QHash<QString, QString>> versions;
+    auto *report = new DependencyPreview(m_resourceStore, QStringLiteral("modUpdateDifferenceText"));
+    for (const auto &entry : results) {
+        auto &names = report->names[entry.item.source];
+        names.remember(entry.item.projectId, entry.item.currentVersion, entry.item.title);
+        names.remember(entry.item.projectId, entry.currentVersion);
+        names.remember(entry.item.projectId, targets.value(entry.item.path));
+    }
     for (auto it = stamps.cbegin(); it != stamps.cend(); ++it) {
         if (it.key().endsWith(InstanceFilesPage::disabledSuffix(), Qt::CaseInsensitive)) continue;
         const auto entry = byPath.value(it.key());
@@ -464,21 +472,34 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
         const auto version = selected ? targets.value(it.key()) :
             (entry.currentVersion.id.isEmpty() ? entry.item.currentVersion : entry.currentVersion);
         rows.append({source, project, version, selected});
-        versions[int(source)].insert(project, version.id);
-        names[int(source)].insert(project, name.isEmpty() ? project : name);
+        versions[source].insert(project, version.id);
+        report->names[source].remember(project, version, name);
+        if (selected) report->observe(source, entry.currentVersion);
     }
+    QHash<ResourceCatalog::Source, QSet<QString>> changed;
+    for (const auto &row : std::as_const(rows))
+        if (row.changed) changed[row.source].insert(row.projectId);
+    for (const auto &row : std::as_const(rows)) {
+        for (const auto &dep : row.version.dependencies)
+            if (row.changed || changed.value(row.source).contains(dep.projectId)) report->observe(row.source, dep);
+    }
+    for (const auto &row : std::as_const(rows)) report->observeInstalled(row.source, row.projectId, row.version);
     QStringList lines;
-    for (const auto &path : paths) {
-        const auto entry = byPath.value(path);
-        const int source = int(entry.item.source);
-        const auto version = targets.value(path);
-        lines.append(tr("%1\n%2\n目标文件：%3\n%4")
-            .arg(QFileInfo(path).fileName(), ModDependencies::updateDifferenceText(
-                entry.currentVersion, version, versions.value(source), names.value(source)),
-                version.primaryFile()->filename,
-                ModDependencies::updateCompatibilityLine(version, target.loader, target.gameVersion)));
-    }
-    const auto base = ModDependencies::reviewChanges(rows, target);
+    ModDependencies::ChangePlan base;
+    const auto rebuild = [&] {
+        lines.clear();
+        for (const auto &path : paths) {
+            const auto entry = byPath.value(path);
+            const auto source = entry.item.source;
+            const auto version = targets.value(path);
+            lines.append(tr("%1\n%2\n目标文件：%3\n%4")
+                .arg(QFileInfo(path).fileName(), ModDependencies::updateDifferenceText(
+                    entry.currentVersion, version, versions.value(source), report->names.value(source)),
+                    version.primaryFile()->filename,
+                    ModDependencies::updateCompatibilityLine(version, target.loader, target.gameVersion)));
+        }
+        base = ModDependencies::reviewChanges(rows, target, {}, report->names);
+    };
     QString message = tr("将更新 %1 项。请核对目标版本与前置变化。").arg(paths.size());
     if (server) message.prepend(tr("服务端：%1").arg(serverId) + QLatin1Char('\n'));
     if (!server && ModpackInstallReport::installedOrigin(AppPaths::versionDir(instanceId)).isPack())
@@ -486,15 +507,8 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
     InlineMessageBox preview(MessageKind::Question, server ? tr("更新服务端模组") : tr("模组更新差异"),
         message, {tr("确认更新"), tr("取消")}, 0, -1);
     preview.setResponsiveSize(0.74, 0.80, 580, 960, 440, 760);
-    auto *text = new QPlainTextEdit;
-    text->setObjectName(QStringLiteral("modUpdateDifferenceText"));
-    text->setReadOnly(true);
-    text->setLineWrapMode(QPlainTextEdit::WidgetWidth);
-    text->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    text->setMinimumHeight(180);
-    preview.setContent(text);
-    QCheckBox *complete = !server && !base.pending.isEmpty() && base.conflicts.isEmpty()
-        ? preview.setCheckBox(tr("检查并补全必需前置")) : nullptr;
+    preview.setContent(report);
+    QCheckBox *complete = nullptr;
     QHash<QString, QList<ResourceCatalog::VersionEntry>> answers;
     QHash<QString, QString> waiting;
     QStringList failures;
@@ -530,8 +544,21 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
             details.prepend(query ? tr("正在检查必需前置…") :
                 tr("有 %1 个必需前置未在已识别的模组中找到，请确认已安装。").arg(plan.pending.size()));
         }
+        QString status;
+        if (!plan.conflicts.isEmpty()) {
+            const QString advice = plan.resolution.isEmpty()
+                ? tr("请返回调整所选模组，解决冲突后再更新。") : plan.resolution;
+            status = tr("无法确认更新：%1\n%2").arg(plan.conflicts.first(), advice);
+        } else if (blocked && query) {
+            if (!failures.isEmpty()) status = tr("前置查询失败。请稍后重试，或取消勾选并自行核对前置。");
+            else if (!plan.notes.isEmpty()) status = tr("前置资料不完整。请取消勾选并自行核对前置。");
+            else if (!plan.pending.isEmpty()) status = tr("正在检查必需前置，完成后才能确认更新。");
+            else status = tr("无法添加前置。请检查同名文件、禁用项和下载信息。");
+        }
+        report->showStatus(status);
         preview.buttonAt(0)->setEnabled(!blocked);
-        text->setPlainText((details + lines).join(QStringLiteral("\n\n")));
+        preview.buttonAt(0)->setToolTip(status.toHtmlEscaped());
+        report->showReport((details + lines).join(QStringLiteral("\n\n")));
         if (!query || !waiting.isEmpty() || !failures.isEmpty() || !plan.conflicts.isEmpty() ||
             plan.pending.isEmpty() || !plan.notes.isEmpty()) return;
         // 请求只归这个预览所有。缓存命中也可能同步回调，先登记全部钥匙。
@@ -551,14 +578,15 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
         }
         // 网络回复含完整发行清单。排序、锁版收敛和间接依赖展开只持有值副本。
         preview.buttonAt(0)->setEnabled(false);
+        report->showStatus(tr("正在检查必需前置，完成后才能确认更新。"));
         auto *watcher = new QFutureWatcher<ModDependencies::ChangePlan>(&scope);
         connect(watcher, &QFutureWatcher<ModDependencies::ChangePlan>::finished, &scope,
                 [&, watcher, turn] {
             watcher->deleteLater();
             if (turn == generation) present(watcher->result(), true);
         });
-        watcher->setFuture(QtConcurrent::run([rows, target, answers] {
-            return ModDependencies::reviewChanges(rows, target, answers);
+        watcher->setFuture(QtConcurrent::run([rows, target, answers, names = report->names] {
+            return ModDependencies::reviewChanges(rows, target, answers, names);
         }));
     };
     connect(m_resourceStore, &ResourceStore::versionsFinished, &scope,
@@ -576,12 +604,20 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
         waiting.clear();
         for (const auto &key : keys) m_resourceStore->cancelVersions(key);
     };
+    report->prepare(m_resourceHits, m_resourceVersions, [&] {
+        rebuild();
+        if (waiting.isEmpty()) refresh();
+    });
+    rebuild();
+    if (!server && !base.pending.isEmpty() && base.conflicts.isEmpty())
+        complete = preview.setCheckBox(tr("检查并补全必需前置"));
     if (complete) connect(complete, &QCheckBox::toggled, &scope, [&](bool on) {
         if (!on) { cancel(); failures.clear(); }
         refresh();
     });
     refresh();
     m_ui->overlay()->execPrompt(&preview);
+    report->cancelLookups();
     ++generation;
     cancel();
     if (preview.clickedIndex() != 0 || !preview.buttonAt(0)->isEnabled()) return false;

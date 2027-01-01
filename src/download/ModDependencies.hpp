@@ -409,11 +409,23 @@ struct DependencyRequest {
     QString key;
 };
 
+/// 展示资料只用于把项目号、发行版号翻译成名字。兼容性始终按平台原始 ID 判定。
+struct DependencyNames {
+    QHash<QString, QString> projects;
+    QHash<QString, QHash<QString, QString>> releases;
+    void remember(const QString &projectId, const ResourceCatalog::VersionEntry &version,
+                  const QString &title = {});
+    QString project(const QString &id) const;
+    QString release(const QString &projectId, const QString &id) const;
+};
+using NamesBySource = QHash<ResourceCatalog::Source, DependencyNames>;
+
 struct ChangePlan {
     QList<DependencyRequest> pending;
     QList<Resolved> downloads;
     QStringList conflicts;
     QStringList notes;
+    QString resolution; ///< 与第一条阻断原因对应的建议。
 };
 
 /// 只拒绝明确声明仅适用于另一端的版本。单端正向标签无法排除另一端。
@@ -421,7 +433,8 @@ bool supportsRuntime(const ResourceCatalog::VersionEntry &version, bool server);
 
 /// 复用下载页选版规则。answers 按 Target::installedKey 区分平台，未查询和无可用版本分开处理。
 ChangePlan reviewChanges(const QList<PlannedMod> &mods, const Target &target,
-                         const QHash<QString, QList<ResourceCatalog::VersionEntry>> &answers = {});
+                         const QHash<QString, QList<ResourceCatalog::VersionEntry>> &answers = {},
+                         const NamesBySource &names = {});
 
 /// An empty scope replaces the whole result; a partial check preserves unqueried files.
 QList<UpdateVerdict> mergeScopedUpdates(const QList<UpdateVerdict> &previous,
@@ -430,7 +443,7 @@ QList<UpdateVerdict> mergeScopedUpdates(const QList<UpdateVerdict> &previous,
 QString updateDifferenceText(const ResourceCatalog::VersionEntry &current,
                              const ResourceCatalog::VersionEntry &target,
                              const QHash<QString, QString> &plannedVersions = {},
-                             const QHash<QString, QString> &projectNames = {});
+                             const DependencyNames &names = {});
 
 /// 生成单行兼容摘要：加载器与游戏版本均匹配时合写一行，否则分别说明。
 QString updateCompatibilityLine(const ResourceCatalog::VersionEntry &version,

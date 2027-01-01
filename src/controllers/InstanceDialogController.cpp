@@ -1,4 +1,5 @@
 #include "controllers/ResourceInstallController.hpp"
+#include "controllers/DependencyPreview.hpp"
 #include "controllers/PresetController.hpp"
 #include "MainWindowPageLayout.hpp"
 #include "presets/PresetModInstaller.hpp"
@@ -2338,8 +2339,7 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
                     InlineMessage::information(m_owner->m_ui->overlay(), tr("选择已变化"),
                         tr("选中的文件已不存在，请刷新列表后重试。")); return;
                 }
-                // 缺失的必装前置按**离线资料**算（清单 + 本地 jar 声明），只有用户按
-                // 「补全前置」时才联网 —— 弹窗本身仍然是一眼看完的只读报告。
+                // 缺项只按离线资料计算。用户主动查询名称时，回信只改变报告文字。
                 QList<QPair<ResourceCatalog::Source, QList<ModDependencies::Lookup>>> bySource;
                 for (const auto source : ResourceCatalog::allSources()) {
                     const auto target = m_owner->dependencyTargetFor(targetId, source);
@@ -2354,11 +2354,27 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
                     canComplete ? QStringList{tr("关闭"), tr("补全前置")}
                                 : QStringList{tr("关闭")},
                     0, -1);
-                auto *report = new QPlainTextEdit;
-                report->setObjectName(QStringLiteral("modDependencyInspectionText")); report->setReadOnly(true);
-                report->setPlainText(ModDependencies::inspectInstalledDependencies(selected, inventory));
-                report->setMinimumHeight(220); report->setMaximumHeight(420); box.setContent(report);
+                box.setResponsiveSize(0.82, 0.84, 580, 1080, 440, 850);
+                auto *report = new DependencyPreview(m_owner->m_resourceStore, QStringLiteral("modDependencyInspectionText"));
+                box.setContent(report);
+                for (const auto &item : inventory)
+                    report->names[item.source].remember(item.projectId, item.currentVersion, item.title);
+                const auto targets = m_owner->m_instanceUpdateTargets.value(targetId);
+                for (const auto &entry : std::as_const(checked)) {
+                    auto &names = report->names[entry.item.source];
+                    names.remember(entry.item.projectId, entry.currentVersion, entry.item.title);
+                    names.remember(entry.item.projectId, targets.value(entry.item.path));
+                }
+                for (const auto &item : std::as_const(selected)) report->observe(item.source, item.currentVersion);
+                for (const auto &item : std::as_const(inventory))
+                    report->observeInstalled(item.source, item.projectId, item.currentVersion);
+                const auto display = [report, selected, inventory] {
+                    report->showReport(ModDependencies::inspectInstalledDependencies(selected, inventory, report->names));
+                };
+                report->prepare(m_owner->m_resourceHits, m_owner->m_resourceVersions, display);
+                display();
                 m_owner->m_ui->overlay()->execPrompt(&box);
+                report->cancelLookups();
                 if (canComplete && box.clickedIndex() == 1) {
                     for (const auto &[source, missing] : bySource)
                         m_owner->m_resourceInstall->completeInstanceDependencies(targetId, missing, source);
