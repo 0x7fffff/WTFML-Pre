@@ -953,6 +953,10 @@ void ConnectionsController::setup() {
             &MainWindow::onDownloadProxyModeChanged);
     connect(m_owner->m_ui->getDownloadProxyManualEdit(), &QLineEdit::editingFinished, m_owner,
             &MainWindow::onDownloadProxyManualChanged);
+    connect(m_owner->m_ui->getDirectTexturesCheck(), &QCheckBox::toggled, this, [this](bool enabled) {
+        m_owner->m_settings->setAllowDirectTextures(enabled);
+        m_owner->m_skinStore->setAllowDirectTextures(enabled);
+    });
     // 「下载新模组时直接放进当前实例」：和上面那一项同一条路 —— 设置里改完
     // 立刻生效（下载那一刻现读），不用重启启动器。
     connect(m_owner->m_ui->getDownloadAutoIntoInstanceCheck(), &QCheckBox::toggled, m_owner,

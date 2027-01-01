@@ -2,6 +2,9 @@
 
 #include "net/RequestBudget.hpp"
 #include "auth/SkinApi.hpp"
+#include <QNetworkAccessManager>
+#include <QNetworkProxy>
+#include <QNetworkReply>
 
 void runPlayerSkinTests(const QString &sandbox) {
     section("T. 玩家外观（档案解析 + 内容寻址缓存）");
@@ -239,6 +242,27 @@ void runPlayerSkinTests(const QString &sandbox) {
     }
 
     {
+        const QString hash(64, QLatin1Char('a'));
+        const QString official = PlayerSkinStore::textureUrlForHash(hash);
+        const auto eligible = [](const QString &url) { return PlayerSkinStore::isPublicTexture(QUrl(url)); };
+        check(eligible(official) && !eligible(official + "?key=fixture") &&
+                  !eligible(official + "#fragment") && !eligible(official + "/extra") &&
+                  !eligible(QStringLiteral("https://textures.minecraft.net:8443/texture/") + hash) &&
+                  !eligible(QStringLiteral("https://fixture@textures.minecraft.net/texture/") + hash) &&
+                  !eligible(QStringLiteral("https://example.invalid/texture/") + hash) &&
+                  !eligible(SkinApi::baseUrl() + SkinApi::profilePath()) &&
+                  !PlayerSkinStore::isPublicTexture(PlayerSkinStore::profileRequestUrl(hash.left(32))),
+              "T6 直连严格限定官方贴图地址，排除账号、公开档案和带参数的地址");
+        const auto retry = &PlayerSkinStore::retryableTextureFailure;
+        check(retry(QNetworkReply::RemoteHostClosedError, 200) &&
+                  retry(QNetworkReply::ProxyConnectionRefusedError, 0) &&
+                  retry(QNetworkReply::ServiceUnavailableError, 503) &&
+                  !retry(QNetworkReply::SslHandshakeFailedError, 0) &&
+                  !retry(QNetworkReply::ProxyAuthenticationRequiredError, 407) &&
+                  !retry(QNetworkReply::OperationCanceledError, 0) &&
+                  !retry(QNetworkReply::ContentAccessDenied, 403) &&
+                  !retry(QNetworkReply::UnknownContentError, 429),
+              "T6 断连可换路，证书、认证、取消、拒绝访问和限流不换路");
         PlayerSkinStore::setEndpointOverrides({}, QStringLiteral("http://127.0.0.1:12345"));
         const QString local = QStringLiteral("http://127.0.0.1:12345/texture/example");
         check(PlayerSkinStore::textureRequestUrl(local) == QUrl(local),
@@ -367,6 +391,8 @@ void runPlayerSkinTests(const QString &sandbox) {
         int publicStatus = 200;
         int profileRequests = 0;
         int textureRequests = 0;
+        int textureFailures = 0;
+        int texture408At = 0;
         int listRequests = 0;
         QObject::connect(&server, &QTcpServer::newConnection, &server, [&] {
             while (auto *socket = server.nextPendingConnection()) {
@@ -392,9 +418,14 @@ void runPlayerSkinTests(const QString &sandbox) {
                         authenticated = request.toLower().contains("authorization: bearer fixture-token");
                         body = QStringLiteral(R"({"id":"%1","skins":[{"state":"ACTIVE","url":"%2","variant":"SLIM"}]})")
                                    .arg(sameAccount ? uuid : QString(32, QLatin1Char('a')), textureUrl).toUtf8();
-                    } else if (request.startsWith("GET /texture/")) {
+                    } else if (request.startsWith("GET /texture/") ||
+                               request.startsWith("GET " + base.toUtf8() + "/texture/")) {
                         ++textureRequests;
-                        body = png;
+                        if (textureFailures > 0) {
+                            --textureFailures;
+                            status = textureRequests == texture408At ? 408 : 503;
+                            body.clear();
+                        }
                     } else {
                         ++listRequests;
                         body = listBody;
@@ -510,6 +541,54 @@ void runPlayerSkinTests(const QString &sandbox) {
             store.refreshForUuid(uuid, QStringLiteral("fixture-token"), /*reuseFresh=*/true);
             check(delivered == 1 && accountRequests == before + 1 && !store.fetching({}),
                   "T8 切回原账号直接复用刚到的档案，无需再次请求");
+        }
+
+        // 只给本测试的网络管理器设本机代理。代理和目标由同一台回环夹具应答，
+        // 即使平台对本机域名免代理，也能按发起请求的管理器区分前两次和最后一次。
+        enum class Route { Default, OptedIn, Revoked, TimeoutFirst, TimeoutSecond, Local };
+        for (const Route route : {Route::Default, Route::OptedIn, Route::Revoked,
+                                  Route::TimeoutFirst, Route::TimeoutSecond, Route::Local}) {
+            const bool directExpected = route == Route::OptedIn;
+            PlayerSkinStore store;
+            auto *primary = store.findChild<QNetworkAccessManager *>(QString(), Qt::FindDirectChildrenOnly);
+            check(primary != nullptr, "T9 可单独设置本机贴图代理");
+            if (!primary) continue;
+            // 留一组走应用默认代理，异步查询应识别出回环地址不需要额外换路。
+            if (route != Route::Local)
+                primary->setProxy(QNetworkProxy(QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"),
+                                                server.serverPort()));
+            const auto originalProxy = primary->proxy();
+            store.setAllowDirectTextures(route != Route::Default);
+            int primaryHits = 0, ready = 0;
+            QObject::connect(primary, &QNetworkAccessManager::finished, &store,
+                             [&](QNetworkReply *) {
+                                 ++primaryHits;
+                                 if (route == Route::Revoked) store.setAllowDirectTextures(false);
+                             });
+            QObject::connect(&store, &PlayerSkinStore::textureReady, &store,
+                             [&](const QString &, const QString &) { ++ready; });
+            const QString key(64, QLatin1Char(char('a' + int(route))));
+            const QString testUrl = PlayerSkinStore::textureUrlForHash(key);
+            const int before = textureRequests;
+            textureFailures = 2;
+            texture408At = route == Route::TimeoutFirst ? before + 1 : route == Route::TimeoutSecond ? before + 2 : 0;
+            store.fetchTexture(testUrl);
+            store.fetchTexture(testUrl);
+            const bool done = pumpUntil([&] { return ready > 0; }, 6000);
+            bool direct = false;
+            const auto managers = store.findChildren<QNetworkAccessManager *>(QString(), Qt::FindDirectChildrenOnly);
+            for (auto *manager : managers) {
+                if (manager != primary && manager->proxy().type() == QNetworkProxy::NoProxy) direct = true;
+            }
+            check(done && ready == 1 && textureRequests == before + 3 && primaryHits == (directExpected ? 2 : 3) &&
+                      direct == directExpected && !exposedAuthorization && primary->proxy() == originalProxy,
+                  directExpected ? "T9 用户允许后第三次使用独立直连，前两次和原代理不变"
+                  : route == Route::Revoked ? "T9 重试中撤销授权，后续请求仍走原代理"
+                  : route == Route::TimeoutFirst ? "T9 首次 HTTP 408 后保留原线路重试，不换路"
+                  : route == Route::TimeoutSecond ? "T9 第二次 HTTP 408 后仍能用原代理完成第三次请求"
+                  : route == Route::Local ? "T9 回环地址按应用代理规则完成重试，不创建多余的直连管理器"
+                                          : "T9 默认三次都使用原网络管理器，无直连回退");
+            QFile::remove(PlayerSkinStore::cachePathForUrl(testUrl));
         }
 
         // 排队中的作业跟着对象一起删掉：名额腾出来也不许偷偷发。

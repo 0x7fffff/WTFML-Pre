@@ -141,6 +141,7 @@ void MainWindow::applySettingsToUi() {
     const QSignalBlocker blockSpeedLimit(m_ui->getDownloadSpeedLimitCombo());
     const QSignalBlocker blockProxyMode(m_ui->getDownloadProxyCombo());
     const QSignalBlocker blockProxyManual(m_ui->getDownloadProxyManualEdit());
+    const QSignalBlocker blockDirectTextures(m_ui->getDirectTexturesCheck());
     const QSignalBlocker blockLogMode(m_ui->getGameLogWindowModeCombo());
     const QSignalBlocker blockConsoleStyle(m_ui->getServerConsoleStyleCombo());
     const QSignalBlocker blockConsoleBehavior(m_ui->getServerConsoleBehaviorCombo());
@@ -338,6 +339,8 @@ void MainWindow::applySettingsToUi() {
         proxyCombo->addItem(downloadProxyChoiceText(mode), int(mode));
     }
     selectByEnumData(proxyCombo, int(m_settings->proxyMode()));
+    m_ui->getDirectTexturesCheck()->setChecked(m_settings->allowDirectTextures());
+    m_skinStore->setAllowDirectTextures(m_settings->allowDirectTextures());
     {
         QLineEdit *manual = m_ui->getDownloadProxyManualEdit();
         manual->setText(m_settings->proxyManualText());

@@ -12,16 +12,19 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QFutureWatcher>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QNetworkProxyFactory>
 #include <QNetworkRequest>
 #include <QSaveFile>
 #include <QUrl>
 #include <QtAlgorithms>
+#include <QtConcurrent/QtConcurrentRun>
 #include <utility>
 
 #include "../util/AppPaths.hpp"
@@ -531,6 +534,60 @@ void PlayerSkinStore::requestPublicProfile(bool mayRetry) {
         });
 }
 
+void PlayerSkinStore::setAllowDirectTextures(bool enabled) {
+    m_allowDirectTextures = enabled;
+    // 关闭时，已经进入 Control 队列但尚未发出的最后一次请求也应跟随应用代理。
+    if (m_directTextures) {
+        m_directTextures->setProxy(QNetworkProxy(enabled ? QNetworkProxy::NoProxy : QNetworkProxy::DefaultProxy));
+    }
+}
+
+bool PlayerSkinStore::isPublicTexture(const QUrl &target) {
+    // 严格匹配完整地址，排除用户信息、查询串、片段、额外路径、非标准端口。
+    if (!target.isValid() || target.hasQuery() || target.hasFragment() || !target.userInfo().isEmpty()) return false;
+    const QString hash = target.path().section(QLatin1Char('/'), -1);
+    const QString expected = textureUrlForHash(hash);
+    if (expected.isEmpty() || target != QUrl(expected)) return false;
+    if (g_textureBaseOverride.isEmpty()) return true;
+    // 假服务器只允许回环地址。正式程序不加载测试覆盖。
+    return target.host() == QStringLiteral("127.0.0.1") || target.host() == QStringLiteral("::1");
+}
+
+namespace {
+bool isWebProxy(QNetworkProxy::ProxyType type) {
+    return type == QNetworkProxy::HttpProxy || type == QNetworkProxy::Socks5Proxy;
+}
+
+// PAC 自动探测可能阻塞数百毫秒。后台只查询应用代理，管理器始终留在原线程。
+void checkTextureProxy(QObject *job, QNetworkProxy::ProxyType type, const QUrl &target,
+                       const std::function<void(bool)> &resume) {
+    if (type != QNetworkProxy::DefaultProxy) {
+        resume(isWebProxy(type));
+        return;
+    }
+    auto *watcher = new QFutureWatcher<bool>(job);
+    QObject::connect(watcher, &QFutureWatcher<bool>::finished, job, [watcher, resume] {
+        resume(watcher->result());
+    });
+    watcher->setFuture(QtConcurrent::run([target] {
+        const auto routes = QNetworkProxyFactory::proxyForQuery(QNetworkProxyQuery(target));
+        return !routes.isEmpty() && isWebProxy(routes.first().type());
+    }));
+}
+
+} // namespace
+
+bool PlayerSkinStore::retryableTextureFailure(int networkError, int status) {
+    if (networkError == QNetworkReply::NoError || networkError == QNetworkReply::OperationCanceledError ||
+        networkError == QNetworkReply::SslHandshakeFailedError ||
+        networkError == QNetworkReply::ProxyAuthenticationRequiredError ||
+        networkError == QNetworkReply::AuthenticationRequiredError) return false;
+    if (status >= 300 && status < 500) return false;
+    return HttpClient::transientError(networkError, status) ||
+           networkError == QNetworkReply::ProxyConnectionRefusedError ||
+           networkError == QNetworkReply::ProxyNotFoundError;
+}
+
 bool PlayerSkinStore::usableTexture(const QByteArray &bytes) const {
     return looksLikeSkinPng(bytes) && (!m_textureValidator || m_textureValidator(bytes));
 }
@@ -567,50 +624,112 @@ void PlayerSkinStore::fetchTexture(const QString &url) {
         return;
     }
 
+    m_textureJobs.insert(cached, new QObject(this));
+    requestTexture(url, cached, target, QDeadlineTimer(kTransferTimeoutMs), 1,
+                   m_allowDirectTextures && isPublicTexture(target));
+}
+
+void PlayerSkinStore::requestTexture(const QString &url, const QString &cached, const QUrl &target,
+                                     QDeadlineTimer deadline, int attempt, bool allowFallback) {
+    QObject *job = m_textureJobs.value(cached);
+    if (!job) return;
+    if (cached != cachePathForUrl(url)) {
+        m_textureJobs.remove(cached);
+        job->deleteLater();
+        return;
+    }
+
+    // 只有前两次都遇到临时故障，才在最后一次派发前询问代理。正常开窗不额外查询 PAC。
+    auto *network = m_network;
     QNetworkRequest request(target);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
-    auto *job = RequestBudget::ControlGet::start(
-        this, m_network, request, kTransferTimeoutMs,
-        [this, url, cached](QNetworkReply *reply, const QString &jobError) {
-            m_textureJobs.remove(cached);
-            if (cached != cachePathForUrl(url)) return;
-            if (reply == nullptr) {
-                // 同上：没发出去/被掐/包装层先没，都是"这次没成"。
-                emit failed(QCoreApplication::translate("PlayerSkinStore", "下载贴图失败：%1").arg(jobError));
-                return;
-            }
-            const QByteArray bytes = reply->readAll();
-            const QString networkError = reply->errorString();
-            const bool ok = reply->error() == QNetworkReply::NoError;
+    if (allowFallback && attempt == kTextureAttempts && m_allowDirectTextures && isPublicTexture(target)) {
+        if (!m_directTextures) {
+            m_directTextures = new QNetworkAccessManager(this);
+            m_directTextures->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+        }
+        network = m_directTextures;
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+        request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
+        request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
+        request.setAttribute(QNetworkRequest::AuthenticationReuseAttribute, QNetworkRequest::Manual);
+    }
 
-            if (!ok) {
-                emit failed(QCoreApplication::translate("PlayerSkinStore", "下载贴图失败：%1").arg(networkError));
-                return;
+    const int remaining = int(deadline.remainingTime());
+    if (remaining <= 0) {
+        finishTexture(url, cached, nullptr, QCoreApplication::translate("RequestBudget::ControlGet", "等待网络请求超时。"));
+        return;
+    }
+    // 常规下载完全沿用 ControlGet 的重试。允许换路的贴图按同一截止逐次派发。
+    RequestBudget::ControlGet::start(
+        job, network, request, remaining,
+        [this, job, url, cached, target, deadline, attempt, allowFallback](QNetworkReply *reply,
+                                                                        const QString &jobError) {
+            if (allowFallback && attempt < kTextureAttempts && reply && jobError.isEmpty()) {
+                const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                const bool maySwitch = retryableTextureFailure(reply->error(), status);
+                // HTTP 408 或握手中途断开仍按原线路重试，整次下载不再换路。
+                const bool retryOriginal = (status == 408 || reply->error() == QNetworkReply::SslHandshakeFailedError)
+                    && reply->error() != QNetworkReply::OperationCanceledError && HttpClient::transientReply(reply);
+                const int delay = HttpClient::retryDelayMs(attempt - 1, reply->rawHeader("Retry-After"));
+                if ((maySwitch || retryOriginal) && delay >= 0 && deadline.remainingTime() > delay + 100) {
+                    QTimer::singleShot(delay, job, [this, job, url, cached, target, deadline, attempt, maySwitch] {
+                        const auto resume = [this, url, cached, target, deadline, attempt](bool eligible) {
+                            requestTexture(url, cached, target, deadline, attempt + 1, eligible);
+                        };
+                        const bool eligible = maySwitch && m_allowDirectTextures && !deadline.hasExpired();
+                        if (eligible && attempt + 1 == kTextureAttempts)
+                            checkTextureProxy(job, m_network->proxy().type(), target, resume);
+                        else
+                            resume(eligible);
+                    });
+                    return;
+                }
             }
-            if (!usableTexture(bytes)) {
-                // **不落盘**。往里写一张垃圾图，下次开窗会把它当"命中缓存"用，而缓存是
-                // 永不失效的 —— 那张图会一直错下去，而且再也不会有人去重下它。
-                emit failed(
-                    QCoreApplication::translate("PlayerSkinStore", "贴图不是宽 64 "
-                                                                   "的皮肤 PNG（%1 字节）").arg(bytes.size()));
-                return;
-            }
+            finishTexture(url, cached, reply, jobError);
+        }, RequestBudget::kDefaultBodyLimit, allowFallback ? 1 : kTextureAttempts - attempt + 1);
+}
 
-            if (!QDir().mkpath(AppPaths::skinsDir())) {
-                emit failed(QCoreApplication::translate("PlayerSkinStore", "无法创建目录 %1。")
-                                .arg(QDir::toNativeSeparators(AppPaths::skinsDir())));
-                return;
-            }
-            QSaveFile file(cached);
-            if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()
-                || !file.commit()) {
-                // 落盘失败（磁盘满、权限）时**也当失败**：这张图只在内存里，而调用方要的是
-                // 一个能读的路径。说清楚比"发一个读不到的路径"强。
-                emit failed(
-                    QCoreApplication::translate("PlayerSkinStore", "无法保存贴图：%1").arg(QDir::toNativeSeparators(cached)));
-                return;
-            }
-            emit textureReady(url, cached);
-        }, RequestBudget::kDefaultBodyLimit, kTextureAttempts);
-    m_textureJobs.insert(cached, job);
+void PlayerSkinStore::finishTexture(const QString &url, const QString &cached, QNetworkReply *reply,
+                                    const QString &jobError) {
+    if (auto *job = m_textureJobs.take(cached)) job->deleteLater();
+    if (cached != cachePathForUrl(url)) return;
+    if (reply == nullptr) {
+        // 同上：没发出去/被掐/包装层先没，都是"这次没成"。
+        emit failed(QCoreApplication::translate("PlayerSkinStore", "下载贴图失败：%1").arg(jobError));
+        return;
+    }
+    const QByteArray bytes = reply->readAll();
+    const QString networkError = reply->errorString();
+    const bool ok = reply->error() == QNetworkReply::NoError &&
+                    reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200;
+
+    if (!ok) {
+        emit failed(QCoreApplication::translate("PlayerSkinStore", "下载贴图失败：%1").arg(networkError));
+        return;
+    }
+    if (!usableTexture(bytes)) {
+        // **不落盘**。往里写一张垃圾图，下次开窗会把它当"命中缓存"用，而缓存是
+        // 永不失效的 —— 那张图会一直错下去，而且再也不会有人去重下它。
+        emit failed(
+            QCoreApplication::translate("PlayerSkinStore", "贴图不是宽 64 "
+                                                           "的皮肤 PNG（%1 字节）").arg(bytes.size()));
+        return;
+    }
+
+    if (!QDir().mkpath(AppPaths::skinsDir())) {
+        emit failed(QCoreApplication::translate("PlayerSkinStore", "无法创建目录 %1。")
+                        .arg(QDir::toNativeSeparators(AppPaths::skinsDir())));
+        return;
+    }
+    QSaveFile file(cached);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()
+        || !file.commit()) {
+        // 落盘失败（磁盘满、权限）时**也当失败**：这张图只在内存里，而调用方要的是
+        // 一个能读的路径。说清楚比"发一个读不到的路径"强。
+        emit failed(
+            QCoreApplication::translate("PlayerSkinStore", "无法保存贴图：%1").arg(QDir::toNativeSeparators(cached)));
+        return;
+    }
+    emit textureReady(url, cached);
 }

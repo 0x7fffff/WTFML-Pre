@@ -890,6 +890,12 @@ void MainWindowUI::setupSettingsDownloadPanel(QStackedWidget *stack) {
         boxLayout->addWidget(downloadProxyManualEdit);
         addRow(source, downloadProxyRowText(), box, Placement::Column, QCoreApplication::translate("MainWindowSettingsPage", "对之后发起的请求生效。"));
     }
+    const QString directLabel = QCoreApplication::translate("MainWindowSettingsPage", "代理失败时直连下载贴图");
+    directTexturesCheck = new QCheckBox(directLabel, form);
+    directTexturesCheck->setObjectName(QStringLiteral("directTexturesCheck"));
+    addSwitch(source, directTexturesCheck, directLabel,
+              QCoreApplication::translate("MainWindowSettingsPage", "仅限官方皮肤和披风。直连会向贴图服务器显示你的出口 IP。"),
+              QCoreApplication::translate("MainWindowSettingsPage", "连续两次失败后尝试直连一次。系统 VPN 或 TUN 仍可接管流量。"));
     // CurseForge 官方密钥可留空，所有地区均可使用社区镜像。
     curseForgeApiKeyEdit = new QLineEdit(form);
     curseForgeApiKeyEdit->setObjectName(curseForgeApiKeyEditName());

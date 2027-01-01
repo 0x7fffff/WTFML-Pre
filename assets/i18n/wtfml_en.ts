@@ -26269,6 +26269,18 @@ Updates are undone newest first. Check the files before proceeding, as older res
             <translation>Excludes Toolbox direct downloads.</translation>
         </message>
         <message>
+            <source>代理失败时直连下载贴图</source>
+            <translation>Try a direct connection if the proxy fails</translation>
+        </message>
+        <message>
+            <source>仅限官方皮肤和披风。直连会向贴图服务器显示你的出口 IP。</source>
+            <translation>Only for official skins and capes. A direct connection reveals your public IP address to the texture server.</translation>
+        </message>
+        <message>
+            <source>连续两次失败后尝试直连一次。系统 VPN 或 TUN 仍可接管流量。</source>
+            <translation>After two failed attempts, try once without the app proxy. A system VPN or TUN may still route the connection.</translation>
+        </message>
+        <message>
             <source>对之后发起的请求生效。</source>
             <translation>Applies to new requests.</translation>
         </message>

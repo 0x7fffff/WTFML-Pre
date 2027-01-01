@@ -38,6 +38,7 @@
 
 #include <QByteArray>
 #include <QDateTime>
+#include <QDeadlineTimer>
 #include <QHash>
 #include <QObject>
 #include <QTimer>
@@ -47,6 +48,7 @@
 #include <utility>
 
 class QNetworkAccessManager;
+class QNetworkReply;
 class SkinApi;
 namespace RequestBudget { class ControlGet; }
 
@@ -221,6 +223,11 @@ public:
      * @param url 贴图地址。空串直接返回（"这个人没有披风"是常态，不是错误）。
      */
     void fetchTexture(const QString &url);
+    /// 只有官方内容寻址的公开贴图允许在连续失败后改用直连。
+    static bool isPublicTexture(const QUrl &target);
+    static bool retryableTextureFailure(int networkError, int status);
+    void setAllowDirectTextures(bool enabled);
+    bool allowDirectTextures() const { return m_allowDirectTextures; }
 
 signals:
     /// 拿到一份档案。@param uuid 这份是**谁的**（和 refreshForUuid() 收到的是同一个，
@@ -252,13 +259,20 @@ private:
     QString m_accountKey;
     QString m_skinsDir;
     RequestBudget::ControlGet *m_publicJob = nullptr;
-    QHash<QString, RequestBudget::ControlGet *> m_textureJobs;
+    // 每张图的作业同时拥有请求与退避定时器，切换账号时一并取消。
+    QHash<QString, QObject *> m_textureJobs;
+    QNetworkAccessManager *m_directTextures = nullptr;
+    bool m_allowDirectTextures = false;
     QTimer m_publicRetry;
     TextureValidator m_textureValidator;
 
     void requestPublicProfile(bool mayRetry);
     bool applyAccountProfile();
     bool usableTexture(const QByteArray &bytes) const;
+    void requestTexture(const QString &url, const QString &cached, const QUrl &target,
+                        QDeadlineTimer deadline, int attempt, bool allowFallback);
+    void finishTexture(const QString &url, const QString &cached, QNetworkReply *reply,
+                       const QString &jobError);
 
     /// 被限流之后"什么时候可以再问"。从没被限流过就是无效值（见 withinThrottleBackoff：
     /// 判据是"无效 = 没被限流过"，所以不需要再加一个布尔量）。

@@ -25711,6 +25711,18 @@ Minecraft 版本：%3
             <translation type="unfinished"></translation>
         </message>
         <message>
+            <source>代理失败时直连下载贴图</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>仅限官方皮肤和披风。直连会向贴图服务器显示你的出口 IP。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>连续两次失败后尝试直连一次。系统 VPN 或 TUN 仍可接管流量。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>对之后发起的请求生效。</source>
             <translation type="unfinished"></translation>
         </message>

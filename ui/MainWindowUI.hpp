@@ -3806,6 +3806,7 @@ public:
     QComboBox *getDownloadSpeedLimitCombo() const { return downloadSpeedLimitCombo; }
     QComboBox *getDownloadProxyCombo() const { return downloadProxyCombo; }
     QLineEdit *getDownloadProxyManualEdit() const { return downloadProxyManualEdit; }
+    QCheckBox *getDirectTexturesCheck() const { return directTexturesCheck; }
     QLineEdit *getCurseForgeApiKeyEdit() const { return curseForgeApiKeyEdit; }
 
     QCheckBox *getDownloadAutoIntoInstanceCheck() const { return downloadAutoIntoInstanceCheck; }
@@ -4194,6 +4195,7 @@ private:
     /// 「代理」那颗下拉框与手动地址那一格。项由 MainWindow 灌。
     QComboBox *downloadProxyCombo = nullptr;
     QLineEdit *downloadProxyManualEdit = nullptr;
+    QCheckBox *directTexturesCheck = nullptr;
     QLineEdit *curseForgeApiKeyEdit = nullptr;
     /// 「下载」栏里那个勾选框。
     QCheckBox *downloadAutoIntoInstanceCheck = nullptr;
