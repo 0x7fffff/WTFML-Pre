@@ -12160,6 +12160,22 @@ Pre-restore snapshot saved at:
     <context>
         <name>CrashReportController</name>
         <message>
+            <source>核对模组前置</source>
+            <translation>Check mod dependencies</translation>
+        </message>
+        <message>
+            <source>调整 Java 和内存</source>
+            <translation>Adjust Java and memory</translation>
+        </message>
+        <message>
+            <source>查看最近改动</source>
+            <translation>View recent changes</translation>
+        </message>
+        <message>
+            <source>检查与诊断</source>
+            <translation>Run diagnostics</translation>
+        </message>
+        <message>
             <source>请另选文件，保留原始日志。</source>
             <translation>Choose another file to keep the original log.</translation>
         </message>
@@ -13786,6 +13802,14 @@ Files already moved can be restored from the Recycle Bin.</translation>
     </context>
     <context>
         <name>GameExitDiagnosis</name>
+        <message>
+            <source>加载器提示可能缺少前置模组或版本不符。请在模组页核对前置和版本。</source>
+            <translation>The loader reported missing or incompatible dependencies. Check dependencies and versions on the Mods page.</translation>
+        </message>
+        <message>
+            <source>加载器报告缺少前置模组：%1。请在模组页选择相关模组并补全前置。</source>
+            <translation>The loader reported missing dependencies (%1). Select the affected mods on the Mods page and install missing dependencies.</translation>
+        </message>
         <message>
             <source>内存访问冲突</source>
             <translation>Memory access violation</translation>
@@ -15917,6 +15941,30 @@ Instance folder: %1</translation>
     <context>
         <name>InstanceDialogController</name>
         <message>
+            <source>内存分配</source>
+            <translation>Memory allocation</translation>
+        </message>
+        <message>
+            <source>Java 选择</source>
+            <translation>Java selection</translation>
+        </message>
+        <message>
+            <source>启动参数</source>
+            <translation>Launch arguments</translation>
+        </message>
+        <message>
+            <source>窗口模式</source>
+            <translation>Window mode</translation>
+        </message>
+        <message>
+            <source>图标和页面</source>
+            <translation>Icon and pages</translation>
+        </message>
+        <message>
+            <source>已更改设置 · %1</source>
+            <translation>Settings changed · %1</translation>
+        </message>
+        <message>
             <source>无法在浏览器中打开整合包版本列表。</source>
             <translation>Could not open the modpack version list in your browser.</translation>
         </message>
@@ -17972,6 +18020,30 @@ Use a different instance name to keep the existing progress. To resume that impo
     </context>
     <context>
         <name>InstanceSettingsDialog</name>
+        <message>
+            <source>历史记录</source>
+            <translation>History</translation>
+        </message>
+        <message>
+            <source>搜索本实例的任务和错误</source>
+            <translation>Search tasks and errors for this instance</translation>
+        </message>
+        <message>
+            <source>仅异常</source>
+            <translation>Problems only</translation>
+        </message>
+        <message>
+            <source>暂无匹配记录。这里只显示任务中心仍保留、可确认属于本实例的任务。</source>
+            <translation>No matching records. Only retained tasks known to belong to this instance are shown.</translation>
+        </message>
+        <message>
+            <source>查看可撤销的更新</source>
+            <translation>Review last update</translation>
+        </message>
+        <message>
+            <source>查看日志</source>
+            <translation>View logs</translation>
+        </message>
         <message>
             <source>整合包</source>
             <translation>Modpack</translation>

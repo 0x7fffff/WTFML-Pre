@@ -12061,6 +12061,22 @@
     <context>
         <name>CrashReportController</name>
         <message>
+            <source>核对模组前置</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>调整 Java 和内存</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>查看最近改动</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>检查与诊断</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>请另选文件，保留原始日志。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -13641,6 +13657,14 @@
     </context>
     <context>
         <name>GameExitDiagnosis</name>
+        <message>
+            <source>加载器提示可能缺少前置模组或版本不符。请在模组页核对前置和版本。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>加载器报告缺少前置模组：%1。请在模组页选择相关模组并补全前置。</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>内存访问冲突</source>
             <translation type="unfinished"></translation>
@@ -15709,6 +15733,30 @@ Minecraft：%2%3
     <context>
         <name>InstanceDialogController</name>
         <message>
+            <source>内存分配</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Java 选择</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>启动参数</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>窗口模式</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>图标和页面</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>已更改设置 · %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>无法在浏览器中打开整合包版本列表。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -17676,6 +17724,30 @@ Minecraft %2 / %3 %4</source>
     </context>
     <context>
         <name>InstanceSettingsDialog</name>
+        <message>
+            <source>历史记录</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>搜索本实例的任务和错误</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>仅异常</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>暂无匹配记录。这里只显示任务中心仍保留、可确认属于本实例的任务。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>查看可撤销的更新</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>查看日志</source>
+            <translation type="unfinished"></translation>
+        </message>
         <message>
             <source>整合包</source>
             <translation type="unfinished"></translation>
