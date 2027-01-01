@@ -1,26 +1,6 @@
 /**
- * @file MainWindowUpdateCenter.cpp
- * @brief 实例更新检测与更新中心：检测那一趟、可更新名单、更新中心那一页、换文件与收尾。
- *
- * 【为什么单独一个翻译单元】
- *
- * 这一片的主语是"这个实例有哪些资源有新版本、要不要换"。它是一条**顺序不能换**的链
- * （分节横幅里写着）：检测（`checkInstanceUpdates()` + 那几发回调）→ 可更新名单
- * （`rebuildInstanceOutdatedPaths()` / `saveUpdatePolicy()`）→ 更新中心那一页
- * （`openUpdateCenter()` / `updateCenterReportForPage()`）→ 换文件
- * （`onUpdateBatchFileFinished()` / `finishUpdateBatch()`）。分出来之后，一条链的全部
- * 环节在一个文件里按顺序摆着。
- *
- * 【两条说死的规矩】
- *
- * - 检测这一趟**不自动下载、不自动改盘、不问"要不要更新"** —— 报告里只说事实。
- * - 收尾之后**再开一次更新中心**走 `openPageWhenIdle()`：后台收的尾可能跑了好几分钟，
- *   用户早翻走了，不驱逐他正看着的那一页。
- *
- * 【判据不在这一层】
- *
- * 检测与阈值在 `InstanceUpdateCheckController`，名单与策略在 `UpdateCenterController`，
- * 换文件的账在 `DownloadTaskLedgerController`；"可更新"的键来自 `installedModKeys()`。
+ * @file MainWindowModUpdates.cpp
+ * @brief 模组更新检查、批量差异预览和下载收尾。检测结果留在文件列表，后台任务不会切换页面。
  */
 
 #include "MainWindow.hpp"
@@ -30,7 +10,6 @@
 #include "../ui/InstanceFilesPage.hpp"
 #include "../ui/InstanceSettingsDialog.hpp"
 #include "../ui/MainWindowUI.hpp"
-#include "../ui/UpdateCenterPage.hpp"
 #include "controllers/ActivityCenterController.hpp"
 #include "controllers/DownloadTaskLedgerController.hpp"
 #include "controllers/InstanceUpdateCheckController.hpp"
@@ -61,7 +40,7 @@
 #include "server/ServerRegistry.hpp"
 #include <QFutureWatcher>
 #include <QtConcurrent/QtConcurrentRun>
-#include "controllers/UpdateCenterController.hpp"
+#include "controllers/ModUpdateController.hpp"
 
 #include <QFileInfo>
 #include <QSet>
@@ -121,26 +100,12 @@ void MainWindow::finishUpdateCheck(QString instanceId) {
     m_instanceUpdateCheck->finishUpdateCheck(instanceId);
 }
 
-// ===========================================================================
-// 更新中心
-// ===========================================================================
-//
-// 这一段现在只剩两条薄壳：那一页的**全部状态**（"忽略 / 固定"那一本账、页面对象、开页时
-// 记下的实例 id）以及把它翻成动作的那几条，都在 `controllers/UpdateCenterController`
-// （检测那一趟自己另有一层，见 `controllers/InstanceUpdateCheckController`）。
-//
-// 【为什么还留着这两条壳】
-//
-// 按名字叫它们的**不止这里**：检测收尾那条路要清一遍过期的固定、再把「可更新」名单重算
-// 一次（`InstanceUpdateCheckController::finishUpdateCheck()`）。壳的意思只是"主窗口仍然认
-// 这个名字"，实现随状态一起搬走了 —— 状态和动它的那几条在同一个 .cpp 里。
-
 void MainWindow::rebuildInstanceOutdatedPaths(const QString &instanceId) {
-    m_updateCenter->rebuildOutdatedPaths(instanceId);
+    m_modUpdates->rebuildOutdatedPaths(instanceId);
 }
 
 bool MainWindow::saveUpdatePolicy() {
-    return m_updateCenter->savePolicy();
+    return m_modUpdates->savePolicy();
 }
 
 void MainWindow::setInstanceMode(MainWindowUI::InstanceMode mode) {
@@ -160,16 +125,6 @@ void MainWindow::setInstanceMode(MainWindowUI::InstanceMode mode) {
 // 列表怎么重扫、行怎么点、控制台怎么开、设置页那几组动作、修 / 删 / 起停，以及「新建服务端」
 // 那一页，都在 `src/MainWindowServer.cpp`（同一个类，另一个翻译单元）。
 
-
-// 这两条是「更新中心」那一页在**主窗口这一侧**的入口：状态和动作都在
-// `controllers/UpdateCenterController`（见那一段的说明）。
-void MainWindow::openUpdateCenter(const QString &instanceId) {
-    m_updateCenter->open(instanceId);
-}
-
-UpdateCenterPage::Report MainWindow::updateCenterReportForPage(const QString &instanceId) const {
-    return m_updateCenter->reportFor(instanceId);
-}
 
 void MainWindow::onUpdateBatchFileFinished(const QString &label, const QString &fileName,
                                            bool success, const QString &errorMessage) {
@@ -285,6 +240,8 @@ void MainWindow::finishUpdateBatch(bool success, const QString &errorMessage) {
 
 void MainWindow::finishClientModUpdates(const UpdateBatchRun &run, bool success, const QString &errorMessage,
                                         bool userCancelled) {
+    // 通用下载重试不会为模组重新校验原件、保存还原点或结算这一批。重试须重新选择更新。
+    m_downloadTaskLedger->clearOwnerIf(run.task);
     if (userCancelled && m_activityCenter->tasks()->has(run.task)) {
         m_activityCenter->tasks()->cancel(run.task);
     } else if (m_activityCenter->tasks()->has(run.task)) {
@@ -295,9 +252,6 @@ void MainWindow::finishClientModUpdates(const UpdateBatchRun &run, bool success,
                    run.failedSteps > 0 && !run.stagedClient ? tr("有 %1 个文件未能替换。").arg(run.failedSteps)
                                        : errorMessage);
     }
-    // finishTask() 认领过就会自己清掉；这一段是"那一件已经不在账本里"的兜底，
-    // 别让重试资格留在一次已经收尾的更新上（见 `clearOwnerIf()`）。
-    m_downloadTaskLedger->clearOwnerIf(run.task);
     appendLog(success ? tr("更新「%1」已结束：已替换 %2 个，失败 %3 个。")
                             .arg(instanceDisplayName(run.instanceId))
                             .arg(run.succeeded.size())
@@ -309,6 +263,7 @@ void MainWindow::finishClientModUpdates(const UpdateBatchRun &run, bool success,
     }
 
     if (!run.succeeded.isEmpty()) {
+        m_instanceUpdateCheck->invalidateClientCheck(run.instanceId);
         // **真换成功的**那几条结论记「已是最新」（#143）：只从名单里摘的话，忽略 / 固定一动
         // 就按旧结论把它们算回「可更新」。失败的结论不动。
         QHash<QString, ResourceCatalog::VersionEntry> targets =
@@ -317,12 +272,14 @@ void MainWindow::finishClientModUpdates(const UpdateBatchRun &run, bool success,
         if (checked != m_instanceUpdateResults.end()) {
             for (ModDependencies::UpdateVerdict &verdict : checked->verdicts) {
                 if (!run.succeeded.contains(verdict.item.path)) continue;
-                const ResourceCatalog::VersionEntry target = targets.value(verdict.item.path);
+                const ResourceCatalog::VersionEntry target = run.confirmedTargets.value(verdict.item.path);
                 const ResourceCatalog::FileEntry *file = target.primaryFile();
                 if (file == nullptr) continue;
                 verdict.item.currentVersion = verdict.currentVersion;  // 撤销时要退回的那一版
                 verdict.item.sha1 = file->sha1.toLower();
                 verdict.currentVersion = target;
+                verdict.latestVersionId = target.id;
+                verdict.latestVersionNumber = target.versionNumber;
                 verdict.state = ModDependencies::UpdateState::UpToDate;
                 verdict.newerCount = 0;
             }
@@ -346,19 +303,14 @@ void MainWindow::finishClientModUpdates(const UpdateBatchRun &run, bool success,
         InlineMessage::warning(m_ui->overlay(), tr("更新失败"), errorMessage);
     } else if (!userCancelled && (!success || run.failedSteps > 0)) {
         InlineMessage::warning(m_ui->overlay(), tr("部分更新文件未能替换"),
-                               tr("有 %1 个文件未能替换。\n\n%2\n\n可在「更新中心」中撤销上一次更新。")
+                               tr("有 %1 个文件未能替换。\n\n%2\n\n可在「维护 → 历史记录」中撤销上一次更新。")
                                    .arg(run.failedSteps)
                                    .arg(text));
     }
-    // 收尾之后**再开一次更新中心**：用户刚按的就是它上面那一颗，他下一步要么看看剩下的
-    // 那几条、要么撤销（失败了的话）。这是后台收的尾（下载可能跑了好几分钟，用户早翻到
-    // 别的页去了）⇒ 走 `openPageWhenIdle()`：**不驱逐**他正看着的那一页，等它收干净再开。
-    const QString instanceId = run.instanceId;
-    openPageWhenIdle([this, instanceId] { openUpdateCenter(instanceId); });
 }
 
 bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
-                                  QList<ModDependencies::Resolved> &extras, bool explicitCenterRow) {
+                                  QList<ModDependencies::Resolved> &extras) {
     const bool server = instanceId.startsWith(QStringLiteral("server:"));
     const QString serverId = server ? instanceId.mid(7) : QString();
     const auto directory = [&] {
@@ -385,7 +337,7 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
     QHash<QString, ModDependencies::UpdateVerdict> byPath;
     for (const auto &entry : results) byPath.insert(entry.item.path, entry);
     const auto offered = [&](const QString &path) {
-        return explicitCenterRow || m_instanceOutdatedPaths.value(instanceId).contains(path);
+        return m_instanceOutdatedPaths.value(instanceId).contains(path);
     };
     const auto valid = [&](const QString &path) {
         const QFileInfo info(path);
@@ -428,9 +380,9 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
         }
         if (customLaunch
             && !InlineMessage::question(
-                m_ui->overlay(), QCoreApplication::translate("UpdateCenterController", "此整合包含自定义启动配置"),
-                QCoreApplication::translate("UpdateCenterController", "更新所选模组可能影响主类、JVM 参数或专用库，导致实例无法启动。\n\n建议先备份实例。确认继续？"),
-                QCoreApplication::translate("UpdateCenterController", "仍要继续"), QCoreApplication::translate("UpdateCenterController", "取消"), false)) {
+                m_ui->overlay(), QCoreApplication::translate("ModUpdateController", "此整合包含自定义启动配置"),
+                QCoreApplication::translate("ModUpdateController", "更新所选模组可能影响主类、JVM 参数或专用库，导致实例无法启动。\n\n建议先备份实例。确认继续？"),
+                QCoreApplication::translate("ModUpdateController", "仍要继续"), QCoreApplication::translate("ModUpdateController", "取消"), false)) {
             return false;
         }
     }
@@ -607,7 +559,7 @@ bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
     report->prepare(m_resourceHits, m_resourceVersions, [&] {
         rebuild();
         if (waiting.isEmpty()) refresh();
-    });
+    }, m_projectTitles);
     rebuild();
     if (!server && !base.pending.isEmpty() && base.conflicts.isEmpty())
         complete = preview.setCheckBox(tr("检查并补全必需前置"));

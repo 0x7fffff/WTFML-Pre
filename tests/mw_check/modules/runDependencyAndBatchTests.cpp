@@ -1,6 +1,7 @@
 #include "Support.hpp"
 #include "controllers/ResourceInstallController.hpp"
 #include "controllers/DependencyPreview.hpp"
+#include "download/DependencyInspection.hpp"
 #include "ui_check/modules/UiInstanceFilesTestHelpers.hpp"
 
 #include <algorithm>

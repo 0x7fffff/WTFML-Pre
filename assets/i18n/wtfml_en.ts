@@ -17502,6 +17502,22 @@ Use a different instance name to keep the existing progress. To resume that impo
     <context>
         <name>InstanceFilesPage</name>
         <message>
+            <source>忽略此版本</source>
+            <translation>Ignore this update</translation>
+        </message>
+        <message>
+            <source>不再忽略</source>
+            <translation>Stop ignoring this update</translation>
+        </message>
+        <message>
+            <source>固定此版本</source>
+            <translation>Pin installed version</translation>
+        </message>
+        <message>
+            <source>不再固定</source>
+            <translation>Unpin version</translation>
+        </message>
+        <message>
             <source>查看文件信息。</source>
             <translation>View file info.</translation>
         </message>
@@ -18053,8 +18069,8 @@ Use a different instance name to keep the existing progress. To resume that impo
             <translation>No matching records. Only retained tasks known to belong to this instance are shown.</translation>
         </message>
         <message>
-            <source>查看可撤销的更新</source>
-            <translation>Review last update</translation>
+            <source>撤销上一次更新…</source>
+            <translation>Undo last update…</translation>
         </message>
         <message>
             <source>查看日志</source>
@@ -18566,14 +18582,6 @@ Use a different instance name to keep the existing progress. To resume that impo
             <translation>Check for updates</translation>
         </message>
         <message>
-            <source>更新中心</source>
-            <translation>Update center</translation>
-        </message>
-        <message>
-            <source>支持更新、忽略版本、固定版本和撤销上次更新。</source>
-            <translation>Supports updating, ignoring, pinning versions, and undoing the last update.</translation>
-        </message>
-        <message>
             <source>复制实例</source>
             <translation>Copy instance</translation>
         </message>
@@ -18652,10 +18660,6 @@ Use a different instance name to keep the existing progress. To resume that impo
         <message>
             <source>按当前游戏版本和加载器检查模组更新；无法识别的标为「无法确认」。</source>
             <translation>Checks mod updates for the current game version and loader; unrecognized items are marked "Can't verify".</translation>
-        </message>
-        <message>
-            <source>查看检查结果、更新模组或撤销上次更新。</source>
-            <translation>View check results, update mods, or undo the last update.</translation>
         </message>
         <message>
             <source>检查并修复</source>
@@ -21812,6 +21816,18 @@ Change its Java path in Instance settings or switch to Global.</translation>
     <context>
         <name>MainWindow</name>
         <message>
+            <source>恢复原文件 · %1</source>
+            <translation>Restore original file · %1</translation>
+        </message>
+        <message>
+            <source>移除新增文件 · %1</source>
+            <translation>Remove added file · %1</translation>
+        </message>
+        <message>
+            <source>旧版还原点可能覆盖手动修改，请先核对文件。</source>
+            <translation>Older restore points may overwrite manual changes. Review the files first.</translation>
+        </message>
+        <message>
             <source>这是整合包实例。单独更新模组可能影响兼容性，建议优先查看整合包的新版本。</source>
             <translation>Updating mods individually may break this modpack. Check for a newer pack release first.</translation>
         </message>
@@ -23434,10 +23450,6 @@ Backup folder: %2</translation>
 Fix them in the form or in "Raw text", then save again.</translation>
         </message>
         <message>
-            <source>无法打开更新中心：界面已被另一页占用。</source>
-            <translation>Can't open Update center while another page is open.</translation>
-        </message>
-        <message>
             <source>此实例尚未检查更新。</source>
             <translation>This instance hasn't been checked for updates.</translation>
         </message>
@@ -23446,32 +23458,32 @@ Fix them in the form or in "Raw text", then save again.</translation>
             <translation>Undo last update (%1 files)</translation>
         </message>
         <message>
-            <source>无法保存更新中心的记录：%1</source>
-            <translation>Couldn't save Update center record: %1</translation>
+            <source>无法保存模组更新设置：%1</source>
+            <translation>Could not save mod update settings. %1</translation>
         </message>
         <message>
             <source>无法忽略此项</source>
             <translation>Can't ignore this item</translation>
         </message>
         <message>
-            <source>「更新中心」：%1 的此版本将不再提示更新。</source>
-            <translation>Update center: no update notifications for this version of %1.</translation>
+            <source>%1 的此版本将不再提示更新。</source>
+            <translation>Updates for this version of %1 will be ignored.</translation>
         </message>
         <message>
-            <source>「更新中心」：%1 已恢复更新提示。</source>
-            <translation>Update center: update notifications resumed for %1.</translation>
+            <source>%1 已恢复更新提示。</source>
+            <translation>Update notifications resumed for %1.</translation>
         </message>
         <message>
             <source>无法固定此项</source>
             <translation>Can't pin this item</translation>
         </message>
         <message>
-            <source>「更新中心」：%1 已固定在此版本，将不再提示更新。</source>
-            <translation>Update center: %1 pinned to this version; no update notifications.</translation>
+            <source>%1 已固定在此版本，将不再提示更新。</source>
+            <translation>Pinned %1 to this version. Update notifications are off.</translation>
         </message>
         <message>
-            <source>「更新中心」：%1 已取消固定。</source>
-            <translation>Update center: %1 unpinned.</translation>
+            <source>%1 已取消固定。</source>
+            <translation>Unpinned %1.</translation>
         </message>
         <message>
             <source>无可撤销的更新</source>
@@ -23568,8 +23580,8 @@ The rollback point is kept so you can retry.</translation>
             <translation>Try again later.</translation>
         </message>
         <message>
-            <source>无法读取「更新中心」的记录：%1</source>
-            <translation>Couldn't read Update center records: %1</translation>
+            <source>无法读取模组更新设置：%1</source>
+            <translation>Could not read mod update settings. %1</translation>
         </message>
         <message>
             <source>登录</source>
@@ -24094,8 +24106,8 @@ This game directory and other instances won't be affected.</translation>
             <translation>Couldn't update</translation>
         </message>
         <message>
-            <source>未找到这些文件的可用更新。请在「概览」中检查更新，再打开「更新中心」。</source>
-            <translation>No updates found for these files. Run "Check for updates" in Overview, then open "Update center".</translation>
+            <source>未找到这些文件的可用更新。请在模组页重新检查更新。</source>
+            <translation>No updates found for these files. Check for updates again on the Mods page.</translation>
         </message>
         <message>
             <source>更新「%1」的 %2 个模组</source>
@@ -25124,12 +25136,12 @@ Cancel installation?</translation>
 
 %2
 
-可在「更新中心」中撤销上一次更新。</source>
-            <translation>%1 files couldn't be replaced.
+可在「维护 → 历史记录」中撤销上一次更新。</source>
+            <translation>%1 files could not be replaced.
 
 %2
 
-You can undo the last update in "Update center".</translation>
+You can undo the last update under Maintenance → History.</translation>
         </message>
         <message>
             <source>「%1」的更新未完成：%2</source>
@@ -25805,17 +25817,9 @@ Target file: %3
         </message>
         <message>
             <source>将撤销「%1」在 %2 的更新。
-恢复 %3 个文件，移除新增的 %4 个文件。
-
-%5
-
-按从新到旧的顺序撤销。旧版还原点可能覆盖手动修改，请先核对文件。</source>
+恢复 %3 个文件，移除新增的 %4 个文件。</source>
             <translation>Undo the update to “%1” from %2?
-This will restore %3 files and remove %4 additions.
-
-%5
-
-Updates are undone newest first. Check the files before proceeding, as older restore points may overwrite manual changes.</translation>
+This will restore %3 files and remove %4 additions.</translation>
         </message>
         <message>
             <source>撤销「%1」的更新</source>
@@ -45099,7 +45103,7 @@ Only adds files; doesn't delete or overwrite existing files on target.</translat
         </message>
     </context>
     <context>
-        <name>UpdateCenterController</name>
+        <name>ModUpdateController</name>
         <message>
             <source>此整合包含自定义启动配置</source>
             <translation>This modpack has custom launch settings</translation>
@@ -45119,17 +45123,6 @@ Back up the instance first. Continue anyway?</translation>
         <message>
             <source>取消</source>
             <translation>Cancel</translation>
-        </message>
-    </context>
-    <context>
-        <name>UpdateCenterPage</name>
-        <message>
-            <source>「%1」%2</source>
-            <translation>"%1": %2</translation>
-        </message>
-        <message>
-            <source>更新中心</source>
-            <translation>Update center</translation>
         </message>
     </context>
     <context>

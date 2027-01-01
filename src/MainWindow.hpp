@@ -56,7 +56,6 @@ namespace LauncherCacheJanitor { struct Options; }
 #include "controllers/ServerListController.hpp"
 #include "manage/InstanceFilter.hpp"
 // Linux 移植：相邻头文件引用使用 Windows 路径分隔符，Linux 编译需改用正斜杠。
-#include "../ui/UpdateCenterPage.hpp"
 #include "../ui/NewServerPage.hpp"
 #include "server/ServerInstallController.hpp"
 // Linux 移植：相邻头文件引用使用 Windows 路径分隔符，Linux 编译需改用正斜杠。
@@ -71,7 +70,7 @@ class QDragEnterEvent;  // 拖进来的文件（只用指针，所以前置声�
 class QDropEvent;
 class InstanceUpdateCheckController;
 class ResourceSearchController;
-class UpdateCenterController;
+class ModUpdateController;
 class ServerSettingsPageController;
 class InstallPageController;
 class ServerRunController;
@@ -1422,7 +1421,7 @@ private:
     friend class DownloadFilterController;
     friend class InstanceUpdateCheckController;
     friend class ResourceSearchController;
-    friend class UpdateCenterController;
+    friend class ModUpdateController;
     friend class ServerSettingsPageController;
     friend class InstallPageController;
     friend class ServerRunController;
@@ -1688,39 +1687,7 @@ private:
         const QHash<QString, ResourceCatalog::VersionEntry> &latest, const QString &problem);
     void finishUpdateCheck(QString instanceId);
 
-    // ---------- 更新中心 ----------
-    //
-    // 要做的是：把实例概览已有的"检查更新"结果做成可操作列表；支持逐项/多选更新、忽略某个
-    // 版本、固定版本；更新前创建轻量回滚点，失败时可恢复原文件；更新任务显示每个资源的结果，
-    // 不只显示总数；禁用资源保持跳过，不擅自启用或更新。
-    //
-    // 【为什么是一页、不是一个弹框】
-    //
-    // 一段文本（`InlineMessage::information`）关掉就没了，更不能动手。而逐条更新 / 忽略 /
-    // 固定 / 撤销四件事全都得**看着那一行**按下去 —— 文本上没法按。所以是
-    // `ui/UpdateCenterPage`（形状照完整性报告页那一套）。
-    //
-    // 【判据在哪一层】
-    //
-    // "这一条现在要不要提示"（忽略 / 固定两档）**不在界面里判** —— `src/manage/UpdatePolicy`
-    // 是唯一出处，界面只画它算好的那一档（见那一页文件头那段）。回滚那一层同理
-    // （`src/manage/UpdateRollback`）。
-    // / 开「更新中心」那一页（`OverlayHost::showPage`，收在内容区里）。
-    // /
-    // / @param instanceId 看哪个实例的结论。**必须传**（不是"当前选中的那个"）：这一页可以从
-    // / 实例设置那一页点进来 —— 那时候"选中的实例"就是它，但也可以从底栏 / 主页绕进来，
-    // / 那时候去猜一个实例是错的。
-    void openUpdateCenter(const QString &instanceId);
-    /// 把上面那一页要的那份 `Report` 造出来 —— **唯一翻译点**（和 `integrityReportForPage()`
-    /// / `taskCenterItem()` 是同一个路数）。忽略 / 固定那两档在这一处算好，页面自己不再判。
-    UpdateCenterPage::Report updateCenterReportForPage(const QString &instanceId) const;
-    /// 按**现在**这本账把"这个实例哪几条要更新"重算一遍，写回 `m_instanceOutdatedPaths`，
-    /// 并把开着的更新中心那一页重摆一次。忽略 / 固定一动就要走它 —— 名单和界面必须**同一次**
-    /// 动，不然用户会看到"已经忽略了、但计数里还算着它"。
-    ///
-    /// NOTE: 上面这四条都是**壳**，实现在 `controllers/UpdateCenterController`（那一页的全部
-    /// 状态也在那儿：这本账、页面对象、开页时记下的实例 id）。留着名字是因为检测收尾那条路
-    /// 还要按主窗口叫它们（`InstanceUpdateCheckController::finishUpdateCheck()`）。
+    /// 忽略或固定版本后重算可更新的模组，结果与模组列表同步。
     void rebuildInstanceOutdatedPaths(const QString &instanceId);
     /// 那一本账写回盘（`<exe>/WTFML/wtfml.updates`）。写不成**只写日志**：用户按的是一颗
     /// "以后别提示我"，弹一个"存不进去"的框除了让他分心以外没有下一步可做（那一份记录在
@@ -1747,9 +1714,8 @@ private:
     // `downloadManager->isBusy()`（见那儿那句 qWarning），第二发会被**直接拒掉**并回一句
     // "已有下载任务正在进行"。也就是说那一圈里只有第一条真下得动，剩下 N-1 条全是失败弹框。
     //
-    /// 三个入口核对同一批更新。弹窗期间若目标文件、实例或候选发生变化，整批重新预览。
-    bool reviewModUpdates(QString instanceId, QStringList &paths, QList<ModDependencies::Resolved> &extras,
-                          bool explicitCenterRow = false);
+    /// 客户端与服务端核对同一批更新。弹窗期间若目标文件、实例或候选发生变化，整批重新预览。
+    bool reviewModUpdates(QString instanceId, QStringList &paths, QList<ModDependencies::Resolved> &extras);
     /// 旧模组按原文件名替换。新前置按确认的文件名独占添加。
     void updateInstanceFiles(const QString &instanceId, const QString &pageKey, const QStringList &paths,
                              const QList<ModDependencies::Resolved> &extras = {});
@@ -2947,6 +2913,8 @@ private:
         QHash<QString, QList<int>> pendingSteps;
         /// 文件名 → 盘上那条的绝对路径（成功之后要按它从「可更新」名单里摘）。
         QHash<QString, QString> pathByFileName;
+        /// 入队时已确认的版本。后续重新检查可能得到另一个版本，不能用它结算已下载的文件。
+        QHash<QString, ResourceCatalog::VersionEntry> confirmedTargets;
         /// 已经确认下好了的那些路径。
         QStringList succeeded;
         /// 每个资源一行（`名字 —— 结果`），收尾时写日志 + 弹那份清单。
@@ -3060,8 +3028,8 @@ private:
     DownloadFilterController *m_downloadFilter = nullptr;
     /// 搜索请求、结果树与该次查询词由控制器管理；跨页面会话缓存仍在本窗口。
     ResourceSearchController *m_resourceSearch = nullptr;
-    /// 「更新中心」那一页的全部状态 + 四个动作（见 `controllers/UpdateCenterController.hpp`）。
-    UpdateCenterController *m_updateCenter = nullptr;
+    /// 模组更新策略和还原点操作。
+    ModUpdateController *m_modUpdates = nullptr;
     /// 单次更新检测的请求集合、弱页面引用和反查线程。析构 UI 前先等它收尾。
     InstanceUpdateCheckController *m_instanceUpdateCheck = nullptr;
     /// 「这个项目号叫什么」的**会话级**缓存（键 = `Hit::iconCacheId()`，也就是

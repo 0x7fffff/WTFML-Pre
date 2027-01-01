@@ -25,7 +25,7 @@
 #include "presets/PresetTargetSnapshot.hpp"
 #include "controllers/ResourceSearchController.hpp"
 #include "controllers/InstanceUpdateCheckController.hpp"
-#include "controllers/UpdateCenterController.hpp"
+#include "controllers/ModUpdateController.hpp"
 #include "controllers/ServerSettingsPageController.hpp"
 #include "controllers/InstallPageController.hpp"
 #include "controllers/ServerRunController.hpp"
@@ -58,7 +58,7 @@
 #include "../ui/AccountSkinDialog.hpp"
 #include "../ui/ResourceDetailPage.hpp"
 // 轻量回滚点：`updateInstanceFiles()` 动手之前
-// 摆一份、`onUpdateCenterUndoRequested()` 照着它退回去。
+// 摆一份、`undo()` 照着它退回去。
 #include "manage/UpdateRollback.hpp"
 // Linux 移植：相邻头文件引用使用 Windows 路径分隔符，Linux 编译需改用正斜杠。
 #include "../ui/GameLogWindow.hpp"
@@ -455,9 +455,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_resourceInstall = new ResourceInstallController(this);
     m_downloadFilter = new DownloadFilterController(this);
     m_instanceUpdateCheck = new InstanceUpdateCheckController(this);
-    // 「更新中心」那一页：账 + 页面对象 + 开页时记的实例 id 全在这一层（构造里就建，
-    // 页面仍然懒建 —— 理由同上面 `m_resourcePage` 那段）。
-    m_updateCenter = new UpdateCenterController(this);
+    m_modUpdates = new ModUpdateController(this);
     m_resourceSearch = new ResourceSearchController(this);
     // ---------- 任务账本 ----------
     // **唯一**记录"现在有哪些事在跑、各自跑到哪儿了"的地方。它自己一个网络都不开、一个
@@ -1346,9 +1344,9 @@ MainWindow::MainWindow(QWidget *parent)
     // 然后用户什么也做不了"轻得多。所以只写日志。
     {
         QString policyProblem;
-        m_updateCenter->policy() = UpdatePolicy::load(UpdatePolicy::storePath(), &policyProblem);
+        m_modUpdates->policy() = UpdatePolicy::load(UpdatePolicy::storePath(), &policyProblem);
         if (!policyProblem.isEmpty()) {
-            appendLog(tr("无法读取「更新中心」的记录：%1").arg(policyProblem));
+            appendLog(tr("无法读取模组更新设置：%1").arg(policyProblem));
         }
     }
     // 本地已安装的先填上（同步扫盘）；在线清单是异步拉的，回来之后由
@@ -1745,8 +1743,8 @@ void MainWindow::installModpackServerPack(const QString &displayTitle,
 // 在 `src/MainWindowResourceDependency.cpp`（同一个类，另一个翻译单元）。
 
 
-// ---------- 实例更新检测与更新中心（检测 / 可更新名单 / 换文件 / 收尾）----------
-// 在 `src/MainWindowUpdateCenter.cpp`（同一个类，另一个翻译单元）。
+// ---------- 模组检查与批量更新（检测 / 可更新名单 / 换文件 / 收尾）----------
+// 在 `src/MainWindowModUpdates.cpp`（同一个类，另一个翻译单元）。
 
 
 // ============================ 资源详情页 ============================

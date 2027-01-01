@@ -49,7 +49,6 @@ preset-instance-choice | InstanceChoicePopover | 预设·实例选择浮层
 preset-mod-review | PresetModReview | 预设·模组确认（应用前）
 hud | HudWindow | HUD 小窗（输入条 + 实例下拉 + 下方浮层）
 task-detail | TaskDetailPage | 任务详情
-update-center | UpdateCenterPage | 更新中心
 integrity-report | IntegrityReportPage | 完整性检查
 resource-detail | ResourceDetailPage | 资源详情
 companion-dialog | CompanionDialogForm, CompanionDialog | 创建配套副本

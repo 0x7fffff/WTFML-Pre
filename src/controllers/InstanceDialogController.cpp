@@ -1,5 +1,6 @@
 #include "controllers/ResourceInstallController.hpp"
 #include "controllers/DependencyPreview.hpp"
+#include "controllers/ModUpdateController.hpp"
 #include "controllers/PresetController.hpp"
 #include "MainWindowPageLayout.hpp"
 #include "presets/PresetModInstaller.hpp"
@@ -399,6 +400,7 @@ QString homeGroupIdOf(const InstanceGroupStore *groups, const QString &key,
  */
 struct InstanceSettingsSession : QObject {
     QString targetId;
+    bool deferFileIcons = false;
     std::function<void(const QString &)> refreshInstanceDirs;
     ServerListController *serverEdits = nullptr;
     ~InstanceSettingsSession() override { delete serverEdits; }
@@ -1085,6 +1087,7 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
     // 收掉时它跟着一起没，一个字节都不用另找时机释放。
     auto *session = new InstanceSettingsSession;
     session->targetId = versionId;
+    session->deferFileIcons = pageKey == QStringLiteral("timeline");
     QElapsedTimer settingsClock;
     settingsClock.start();
     auto launchOverrides = toDialogOverride(current, gameWindowOverrideFromJson(instanceMeta));
@@ -1242,7 +1245,7 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
                                : QString(),
                            InstanceFilesPage::joinTip());
     };
-    session->refreshInstanceDirs = [this, &dialog, &targetId, updateWorldJoin](const QString &id) {
+    session->refreshInstanceDirs = [this, &dialog, &targetId, updateWorldJoin, session](const QString &id) {
         // 实例可能在设置页开着的时候被删掉（管理页的行尾删除、另一个入口的删除）。
         // 这时别再拿旧 id 去算目录并 set 回对话框 —— 更不能让后面的「打开目录」用
         // `mkpath()` 把它重新建出来。直接把这一页收掉。
@@ -1311,7 +1314,7 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
         // 按文件内容反查，**在后台线程上跑**，回来了一个一个换上去（见那一支）。
         // 摆在这儿而不是摆在开窗那一刻：改名会让整个实例换一个目录，那批路径跟着全换，
         // 图标也得按新路径重认一遍（旧的那一页那时还画着老目录那些条的图）。
-        m_owner->requestInstanceFileIcons(&dialog, id);
+        if (!session->deferFileIcons) m_owner->requestInstanceFileIcons(&dialog, id);
         m_owner->pushInstanceFileUpdates(&dialog, id);
     };
     // 下面那条改名接线**按引用**收它（改名之后要整份重算）—— 所以引用的是会话里那一份，
@@ -2246,12 +2249,19 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
     connect(&dialog, &InstanceSettingsDialog::resourcePackPageEntered, m_owner,            [this, &dialog, &targetId] {
                 m_owner->m_instanceEditorController->refreshResourcePacks(&dialog, targetId);
             });
-    connect(&dialog, &InstanceSettingsDialog::filePagesRefreshed, m_owner,
-            [this, &dialog, &targetId] {
+    // 从历史记录直接撤销只需本地清单。等第一次查看资源文件时再查图标和来源。
+    connect(&dialog, &InstanceSettingsDialog::filePageBuilt, &dialog,
+            [this, session, &dialog, &targetId](const QString &key, InstanceFilesPage *) {
+                if (!session->deferFileIcons || key == QStringLiteral("save") || key == QStringLiteral("config")) return;
+                session->deferFileIcons = false;
+                m_owner->requestInstanceFileIcons(&dialog, targetId);
+            });
+    connect(&dialog, &InstanceSettingsDialog::filePagesRefreshed, &dialog,
+            [this, &dialog, &targetId, session] {
                 // 安装、删除或启停模组后，目录行会先刷新；随后只补查新增或内容变化的
                 // 文件。InstanceIconController 自己按路径、大小和修改时间复用缓存，
                 // 因此普通刷新不会重复请求平台接口。
-                m_owner->requestInstanceFileIcons(&dialog, targetId);
+                if (!session->deferFileIcons) m_owner->requestInstanceFileIcons(&dialog, targetId);
             });
     const auto wireResourcePacks = [this, &dialog, &targetId] {
         connect(dialog.resourcePackPage(), &ResourcePackPage::selectionRequested, m_owner,
@@ -2399,18 +2409,27 @@ void InstanceDialogController::open(const QString &versionId, const QString &pag
                         m_owner->m_resourceInstall->completeInstanceDependencies(targetId, missing, source);
                 }
             });
-    // 「更新中心」：紧挨着「检查更新」的那一颗。
-    //
-    // **和上面那一条相反，这一颗不收页**：它开的那一页（更新中心）自己就是盖在内容区上
-    // 的一整页，而这一颗要先把当前这一页**收掉**才开得进去（`m_owner->runWhenOverlayFree()` 会
-    // 静默收掉占着的那一层 —— 用户 定的方向）。
-    // 这一颗**一个网络都不发**（它读的是上一次检测留下来的那份结论）：所以断网的时候
-    // 「撤销上一次更新」也按得动 —— 那正是它存在的意义（见 InstanceSettingsDialog 里
-    // 那个信号的说明）。
-    connect(&dialog, &InstanceSettingsDialog::updateCenterRequested, m_owner,
-            [this, &targetId]() {
+    connect(&dialog, &InstanceSettingsDialog::undoUpdateRequested, &dialog,
+            [this, &targetId, &dialog, showHistory] {
                 const QString id = targetId;
-                m_owner->runWhenOverlayFree([this, id] { m_owner->openUpdateCenter(id); });
+                QPointer<InstanceSettingsDialog> guard(&dialog);
+                const bool changed = m_owner->m_modUpdates->undo(id, guard);
+                if (!guard || targetId != id) return;
+                if (changed) {
+                    if (auto *mods = dialog.existingFilesPage(QStringLiteral("mod"))) mods->refresh();
+                    m_owner->pushInstanceFileUpdates(&dialog, id);
+                }
+                showHistory();
+            });
+    connect(&dialog, &InstanceSettingsDialog::ignoreUpdateRequested, &dialog,
+            [this, &targetId, &dialog](const QString &path, bool ignored) {
+                m_owner->m_modUpdates->setIgnored(targetId, path, ignored);
+                m_owner->pushInstanceFileUpdates(&dialog, targetId);
+            });
+    connect(&dialog, &InstanceSettingsDialog::pinUpdateRequested, &dialog,
+            [this, &targetId, &dialog](const QString &path, bool pinned) {
+                m_owner->m_modUpdates->setPinned(targetId, path, pinned);
+                m_owner->pushInstanceFileUpdates(&dialog, targetId);
             });
 
     // 「检查并修复」：概览栏那颗按钮。**和「检查更新」不是

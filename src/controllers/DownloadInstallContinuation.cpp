@@ -20,6 +20,9 @@
 
 QJsonObject MainWindow::snapshotDownloadContinuation() const {
     if (m_serverInstall && m_serverInstall->ownsDownloadBatch()) return m_serverInstall->downloadContinuation();
+    // 暂停时原更新任务仍持有预检结果、还原点和发布计划，不能脱离该任务重放文件。
+    if (m_updateBatch.task != Tasks::invalidTaskId() && m_downloadTaskLedger->task() == Tasks::invalidTaskId())
+        return {{"kind", "mod-update-live"}};
     const auto pending = m_pendingModpackImports.constFind(m_downloadTaskLedger->resourceLabel());
     if (pending != m_pendingModpackImports.cend() && pending->taskId == m_downloadTaskLedger->task()) {
         return {{"kind", "modpack"}, {"root", pending->gameRoot}, {"instance", pending->instanceName},

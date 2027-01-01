@@ -350,6 +350,8 @@ void InstanceSettingsDialog::buildFilePage(const QString &key) {
                 connect(files, &InstanceFilesPage::projectWebsiteRequested, this,
                         [this, key](const QString &path) { emit fileProjectWebsiteRequested(key, path); });
                 if (key == QStringLiteral("mod")) {
+                    connect(files, &InstanceFilesPage::ignoreUpdateRequested, this, &InstanceSettingsDialog::ignoreUpdateRequested);
+                    connect(files, &InstanceFilesPage::pinUpdateRequested, this, &InstanceSettingsDialog::pinUpdateRequested);
                     connect(files, &InstanceFilesPage::batchUpdateRequested, this,
                             [this, key](const QStringList &paths) {
                                 emit fileBatchUpdateRequested(key, paths);

@@ -1119,22 +1119,7 @@ public:
     static QString checkUpdatesButtonTooltip() {
         return QCoreApplication::translate("InstanceSettingsDialog", "按当前游戏版本和加载器检查模组更新；无法识别的标为「无法确认」。");
     }
-    /// 概览页那颗「更新中心」的 objectName。
-    ///
-    /// NOTE: 和「检查更新」是**两颗、不是一颗**：那一颗要联网重查一遍（几十个文件、好几发
-    /// 请求），而这一颗只是把**上一次查出来的**那份结论摆开看（一个网络都不发）——
-    /// 它也是「撤销上一次更新」唯一进得去的地方，所以那一颗按钮**不许**被"必须联网"
-    /// 卡住（更新完了发现游戏起不来，正是要退回去的那一刻）。
-    static QString updateCenterButtonName() { return QStringLiteral("instanceUpdateCenterButton"); }
-    static QString updateCenterText() { return QCoreApplication::translate("InstanceSettingsDialog", "更新中心"); }
-    /// 那一格下面那句解释。
-    static QString updateCenterHint() {
-        return QCoreApplication::translate("InstanceSettingsDialog", "查看检查结果、更新模组或撤销上次更新。");
-    }
-    /// 那颗按钮的 tooltip（**说全的那一份**）。
-    static QString updateCenterButtonTooltip() {
-        return QCoreApplication::translate("InstanceSettingsDialog", "支持更新、忽略版本、固定版本和撤销上次更新。");
-    }
+    static QString undoUpdateButtonName() { return QStringLiteral("instanceUndoUpdateButton"); }
 
     // ---- 「复制实例」----
     //
@@ -1754,18 +1739,10 @@ signals:
      */
     void checkUpdatesRequested();
 
-    /**
-     * @brief 用户点了概览那一栏的「更新中心」。
-     *
-     * 和上面那一颗同一档（一颗按钮 + 底下那句解释，点了之后**会出现一个结果**），但**不联网**：
-     * 只是把上一次「检查更新」查出来的那份结论摆成能动手的一页（`MainWindow::openUpdateCenter`）。
-     * 那一页也是「撤销上一次更新」唯一进得去的地方 —— 所以这一发必须在"没有网络"的时候
-     * 照样能用（更新完发现游戏起不来，正是要退回去的那一刻）。
-     *
-     * NOTE: **不传实例 id**，理由和 checkUpdatesRequested() 那条一样（这一页就是某个实例的
-     * 设置页）。
-     */
-    void updateCenterRequested();
+    /// 在历史页预览最近一批更新的撤销清单，关闭弹窗仍停留在当前实例。
+    void undoUpdateRequested();
+    void ignoreUpdateRequested(const QString &path, bool ignored);
+    void pinUpdateRequested(const QString &path, bool pinned);
 
     /**
      * @brief 用户点了概览那一栏的「复制实例」。

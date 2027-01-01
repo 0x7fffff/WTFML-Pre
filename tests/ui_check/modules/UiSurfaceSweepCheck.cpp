@@ -62,7 +62,6 @@
 #include "Theme.hpp"
 #include "ThemeAdvancedEditor.hpp"
 #include "ToolboxPage.hpp"
-#include "UpdateCenterPage.hpp"
 #include "StoragePage.hpp"
 #include "UpgradeHistoryDialog.hpp"
 #include "UpgradeReportDialog.hpp"
@@ -981,25 +980,6 @@ int UiSurfaceSweepCheck(QApplication &app) {
         overlayDialog(QStringLiteral("storage"), QStringLiteral("管理存储空间"),
                       QStringLiteral("设置 → 游戏 → 启动器数据"), QStringLiteral("ui/StoragePage.hpp"),
                       QString(), &page, QStringLiteral("管理存储空间"));
-    }
-    {
-        UpdateCenterPage page;
-        UpdateCenterPage::Report report;
-        report.instanceName = QStringLiteral("1.20.1-Forge");
-        report.summary = QStringLiteral("查了 41 个文件，3 个有新版本。");
-        UpdateCenterPage::Row row;
-        row.path = QStringLiteral("D:/Games/modpack/mods/sodium.jar");
-        row.name = QStringLiteral("Sodium");
-        row.fileName = QStringLiteral("sodium-fabric-0.6.9.jar");
-        row.currentText = QStringLiteral("0.6.9");
-        row.targetText = QStringLiteral("0.6.13");
-        row.state = UpdateCenterPage::State::Outdated;
-        row.targetVersionId = QStringLiteral("abc123");
-        report.rows.append(row);
-        page.setReport(report);
-        overlayDialog(QStringLiteral("update-center"), QStringLiteral("更新中心"),
-                      QStringLiteral("实例管理 → 「检查更新」"), QStringLiteral("ui/UpdateCenterPage.cpp"),
-                      QString(), &page, UpdateCenterPage::windowTitle());
     }
     {
         IntegrityReportPage page;

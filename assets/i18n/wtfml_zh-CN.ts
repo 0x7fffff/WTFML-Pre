@@ -17208,6 +17208,22 @@ Minecraft %2 / %3 %4</source>
     <context>
         <name>InstanceFilesPage</name>
         <message>
+            <source>忽略此版本</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>不再忽略</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>固定此版本</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>不再固定</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>查看文件信息。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -17757,7 +17773,7 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>查看可撤销的更新</source>
+            <source>撤销上一次更新…</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -18270,14 +18286,6 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>更新中心</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>支持更新、忽略版本、固定版本和撤销上次更新。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>复制实例</source>
             <translation type="unfinished"></translation>
         </message>
@@ -18355,10 +18363,6 @@ Minecraft %2 / %3 %4</source>
         </message>
         <message>
             <source>按当前游戏版本和加载器检查模组更新；无法识别的标为「无法确认」。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>查看检查结果、更新模组或撤销上次更新。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -21457,6 +21461,18 @@ Minecraft %2 / %3 %4</source>
     <context>
         <name>MainWindow</name>
         <message>
+            <source>恢复原文件 · %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>移除新增文件 · %1</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>旧版还原点可能覆盖手动修改，请先核对文件。</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
             <source>这是整合包实例。单独更新模组可能影响兼容性，建议优先查看整合包的新版本。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -23022,10 +23038,6 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>无法打开更新中心：界面已被另一页占用。</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
             <source>此实例尚未检查更新。</source>
             <translation type="unfinished"></translation>
         </message>
@@ -23034,7 +23046,7 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>无法保存更新中心的记录：%1</source>
+            <source>无法保存模组更新设置：%1</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -23042,11 +23054,11 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>「更新中心」：%1 的此版本将不再提示更新。</source>
+            <source>%1 的此版本将不再提示更新。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>「更新中心」：%1 已恢复更新提示。</source>
+            <source>%1 已恢复更新提示。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -23054,11 +23066,11 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>「更新中心」：%1 已固定在此版本，将不再提示更新。</source>
+            <source>%1 已固定在此版本，将不再提示更新。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>「更新中心」：%1 已取消固定。</source>
+            <source>%1 已取消固定。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -23147,7 +23159,7 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>无法读取「更新中心」的记录：%1</source>
+            <source>无法读取模组更新设置：%1</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -23660,7 +23672,7 @@ Minecraft %2 / %3 %4</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>未找到这些文件的可用更新。请在「概览」中检查更新，再打开「更新中心」。</source>
+            <source>未找到这些文件的可用更新。请在模组页重新检查更新。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -24647,7 +24659,7 @@ Minecraft %2 / %3 %4</source>
 
 %2
 
-可在「更新中心」中撤销上一次更新。</source>
+可在「维护 → 历史记录」中撤销上一次更新。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -25253,11 +25265,7 @@ Minecraft 版本：%3
         </message>
         <message>
             <source>将撤销「%1」在 %2 的更新。
-恢复 %3 个文件，移除新增的 %4 个文件。
-
-%5
-
-按从新到旧的顺序撤销。旧版还原点可能覆盖手动修改，请先核对文件。</source>
+恢复 %3 个文件，移除新增的 %4 个文件。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -44338,7 +44346,7 @@ Minecraft %2 / %3
         </message>
     </context>
     <context>
-        <name>UpdateCenterController</name>
+        <name>ModUpdateController</name>
         <message>
             <source>此整合包含自定义启动配置</source>
             <translation type="unfinished"></translation>
@@ -44355,17 +44363,6 @@ Minecraft %2 / %3
         </message>
         <message>
             <source>取消</source>
-            <translation type="unfinished"></translation>
-        </message>
-    </context>
-    <context>
-        <name>UpdateCenterPage</name>
-        <message>
-            <source>「%1」%2</source>
-            <translation type="unfinished"></translation>
-        </message>
-        <message>
-            <source>更新中心</source>
             <translation type="unfinished"></translation>
         </message>
     </context>

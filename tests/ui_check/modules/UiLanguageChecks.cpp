@@ -14,7 +14,7 @@
 #include "controllers/DownloadCompletionController.hpp"
 #include "controllers/ResourceSearchController.hpp"
 #include "controllers/ServerVersionPicker.hpp"
-#include "controllers/UpdateCenterController.hpp"
+#include "controllers/ModUpdateController.hpp"
 #include "net/ControlGet.hpp"
 #include "network/ScaffoldingCode.hpp"
 #include "presets/PresetModInstaller.hpp"
@@ -188,9 +188,9 @@ int UiLanguageChecks(MainWindowUI &ui, QTabWidget *tabs) {
         // 这几个类继承 QObject / QWidget / QWizard 却没有 Q_OBJECT：lupdate 把句子记在类名
         // 上下文，运行时 tr() 却去查父类上下文，查不到就退回中文。逐类取一句现有源文核对。
         check(StoragePage::tr("恢复数据") == QStringLiteral("Recovery data"), "存储空间页使用自己的译文");
-        check(UpdateCenterController::tr("此整合包含自定义启动配置") !=
+        check(ModUpdateController::tr("此整合包含自定义启动配置") !=
                   QStringLiteral("此整合包含自定义启动配置"),
-              "UpdateCenterController 用自己的上下文查译文");
+              "ModUpdateController 用自己的上下文查译文");
         check(ResourceSearchController::tr("下一页") != QStringLiteral("下一页"),
               "ResourceSearchController 用自己的上下文查译文");
         check(DownloadCompletionController::tr("整合包导入已由用户取消。") !=

@@ -45,6 +45,19 @@ int UiLifecycleCheck(QApplication &app) {
             page->showPage(QStringLiteral("timeline"));
             auto *scroll = host.findChild<QScrollArea *>(OverlayHost::overlayPageScrollName());
             auto *detail = page->findChild<QPlainTextEdit *>(QStringLiteral("instanceHistoryDetail"));
+            for (int lines : {6, 7, 6}) {
+                const auto body = QStringLiteral("模组更新检查 / Test\n").repeated(lines - 1) + QStringLiteral("最后一行");
+                page->setInstanceHistory({{QStringLiteral("1"), QStringLiteral("checked"), body,
+                                          false, QDateTime::currentDateTime()}}, true);
+                for (int i = 0; i < 5; ++i) app.processEvents();
+                expect(detail && detail->toPlainText() == body && scroll && scroll->verticalScrollBar()->maximum() == 0 &&
+                       (lines == 6 ? detail->verticalScrollBar()->maximum() == 0
+                                   : detail->verticalScrollBar()->maximum() > 0),
+                       "history fits six lines at default size and scrolls only from line seven");
+                if (detail) printf("history lines=%d area=%d viewport=%d line=%d range=%d\n", lines,
+                    detail->height(), detail->viewport()->height(), detail->fontMetrics().lineSpacing(),
+                    detail->verticalScrollBar()->maximum());
+            }
             for (int h : {593, 530, 690}) {
                 anchor.resize(1068, h);
                 page->setInstanceHistory({{QStringLiteral("1"), QStringLiteral("failed"),

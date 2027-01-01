@@ -29,6 +29,7 @@
 #include "controllers/InstanceFileController.hpp"
 #include "controllers/InstanceIconController.hpp"
 #include "controllers/InstanceUpdateCheckController.hpp"
+#include "controllers/ModUpdateController.hpp"
 #include "controllers/ServerSettingsPageController.hpp"
 #include "controllers/ServerRunController.hpp"
 #include "controllers/ServerWorkspaceController.hpp"
@@ -87,6 +88,7 @@ struct MainWindow::QueuedInstanceUpdate {
     QString server;
     QHash<QString, QPair<qint64, qint64>> stamps;
     QHash<QString, QString> originalHashes;
+    QHash<QString, ResourceCatalog::VersionEntry> confirmedTargets;
     QString instanceId;
     QString instanceDir;
     QString gameRoot;
@@ -226,12 +228,13 @@ void MainWindow::updateInstanceFiles(const QString &instanceId, const QString &p
         // 话，回滚点会以为"原来没有这个文件"，撤销那一下做的就是**删掉它**。
         relativePaths.append(QDir(instanceDir).relativeFilePath(path));
         updatedPaths.append(path);
+        if (!serverScope) request.confirmedTargets.insert(path, it.value());
     }
     if (files.isEmpty()) {
         // 一条都拼不出来：多半是**还没查过**（那一页上「可更新」的计数是 0、按钮本该是灰的，
         // 所以正常也走不到这儿）。说清下一步怎么办，别只是"没反应"。
         InlineMessage::warning(m_ui->overlay(), tr("更新失败"),
-                               tr("未找到这些文件的可用更新。请在「概览」中检查更新，再打开「更新中心」。"));
+                               tr("未找到这些文件的可用更新。请在模组页重新检查更新。"));
         return;
     }
     if (!skipped.isEmpty()) {
@@ -316,7 +319,7 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
     const auto verifyServer = [this, &request]() -> QString {
         const QString id = request.server;
         const auto *process = m_serverWorkspace->process(id);
-        if (m_serverRun->fileBusy(id) || m_serverRun->isStarting(id) ||
+        if (m_serverRun->fileBusy(id) || m_serverRun->isStarting(id) || ServerRegistry::worldLockedExternally(id) ||
             (process && process->isRunning()) || (m_serverInstall && m_serverInstall->isRunning()))
             return MainWindowUI::serverSettingsRunningNote();
         QString why;
@@ -400,6 +403,9 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
                 if (!safe(update) || !matchesModFile(update, file.size, file.sha1))
                     return tr("下载的「%1」未通过完整性校验，原文件未改变。").arg(file.filename);
             }
+            // 外部脚本可以在下载或核验期间启动服务端。发布前按入队时的目录再次检查。
+            if (!request.server.isEmpty() && ServerRegistry::worldLockedInDirectory(root))
+                return MainWindowUI::serverSettingsRunningNote();
             int saved = 0;
             QString issue;
             const auto original = [stage](int i) { return stage->filePath(QStringLiteral("%1.original").arg(i)); };
@@ -486,6 +492,7 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
     if (m_updateBatch.stagedClient) markFileOperationBusy(instanceId);
     m_updateBatch.label = label;
     m_updateBatch.instanceId = instanceId;
+    m_updateBatch.confirmedTargets = request.confirmedTargets;
     for (int i = 0; i < files.size(); ++i) {
         const QString name = files.at(i).filename;
         // 文件名 → 步骤下标。★ 同名多条时按**先后**取（`takeFirst()`），所以这里 append
@@ -496,8 +503,7 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
     }
     m_updateBatch.task = task;
     m_activityCenter->tasks()->setProgress(m_updateBatch.task, 0, static_cast<qint64>(files.size()));
-    // 这一批的失败清单归它（`finishUpdateBatch()` 会先把 `m_updateBatch` 清空，所以
-    // "重试"资格不能等到收尾时现读，见 finishTask()）。
+    // 下载期间按原任务转发进度。收尾时清除归属，不能绕过模组预检和还原点直接重试下载。
     if (!publish) m_downloadTaskLedger->setOwner(m_updateBatch.task);
 
     appendLog(tr("正在更新 %1（%2）。")
@@ -513,7 +519,7 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
             return;
         }
         // 没开起来：账本里那一条**当场收尾**（它占着队列，留着后面的任务就永远等它），
-        // 回滚点也一起撤掉（一个字节都没动过，留着只会让更新中心上那颗「撤销上一次更新」
+        // 回滚点也一起撤掉（一个字节都没动过，留着只会让历史记录里那颗「撤销上一次更新」
         // 指向一次没发生的更新）。
         if (m_updateBatch.task != task) return; // 同步终态信号已经完成收尾。
         m_activityCenter->tasks()->fail(m_updateBatch.task, tr("无法开始批量更新。"));
@@ -583,9 +589,19 @@ void MainWindow::pushInstanceFileUpdates(InstanceSettingsDialog *dialog,
             dependencyTargetFor(instanceId, ResourceCatalog::Source::Modrinth).gameVersion;
         const auto targets = m_instanceUpdateTargets.value(instanceId);
         for (const auto &verdict : m_instanceUpdateResults.value(instanceId).verdicts) {
-            if (verdict.state != ModDependencies::UpdateState::Outdated) continue;
             const auto target = targets.value(verdict.item.path);
+            const auto key = UpdatePolicy::storeKey(AppPaths::versionDir(instanceId),
+                                                    InstanceFilesPage::identityPath(verdict.item.path));
+            const auto policy = UpdatePolicy::entryOf(m_modUpdates->policy(), instanceId, key);
             UpdateArrowInfo entry;
+            entry.canIgnore = verdict.state == ModDependencies::UpdateState::Outdated && !target.id.isEmpty();
+            entry.canPin = !verdict.item.sha1.isEmpty();
+            entry.ignored = entry.canIgnore && policy.ignoreVersionId == target.id;
+            entry.pinned = entry.canPin && policy.pinnedSha1 == verdict.item.sha1;
+            if (verdict.state != ModDependencies::UpdateState::Outdated) {
+                if (entry.canPin) info.insert(verdict.item.path, entry);
+                continue;
+            }
             entry.currentVersion = verdict.currentVersion.versionNumber;
             entry.currentAge = ResourceCatalog::relativeTimeText(verdict.currentVersion.datePublished);
             entry.latestVersion =

@@ -35,7 +35,6 @@ int UiTopLevelDialogChecks(QApplication &app) {
         {QStringLiteral("ServerSettingsPage"), QStringLiteral("OverlayHost::showPage 覆盖页（ServerSettingsPageController）")},
         {QStringLiteral("StoragePage"), QStringLiteral("仅由 MainWindowSettings 通过 OverlayHost::showPage 嵌入设置页")},
         {QStringLiteral("TaskDetailPage"), QStringLiteral("OverlayHost::showPage 覆盖页（TaskDetailController）")},
-        {QStringLiteral("UpdateCenterPage"), QStringLiteral("OverlayHost::showPage 覆盖页（UpdateCenterController）")},
         {QStringLiteral("PresetEditorPage"), QStringLiteral("OverlayHost::showPage 覆盖页（PresetControllerEditor）")},
         {QStringLiteral("NewServerPage"), QStringLiteral("setWindowFlags(Qt::Widget) 嵌在服务器页的表单宿主里（MainWindowServer）")},
         {QStringLiteral("PresetManagePage"), QStringLiteral("以 Qt::Widget 嵌在实例页第三档（PresetController / PerfProbe）")},

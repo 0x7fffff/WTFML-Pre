@@ -402,6 +402,24 @@ void InstanceFilesPage::buildActionPanel() {
                 });
             }
             menu.addSeparator();
+            if (paths.size() == 1 && m_updateInfo.contains(paths.first())) {
+                const auto path = paths.first();
+                const auto info = m_updateInfo.value(path);
+                if (info.canIgnore || info.ignored) {
+                    auto *ignore = menu.addAction(info.ignored ? tr("不再忽略") : tr("忽略此版本"));
+                    ignore->setObjectName(QStringLiteral("modIgnoreUpdate"));
+                    connect(ignore, &QAction::triggered, this, [this, path, info] {
+                        emit ignoreUpdateRequested(path, !info.ignored);
+                    });
+                }
+                if (info.canPin || info.pinned) {
+                    auto *pin = menu.addAction(info.pinned ? tr("不再固定") : tr("固定此版本"));
+                    pin->setObjectName(QStringLiteral("modPinUpdate"));
+                    connect(pin, &QAction::triggered, this, [this, path, info] {
+                        emit pinUpdateRequested(path, !info.pinned);
+                    });
+                }
+            }
             auto *inspect = menu.addAction(menuIcon(7), tr("前置与冲突"));
             inspect->setObjectName(QStringLiteral("modInspectDependencies"));
             inspect->setEnabled(!paths.isEmpty());

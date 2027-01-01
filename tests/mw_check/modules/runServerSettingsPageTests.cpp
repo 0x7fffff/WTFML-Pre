@@ -23,6 +23,11 @@
 #include <QThread>
 #include <QTcpServer>
 #include <QTcpSocket>
+#ifdef Q_OS_WIN
+#include <io.h>
+#elif defined(Q_OS_LINUX)
+#include <fcntl.h>
+#endif
 void runServerSettingsPageTests() {
     const QString originalDir = AppPaths::minecraftDir();
     QTemporaryDir root;
@@ -1110,6 +1115,7 @@ void runServerSettingsPageTests() {
                 const auto digest = QString::fromLatin1(QCryptographicHash::hash(nextBytes, QCryptographicHash::Sha1).toHex());
                 QByteArray served(nextBytes.size(), '!');
                 int downloads = 0;
+                std::function<void()> beforeReply;
                 QTcpServer cdn;
                 check(cdn.listen(QHostAddress::LocalHost, 0), "T42 服务端模组下载使用本地接口");
                 QObject::connect(&cdn, &QTcpServer::newConnection, &cdn, [&] {
@@ -1117,6 +1123,7 @@ void runServerSettingsPageTests() {
                         QObject::connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
                             socket->readAll();
                             ++downloads;
+                            if (beforeReply) beforeReply();
                             socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " +
                                           QByteArray::number(served.size()) + "\r\n\r\n" + served);
                             socket->disconnectFromHost();
@@ -1203,6 +1210,38 @@ void runServerSettingsPageTests() {
                           "T42 新版大小正确但哈希不符时，服务端原模组保留且没有额外副本");
                     if (failed) {
                         served = nextBytes;
+#if defined(Q_OS_WIN) || (defined(Q_OS_LINUX) && defined(F_OFD_SETLK))
+                        // 通过预检后才在下载回包前模拟外部开服，确认暂存文件不会覆盖运行中的模组。
+                        if (readyToUpdate()) {
+                            writeFileAt(folder + QStringLiteral("/server.properties"), "level-name=world\n");
+                            QFile lock(folder + QStringLiteral("/world/session.lock"));
+                            writeFileAt(lock.fileName(), QByteArrayLiteral("lock"));
+                            bool locked = false;
+                            beforeReply = [&] {
+                                if (lock.isOpen() || !lock.open(QIODevice::ReadWrite | QIODevice::ExistingOnly)) return;
+#ifdef Q_OS_WIN
+                                OVERLAPPED offset{};
+                                locked = LockFileEx(reinterpret_cast<HANDLE>(_get_osfhandle(lock.handle())),
+                                    LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &offset);
+#else
+                                struct flock range{};
+                                range.l_type = F_WRLCK;
+                                range.l_whence = SEEK_SET;
+                                locked = fcntl(lock.handle(), F_OFD_SETLK, &range) == 0;
+#endif
+                            };
+                            PromptAnswerer busy({0, 0});
+                            busy.start();
+                            click(Action::Update);
+                            const bool stopped = pumpUntil([&] { return busy.answered.size() >= 2; }, 20000);
+                            busy.stop();
+                            beforeReply = {};
+                            lock.close();
+                            check(locked && stopped && busy.answered.last().text.contains(MainWindowUI::serverSettingsRunningNote())
+                                      && readBytes(enabled) == originalBytes && !QFileInfo::exists(upstream),
+                                  "T42 下载过程中外部开服，发布前发现世界锁并保留原模组");
+                        } else check(false, "T42 服务端仍可重试以验证下载过程中外部开服");
+#endif
                         const bool retriable = readyToUpdate();
                         check(retriable, "T42 校验失败后允许重新选择更新", details());
                         if (retriable) {

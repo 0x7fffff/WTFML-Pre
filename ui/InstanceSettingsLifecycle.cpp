@@ -66,6 +66,7 @@
 #include <QResizeEvent>
 #include <QShowEvent>
 #include <QTextBlock>
+#include <QTextLayout>
 #include <QWheelEvent>
 #include <QtMath>
 #include <memory>
@@ -101,6 +102,27 @@ QStringList lifecycleBatchSuffixes(const QString &key) {
 bool lifecycleBatchAnyFile(const QString &key) {
     return key == QStringLiteral("logs") || key == QStringLiteral("crash");
 }
+
+// 默认给历史详情留六行。列表吸收剩余高度，小窗口仍可压缩详情并在框内滚动。
+class HistoryDetails final : public QPlainTextEdit {
+public:
+    using QPlainTextEdit::QPlainTextEdit;
+
+    QSize sizeHint() const override {
+        auto size = QPlainTextEdit::sizeHint();
+        const auto margins = contentsMargins();
+        const int frame = margins.top() + margins.bottom();
+        // 按正文的中西文混排和行距量一次，避免逐行舍入。Qt 还会从可见高度扣去 1 像素。
+        QTextLayout sample(QStringLiteral("历史 Ag"), document()->defaultFont(), viewport()); // i18n-ignore
+        sample.beginLayout();
+        auto line = sample.createLine();
+        line.setLeadingIncluded(true);
+        line.setNumColumns(sample.text().size());
+        sample.endLayout();
+        size.setHeight(qCeil(6 * line.height() + 2 * document()->documentMargin()) + frame + 1);
+        return size;
+    }
+};
 
 /// 随文本内容自动撑高、关掉内部竖滑条的只读文本框（实例迁移计划用，避免与外层表单双滑条）。
 class AutoHeightPlainTextEdit final : public QPlainTextEdit {
@@ -441,7 +463,8 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
             list->setTextElideMode(Qt::ElideRight);
             Theme::applyViewportScrollGutter(list);
             layout->addWidget(list, 2);
-            auto *detail = new QPlainTextEdit(page);
+            auto *detail = new HistoryDetails(page);
+            detail->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
             detail->setReadOnly(true);
             detail->setObjectName(QStringLiteral("instanceHistoryDetail"));
             connect(list, &QListWidget::currentItemChanged, detail, [detail](QListWidgetItem *item) {
@@ -449,11 +472,10 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
             });
             connect(search, &QLineEdit::textChanged, this, &InstanceSettingsDialog::filterInstanceHistory);
             connect(problems, &QCheckBox::toggled, this, &InstanceSettingsDialog::filterInstanceHistory);
-            auto *undo = new QPushButton(tr("查看可撤销的更新"), page);
-            undo->setObjectName(updateCenterButtonName());
+            auto *undo = new QPushButton(tr("撤销上一次更新…"), page);
+            undo->setObjectName(undoUpdateButtonName());
             connect(undo, &QPushButton::clicked, this, [this] {
-                if (!leaveBlockedByUnsavedEdits()) emit updateCenterRequested();
-                reject();
+                if (!leaveBlockedByUnsavedEdits()) emit undoUpdateRequested();
             });
             auto *logs = new QPushButton(tr("查看日志"), page);
             auto *diagnose = new QPushButton(tr("检查与诊断"), page);
@@ -462,7 +484,7 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
             // 历史页只有三项短操作。换行布局的 heightForWidth 会把列表与详情的
             // 首选高度一起传到外层滚动区，导致小窗口连实例标题都被滚走。
             buttonRow({logs, diagnose, undo}, true);
-            layout->addWidget(detail, 1);
+            layout->addWidget(detail);
             undo->hide();
             filterInstanceHistory();
             return;
@@ -710,7 +732,7 @@ void InstanceSettingsDialog::setInstanceHistory(const QList<HistoryEntry> &entri
     m_historyEntries = entries;
     std::stable_sort(m_historyEntries.begin(), m_historyEntries.end(),
                      [](const HistoryEntry &a, const HistoryEntry &b) { return a.time > b.time; });
-    if (auto *undo = findChild<QPushButton *>(updateCenterButtonName()))
+    if (auto *undo = findChild<QPushButton *>(undoUpdateButtonName()))
         undo->setVisible(canUndoUpdate);
     filterInstanceHistory();
 }

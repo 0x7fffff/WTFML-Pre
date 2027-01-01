@@ -1,5 +1,4 @@
 #include "JavaRuntimeController.hpp"
-#include "JavaPathRules.hpp"
 
 #include "settings/GlobalJavaSettings.hpp"
 #include "util/AppPaths.hpp"
@@ -46,16 +45,15 @@ void JavaRuntimeController::detectInstalled(const QString &pinned, bool refresh)
     });
     watcher->setFuture(QtConcurrent::run([root, pinned, refresh] {
         Inventory result;
-        result.paths = GlobalJavaSettings::scanAvailableJavaPaths(root, refresh);
+        result.paths = GlobalJavaSettings::scanAvailableJavaPaths(root, refresh, pinned);
         result.added = GlobalJavaSettings::addedJavaPaths();
-        if (!pinned.isEmpty()) {
-            const int major = GlobalJavaSettings::probeJavaMajorVersion(pinned);
-            if (major > 0 && !result.paths[major].contains(pinned, JavaPathRules::sensitivity))
-                result.paths[major].prepend(pinned);
-        }
         for (const auto &paths : std::as_const(result.paths))
             for (const auto &path : paths)
                 result.details.insert(path, GlobalJavaSettings::javaDetails(path));
+        // 管理页把没有详情的登记列为不可用。同一安装的有效别名只在本次展示中省略。
+        result.added.removeIf([&](const QString &path) {
+            return !result.details.contains(path) && GlobalJavaSettings::probeJavaMajorVersion(path) > 0;
+        });
         return result;
     }));
 }

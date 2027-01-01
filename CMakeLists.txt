@@ -586,7 +586,7 @@ set(SOURCE_FILES
     src/MainWindowOverlayGate.cpp
     src/MainWindowSessionEvents.cpp
     src/MainWindowDropImport.cpp
-    src/MainWindowUpdateCenter.cpp
+    src/MainWindowModUpdates.cpp
     src/MainWindowBottomBar.cpp
     src/MainWindowHud.cpp
     src/MainWindowEventFilter.cpp
@@ -646,7 +646,7 @@ set(SOURCE_FILES
     src/controllers/MainWindowViewData.cpp
     src/controllers/ResourceSearchController.cpp
     src/controllers/InstanceUpdateCheckController.cpp
-    src/controllers/UpdateCenterController.cpp
+    src/controllers/ModUpdateController.cpp
     src/controllers/DownloadFilterController.cpp
     src/controllers/ResourcePageController.cpp
     src/controllers/InstancePagesController.cpp
@@ -1009,7 +1009,6 @@ set(SOURCE_FILES
     ui/TaskDetailPage.cpp
     ui/TaskProgressBar.cpp
     ui/IntegrityReportPage.cpp
-    ui/UpdateCenterPage.cpp
     ui/InstanceUpgradePage.cpp
     ui/UpgradeReportDialog.cpp
     ui/UpgradeHistoryDialog.cpp
