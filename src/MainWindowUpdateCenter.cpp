@@ -36,7 +36,20 @@
 #include "controllers/InstanceUpdateCheckController.hpp"
 #include "controllers/MainWindowViewData.hpp"
 #include "controllers/PresetController.hpp"
-#include "controllers/ResourceInstallController.hpp"
+#include "controllers/InstanceIconController.hpp"
+#include "download/ResourceStore.hpp"
+#include "download/ServerInstall.hpp"
+#include "launcher/LauncherManager.hpp"
+#include "manage/InstanceFiles.hpp"
+#include "manage/VersionManager.hpp"
+#include "manage/UpdateRollback.hpp"
+#include "util/AppPaths.hpp"
+#include "OverlayHost.hpp"
+#include <QCheckBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QUuid>
+#include <QJsonDocument>
 #include "controllers/ServerSettingsPageController.hpp"
 #include "controllers/ServerRunController.hpp"
 #include "controllers/ServerWorkspaceController.hpp"
@@ -165,6 +178,7 @@ void MainWindow::onUpdateBatchFileFinished(const QString &label, const QString &
         return;  // 这一条不在我们登记过的名单里（正常走不到）
     }
     const int index = pending.takeFirst();
+    if (m_updateBatch.publishStaged && success) return; // 下载成功后还要核验并发布，不能提前写成功。
     if (m_activityCenter->tasks()->has(m_updateBatch.task)) {
         m_activityCenter->tasks()->setStepState(m_updateBatch.task, index,
                                     success ? Tasks::TaskStepState::Done
@@ -193,26 +207,40 @@ void MainWindow::finishUpdateBatch(bool success, const QString &errorMessage) {
     // 取消和真失败走同一条终态信号（见 `DownloadTaskLedgerController::userCancelInFlight()`）——
     // 用户按了取消就记 Cancelled，不记 Failed、不点亮底栏那颗"没看过的失败"红点。
     const bool userCancelled = !success && m_downloadTaskLedger->userCancelInFlight();
-    if (run.finishServerMods) {
-        const QString id = run.instanceId.mid(7);
-        const auto *process = m_serverWorkspace->process(id);
-        const auto folder = ServerContent::modsDir(ServerRegistry::workingDirectory(id));
-        const bool ready = success && !userCancelled && !run.failedSteps && m_serverRun->fileBusy(id)
-            && !m_serverRun->isStarting(id) && !(process && process->isRunning())
-            && !run.pathByFileName.isEmpty()
+    if (run.publishStaged) {
+        const QString id = run.stagedClient ? run.instanceId : run.instanceId.mid(7);
+        const auto *process = run.stagedClient ? nullptr : m_serverWorkspace->process(id);
+        const auto folder = run.stagedClient ? instanceFileDirs(id).value(QStringLiteral("mod"))
+                                              : ServerContent::modsDir(ServerRegistry::workingDirectory(id));
+        const bool idle = run.stagedClient ? !(m_launcherManager && m_launcherManager->isVersionRunning(id))
+            : m_serverRun->fileBusy(id) && !m_serverRun->isStarting(id) && !(process && process->isRunning());
+        const bool ready = idle && success && !userCancelled && !run.failedSteps && !run.pathByFileName.isEmpty()
             && QFileInfo(run.pathByFileName.constBegin().value()).absolutePath() == QDir(folder).absolutePath();
         auto *watcher = new QFutureWatcher<QString>(this);
         connect(watcher, &QFutureWatcher<QString>::finished, this,
                 [this, watcher, run, id, success, errorMessage, userCancelled] {
             QString issue = watcher->result();
             watcher->deleteLater();
-            m_serverRun->setFileBusy(id, false);
+            if (!run.stagedClient) m_serverRun->setFileBusy(id, false);
             if (!errorMessage.isEmpty() && !success) issue = errorMessage;
             const bool ok = issue.isEmpty();
             auto *tasks = m_activityCenter->tasks();
             if (tasks->has(run.task)) {
                 for (int i = 0; i < run.pathByFileName.size(); ++i)
                     tasks->setStepState(run.task, i, ok ? Tasks::TaskStepState::Done : Tasks::TaskStepState::Failed, issue);
+            }
+            if (run.stagedClient) {
+                UpdateBatchRun result = run;
+                result.succeeded = ok ? run.pathByFileName.values() : QStringList{};
+                result.failedSteps = ok ? 0 : run.pathByFileName.size();
+                result.lines.clear();
+                if (ok) UpdateRollback::commit(id);
+                else UpdateRollback::discard(id);
+                releaseFileOperationBusy(id);
+                finishClientModUpdates(result, ok, issue, userCancelled);
+                return;
+            }
+            if (tasks->has(run.task)) {
                 if (userCancelled) tasks->cancel(run.task);
                 else finishTask(run.task, ok, issue);
             }
@@ -230,9 +258,14 @@ void MainWindow::finishUpdateBatch(bool success, const QString &errorMessage) {
                 if (!ok && !userCancelled) InlineMessage::warning(m_ui->overlay(), tr("更新失败"), issue);
             }
         });
-        watcher->setFuture(QtConcurrent::run([publish = run.finishServerMods, ready] { return publish(ready); }));
+        watcher->setFuture(QtConcurrent::run([publish = run.publishStaged, ready] { return publish(ready); }));
         return;
     }
+    finishClientModUpdates(run, success, errorMessage, userCancelled);
+}
+
+void MainWindow::finishClientModUpdates(const UpdateBatchRun &run, bool success, const QString &errorMessage,
+                                        bool userCancelled) {
     if (userCancelled && m_activityCenter->tasks()->has(run.task)) {
         m_activityCenter->tasks()->cancel(run.task);
     } else if (m_activityCenter->tasks()->has(run.task)) {
@@ -240,7 +273,7 @@ void MainWindow::finishUpdateBatch(bool success, const QString &errorMessage) {
                                                .arg(run.succeeded.size())
                                                .arg(run.failedSteps));
         finishTask(run.task, success && run.failedSteps == 0,
-                   run.failedSteps > 0 ? tr("有 %1 个文件未能替换。").arg(run.failedSteps)
+                   run.failedSteps > 0 && !run.stagedClient ? tr("有 %1 个文件未能替换。").arg(run.failedSteps)
                                        : errorMessage);
     }
     // finishTask() 认领过就会自己清掉；这一段是"那一件已经不在账本里"的兜底，
@@ -290,7 +323,9 @@ void MainWindow::finishUpdateBatch(bool success, const QString &errorMessage) {
     }
 
     const QString text = run.lines.isEmpty() ? errorMessage : run.lines.join(QLatin1Char('\n'));
-    if (!success || run.failedSteps > 0) {
+    if (run.stagedClient && !success && !userCancelled) {
+        InlineMessage::warning(m_ui->overlay(), tr("更新失败"), errorMessage);
+    } else if (!userCancelled && (!success || run.failedSteps > 0)) {
         InlineMessage::warning(m_ui->overlay(), tr("部分更新文件未能替换"),
                                tr("有 %1 个文件未能替换。\n\n%2\n\n可在「更新中心」中撤销上一次更新。")
                                    .arg(run.failedSteps)
@@ -301,47 +336,221 @@ void MainWindow::finishUpdateBatch(bool success, const QString &errorMessage) {
     // 别的页去了）⇒ 走 `openPageWhenIdle()`：**不驱逐**他正看着的那一页，等它收干净再开。
     const QString instanceId = run.instanceId;
     openPageWhenIdle([this, instanceId] { openUpdateCenter(instanceId); });
-
-    if (run.checkNewDependencies && !userCancelled && !run.succeeded.isEmpty()
-        && m_resourceInstall != nullptr) {
-        QList<ResourceInstallController::SourceModUpdates> updatesBySource;
-        const auto appendPair = [&updatesBySource](ResourceCatalog::Source source,
-                                                   ModDependencies::UpdatedVersionPair pair) {
-            for (auto &bucket : updatesBySource) {
-                if (bucket.source == source) {
-                    bucket.pairs.append(std::move(pair));
-                    return;
-                }
-            }
-            updatesBySource.append({source, {std::move(pair)}});
-        };
-        QSet<QString> extraInstalledKeys;
-        for (const QString &path : run.succeeded) {
-            const auto metaIt = run.modMetaByPath.constFind(path);
-            if (metaIt == run.modMetaByPath.constEnd()) {
-                continue;
-            }
-            if (!metaIt->projectId.isEmpty()) {
-                extraInstalledKeys.insert(projectTitleKey(metaIt->source, metaIt->projectId));
-            }
-            appendPair(metaIt->source, {metaIt->previousVersion, metaIt->targetVersion});
-        }
-        for (const auto &verdict : m_instanceUpdateResults.value(instanceId).verdicts) {
-            if (verdict.item.projectId.isEmpty() || !QFileInfo(verdict.item.path).isFile()
-                || verdict.item.path.endsWith(InstanceFilesPage::disabledSuffix(),
-                                              Qt::CaseInsensitive)) {
-                continue;
-            }
-            extraInstalledKeys.insert(projectTitleKey(verdict.item.source, verdict.item.projectId));
-        }
-        if (!updatesBySource.isEmpty()) {
-            QTimer::singleShot(0, this, [this, instanceId, updatesBySource, extraInstalledKeys] {
-                if (m_resourceInstall != nullptr) {
-                    m_resourceInstall->checkMissingDependenciesForUpdates(
-                        instanceId, updatesBySource, extraInstalledKeys);
-                }
-            });
-        }
-    }
 }
 
+bool MainWindow::reviewModUpdates(QString instanceId, QStringList &paths,
+                                  QList<ModDependencies::Resolved> &extras) {
+    const bool server = instanceId.startsWith(QStringLiteral("server:"));
+    const QString serverId = server ? instanceId.mid(7) : QString();
+    const auto directory = [&] {
+        return server ? ServerContent::modsDir(ServerRegistry::workingDirectory(serverId))
+                      : instanceFileDirs(instanceId).value(QStringLiteral("mod"));
+    };
+    const auto readTarget = [&] {
+        if (!server) return dependencyTargetFor(instanceId, ResourceCatalog::Source::Modrinth);
+        const auto entry = ServerRegistry::describe(serverId);
+        ModDependencies::Target value;
+        value.server = true;
+        value.instanceId = instanceId;
+        value.gameVersion = entry.gameVersion;
+        value.loader = ServerInstall::flavorToken(entry.flavor);
+        return value;
+    };
+    auto target = readTarget();
+    target.requestConsumer = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QString folder = directory();
+    if (folder.isEmpty() || !QFileInfo(folder).isDir()) return false;
+    const QDir mods(folder);
+    const auto targets = m_instanceUpdateTargets.value(instanceId);
+    const auto results = m_instanceUpdateResults.value(instanceId).verdicts;
+    QHash<QString, ModDependencies::UpdateVerdict> byPath;
+    for (const auto &entry : results) byPath.insert(entry.item.path, entry);
+    const auto valid = [&](const QString &path) {
+        const QFileInfo info(path);
+        const auto version = targets.value(path);
+        const auto *file = version.primaryFile();
+        return info.isFile() && !info.isSymLink() && !info.isJunction() &&
+               !info.fileName().endsWith(InstanceFilesPage::disabledSuffix(), Qt::CaseInsensitive) &&
+               info.absolutePath() == mods.absolutePath() && file && !file->url.isEmpty() &&
+               byPath.contains(path) && m_instanceOutdatedPaths.value(instanceId).contains(path);
+    };
+    paths.removeDuplicates();
+    paths.removeIf([&](const auto &path) { return !valid(path); });
+    if (paths.isEmpty()) {
+        if (server) checkServerModUpdates(serverId);
+        InlineMessage::information(m_ui->overlay(), tr("无可用更新"), tr("所选项无可安装的更新，请先检查更新。"));
+        return false;
+    }
+    // 改过主类/JVM 参数的整合包（lwjgl3ify 一类）：换模组可能让启动配置对不上，先确认。
+    if (!server) {
+        bool customLaunch = false;
+        QFile versionJson(InstanceFiles::jsonPath(instanceId));
+        if (versionJson.open(QIODevice::ReadOnly)) {
+            const QString mainClass = QJsonDocument::fromJson(versionJson.readAll())
+                .object().value(QStringLiteral("mainClass")).toString();
+            static const QSet<QString> standard{
+                QStringLiteral("net.minecraft.client.main.Main"),
+                QStringLiteral("net.minecraft.launchwrapper.Launch"),
+                QStringLiteral("cpw.mods.bootstraplauncher.BootstrapLauncher"),
+                QStringLiteral("net.fabricmc.loader.launch.knot.KnotClient"),
+                QStringLiteral("org.quiltmc.loader.impl.launch.knot.KnotClient"),
+                QStringLiteral("cpw.mods.modlauncher.Launcher"),
+                QStringLiteral("net.fabricmc.loader.impl.launch.knot.KnotClient")};
+            customLaunch = !mainClass.isEmpty() && !standard.contains(mainClass);
+        }
+        if (customLaunch
+            && !InlineMessage::question(
+                m_ui->overlay(), QCoreApplication::translate("UpdateCenterController", "此整合包含自定义启动配置"),
+                QCoreApplication::translate("UpdateCenterController", "更新所选模组可能影响主类、JVM 参数或专用库，导致实例无法启动。\n\n建议先备份实例。确认继续？"),
+                QCoreApplication::translate("UpdateCenterController", "仍要继续"), QCoreApplication::translate("UpdateCenterController", "取消"), false)) {
+            return false;
+        }
+    }
+
+    // 保留项也可能声明对待换版本的约束。只读取这次检查留下的记录，不在打开预览时联网。
+    const auto inventory = [&] {
+        QHash<QString, QPair<qint64, qint64>> result;
+        for (const auto &info : mods.entryInfoList(QDir::Files | QDir::Hidden))
+            result.insert(info.absoluteFilePath(), {info.size(), info.lastModified().toMSecsSinceEpoch()});
+        return result;
+    };
+    const auto stamps = inventory();
+    QList<ModDependencies::PlannedMod> rows;
+    QHash<int, QHash<QString, QString>> versions, names;
+    for (auto it = stamps.cbegin(); it != stamps.cend(); ++it) {
+        if (it.key().endsWith(InstanceFilesPage::disabledSuffix(), Qt::CaseInsensitive)) continue;
+        const auto entry = byPath.value(it.key());
+        const bool selected = paths.contains(it.key());
+        auto project = entry.item.projectId;
+        auto source = entry.item.source;
+        auto name = entry.item.title;
+        if (!server && project.isEmpty()) {
+            QString key;
+            if (m_instanceIconController->fileResourceIconKey(it.key(), &key)) {
+                const auto hit = m_resourceHits.value(key);
+                project = hit.projectId;
+                source = hit.source;
+                name = hit.title;
+            }
+        }
+        if (project.isEmpty() && !selected) continue;
+        const auto version = selected ? targets.value(it.key()) :
+            (entry.currentVersion.id.isEmpty() ? entry.item.currentVersion : entry.currentVersion);
+        rows.append({source, project, version, selected});
+        versions[int(source)].insert(project, version.id);
+        names[int(source)].insert(project, name.isEmpty() ? project : name);
+    }
+    QStringList lines;
+    for (const auto &path : paths) {
+        const auto entry = byPath.value(path);
+        const int source = int(entry.item.source);
+        const auto version = targets.value(path);
+        lines.append(tr("%1\n%2\n目标文件：%3\n%4")
+            .arg(QFileInfo(path).fileName(), ModDependencies::updateDifferenceText(
+                entry.currentVersion, version, versions.value(source), names.value(source)),
+                version.primaryFile()->filename,
+                ModDependencies::updateCompatibilityLine(version, target.loader, target.gameVersion)));
+    }
+    const auto base = ModDependencies::reviewChanges(rows, target);
+    InlineMessageBox preview(MessageKind::Question, server ? tr("更新服务端模组") : tr("模组更新差异"),
+        tr("将更新 %1 项。请核对目标版本与前置变化。").arg(paths.size()), {tr("确认更新"), tr("取消")}, 0, -1);
+    preview.setResponsiveSize(0.74, 0.80, 580, 960, 440, 760);
+    auto *text = new QPlainTextEdit;
+    text->setObjectName(QStringLiteral("modUpdateDifferenceText"));
+    text->setReadOnly(true);
+    text->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+    text->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    text->setMinimumHeight(180);
+    preview.setContent(text);
+    QCheckBox *complete = !server && !base.pending.isEmpty() && base.conflicts.isEmpty()
+        ? preview.setCheckBox(tr("检查并补全必需前置")) : nullptr;
+    QHash<QString, QList<ResourceCatalog::VersionEntry>> answers;
+    QHash<QString, QString> waiting;
+    QStringList failures;
+    QObject scope;
+    std::function<void()> refresh;
+    refresh = [&] {
+        const bool query = complete && complete->isChecked();
+        auto plan = query ? ModDependencies::reviewChanges(rows, target, answers) : base;
+        QStringList details = plan.conflicts + plan.notes;
+        bool blocked = !plan.conflicts.isEmpty();
+        extras.clear();
+        if (query) {
+            details += failures;
+            blocked |= !failures.isEmpty() || !plan.notes.isEmpty() || !plan.pending.isEmpty();
+            QSet<QString> occupied;
+            for (auto it = stamps.cbegin(); it != stamps.cend(); ++it)
+                occupied.insert(QFileInfo(it.key()).fileName().toCaseFolded());
+            for (const auto &extra : plan.downloads) {
+                const auto &file = extra.file;
+                const auto name = file.filename.toCaseFolded();
+                static const QRegularExpression hash(QStringLiteral("\\A[0-9a-fA-F]{40}\\z"));
+                if (!InstanceFiles::validateFileName(file.filename).isEmpty() || !name.endsWith(QStringLiteral(".jar")) ||
+                    !file.unavailableNote.isEmpty() || !hash.match(file.sha1).hasMatch() || file.size <= 0 ||
+                    occupied.contains(name) || occupied.contains(name + QStringLiteral(".disabled"))) {
+                    blocked = true;
+                    details.append(tr("无法添加 %1，请检查重名文件、禁用项或下载信息。").arg(file.filename));
+                    continue;
+                }
+                occupied.insert(name);
+                details.append(tr("添加前置 %1（%2）").arg(file.filename, extra.title));
+            }
+            if (!blocked) extras = plan.downloads;
+        }
+        if (!plan.pending.isEmpty() && (!query || (failures.isEmpty() && plan.conflicts.isEmpty() && plan.notes.isEmpty()))) {
+            details.prepend(query ? tr("正在检查必需前置…") :
+                tr("有 %1 个必需前置未在已识别的模组中找到，请确认已安装。").arg(plan.pending.size()));
+        }
+        preview.buttonAt(0)->setEnabled(!blocked);
+        text->setPlainText((details + lines).join(QStringLiteral("\n\n")));
+        if (!query || !waiting.isEmpty() || !failures.isEmpty() || !plan.conflicts.isEmpty() ||
+            plan.pending.isEmpty() || !plan.notes.isEmpty()) return;
+        // 请求只归这个预览所有。缓存命中也可能同步回调，先登记全部钥匙。
+        const auto batch = plan.pending.mid(0, 6);
+        for (const auto &request : batch) waiting.insert(request.lookup.requestKey, request.key);
+        for (const auto &request : batch)
+            m_resourceStore->fetchVersions(request.lookup.requestKey, request.lookup.dependency.projectId,
+                                            request.source, target.gameVersion, target.loader);
+    };
+    connect(m_resourceStore, &ResourceStore::versionsFinished, &scope,
+            [&](const QString &key, const QList<ResourceCatalog::VersionEntry> &choices, const QString &error, int) {
+        if (!waiting.contains(key)) return;
+        const QString project = waiting.take(key);
+        if (!error.isEmpty()) failures.append(tr("%1：%2").arg(project, error));
+        else answers.insert(project, choices);
+        if (waiting.isEmpty()) QTimer::singleShot(0, &scope, refresh);
+    });
+    const auto cancel = [&] {
+        const auto keys = waiting.keys();
+        waiting.clear();
+        for (const auto &key : keys) m_resourceStore->cancelVersions(key);
+    };
+    if (complete) connect(complete, &QCheckBox::toggled, &scope, [&](bool on) {
+        if (!on) { cancel(); failures.clear(); }
+        refresh();
+    });
+    refresh();
+    m_ui->overlay()->execPrompt(&preview);
+    cancel();
+    if (preview.clickedIndex() != 0 || !preview.buttonAt(0)->isEnabled()) return false;
+    if (!server && (installingVersionIds().contains(instanceId) ||
+                    (m_launcherManager && m_launcherManager->isVersionRunning(instanceId)))) {
+        InlineMessage::warning(m_ui->overlay(), tr("暂时无法更新"), tr("请关闭游戏，并等待实例安装完成。"));
+        return false;
+    }
+    const auto now = readTarget();
+    const auto current = m_instanceUpdateTargets.value(instanceId);
+    if (directory() != folder || now.gameVersion != target.gameVersion || now.loader != target.loader ||
+        inventory() != stamps || std::any_of(paths.cbegin(), paths.cend(), [&](const auto &path) {
+            const auto before = targets.value(path);
+            const auto after = current.value(path);
+            const auto *file = after.primaryFile();
+            return !valid(path) || !file || after.id != before.id || file->size != before.primaryFile()->size ||
+                   file->sha1 != before.primaryFile()->sha1 || file->url != before.primaryFile()->url;
+        })) {
+        InlineMessage::warning(m_ui->overlay(), tr("更新清单已变化"),
+            tr("检测结果或本地文件在确认期间发生变化，请重新查看清单。"));
+        return false;
+    }
+    return true;
+}

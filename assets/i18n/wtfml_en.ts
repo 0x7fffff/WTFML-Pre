@@ -25582,6 +25582,64 @@ Exit details: %4
             <source>删除 %1 项升级回滚数据（%2）？删除后无法回滚这些原地升级。</source>
             <translation>Delete rollback data for %1 upgrades (%2)? You won’t be able to undo those upgrades.</translation>
         </message>
+        <message>
+            <source>请关闭游戏，并等待实例安装完成。</source>
+            <translation>Close the game first and wait for instance installation to finish.</translation>
+        </message>
+        <message>
+            <source>无可用更新</source>
+            <translation>No updates</translation>
+        </message>
+        <message>
+            <source>所选项无可安装的更新，请先检查更新。</source>
+            <translation>No installable updates for selected items. Check for updates first.</translation>
+        </message>
+        <message>
+            <source>%1
+%2
+目标文件：%3
+%4</source>
+            <translation>%1
+%2
+Target file: %3
+%4</translation>
+        </message>
+        <message>
+            <source>模组更新差异</source>
+            <translation>Mod update differences</translation>
+        </message>
+        <message>
+            <source>将更新 %1 项。请核对目标版本与前置变化。</source>
+            <translation>Review the target versions and dependency changes for %1 updates.</translation>
+        </message>
+        <message>
+            <source>确认更新</source>
+            <translation>Confirm update</translation>
+        </message>
+        <message>
+            <source>检查并补全必需前置</source>
+            <translation>Check and install required dependencies</translation>
+        </message>
+        <message>
+            <source>无法添加 %1，请检查重名文件、禁用项或下载信息。</source>
+            <translation>Can’t add %1. Check for duplicate file names, disabled mods, or missing download details.</translation>
+        </message>
+        <message>
+            <source>添加前置 %1（%2）</source>
+            <translation>Add dependency %1 (%2)</translation>
+        </message>
+        <message>
+            <source>正在检查必需前置…</source>
+            <translation>Checking required dependencies…</translation>
+        </message>
+        <message>
+            <source>有 %1 个必需前置未在已识别的模组中找到，请确认已安装。</source>
+            <translation>Required dependencies missing from the identified mods: %1. Check that they are installed.</translation>
+        </message>
+        <message>
+            <source>暂时无法更新</source>
+            <translation>Can't update right now</translation>
+        </message>
     </context>
     <context>
         <name>MainWindowDownloadPage</name>
@@ -28393,6 +28451,42 @@ Installed dependencies in this instance haven't been checked. Download them toge
         <message>
             <source>接口返回的版本不支持实例的游戏版本或加载器，未采用。</source>
             <translation>The returned version doesn't support this instance's Minecraft version or loader, so it wasn't used.</translation>
+        </message>
+        <message>
+            <source>%1 有多份启用文件，请先处理重复项。</source>
+            <translation>More than one copy of %1 is enabled. Resolve the duplicates first.</translation>
+        </message>
+        <message>
+            <source>%1 仅适用于另一端。</source>
+            <translation>%1 only supports the other runtime environment.</translation>
+        </message>
+        <message>
+            <source>%1 的必需前置缺少项目号，无法自动补全。</source>
+            <translation>A required dependency of %1 has no project ID and can’t be installed automatically.</translation>
+        </message>
+        <message>
+            <source>%1 与 %2 冲突。</source>
+            <translation>%1 conflicts with %2.</translation>
+        </message>
+        <message>
+            <source>无法确认 %1 的已安装版本。</source>
+            <translation>Can’t verify the installed version of %1.</translation>
+        </message>
+        <message>
+            <source>%1 需要 %2 的版本 %3，计划使用 %4。</source>
+            <translation>%1 requires version %3 of %2. The selected version is %4.</translation>
+        </message>
+        <message>
+            <source>%1 同时需要版本 %2 和 %3。</source>
+            <translation>Two different versions of %1 are required at the same time (%2 and %3).</translation>
+        </message>
+        <message>
+            <source>必需前置过多，请分批处理。</source>
+            <translation>Too many required dependencies. Try a smaller batch.</translation>
+        </message>
+        <message>
+            <source>前置依赖过深或版本要求反复变化，请分批处理。</source>
+            <translation>The dependency chain is too deep or the version requirements keep changing. Try a smaller batch.</translation>
         </message>
     </context>
     <context>
@@ -38519,6 +38613,10 @@ Current file: %2</translation>
         <message>
             <source>正在重连</source>
             <translation>Reconnecting</translation>
+        </message>
+        <message>
+            <source>文件「%1」已变化，请刷新后重试。</source>
+            <translation>The file "%1" changed. Refresh and try again.</translation>
         </message>
     </context>
     <context>

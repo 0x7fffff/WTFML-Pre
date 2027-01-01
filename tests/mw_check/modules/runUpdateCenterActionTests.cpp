@@ -350,6 +350,16 @@ void runUpdateCenterActionTests() {
                 } else {
                     check(false, "读取更新中心测试实例的启动配置");
                 }
+                answerer.stop();
+                PromptAnswerer cancelReview({1});
+                cancelReview.start();
+                clickChip(MainWindowUI::updateCenterRowUpdateName(0));
+                cancelReview.stop();
+                answerer.start();
+                check(cancelReview.answered.size() == 1 && centrePageOpen() &&
+                          cancelReview.answered.first().title == QStringLiteral("模组更新差异") &&
+                          readBytesAt(modJar) == originalBytes && snapshotFiles() == 0,
+                      "更新中心与实例模组页共用差异确认，取消不写文件、不建回滚点");
                 clickChip(MainWindowUI::updateCenterRowUpdateName(0));  // 就更新这一条
                 stage = 5;
                 return;

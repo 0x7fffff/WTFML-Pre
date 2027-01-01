@@ -54,7 +54,7 @@ struct Entry {
     /// **当时盘上有没有它**。false ⇒ 还原 = 把它删掉（更新新添的那一份要能收回去）。
     bool existed = false;
     qint64 size = 0;
-    /// 抄下来那一份的内容 sha1（小写十六进制）。`existed = false` 时是空的。
+    /// 抄下来那一份的内容 sha1（小写十六进制）。`existed = false` 时可记录新增前置的预期摘要。
     QString sha1;
 };
 
@@ -130,7 +130,7 @@ Snapshot manifestFromJson(const QByteArray &bytes, bool *ok = nullptr);
  */
 Snapshot create(const QString &instanceDir, const QString &instanceId,
                 const QStringList &relativePaths, QString *problemOut = nullptr,
-                bool keepPrevious = false);
+                bool keepPrevious = false, const QHash<QString, QString> &addedHashes = {});
 
 /// 这一批**真的开起来了** ⇒ 上一趟那份可以扔了（`create(..., keepPrevious=true)` 之后调）。
 ///

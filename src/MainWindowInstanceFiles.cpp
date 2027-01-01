@@ -40,6 +40,8 @@
 #include "controllers/InstanceTransferController.hpp"
 #include "controllers/MainWindowViewData.hpp"
 #include "manage/UpdateRollback.hpp"
+#include "manage/InstanceFiles.hpp"
+#include "launcher/LauncherManager.hpp"
 #include "manage/VersionManager.hpp"
 #include "server/ServerInstallRun.hpp"
 #include "tasks/TaskSnapshot.hpp"
@@ -92,8 +94,7 @@ struct MainWindow::QueuedInstanceUpdate {
     QStringList relativePaths;
     QStringList updatedPaths;
     QString label;
-    bool checkNewDependencies = false;
-    QHash<QString, UpdateBatchRun::UpdatedModMeta> modMetaByPath;
+    QHash<QString, QString> addedHashes;
 };
 
 namespace {
@@ -128,7 +129,7 @@ bool matchesModFile(const QString &path, qint64 size, const QString &sha1) {
 }
 
 void MainWindow::updateInstanceFiles(const QString &instanceId, const QString &pageKey,
-                                     const QStringList &paths, bool checkNewDependencies) {
+                                     const QStringList &paths, const QList<ModDependencies::Resolved> &extras) {
     if (instanceId.isEmpty() || paths.isEmpty()) {
         return;
     }
@@ -138,7 +139,7 @@ void MainWindow::updateInstanceFiles(const QString &instanceId, const QString &p
     QueuedInstanceUpdate request;
     QString problem;
     if (serverScope) {
-        if (server.isEmpty() || pageKey != QStringLiteral("mod") || checkNewDependencies ||
+        if (server.isEmpty() || pageKey != QStringLiteral("mod") || !extras.isEmpty() ||
             !ServerWriteGuard::acquire(server, &problem) || !m_instanceUpdateCheck) {
             InlineMessage::warning(m_ui->overlay(), tr("更新失败"),
                 problem.isEmpty() ? tr("文件位置已变化，请刷新后重试。") : problem);
@@ -146,9 +147,14 @@ void MainWindow::updateInstanceFiles(const QString &instanceId, const QString &p
         }
         request.server = server;
         for (const auto &path : paths) request.stamps.insert(path, m_instanceUpdateCheck->serverModStamp(path));
-        for (const auto &v : m_instanceUpdateResults.value(instanceId).verdicts)
-            request.originalHashes.insert(v.item.path, v.item.sha1);
+    } else {
+        for (const auto &path : paths) {
+            const QFileInfo info(path);
+            request.stamps.insert(path, {info.size(), info.lastModified().toMSecsSinceEpoch()});
+        }
     }
+    for (const auto &v : m_instanceUpdateResults.value(instanceId).verdicts)
+        if (request.stamps.contains(v.item.path)) request.originalHashes.insert(v.item.path, v.item.sha1);
     const QString instanceDir = serverScope ? ServerRegistry::workingDirectory(server) : AppPaths::versionDir(instanceId);
     const QString pageDir = serverScope ? QDir(instanceDir).filePath(QStringLiteral("mods"))
                                         : instanceFileDirs(instanceId).value(pageKey);
@@ -233,6 +239,29 @@ void MainWindow::updateInstanceFiles(const QString &instanceId, const QString &p
         appendLog(tr("以下项目未查到可更新的版本，未一并更新：%1").arg(skipped.join(QStringLiteral("、"))));
     }
 
+    for (const auto &extra : extras) {
+        const auto &item = extra.file;
+        const QString path = QDir(pageDir).filePath(item.filename);
+        const QString relative = QDir(instanceDir).relativeFilePath(path);
+        if (!skipped.isEmpty() || !InstanceFiles::validateFileName(item.filename).isEmpty() ||
+            !item.filename.endsWith(QStringLiteral(".jar"), Qt::CaseInsensitive) ||
+            updatedPaths.contains(path, Qt::CaseInsensitive) || QFileInfo::exists(path) ||
+            QFileInfo::exists(path + QStringLiteral(".disabled"))) {
+            InlineMessage::warning(m_ui->overlay(), tr("更新清单已变化"), tr("文件位置已变化，请刷新后重试。"));
+            return;
+        }
+        VersionManager::ResourceFile file;
+        file.filename = item.filename;
+        file.dir = pageDir;
+        file.sha1 = item.sha1;
+        file.size = item.size;
+        file.url = item.url;
+        files.append(file);
+        updatedPaths.append(path);
+        relativePaths.append(relative);
+        request.addedHashes.insert(relative, item.sha1.toLower());
+    }
+
     // ---------- 这一批的名字 + 任务账本 ----------
     //
     // 名字里带上数量 —— 收尾那句要能自己说清是哪一批。★ 这个名字**同时是**账本认这一批的
@@ -242,23 +271,6 @@ void MainWindow::updateInstanceFiles(const QString &instanceId, const QString &p
     const QString label = tr("「%1」中的 %2 个更新")
                               .arg(display)
                               .arg(files.size());
-    decltype(m_updateBatch.modMetaByPath) modMetaByPath;
-    if (checkNewDependencies) {
-        QHash<QString, ModDependencies::UpdateVerdict> byPath;
-        for (const auto &entry : m_instanceUpdateResults.value(instanceId).verdicts) {
-            byPath.insert(entry.item.path, entry);
-        }
-        for (const QString &path : updatedPaths) {
-            const auto verdictIt = byPath.constFind(path);
-            const auto targetIt = targets.constFind(path);
-            if (verdictIt != byPath.constEnd() && targetIt != targets.constEnd()) {
-                modMetaByPath.insert(
-                    path,
-                    {verdictIt->item.source, verdictIt->item.projectId, verdictIt->currentVersion,
-                     targetIt.value()});
-            }
-        }
-    }
     // 一个资源一步（「更新任务显示每个资源的结果，不只显示总数」）。
     QList<Tasks::TaskStep> steps;
     for (int i = 0; i < files.size(); ++i) {
@@ -278,8 +290,6 @@ void MainWindow::updateInstanceFiles(const QString &instanceId, const QString &p
     request.relativePaths = relativePaths;
     request.updatedPaths = updatedPaths;
     request.label = label;
-    request.checkNewDependencies = checkNewDependencies;
-    request.modMetaByPath = modMetaByPath;
     job.start = [this, request](Tasks::TaskId task) { startInstanceUpdate(task, request); };
     QString queueProblem;
     bool waiting = false;
@@ -331,6 +341,22 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
         problem = tr("游戏目录已切换，未开始更新。");
     } else if (QDir(AppPaths::versionDir(instanceId)) != QDir(instanceDir) || !QDir(instanceDir).exists()) {
         problem = tr("目标实例已移除，未开始更新。");
+    } else if (installingVersionIds().contains(instanceId) ||
+               (m_launcherManager && m_launcherManager->isVersionRunning(instanceId))) {
+        problem = tr("请关闭游戏，并等待实例安装完成。");
+    } else {
+        for (const auto &path : updatedPaths) {
+            const QFileInfo info(path);
+            const auto stamp = request.stamps.constFind(path);
+            if (!RestoreJournal::ordinaryPath(instanceDir, path) ||
+                (stamp == request.stamps.cend()
+                    ? info.exists() || QFileInfo::exists(path + QStringLiteral(".disabled"))
+                    : !info.isFile() || info.size() != stamp->first ||
+                      info.lastModified().toMSecsSinceEpoch() != stamp->second)) {
+                problem = tr("文件「%1」已变化，请刷新后重试。").arg(info.fileName());
+                break;
+            }
+        }
     }
     if (!problem.isEmpty()) {
         appendLog(tr("「%1」未更新：%2").arg(server.isEmpty() ? instanceDisplayName(instanceId) : instanceId, problem));
@@ -343,8 +369,8 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
     // **动手之前**摆好，摆不成就**整个停下来**（见 UpdateRollback::create 那段：用户是
     // 看着"能退回来"这句话才按下去的，抄不出来还硬更新比没有这个功能更糟）。
     // 排到这里时已经没有提示框可弹（#160），原因写进任务和日志。
-    std::function<QString(bool)> finishServer;
-    if (!server.isEmpty()) {
+    std::function<QString(bool)> publish;
+    if (!server.isEmpty() || !request.addedHashes.isEmpty()) {
         // 只下载到同盘独立目录，核验整批后发布，失败按相反顺序恢复。
         auto stage = std::make_shared<QTemporaryDir>(
             QDir(instanceDir).filePath(QStringLiteral(".wtfml-mod-update-XXXXXX")));
@@ -353,10 +379,10 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
             return;
         }
         for (auto &file : files) file.dir = stage->path();
-        m_serverRun->setFileBusy(server, true);
-        // 工作线程只持有本次请求与绝对路径。目录会话锁和服务端占用标记持续到收尾。
-        const QString root = AppPaths::serverDir(server);
-        finishServer = [request, stage, root](bool downloaded) -> QString {
+        if (!server.isEmpty()) m_serverRun->setFileBusy(server, true);
+        // 两端各自检查占用并持锁。客户端补前置时需要整批暂存和逆序恢复。
+        const QString root = server.isEmpty() ? instanceDir : AppPaths::serverDir(server);
+        publish = [request, stage, root](bool downloaded) -> QString {
             const auto safe = [&](const QString &path) { return RestoreJournal::ordinaryPath(root, path); };
             if (!safe(stage->path())) {
                 stage->setAutoRemove(false);
@@ -367,8 +393,9 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
                 const auto &file = request.files.at(i);
                 const QString live = request.updatedPaths.at(i);
                 const QString update = stage->filePath(file.filename);
-                if (!safe(live) || !matchesModFile(live, request.stamps.value(live).first,
-                                                   request.originalHashes.value(live)))
+                if (!safe(live) || (request.stamps.contains(live)
+                        ? !matchesModFile(live, request.stamps.value(live).first, request.originalHashes.value(live))
+                        : QFileInfo::exists(live) || QFileInfo::exists(live + QStringLiteral(".disabled"))))
                     return tr("文件「%1」已变化，请刷新后重试。").arg(file.filename);
                 if (!safe(update) || !matchesModFile(update, file.size, file.sha1))
                     return tr("下载的「%1」未通过完整性校验，原文件未改变。").arg(file.filename);
@@ -379,6 +406,17 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
             for (int i = 0; i < request.files.size(); ++i) {
                 const auto &file = request.files.at(i);
                 const QString live = request.updatedPaths.at(i);
+                if (!request.stamps.contains(live)) {
+                    // 新前置没有原件。独占发布，外部同名文件出现时保留它。
+                    const auto update = stage->filePath(file.filename);
+                    if (!safe(live) || !safe(update) || QFileInfo::exists(live + QStringLiteral(".disabled")) ||
+                        !moveModFile(update, live)) {
+                        issue = tr("无法替换「%1」，请检查文件是否被占用。").arg(file.filename);
+                        break;
+                    }
+                    ++saved;
+                    continue;
+                }
                 if (!safe(live) || !safe(original(i)) || !moveModFile(live, original(i))) {
                     issue = tr("无法暂存「%1」，请检查文件是否被占用。").arg(file.filename);
                     break;
@@ -404,7 +442,7 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
                 if (!safe(live) || !safe(original(i)) ||
                     (QFileInfo::exists(live) && (!matchesModFile(live, file.size, file.sha1) ||
                      !moveModFile(live, stage->filePath(file.filename)))) ||
-                    !moveModFile(original(i), live)) restored = false;
+                    (request.stamps.contains(live) && !moveModFile(original(i), live))) restored = false;
             }
             if (!restored) {
                 stage->setAutoRemove(false);
@@ -412,16 +450,27 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
             }
             return issue;
         };
-    } else {
+    }
+    if (server.isEmpty()) {
         QString rollbackProblem;
         const UpdateRollback::Snapshot snapshot =
             UpdateRollback::create(instanceDir, instanceId, relativePaths, &rollbackProblem,
-                                   /*keepPrevious=*/true);
+                                   /*keepPrevious=*/true, request.addedHashes);
         if (!snapshot.isValid()) {
             appendLog(tr("「%1」未更新，创建回滚点失败（%2）。")
                           .arg(instanceDisplayName(instanceId), rollbackProblem));
             finishTask(task, false, tr("无法为待更新文件创建回滚点，已取消更新。%1").arg(rollbackProblem));
             return;
+        }
+        // 确认前已由来源识别读过摘要。复用快照摘要拦截同尺寸、同时间戳的外部替换。
+        for (const auto &entry : snapshot.entries) {
+            const auto path = QDir(instanceDir).filePath(entry.relativePath);
+            const auto hash = request.originalHashes.value(path);
+            if (!hash.isEmpty() && entry.sha1.compare(hash, Qt::CaseInsensitive) != 0) {
+                UpdateRollback::discard(instanceId);
+                finishTask(task, false, tr("文件「%1」已变化，请刷新后重试。").arg(entry.relativePath));
+                return;
+            }
         }
         appendLog(tr("更新前已保存回滚点：%1 个文件（%2）。")
                       .arg(snapshot.fileCount())
@@ -429,11 +478,11 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
 
     }
     m_updateBatch = UpdateBatchRun{};
-    m_updateBatch.finishServerMods = finishServer;
+    m_updateBatch.publishStaged = publish;
+    m_updateBatch.stagedClient = !request.addedHashes.isEmpty();
+    if (m_updateBatch.stagedClient) markFileOperationBusy(instanceId);
     m_updateBatch.label = label;
     m_updateBatch.instanceId = instanceId;
-    m_updateBatch.checkNewDependencies = request.checkNewDependencies;
-    m_updateBatch.modMetaByPath = request.modMetaByPath;
     for (int i = 0; i < files.size(); ++i) {
         const QString name = files.at(i).filename;
         // 文件名 → 步骤下标。★ 同名多条时按**先后**取（`takeFirst()`），所以这里 append
@@ -446,7 +495,7 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
     m_activityCenter->tasks()->setProgress(m_updateBatch.task, 0, static_cast<qint64>(files.size()));
     // 这一批的失败清单归它（`finishUpdateBatch()` 会先把 `m_updateBatch` 清空，所以
     // "重试"资格不能等到收尾时现读，见 finishTask()）。
-    if (server.isEmpty()) m_downloadTaskLedger->setOwner(m_updateBatch.task);
+    if (!publish) m_downloadTaskLedger->setOwner(m_updateBatch.task);
 
     appendLog(tr("正在更新 %1（%2）。")
                   .arg(label, QDir::toNativeSeparators(files.first().dir)));
@@ -456,7 +505,7 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
     // NOTE: 那个 `destinationDir` 形参现在只当**兜底**用（每条自己带 `dir`，见上面那段）；
     // 传第一条的目录 —— 它非空就行（那一处只判空）。
     if (!m_versionManager->downloadResourceFiles(files.first().dir, instanceId, label, files)) {
-        if (!server.isEmpty()) {
+        if (publish) {
             if (m_updateBatch.task == task) finishUpdateBatch(false, tr("无法开始批量更新。"));
             return;
         }
@@ -467,7 +516,7 @@ void MainWindow::startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpd
         m_downloadTaskLedger->clearOwnerIf(m_updateBatch.task);
         m_updateBatch = UpdateBatchRun{};
         UpdateRollback::discard(instanceId);
-    } else if (server.isEmpty()) {
+    } else if (!publish) {
         UpdateRollback::commit(instanceId);
     }
     // NOTE: 这一批下完之后**不刷新那一页**。理由：换的是同一个文件名，列表上那一行

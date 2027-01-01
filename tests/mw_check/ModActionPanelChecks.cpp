@@ -895,6 +895,70 @@ int runModActionPanelChecks() {
         check(missingNew.size() == 4 && missingNew.at(2).dependency.versionId == QStringLiteral("pin-v1"),
               "missingNewRequiredDependencies preserves pinned versionId");
 
+        {
+            using ModDependencies::PlannedMod;
+            using ModDependencies::reviewChanges;
+            using ResourceCatalog::Source;
+            using ResourceCatalog::VersionEntry;
+            const auto mr = Source::Modrinth;
+            const auto cf = Source::CurseForge;
+            const auto needs = [](const QString &project, const QString &pin = {}) {
+                return ResourceCatalog::Dependency{project, pin, QStringLiteral("required")};
+            };
+            VersionEntry root, lib, runtime;
+            root.id = QStringLiteral("root2");
+            root.dependencies = {needs(QStringLiteral("lib"), QStringLiteral("lib2"))};
+            lib.id = QStringLiteral("lib2");
+            lib.gameVersions = {depTarget.gameVersion};
+            lib.loaders = {depTarget.loader};
+            ResourceCatalog::FileEntry file;
+            file.filename = QStringLiteral("lib.jar");
+            file.url = QStringLiteral("https://example.invalid/lib.jar");
+            lib.files = {file};
+            lib.dependencies = {needs(QStringLiteral("runtime"))};
+            runtime = lib;
+            runtime.id = QStringLiteral("runtime1");
+            runtime.dependencies.clear();
+            runtime.files.first().filename = QStringLiteral("runtime.jar");
+            const PlannedMod update{mr, QStringLiteral("root"), root};
+            auto oldLib = lib;
+            oldLib.id = QStringLiteral("lib1");
+            const PlannedMod keep{mr, QStringLiteral("lib"), oldLib, false};
+            check(!reviewChanges({update, keep}, depTarget).conflicts.isEmpty(),
+                  "同一项目前置锁版变化不能被已安装项目号掩盖");
+            check(!reviewChanges({{mr, QStringLiteral("root"), root, false},
+                                  {mr, QStringLiteral("lib"), oldLib}}, depTarget).conflicts.isEmpty(),
+                  "保留项的反向锁版约束参与检查");
+            const auto together = reviewChanges({update, {mr, QStringLiteral("lib"), lib}}, depTarget);
+            check(together.conflicts.isEmpty() && together.pending.size() == 1 &&
+                      together.pending.first().lookup.dependency.projectId == QStringLiteral("runtime"),
+                  "同批更新的前置按新版本结算");
+            const auto request = reviewChanges({update, {cf, QStringLiteral("other"), root}}, depTarget);
+            check(request.pending.size() == 2 && request.pending.first().key != request.pending.last().key &&
+                      request.pending.first().lookup.requestKey != request.pending.last().lookup.requestKey,
+                  "不同平台的同号必需前置不能互相抵消");
+            const auto libKey = depTarget.installedKey(QStringLiteral("lib"));
+            const auto runtimeKey = depTarget.installedKey(QStringLiteral("runtime"));
+            const auto all = reviewChanges({update}, depTarget, {{libKey, {oldLib, lib}}, {runtimeKey, {runtime}}});
+            check(all.conflicts.isEmpty() && all.pending.isEmpty() && all.downloads.size() == 2 &&
+                      all.downloads.first().version.id == lib.id && all.downloads.last().version.id == runtime.id,
+                  "按锁版选择并展开间接必需前置");
+            auto otherRoot = root;
+            otherRoot.dependencies.first().versionId = QStringLiteral("lib1");
+            check(!reviewChanges({update, {mr, QStringLiteral("other"), otherRoot}}, depTarget).conflicts.isEmpty(),
+                  "两份声明要求不同的固定版本时阻止执行");
+            otherRoot.dependencies.first().type = QStringLiteral("incompatible");
+            check(!reviewChanges({{mr, QStringLiteral("other"), otherRoot}, keep}, depTarget).conflicts.isEmpty(),
+                  "已安装的精确冲突阻止执行");
+            lib.environment = QStringLiteral("client_only");
+            auto server = depTarget;
+            server.server = true;
+            check(!reviewChanges({update}, server, {{libKey, {lib}}}).conflicts.isEmpty() &&
+                      ModDependencies::supportsRuntime(lib, false), "服务端不能选择纯客户端发行版");
+            lib.environment = QStringLiteral("client");
+            check(ModDependencies::supportsRuntime(lib, true), "单端正向标签不等于另一端不可用");
+        }
+
         // Compatibility line summary
         ResourceCatalog::VersionEntry manyVersions;
         manyVersions.loaders = {QStringLiteral("fabric"), QStringLiteral("quilt")};

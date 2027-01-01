@@ -228,6 +228,23 @@ void runUpdateRollbackTests() {
         UpdateRollback::discard(slashyId);
     }
 
+    {
+        const QString added = QStringLiteral("mods/new-dependency.jar");
+        const QString path = instanceDir + QLatin1Char('/') + added;
+        const QString sha1 = QStringLiteral("a9993e364706816aba3e25717850c26c9cd0d89d");
+        const auto before = UpdateRollback::create(instanceDir, instanceId, {added}, &problem, false,
+                                                   {{added, sha1}});
+        bool valid = false;
+        const auto saved = UpdateRollback::read(instanceId, &valid);
+        writeAt(path, QByteArrayLiteral("changed"));
+        const auto protectedResult = UpdateRollback::restore(saved, instanceDir);
+        check(before.isValid() && valid && protectedResult.failed == 1 &&
+                  readAt(path) == QByteArrayLiteral("changed"), "ZU6 回滚时保留用户替换过的新增前置");
+        writeAt(path, QByteArrayLiteral("abc"));
+        const auto restored = UpdateRollback::restore(saved, instanceDir);
+        check(restored.ok() && restored.removed == 1 && !QFileInfo::exists(path),
+              "ZU6 仅移除与本次更新摘要相符的新增前置");
+    }
     AppPaths::setMinecraftDir(originalDir);
     check(AppPaths::minecraftDir() == originalDir, "ZU9 数据根目录换回来了");
 }

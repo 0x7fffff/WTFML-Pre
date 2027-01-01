@@ -142,7 +142,7 @@ QByteArray manifestToJson(const Snapshot &snapshot) {
         QJsonObject one;
         one.insert(kPathField, entry.relativePath);
         one.insert(kExistedField, entry.existed);
-        if (entry.existed) {
+        if (entry.existed || !entry.sha1.isEmpty()) {
             one.insert(kSizeField, double(entry.size));
             one.insert(kSha1Field, entry.sha1);
         }
@@ -192,7 +192,8 @@ Snapshot manifestFromJson(const QByteArray &bytes, bool *ok) {
 }
 
 Snapshot create(const QString &instanceDir, const QString &instanceId,
-                const QStringList &relativePaths, QString *problemOut, bool keepPrevious) {
+                const QStringList &relativePaths, QString *problemOut, bool keepPrevious,
+                const QHash<QString, QString> &addedHashes) {
     if (problemOut != nullptr) {
         problemOut->clear();
     }
@@ -316,6 +317,14 @@ Snapshot create(const QString &instanceDir, const QString &instanceId,
         Entry entry;
         entry.relativePath = relative;
         const QFileInfo info(source);
+        if (addedHashes.contains(relative)) {
+            if (info.exists() || info.isSymLink() || info.isJunction()) {
+                if (problemOut) *problemOut = QObject::tr("文件「%1」已变化，请刷新后重试。").arg(relative);
+                restorePrevious();
+                return Snapshot{};
+            }
+            entry.sha1 = addedHashes.value(relative);
+        }
         if (info.isFile()) {
             const QString target = filesDirOf(dir) + QLatin1Char('/') + relative;
             if (!QDir().mkpath(QFileInfo(target).absolutePath())) {
@@ -468,6 +477,12 @@ RestoreResult restore(const Snapshot &snapshot, const QString &instanceDir) {
         if (!entry.existed) {
             // 更新**添**上去的那一份：退回去就是让它消失。
             if (QFileInfo::exists(target)) {
+                if (!entry.sha1.isEmpty() && (QFileInfo(target).isSymLink() || QFileInfo(target).isJunction() ||
+                    sha1OfFile(target) != entry.sha1)) {
+                    ++result.failed;
+                    note(QObject::tr("文件「%1」已变化，请刷新后重试。").arg(entry.relativePath));
+                    continue;
+                }
                 if (QFile::remove(target)) {
                     ++result.removed;
                 } else {

@@ -414,16 +414,17 @@ QList<Lookup> missingNewRequiredDependencies(const QList<UpdatedVersionPair> &up
                                              const Target &target) {
     ResourceCatalog::VersionEntry combined;
     for (const UpdatedVersionPair &pair : updates) {
-        QSet<QString> previousRequired;
+        QHash<QString, QString> previousRequired;
         if (pair.previous.dependencyMetadataKnown) {
             for (const ResourceCatalog::Dependency &dep :
                  requiredDependenciesOf(pair.previous, target.loader, target.source, target.projectLoaders)) {
-                previousRequired.insert(dep.projectId);
+                previousRequired.insert(dep.projectId, dep.versionId);
             }
         }
         for (const ResourceCatalog::Dependency &dep :
              requiredDependenciesOf(pair.target, target.loader, target.source, target.projectLoaders)) {
-            if (!previousRequired.contains(dep.projectId)) {
+            if (!previousRequired.contains(dep.projectId) ||
+                (!dep.versionId.isEmpty() && previousRequired.value(dep.projectId) != dep.versionId)) {
                 combined.dependencies.append(dep);
             }
         }
@@ -670,8 +671,26 @@ ChangePlan reviewChanges(const QList<PlannedMod> &mods, const Target &target,
         for (auto it = previous.cbegin(); it != previous.cend(); ++it) touched.insert(it.key());
         for (const auto &key : duplicates) if (touched.contains(key))
             plan.conflicts.append(QCoreApplication::translate("ModDependencies", "%1 有多份启用文件，请先处理重复项。").arg(key));
+        // 只展开从所选项目可达的前置。上轮锁版改变后，不保留游离的环形依赖。
+        QSet<QString> reachable;
+        for (const auto &root : mods) {
+            if (!root.changed) continue;
+            for (const auto &dep : dependenciesForLoader(root.version, target.loader, root.source, target.projectLoaders))
+                if (dep.required()) reachable.insert(keyFor(root.source, dep.projectId));
+        }
+        for (bool more = true; more;) {
+            const auto count = reachable.size();
+            for (const auto &row : extras) {
+                if (!reachable.contains(keyFor(row.source, row.projectId))) continue;
+                for (const auto &dep : dependenciesForLoader(row.version, target.loader, row.source, target.projectLoaders))
+                    if (dep.required()) reachable.insert(keyFor(row.source, dep.projectId));
+            }
+            more = reachable.size() > count;
+        }
         const auto rows = mods + extras;
         for (const auto &mod : rows) {
+            if (mod.changed && previous.contains(keyFor(mod.source, mod.projectId)) &&
+                !reachable.contains(keyFor(mod.source, mod.projectId))) continue;
             Target scope = target;
             scope.source = mod.source;
             const auto &version = mod.version;
@@ -717,7 +736,7 @@ ChangePlan reviewChanges(const QList<PlannedMod> &mods, const Target &target,
                     continue;
                 }
                 // 从保留项来的反向约束只参与锁版，不能让已被移除的候选变成根。
-                if (!mod.changed && !previous.contains(key)) continue;
+                if (!mod.changed && !reachable.contains(key)) continue;
                 Lookup lookup;
                 lookup.dependency = dep;
                 lookup.requestKey = versionsKeyFor(scope.requestConsumer, dep.projectId, scope.gameVersion,

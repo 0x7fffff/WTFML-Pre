@@ -1754,23 +1754,11 @@ private:
     // `downloadManager->isBusy()`（见那儿那句 qWarning），第二发会被**直接拒掉**并回一句
     // "已有下载任务正在进行"。也就是说那一圈里只有第一条真下得动，剩下 N-1 条全是失败弹框。
     //
-    // 所以更新走的是一整批，前置检查也留在外面 —— 那是**刻意**的：前置是在**装**的时候
-    // 要解决的事，而这一颗按钮动的是**已经装好的**那几条（它们当初装进来时前置就过过一遍
-    // 了）。真要补前置，用户走的是下载页那条路（那儿有那个框）。
-    // / 「更新」：把这一批路径各自换成一趟检测查出来的**最新那一版**，并成**一批**下。
-    // /
-    // / ★：这一批是**就地换**的 —— 每一条落回**它自己原来那个目录、
-    // / 用原来那个文件名**（`ResourceFile::dir` / `filename` 都从盘上那一条算）。
-    // / **不能**按接口给的文件名下到"这一页那个目录"里：两家接口给的文件名常常和盘上那个
-    // / 不一样（`sodium-fabric-0.6.13.jar` vs `sodium-0.6.13.jar`）⇒ 换完之后**多出一个
-    // / jar、旧的还在**，而且"更新"按几次就多几份。
-    // /
-    // / @param instanceId 哪个实例（`m_instanceUpdateTargets` 的键）。
-    // / @param pageKey `instanceFileDirs()` 的键（`mod` / `resourcepack` / `datapack` /
-    // / `shader`）—— 界面那边只说"是哪一页"。**空串 = 不是从某一页来的**（更新中心
-    // / 那一批是跨类勾出来的），那时候落点全按每条自己那个目录算，不做校验。
-    void updateInstanceFiles(const QString &instanceId, const QString &pageKey,
-                             const QStringList &paths, bool checkNewDependencies = false);
+    /// 三个入口核对同一批更新。弹窗期间若目标文件、实例或候选发生变化，整批重新预览。
+    bool reviewModUpdates(QString instanceId, QStringList &paths, QList<ModDependencies::Resolved> &extras);
+    /// 旧模组按原文件名替换。新前置按确认的文件名独占添加。
+    void updateInstanceFiles(const QString &instanceId, const QString &pageKey, const QStringList &paths,
+                             const QList<ModDependencies::Resolved> &extras = {});
     /// 「禁用」/「启用」：@p disable 为真 = 禁用。**只动该动的那几条**（选中集里本来就
     /// 混着已启用和已禁用 —— 灰化规则是"至少有一条能切"，不是"全都是同一种"）。
     void toggleInstanceFiles(const QStringList &paths, bool disable);
@@ -2961,7 +2949,7 @@ private:
     /// 结果（成功 / 失败 + 原因）要一条一条记进任务账本（"不只显示总数"）。
     /// 文件名 → 步骤下标这层对应关系**只有发起那一处知道**（下载那一侧回来的就是文件名）。
     struct UpdateBatchRun {
-        std::function<QString(bool)> finishServerMods;  ///< 服务端更新批次结束后校验并发布暂存文件。
+        std::function<QString(bool)> publishStaged;  ///< 下载完毕后校验并发布整批暂存文件。
         QString label;                ///< 这一批叫什么（和 `resourceDownloadFinished` 带的是同一个）
         QString instanceId;           ///< 更新的是哪个实例
         Tasks::TaskId task = Tasks::invalidTaskId();
@@ -2976,17 +2964,10 @@ private:
         QStringList lines;
         /// 有几步是失败的（收尾时决定记成功还是失败）。
         int failedSteps = 0;
-        /// 用户勾选「检查新增前置并补全」时为真：收尾后检查成功更新的模组新增了哪些缺失必装前置。
-        bool checkNewDependencies = false;
-        struct UpdatedModMeta {
-            ResourceCatalog::Source source = ResourceCatalog::Source::Modrinth;
-            QString projectId;
-            ResourceCatalog::VersionEntry previousVersion;
-            ResourceCatalog::VersionEntry targetVersion;
-        };
-        QHash<QString, UpdatedModMeta> modMetaByPath;
+        bool stagedClient = false;
     };
     UpdateBatchRun m_updateBatch;
+    void finishClientModUpdates(const UpdateBatchRun &run, bool success, const QString &problem, bool cancelled);
     /// 排队中的一批「更新」（#355），定义在 MainWindowInstanceFiles.cpp。
     struct QueuedInstanceUpdate;
     void startInstanceUpdate(Tasks::TaskId task, const QueuedInstanceUpdate &request);
