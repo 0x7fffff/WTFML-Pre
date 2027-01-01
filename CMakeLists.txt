@@ -543,6 +543,9 @@ set(HEADER_FILES
     # 「服务端设置」那一整页。
     ui/ServerSettingsPage.hpp
     ui/JavaManageDialog.hpp
+    ui/JavaPathRules.hpp
+    ui/JvmMemoryArgs.hpp
+    ui/JvmMemoryHint.hpp
     # 实例预设管理页：
     # 左侧列表 + 右侧摘要 / 提取 / 应用计划，全部在覆盖层里，不另开窗。
     ui/PresetManagePage.hpp

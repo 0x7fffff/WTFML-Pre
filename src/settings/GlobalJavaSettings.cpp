@@ -4,6 +4,7 @@
  * @note 持久化键和内存自动分配规则见 .hpp。
  */
 #include "GlobalJavaSettings.hpp"
+#include "JavaPathRules.hpp"
 #include "net/DownloadRequest.hpp"
 #include "util/RegionPolicy.hpp"
 #include <QCoreApplication>
@@ -2021,13 +2022,13 @@ QStringList GlobalJavaSettings::addedJavaPaths() {
 bool GlobalJavaSettings::setJavaRegistered(const QString &absolutePath, bool registered) {
     const QString path = QDir::cleanPath(QDir::fromNativeSeparators(absolutePath));
     if (!QDir::isAbsolutePath(path) || QFileInfo(path).fileName().compare(
-            QLatin1String(kJavaExe), Qt::CaseInsensitive) != 0) return false;
+            QLatin1String(kJavaExe), JavaPathRules::sensitivity) != 0) return false;
     return SettingsSyncRetry::write([&](QSettings &settings) {
         const QString key = QLatin1String(kAddedPaths);
         QStringList paths = settings.value(key).toStringList();
-        if (paths.contains(path, Qt::CaseInsensitive) == registered) return;
+        if (paths.contains(path, JavaPathRules::sensitivity) == registered) return;
         if (registered) paths.append(path);
-        else paths.removeIf([&](const QString &p) { return !p.compare(path, Qt::CaseInsensitive); });
+        else paths.removeIf([&](const QString &p) { return !p.compare(path, JavaPathRules::sensitivity); });
         if (paths.isEmpty()) settings.remove(key);
         else settings.setValue(key, paths);
     });

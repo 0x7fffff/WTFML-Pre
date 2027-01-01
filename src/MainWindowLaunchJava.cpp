@@ -137,7 +137,7 @@ int MainWindow::instanceModCount(const QString &versionId) const {
     if (modsDir.isEmpty()) {
         return 0;
     }
-    return QDir(modsDir).entryList({QStringLiteral("*.jar")}, QDir::Files).size();
+    return QDir(modsDir).entryList({QStringLiteral("*.jar")}, QDir::Files, QDir::NoSort).size();
 }
 
 JavaSettingsOverride MainWindow::javaOverrideForLaunch(const QString &versionId) const {
@@ -163,8 +163,9 @@ void MainWindow::openMemorySettings(const QString &versionId, bool independent) 
 LaunchMemoryPlan MainWindow::resolveMemoryForLaunch(const QString &versionId, EffectiveJavaSettings &io,
                                                      const JavaSettingsOverride &override) const {
     LaunchMemoryPlan plan;
-    plan.totalMb = SystemMemory::read().totalMb;
-    plan.availableMb = MemoryBudget::availablePhysicalMb();
+    const auto usage = SystemMemory::read();
+    plan.totalMb = usage.totalMb;
+    plan.availableMb = MemoryBudget::availablePhysicalMb(usage);
     const auto flags = JvmMemoryArgs::parse(JvmMemoryArgs::split(io.extraJvmArgs)
                                             + m_versionManager->versionJvmArgs(versionId));
     plan.customMax = flags.hasXmx;

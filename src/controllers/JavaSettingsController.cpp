@@ -4,6 +4,7 @@
 #include "controllers/JavaRuntimeController.hpp"
 #include "InlineMessage.hpp"
 #include "JavaManageDialog.hpp"
+#include "JavaPathRules.hpp"
 #include "MainWindowUI.hpp"
 #include "MemorySlider.hpp"
 #include "OverlayHost.hpp"
@@ -348,7 +349,7 @@ void JavaSettingsController::browseManualJava(bool selectAfterCheck) {
 void JavaSettingsController::addJava(const QString &path, bool selectAfterCheck) {
     const QFileInfo info(path.trimmed());
     if (info.fileName().isEmpty() || m_adding || m_runtime->isBusy()) return;
-    if (!info.isFile() || info.fileName().compare(javaExecName, Qt::CaseInsensitive)) {
+    if (!info.isFile() || info.fileName().compare(javaExecName, JavaPathRules::sensitivity)) {
         log(tr("未找到手动指定的 Java：%1").arg(QDir::toNativeSeparators(info.filePath())));
         InlineMessage::warning(
             m_ui->overlay(), tr("未选择 Java 可执行文件"),
@@ -436,13 +437,13 @@ void JavaSettingsController::browseScanDir() {
 
 void JavaSettingsController::removeJava(const QString &path) {
     if (m_adding || m_runtime->isBusy() ||
-        !GlobalJavaSettings::addedJavaPaths().contains(path, Qt::CaseInsensitive)) return;
+        !GlobalJavaSettings::addedJavaPaths().contains(path, JavaPathRules::sensitivity)) return;
     if (!GlobalJavaSettings::setJavaRegistered(path, false)) {
         InlineMessage::warning(m_ui->overlay(), tr("无法移除 Java"), tr("无法保存 Java 列表。"));
         return;
     }
     // 清掉自动模式记住的路径，否则下一次启动还会优先尝试刚移除的 Java。
-    if (QDir::fromNativeSeparators(m_settings->javaPath()).compare(path, Qt::CaseInsensitive) == 0) {
+    if (QDir::fromNativeSeparators(m_settings->javaPath()).compare(path, JavaPathRules::sensitivity) == 0) {
         m_settings->setJavaPath({});
         m_settings->setAutoSelectJava(true);
         m_settings->save();
