@@ -551,6 +551,15 @@ void runLaunchGuardTests() {
                               titlesOf(answered).join(QStringLiteral(" | ")));
                     }
                     {
+                        meta.insert(QStringLiteral("jvmArgs"), QJsonArray{QStringLiteral("-Xms5G")});
+                        writeFileAt(metaPath, QJsonDocument(meta).toJson(QJsonDocument::Compact));
+                        const auto answered = startWith({0});
+                        check(titlesOf(answered) == QStringList{QStringLiteral("内存设置冲突")} &&
+                                  manager->runningGames().isEmpty(),
+                              "AJ10 手写初始堆高于实例最大值时给出原因并停止启动",
+                              titlesOf(answered).join(QStringLiteral(" | ")));
+                    }
+                    {
                         // 追加的堆大小超过整合包最低值，启动检查和运行会话都应使用它。
                         meta.insert(QStringLiteral("jvmArgs"), QJsonArray{QStringLiteral("-Xmx6656m")});
                         writeFileAt(metaPath, QJsonDocument(meta).toJson(QJsonDocument::Compact));

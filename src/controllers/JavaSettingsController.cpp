@@ -30,11 +30,7 @@
 #include <utility>
 
 namespace {
-#ifdef Q_OS_WIN
-const QString javaExecName = QStringLiteral("java.exe");
-#else
-const QString javaExecName = QStringLiteral("java");
-#endif
+const QString javaExecName = QLatin1String(JavaPathRules::kJavaExe);
 
 QString memoryText(qint64 mb) {
     if (mb <= 0) return JavaSettingsController::tr("未知");

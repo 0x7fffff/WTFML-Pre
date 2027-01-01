@@ -705,6 +705,21 @@ void runInstanceStartActionsTests() {
                 if (javaController) javaController->applyDetected({{17, globalJava}, {21, instanceJava}});
                 checkLaunch(QStringLiteral("自动档导出已识别的匹配运行时"), 512, 512, -1, true);
 
+                {
+                    const auto previous = readBytesAt(scriptPathC);
+                    writeFileAt(metaPathC, R"json({"extraJvmArgs":"-Xms4G -Xmx2G"})json");
+                    PromptAnswerer conflict({0});
+                    conflict.start();
+                    QMetaObject::invokeMethod(&w, "exportLaunchScript", Qt::DirectConnection,
+                                              Q_ARG(QString, idC), Q_ARG(QString, scriptPathC));
+                    pumpUntil([&] { return !conflict.answered.isEmpty(); }, 10000);
+                    conflict.stop();
+                    check(conflict.answered.value(0).title == QStringLiteral("导出失败") &&
+                              conflict.answered.value(0).text.contains(QStringLiteral("-Xms")) &&
+                              readBytesAt(scriptPathC) == previous,
+                          "T19.14 堆参数冲突时提示用户并保留原脚本");
+                }
+
                 // 兼容旧档中并存的路径与自动标记，追加参数只指定最小值时仍继承全局最大值。
                 const QJsonObject pinned{{QStringLiteral("autoJava"), true},
                                          {QStringLiteral("javaPath"), instanceJava},

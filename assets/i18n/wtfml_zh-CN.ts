@@ -41930,7 +41930,7 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>请在「启动设置」中指定 java.exe，或切换回「自动」。</source>
+            <source>请在「启动设置」中指定 Java 可执行文件，或切换回「自动」。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>
@@ -41938,7 +41938,7 @@ Minecraft %2 / %3
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>请将路径改为存在的 java.exe（或 JDK/JRE 目录），或切换回自动。</source>
+            <source>请指定有效的 Java 可执行文件或 JDK/JRE 目录，或切换回自动。</source>
             <translation type="unfinished"></translation>
         </message>
         <message>

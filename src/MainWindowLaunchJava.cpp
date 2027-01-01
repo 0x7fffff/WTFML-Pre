@@ -123,6 +123,7 @@ MainWindow::JavaMismatchAnswer MainWindow::askAboutJavaMismatch(
 }
 
 int MainWindow::requiredJavaMajor(const QString &versionId, const QJsonObject &versionJson) {
+    if (versionJson.isEmpty()) return -1;
     const int declared = versionJson.value(QStringLiteral("javaVersion")).toObject()
                              .value(QStringLiteral("majorVersion")).toInt();
     if (declared <= 0) return 21;
@@ -186,6 +187,7 @@ LaunchMemoryPlan MainWindow::resolveMemoryForLaunch(const QString &versionId, Ef
 
     // 只有从未配置过的出厂值可以按整合包建议自动调整。显式手动档始终保留。
     const bool untouched = !override.autoMemory && !override.xmx && !override.xms
+                           && io.xmx == m_javaSettings->xmx() && io.xms == m_javaSettings->xms()
                            && m_javaSettings->usesDefaultMemory();
     if (io.autoMemory || (untouched && plan.recommendedMb > 0)) {
         io.autoMemory = true;

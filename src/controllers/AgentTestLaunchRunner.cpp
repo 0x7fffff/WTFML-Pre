@@ -12,6 +12,7 @@
 #include "agent/AgentRepairTransaction.hpp"
 
 #include "MainWindow.hpp"
+#include "JvmMemoryArgs.hpp"
 
 #include "agent/AgentPaths.hpp"
 #include "auth/AccountStore.hpp"
@@ -699,6 +700,11 @@ bool AgentTestLaunchRunner::start(const QString &instanceId, const QString &work
     m_javaSettings = resolveJavaSettings(globalJava, override);
     allowAutoSelect = m_javaSettings.autoJava;
     m_owner->resolveMemoryForLaunch(instanceId, m_javaSettings, override);
+    const auto conflict = JvmMemoryArgs::conflictReason(m_javaSettings.xms, m_javaSettings.xmx);
+    if (!conflict.isEmpty()) {
+        finishAll(conflict);
+        return true;
+    }
     m_versionJvmArgs = m_owner->m_versionManager->versionJvmArgs(instanceId);
     if (unsafeJvmArgs()) {
         finishAll(QCoreApplication::translate("AgentTestLaunchRunner", "实例的 JVM 参数包含能加载本地代码的选项（-javaagent/-agentlib 等），"

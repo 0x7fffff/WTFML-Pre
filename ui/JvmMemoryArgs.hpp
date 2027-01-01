@@ -4,11 +4,19 @@
  */
 #pragma once
 
+#include <QCoreApplication>
 #include <QRegularExpression>
 #include <QStringList>
 #include <limits>
 
 namespace JvmMemoryArgs {
+
+inline QString conflictReason(int initialMb, int maximumMb) {
+    if (maximumMb <= 0 || initialMb <= maximumMb) return {};
+    return QCoreApplication::translate("LaunchController",
+        "JVM 参数指定的初始内存 %1 MB 大于最大内存 %2 MB，请调整 -Xms 或最大内存。")
+        .arg(initialMb).arg(maximumMb);
+}
 
 struct Flags {
     bool hasXmx = false;

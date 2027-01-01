@@ -42551,16 +42551,16 @@ Backup source: %2</translation>
             <translation>In manual mode, the launcher won't auto-select Java.</translation>
         </message>
         <message>
-            <source>请在「启动设置」中指定 java.exe，或切换回「自动」。</source>
-            <translation>Specify java.exe in Launch settings, or switch back to Automatic.</translation>
+            <source>请在「启动设置」中指定 Java 可执行文件，或切换回「自动」。</source>
+            <translation>Select a Java executable in Launch settings, or switch back to Automatic.</translation>
         </message>
         <message>
             <source>指定的 Java 不可用</source>
             <translation>Configured Java is unavailable</translation>
         </message>
         <message>
-            <source>请将路径改为存在的 java.exe（或 JDK/JRE 目录），或切换回自动。</source>
-            <translation>Set the path to a valid java.exe (or JDK/JRE folder), or switch back to Automatic.</translation>
+            <source>请指定有效的 Java 可执行文件或 JDK/JRE 目录，或切换回自动。</source>
+            <translation>Select a valid Java executable or JDK/JRE directory, or switch back to Automatic.</translation>
         </message>
         <message>
             <source>此版本需要 Java %1；诊断不启动 JVM，具体主版本以启动日志为准。</source>

@@ -29,6 +29,8 @@
 #include "../ui/GameLogWindow.hpp"
 #include "../ui/InlineMessage.hpp"
 #include "../ui/MainWindowUI.hpp"
+#include "JavaPathRules.hpp"
+#include "JvmMemoryArgs.hpp"
 #include "auth/AccountStore.hpp"
 #include "auth/AuthManager.hpp"
 #include "controllers/AgentController.hpp"
@@ -380,8 +382,15 @@ void MainWindow::exportLaunchScript(const QString &versionId, const QString &pat
     EffectiveJavaSettings javaSettings = resolveLaunchSettings(
         m_javaSettings->effective(), m_settings->launchWrapper(), override);
     resolveMemoryForLaunch(versionId, javaSettings, override);
+    const auto conflict = JvmMemoryArgs::conflictReason(javaSettings.xms, javaSettings.xmx);
+    if (!conflict.isEmpty()) {
+        InlineMessage::warning(m_ui->overlay(), tr("导出失败"), conflict);
+        return;
+    }
     const int major = requiredJavaMajor(versionId, versionJson);
-    if (javaSettings.autoJava) javaSettings.javaPath = m_javaSettingsController->detectedJava(major);
+    javaSettings.javaPath = javaSettings.autoJava
+        ? m_javaSettingsController->detectedJava(major)
+        : JavaPathRules::javaExecutablePath(javaSettings.javaPath);
 
     // 正文（引号规矩、`%` 写两遍、本地代码页那句注释、令牌换成环境变量引用、拼完再过一道
     // 已知凭据）归 `LaunchScriptExport::compose()` —— 那些规矩错一个字节都要等用户双击脚本

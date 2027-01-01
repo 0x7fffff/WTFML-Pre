@@ -1,6 +1,7 @@
 #include "LaunchController.hpp"
 #include <QCoreApplication>
 #include "InlineMessage.hpp"
+#include "JvmMemoryArgs.hpp"
 #include "InstanceSettingsDialog.hpp"
 #include "MainWindowUI.hpp"
 #include "OverlayHost.hpp"
@@ -991,9 +992,9 @@ void LaunchController::start(const QString &requestedId) {
     // 手动档只提示包明确写出的建议值，低于最低要求时优先提示最低值。
     const int packRecommendedMb = javaSettings.autoMemory ? memory.recommendedMb
         : javaSettings.xmx < memory.minimumMb ? 0 : memory.declaredRecommendedMb;
-    if (memory.customMin && javaSettings.xms > javaSettings.xmx) {
-        failReason = tr("JVM 参数指定的初始内存 %1 MB 大于最大内存 %2 MB，请调整 -Xms 或最大内存。")
-                         .arg(javaSettings.xms).arg(javaSettings.xmx);
+    const auto conflict = JvmMemoryArgs::conflictReason(javaSettings.xms, javaSettings.xmx);
+    if (!conflict.isEmpty()) {
+        failReason = conflict;
         InlineMessage::warning(m_owner->m_ui->overlay(), tr("内存设置冲突"), failReason);
         return;
     }
