@@ -63,6 +63,7 @@
 #include "ThemeAdvancedEditor.hpp"
 #include "ToolboxPage.hpp"
 #include "UpdateCenterPage.hpp"
+#include "StoragePage.hpp"
 #include "UpgradeHistoryDialog.hpp"
 #include "UpgradeReportDialog.hpp"
 #include "WorldSettingsPage.hpp"
@@ -970,6 +971,16 @@ int UiSurfaceSweepCheck(QApplication &app) {
         overlayDialog(QStringLiteral("task-detail"), QStringLiteral("任务详情"),
                       QStringLiteral("任务中心 → 点某一行"), QStringLiteral("ui/TaskDetailPage.cpp"), QString(),
                       &page, TaskDetailPage::windowTitle());
+    }
+    {
+        StoragePage page(QStringLiteral("D:/Games/.minecraft"));
+        for (int i = 0; i < StoragePage::Count; ++i)
+            page.setUsage(static_cast<StoragePage::Kind>(i), i + 1, QStringLiteral("128 MB"));
+        page.refresh->setEnabled(true);
+        page.status->clear();
+        overlayDialog(QStringLiteral("storage"), QStringLiteral("管理存储空间"),
+                      QStringLiteral("设置 → 游戏 → 启动器数据"), QStringLiteral("ui/StoragePage.hpp"),
+                      QString(), &page, QStringLiteral("管理存储空间"));
     }
     {
         UpdateCenterPage page;

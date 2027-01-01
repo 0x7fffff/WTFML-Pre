@@ -421,6 +421,7 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
             search->setClearButtonEnabled(true);
             auto *problems = new QCheckBox(tr("仅异常"), filters);
             problems->setObjectName(QStringLiteral("instanceHistoryProblems"));
+            Theme::markSwitch(problems);
             row->addWidget(search, 1);
             row->addWidget(problems);
             addStaticWidget(filters);
