@@ -18,6 +18,9 @@
 #include "manage/WorldFiles.hpp"
 #include "manage/VersionManager.hpp"
 #include <QCryptographicHash>
+#include <QDeadlineTimer>
+#include <QSaveFile>
+#include <QThread>
 #include <QTcpServer>
 #include <QTcpSocket>
 void runServerSettingsPageTests() {
@@ -1070,9 +1073,24 @@ void runServerSettingsPageTests() {
                     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
                 };
                 const auto originalBytes = readBytes(jar);
+                // 图标读取和 Windows 文件扫描可能短暂占用 JAR。确认夹具已成功换版，
+                // 再核对更新逻辑，避免把夹具写失败当作更新确认已放行。
+                const auto replaceFixture = [&readBytes](const QString &path, const QByteArray &data) {
+                    QDeadlineTimer deadline(2000);
+                    QString error;
+                    do {
+                        QSaveFile file(path);
+                        if (file.open(QIODevice::WriteOnly) && file.write(data) == data.size()
+                            && file.commit() && readBytes(path) == data) return true;
+                        error = file.errorString();
+                        QThread::msleep(15);
+                    } while (!deadline.hasExpired());
+                    check(false, "T42 未能替换并读回模组夹具", path + QStringLiteral(" — ") + error);
+                    return false;
+                };
                 const auto originalLookup = modApi.modrinthReply;
                 modApi.modrinthReply = "{}";
-                writeFileAt(jar, "replacement");
+                replaceFixture(jar, QByteArrayLiteral("replacement"));
                 files->refresh();
                 const bool replaced = pumpUntil([&] { return modApi.count("curseforge-fingerprints") >= 2; }, 6000);
                 check(replaced
@@ -1116,7 +1134,7 @@ void runServerSettingsPageTests() {
                 modApi.modrinthReply = originalLookup;
                 modApi.modrinthVersionFilesUpdateReply =
                     QJsonDocument(QJsonObject{{hashes.sha1, release}}).toJson(QJsonDocument::Compact);
-                writeFileAt(jar, originalBytes);
+                replaceFixture(jar, originalBytes);
                 files->refresh();
                 using Action = InstanceFilesPage::SelectionAction;
                 const auto action = [files](Action which) { return files->selectionButtonAt(int(which)); };
@@ -1161,15 +1179,18 @@ void runServerSettingsPageTests() {
                     const QByteArray external = QByteArrayLiteral("T42-external-change");
                     PromptAnswerer stale({0, 0});
                     stale.prepareFirstAnswer = [&] {
-                        writeFileAt(enabled, external);
-                        return readBytes(enabled) == external;
+                        const bool written = stale.answered.first().title == QStringLiteral("更新服务端模组")
+                            && replaceFixture(enabled, external);
+                        check(written, "T42 先在更新确认框打开期间写入并回读外部修改");
+                        return written;
                     };
                     stale.start();
                     click(Action::Update);
                     stale.stop();
-                    check(stale.answered.size() == 2 && downloads == 0 && readBytes(enabled) == external,
-                          "T42 确认期间文件已更换时拒绝旧更新方案，外部修改保留");
-                    writeFileAt(enabled, originalBytes);
+                    check(stale.answered.size() == 2 && stale.answered.last().title == QStringLiteral("更新清单已变化")
+                              && downloads == 0 && readBytes(enabled) == external,
+                          "T42 确认期间文件已更换时拒绝旧更新方案，外部修改保留", stale.answered.value(1).text);
+                    replaceFixture(enabled, originalBytes);
                     files->refresh();
                     check(readyToUpdate(), "T42 恢复原模组后可重新检测可用版本", details());
 
