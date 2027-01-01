@@ -1,6 +1,7 @@
 #include "Support.hpp"
 #include "TextMarks.hpp"
 #include "controllers/ActivityCenterController.hpp"
+#include "controllers/AgentLauncherHostImpl.hpp"
 #include "controllers/LaunchController.hpp"
 #include "launcher/QuickPlay.hpp"
 #include "util/SecretRedactor.hpp"
@@ -581,64 +582,100 @@ void runInstanceStartActionsTests() {
                       "覆盖写也不该留下半截）");
             }
 
-            // ---------- ⑦ 实例自己的分配方式：没被主页选中时按它自己的走，选中时跟设置页走 ----------
-            // meta 里写着 autoMemory 与一对 xmx/xms。主页选中的是 idA，所以 idC 走它自己那一份；
-            // 把它选进主页下拉框之后，内存整块跟设置页走（它自己那一份不生效）。
+            // ---------- ⑦ 同一实例的脚本、启动诊断和智能体读到相同的 Java 与堆内存 ----------
             {
                 const QString idC = QStringLiteral("1.99.3-modpack");
                 installFake(idC, QStringLiteral("T19模组包"));
-                const int pinnedXmx = 3072;
-                const int pinnedXms = 1024;
                 const QString metaPathC = versionsDir.filePath(idC + QStringLiteral("/wtfml.meta"));
                 writeFileAt(metaPathC,
                             QByteArrayLiteral("{\"name\":\"T19模组包\",\"autoMemory\":false,"
-                                              "\"xmx\":3072,\"xms\":1024}"));
-                // 摆 200 个模组（外加一个禁用的反例）：自动档那一支会数出 200 来加成，
-                // 得到的数几乎必然不是 3072 —— 下面那条"现算"的断言靠它分得开。
+                                              "\"xmx\":3072,\"xms\":768}"));
+                // 摆 200 个启用的模组和一个禁用的模组，最后再给 Memory Settings 写推荐值。
                 const int mods = 200;
                 const QDir modsDir(versionsDir.filePath(idC + QStringLiteral("/mods")));
                 modsDir.mkpath(QStringLiteral("."));
-                for (int i = 0; i < mods; ++i) {
+                writeFileAt(modsDir.filePath(QStringLiteral("memorysettings-test.jar")), "x");
+                for (int i = 1; i < mods; ++i) {
                     writeFileAt(modsDir.filePath(QStringLiteral("m%1.jar").arg(i)),
                                 QByteArrayLiteral("x"));
                 }
                 writeFileAt(modsDir.filePath(QStringLiteral("off.jar.disabled")),
                             QByteArrayLiteral("x"));
 
-                // 全局钉成手动档 5120：和实例那一份（3072）分得开。
+                // 两个临时目录各有可识别的 release 文件，诊断和导出都不需要运行 Java。
+                const auto fakeJava = [&](int major) {
+                    const QDir home(root.filePath(QStringLiteral("t19-java-%1").arg(major)));
+                    const QString path = home.filePath(QStringLiteral("bin/java.exe"));
+                    writeFileAt(path, {});
+                    writeFileAt(home.filePath(QStringLiteral("release")),
+                                QStringLiteral("JAVA_VERSION=\"%1.0.1\"\n").arg(major).toUtf8());
+                    return path;
+                };
+                const QString globalJava = fakeJava(17);
+                const QString instanceJava = fakeJava(21);
                 auto *javaSettings = w.findChild<GlobalJavaSettings *>();
+                check(javaSettings != nullptr, "T19.14 主窗口提供全局 Java 设置");
+                const bool wasAutoJava = javaSettings != nullptr && javaSettings->autoSelectJava();
+                const QString beforeJava = javaSettings != nullptr ? javaSettings->javaPath() : QString();
                 const bool wasAuto = javaSettings != nullptr && javaSettings->autoMemory();
                 const int beforeXmx = javaSettings != nullptr ? javaSettings->xmx() : 4096;
                 const int beforeXms = javaSettings != nullptr ? javaSettings->xms() : 1024;
                 if (javaSettings != nullptr) {
                     javaSettings->setAutoMemory(false);
+                    javaSettings->setAutoSelectJava(false);
+                    javaSettings->setJavaPath(globalJava);
                     javaSettings->setXmx(5120);
                     javaSettings->setXms(1024);
                     javaSettings->save();
                 }
 
                 const QString scriptPathC = root.filePath(QStringLiteral("out/start-modpack.bat"));
-                const auto exportC = [&w, &idC, &scriptPathC] {
+                AgentLauncherHostImpl host(&w);
+                const auto checkLaunch = [&](const QString &scenario, int xmx, int xms, int javaMajor) {
+                    const QString label = QStringLiteral("T19.14 %1").arg(scenario);
+                    AgentDiagnosticProjection::InstanceFacts facts;
+                    StartupDiagnosis::Report report;
+                    QString error;
+                    const bool read = host.instanceFacts(idC, &facts, &error) &&
+                                      host.startupDiagnosis(idC, &report, &error);
+                    const QString diagnosis = report.toText();
+                    check(read && facts.xmxMb == xmx && facts.xmsMb == xms &&
+                              diagnosis.contains(QStringLiteral("Xmx %1 MB").arg(xmx)) &&
+                              diagnosis.contains(QStringLiteral("Xms %1 MB").arg(xms)),
+                          label + QStringLiteral("，诊断和智能体使用本次堆内存"),
+                          QStringLiteral("%1 / %2，%3").arg(facts.xmxMb).arg(facts.xmsMb).arg(error));
+
                     PromptAnswerer answerer({0});
                     answerer.start();
                     QMetaObject::invokeMethod(&w, "exportLaunchScript", Qt::DirectConnection,
                                               Q_ARG(QString, idC), Q_ARG(QString, scriptPathC));
                     pumpUntil([&answerer] { return !answerer.answered.isEmpty(); }, 10000);
                     answerer.stop();
-                    return QString::fromLocal8Bit(readBytesAt(scriptPathC));
+                    const QString script = QString::fromLocal8Bit(readBytesAt(scriptPathC));
+                    check(answerer.answered.value(0).title == QStringLiteral("导出完成") &&
+                              script.count(QStringLiteral("-Xmx")) == 1 &&
+                              script.count(QStringLiteral("-Xms")) == 1 &&
+                              script.contains(QStringLiteral("-Xmx%1m").arg(xmx)) &&
+                              script.contains(QStringLiteral("-Xms%1m").arg(xms)),
+                          label + QStringLiteral("，脚本只写一对相同的堆参数"), script);
+                    const QString marker = QStringLiteral("t19-java-%1").arg(javaMajor);
+                    const bool javaMatches = javaMajor > 0
+                        ? script.contains(marker) && diagnosis.contains(marker)
+                        : !script.contains(QStringLiteral("t19-java-")) &&
+                          (script.contains(QStringLiteral("\njava ")) ||
+                           script.contains(QStringLiteral("exec 'java' "))) &&
+                          diagnosis.contains(QStringLiteral("启动时自动选择"));
+                    check(read && facts.usedJavaMajor == javaMajor && javaMatches,
+                          label + QStringLiteral("，脚本、诊断和智能体的 Java 选择一致"),
+                          QString::number(facts.usedJavaMajor));
+                    return script;
                 };
 
-                // ① 没被主页选中：导出的是它自己钉的那一对数。
                 check(selectedId(combo) == idA, "T19.14 前提：主页选中的是 idA",
                       selectedId(combo));
-                const QString ownText = exportC();
+                const QString ownText = checkLaunch(QStringLiteral("主页尚未选中实例"), 3072, 768, 17);
                 check(!ownText.contains(QStringLiteral("--disableChat")), "T19.14 导出另一个实例时不带入额外游戏参数");
-                check(ownText.contains(QStringLiteral("-Xmx%1m").arg(pinnedXmx)) &&
-                          ownText.contains(QStringLiteral("-Xms%1m").arg(pinnedXms)),
-                      "★ T19.14 没被主页选中的实例：导出的是它自己钉的那一对 xmx/xms",
-                      ownText);
 
-                // ② 把它选进主页下拉框：内存整块跟设置页走（全局手动档 5120）。
                 // 它是这一节刚装出来的，先让下拉框刷一遍才找得到它。
                 QMetaObject::invokeMethod(&w, "onVersionsFetched", Qt::DirectConnection,
                                           Q_ARG(QStringList, QStringList({idA, idB, idC})));
@@ -648,32 +685,54 @@ void runInstanceStartActionsTests() {
                 QApplication::processEvents();
                 check(selectedId(combo) == idC, "T19.14 前提：主页下拉框现在选中的是它",
                       selectedId(combo));
-                const QString boundText = exportC();
-                check(boundText.contains(QStringLiteral("-Xmx5120m")) &&
-                          !boundText.contains(QStringLiteral("-Xmx%1m").arg(pinnedXmx)),
-                      "★★ T19.14 主页选中的实例：导出的 -Xmx 是设置页那一份，它自己钉的数不生效",
-                      boundText);
+                const QString selectedText = checkLaunch(QStringLiteral("主页已选中实例"), 3072, 768, 17);
+                check(selectedText == ownText, "T19.14 切换主页选中项后，导出脚本保持一致");
+
+                // 只手写最大值时，继承的最小值须收至最大值。独立自动 Java 不继承全局路径。
+                writeFileAt(metaPathC,
+                            R"json({"autoJava":true,"extraJvmArgs":"-Xmx512m"})json");
+                checkLaunch(QStringLiteral("仅手写 Xmx 且独立自动选择 Java"), 512, 512, -1);
+
+                // 兼容旧档中并存的路径与自动标记，追加参数只指定最小值时仍继承全局最大值。
+                const QJsonObject pinned{{QStringLiteral("autoJava"), true},
+                                         {QStringLiteral("javaPath"), instanceJava},
+                                         {QStringLiteral("jvmArgs"), QJsonArray{QStringLiteral("-Xms640m")}}};
+                writeFileAt(metaPathC, QJsonDocument(pinned).toJson(QJsonDocument::Compact));
+                checkLaunch(QStringLiteral("仅追加 Xms 且指定 Java"), 5120, 640, 21);
                 combo->setCurrentIndex(combo->findData(idA));
                 QApplication::processEvents();
 
-                // ③ 自己选了自动分配（没被主页选中）：导出的按系统内存 + 模组数现算。
+                // 固定可用量，避免三次读取之间宿主机负载变化导致自动档偶发跨档。
                 writeFileAt(metaPathC,
                             QByteArrayLiteral("{\"name\":\"T19模组包\",\"autoMemory\":true,"
                                               "\"xmx\":3072,\"xms\":1024}"));
-                const SystemMemory::Usage usage = SystemMemory::read();
-                const int autoXmx = GlobalJavaSettings::suggestXmxMb(
-                    usage.totalMb, usage.totalMb > 0 ? usage.availableMb : -1, mods);
-                const QString autoText = exportC();
-                check(autoText.contains(QStringLiteral("-Xmx%1m").arg(autoXmx)) &&
-                          (autoXmx == pinnedXmx ||
-                           !autoText.contains(QStringLiteral("-Xmx%1m").arg(pinnedXmx))),
-                      "★★ T19.14 自己选了自动分配：导出的 -Xmx 按系统内存 + 模组数现算",
-                      autoText);
+                const QByteArray beforeAvailable = qgetenv("WTFML_AVAILABLE_MB");
+                qputenv("WTFML_AVAILABLE_MB", "6144");
+                const qint64 totalMb = SystemMemory::read().totalMb;
+                const int autoXmx = GlobalJavaSettings::suggestXmxMb(totalMb, 6144, mods);
+                checkLaunch(QStringLiteral("独立自动内存按模组数计算"), autoXmx,
+                            GlobalJavaSettings::suggestXmsMb(autoXmx), 17);
+                writeFileAt(versionsDir.filePath(idC + QStringLiteral("/config/memorysettings.json")),
+                            R"json({"recommendedMemory":{"memory values":["16000:2560"]}})json");
+                const int packXmx = GlobalJavaSettings::suggestXmxMb(totalMb, 6144, mods, 2560);
+                checkLaunch(QStringLiteral("独立自动内存采用整合包推荐"), packXmx,
+                            GlobalJavaSettings::suggestXmsMb(packXmx), 17);
+                if (beforeAvailable.isNull()) qunsetenv("WTFML_AVAILABLE_MB");
+                else qputenv("WTFML_AVAILABLE_MB", beforeAvailable);
 
                 if (javaSettings != nullptr) {
+                    check(javaSettings->javaPath() == globalJava && !javaSettings->autoSelectJava() &&
+                              javaSettings->xmx() == 5120 && javaSettings->xms() == 1024 &&
+                              !javaSettings->autoMemory(),
+                          "T19.14 诊断与脚本导出均保留全局 Java 和内存设置");
+                    javaSettings->setAutoSelectJava(wasAutoJava);
+                    javaSettings->setJavaPath(beforeJava);
+                    if (wasAuto) {
+                        javaSettings->restoreManualMemory();
+                        javaSettings->setAutoMemory(true);
+                    }
                     javaSettings->setXmx(beforeXmx);
                     javaSettings->setXms(beforeXms);
-                    if (wasAuto) javaSettings->setAutoMemory(true);
                     javaSettings->save();
                 }
             }
