@@ -29,6 +29,12 @@
 #include <utility>
 
 namespace {
+#ifdef Q_OS_WIN
+const QString javaExecName = QStringLiteral("java.exe");
+#else
+const QString javaExecName = QStringLiteral("java");
+#endif
+
 QString memoryText(qint64 mb) {
     if (mb <= 0) return JavaSettingsController::tr("未知");
     if (mb >= 1024) return QStringLiteral("%1 GB").arg(QString::number(double(mb) / 1024.0, 'f', 1));
@@ -46,7 +52,7 @@ JavaSettingsController::JavaSettingsController(MainWindowUI *ui, GlobalJavaSetti
                 &JavaSettingsController::onJavaVersionComboChanged);
     }
     connect(runtime, &JavaRuntimeController::busyChanged, this, [this](bool busy) {
-        if (m_page != nullptr) m_page->setBusy(busy);
+        if (m_page != nullptr) m_page->setBusy(busy || m_adding);
     });
     connect(runtime, &JavaRuntimeController::statusChanged, this,
             [this](const QString &message) { log(message); });
@@ -129,7 +135,7 @@ void JavaSettingsController::openManagePage() {
         connect(m_page, &JavaManageDialog::usePathRequested, this, &JavaSettingsController::usePath);
         connect(m_page, &JavaManageDialog::removeRequested, this, &JavaSettingsController::removeJava);
         connect(m_page, &JavaManageDialog::manualPathRequested, this,
-                &JavaSettingsController::browseManualJava);
+                [this] { browseManualJava(false); });
         connect(m_page, &JavaManageDialog::addScanDirRequested, this,
                 &JavaSettingsController::browseScanDir);
         connect(m_page, &JavaManageDialog::clearScanDirsRequested, this,
@@ -157,6 +163,7 @@ void JavaSettingsController::openManagePage() {
 
 void JavaSettingsController::resetDiscovery() {
     ++m_discoveryGeneration;
+    ++m_selectionRevision;
     m_discoveryPending = false;
     m_scanned = false;
     m_versions.clear();
@@ -260,25 +267,29 @@ void JavaSettingsController::refreshVersionCombo() {
         if (!majors.contains(major)) addMajor(major);
 
     const QString current = m_settings->javaPath().trimmed();
+    int currentIndex = 0;
     if (!m_settings->autoSelectJava()) {
-        int currentIndex = current.isEmpty() ? -1 : combo->findData(current);
+        currentIndex = current.isEmpty() ? -1 : combo->findData(current);
         if (currentIndex < 0) {
             currentIndex = combo->count();
             combo->addItem(tr("手动指定"), current);
             if (!current.isEmpty()) combo->setItemData(currentIndex, current, Qt::ToolTipRole);
         }
-        combo->addItem(tr("Java 管理…"), QStringLiteral("__manage__"));
-        combo->setCurrentIndex(currentIndex);
-    } else {
-        combo->addItem(tr("Java 管理…"), QStringLiteral("__manage__"));
-        combo->setCurrentIndex(0);
     }
+    combo->addItem(tr("指定 Java…"), QStringLiteral("__browse__"));
+    combo->addItem(tr("Java 管理…"), QStringLiteral("__manage__"));
+    combo->setCurrentIndex(currentIndex);
 }
 
 void JavaSettingsController::onJavaVersionComboChanged(int index) {
     QComboBox *combo = m_ui->getJavaVersionCombo();
     if (combo == nullptr || index < 0) return;
     const QString data = combo->itemData(index).toString();
+    if (data == QLatin1String("__browse__")) {
+        refreshVersionCombo();
+        browseManualJava(true);
+        return;
+    }
     if (data == QLatin1String("__manage__")) {
         refreshVersionCombo();
         if (m_host.openManage) m_host.openManage();
@@ -294,6 +305,7 @@ void JavaSettingsController::updatePathLabel() {
 }
 
 void JavaSettingsController::useAuto() {
+    ++m_selectionRevision;
     m_settings->setAutoSelectJava(true);
     m_settings->save();
     updatePathLabel();
@@ -305,7 +317,8 @@ void JavaSettingsController::useRuntime(int major) {
 }
 
 void JavaSettingsController::usePath(const QString &path) {
-    if (path.isEmpty() || (m_page != nullptr && m_page->isBusy())) return;
+    if (path.isEmpty()) return;
+    ++m_selectionRevision;
     m_settings->setAutoSelectJava(false);
     m_settings->setJavaPath(path);
     m_settings->save();
@@ -313,32 +326,34 @@ void JavaSettingsController::usePath(const QString &path) {
     pushRows();
 }
 
-void JavaSettingsController::browseManualJava() {
-    if (m_page == nullptr) return;
+QString JavaSettingsController::detectedJava(int major) const {
+    const QString candidate = m_versions.value(major);
+    return !candidate.isEmpty() && QFileInfo(candidate).isFile() ? candidate : QString();
+}
+
+void JavaSettingsController::browseManualJava(bool selectAfterCheck) {
+    if (m_adding || m_runtime->isBusy()) {
+        InlineMessage::information(m_ui->overlay(), tr("Java 管理"), tr("正在处理 Java，请稍后再试。"));
+        return;
+    }
     const QString current = m_settings->javaPath();
     // 从正在用的那一份旁边开始找：用户多半就是把启动器带的运行时换成隔壁装的那份。
     const QString startDir = current.isEmpty() ? QString() : QFileInfo(current).absolutePath();
     const QString path = QFileDialog::getOpenFileName(
-        m_dialogParent, tr("选择 java.exe"), startDir,
-        tr("Java 可执行文件 (java.exe);;所有文件 (*)"));
-    if (!path.isEmpty()) addJava(path);
+        m_dialogParent, tr("选择 Java 可执行文件"), startDir,
+        tr("Java 可执行文件 (%1);;所有文件 (*)").arg(javaExecName));
+    if (!path.isEmpty()) addJava(path, selectAfterCheck);
 }
 
-void JavaSettingsController::addJava(const QString &path) {
+void JavaSettingsController::addJava(const QString &path, bool selectAfterCheck) {
     const QFileInfo info(path.trimmed());
     if (info.fileName().isEmpty() || m_adding || m_runtime->isBusy()) return;
-    // Linux 的 Java 可执行文件叫 `java`，Windows 叫 `java.exe`。
-#ifdef Q_OS_LINUX
-    const QString javaExecName = QStringLiteral("java");
-#else
-    const QString javaExecName = QStringLiteral("java.exe");
-#endif
     if (!info.isFile() || info.fileName().compare(javaExecName, Qt::CaseInsensitive)) {
         log(tr("未找到手动指定的 Java：%1").arg(QDir::toNativeSeparators(info.filePath())));
         InlineMessage::warning(
-            m_ui->overlay(), tr("未选择 java.exe"),
-            tr("请选择 Java 安装目录 bin 文件夹中的 java.exe。\n%1")
-                .arg(QDir::toNativeSeparators(info.filePath())));
+            m_ui->overlay(), tr("未选择 Java 可执行文件"),
+            tr("请选择 Java 安装目录 bin 文件夹中的 %1。\n%2")
+                .arg(javaExecName, QDir::toNativeSeparators(info.filePath())));
         return;
     }
     // 绝对路径：盘上记的、行里画的、以后启动比对的都是它（用户从框里选回来的通常
@@ -351,7 +366,7 @@ void JavaSettingsController::addJava(const QString &path) {
     if (m_page) m_page->setBusy(true);
     auto *watcher = new QFutureWatcher<QPair<int, QString>>(this);
     connect(watcher, &QFutureWatcher<QPair<int, QString>>::finished, this,
-            [this, watcher, absolute] {
+            [this, watcher, absolute, selectAfterCheck, revision = m_selectionRevision] {
                 watcher->deleteLater();
                 m_adding = false;
                 if (m_page) m_page->setBusy(m_runtime->isBusy());
@@ -361,8 +376,8 @@ void JavaSettingsController::addJava(const QString &path) {
                             .arg(QDir::toNativeSeparators(absolute)));
                     InlineMessage::warning(
                         m_ui->overlay(), tr("Java 不可用"),
-                        tr("无法识别 %1 的 Java 主版本。\n请从 Java 安装目录的 bin 文件夹中选择可运行的 java.exe。")
-                            .arg(QDir::toNativeSeparators(absolute)));
+                        tr("无法识别 %1 的 Java 主版本。\n请从 Java 安装目录的 bin 文件夹中选择可运行的 %2。")
+                            .arg(QDir::toNativeSeparators(absolute), javaExecName));
                     return;
                 }
                 const QString path = watcher->result().second;
@@ -371,6 +386,11 @@ void JavaSettingsController::addJava(const QString &path) {
                     return;
                 }
                 log(tr("已添加 Java %1：%2").arg(major).arg(QDir::toNativeSeparators(path)));
+                // 检测完成时若用户已经改选另一项，只保留登记，不替换新的选择。
+                if (selectAfterCheck && revision == m_selectionRevision) {
+                    m_versions.insert(major, path);
+                    usePath(path);
+                }
                 scanInventory();
             });
     watcher->setFuture(QtConcurrent::run([absolute] {
@@ -560,7 +580,6 @@ void JavaSettingsController::refreshMemory() {
                    .arg(memoryText(usage.totalMb), memoryText(usage.availableMb))
                    .arg(m_settings->xms());
     }
-    hint += QLatin1Char('\n') + tr("这里设置默认内存。实例和服务端选择「跟随全局」时使用此设置。");
     m_ui->getMemoryHint()->setText(hint);
 
     // 自动档在设置页露着的时候才需要每 2 秒刷新一次；其他情况立刻停掉。

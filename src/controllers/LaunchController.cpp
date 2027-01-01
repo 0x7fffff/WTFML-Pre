@@ -1090,8 +1090,7 @@ void LaunchController::start(const QString &requestedId) {
             return;
         }
         if (choice == 2) {
-            // 「使用 X MB 启动」只管这一次：这一趟启动的就是主页选中的实例，它的内存跟设置页
-            // 走 —— 往实例里记一份覆盖对这次启动不生效，还会改掉它自己那份内存设置。
+            // 只改本次启动的副本，保留全局和实例各自保存的值。
             javaSettings.xmx = packMinimumMb;
             if (!memory.customMin) javaSettings.xms = GlobalJavaSettings::suggestXmsMb(packMinimumMb);
         } else if (choice != 1) {

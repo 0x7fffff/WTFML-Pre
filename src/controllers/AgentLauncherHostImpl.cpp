@@ -958,7 +958,7 @@ AgentDiagnosticProjection::InstanceFacts AgentLauncherHostImpl::factsFor(
                                                           &loaderVersion);
     facts.loaderVersion = loaderVersion;
     facts.requiredJavaMajor = MainWindow::requiredJavaMajor(
-        instanceId, m_owner->m_versionManager->getVersionJson(instanceId));
+        instanceId, m_owner->m_versionManager->runtimeVersionJson(instanceId));
     const auto overrides = m_owner->javaOverrideForLaunch(instanceId);
     auto java = resolveJavaSettings(m_owner->m_javaSettings->effective(), overrides);
     const auto plan = m_owner->resolveMemoryForLaunch(instanceId, java, overrides);

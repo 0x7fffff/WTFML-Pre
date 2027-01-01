@@ -37,7 +37,9 @@ public:
     void useAuto();
     void useRuntime(int major);
     /// 登记只更新候选，选用时才修改全局模式。
-    void addJava(const QString &path);
+    void addJava(const QString &path, bool selectAfterCheck = false);
+    /// 仅使用已识别且仍存在的本地运行时，不触发扫描或下载。
+    QString detectedJava(int major) const;
     void removeJava(const QString &path);
     /// 添加一个额外的 Java 扫描目录并立刻持久化；目录不存在或已在列表里返回 false。
     bool addScanDir(const QString &path);
@@ -58,7 +60,7 @@ signals:
     void discoveryFinished();
 
 private:
-    void browseManualJava();
+    void browseManualJava(bool selectAfterCheck);
     /// 按扫描结果重建「Java 版本」下拉框；末尾保留管理页入口。
     void refreshVersionCombo();
     void onJavaVersionComboChanged(int index);
@@ -83,4 +85,5 @@ private:
     quint64 m_discoveryGeneration = 0;
     QMap<int, QString> m_versions;
     bool m_adding = false;
+    quint64 m_selectionRevision = 0;
 };

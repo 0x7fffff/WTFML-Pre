@@ -676,7 +676,7 @@ bool AgentTestLaunchRunner::start(const QString &instanceId, const QString &work
     m_launchId = newLaunchId();
     m_cancelFlag = std::make_shared<std::atomic_bool>(false);
 
-    m_versionJson = m_owner->m_versionManager->getVersionJson(instanceId);
+    m_versionJson = m_owner->m_versionManager->runtimeVersionJson(instanceId);
     if (m_versionJson.isEmpty()) {
         finishAll(QCoreApplication::translate("AgentTestLaunchRunner", "无法读取实例的 version.json。"));
         return true;

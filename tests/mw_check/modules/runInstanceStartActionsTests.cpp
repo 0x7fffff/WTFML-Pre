@@ -3,6 +3,7 @@
 #include "controllers/ActivityCenterController.hpp"
 #include "controllers/AgentLauncherHostImpl.hpp"
 #include "controllers/LaunchController.hpp"
+#include "controllers/JavaSettingsController.hpp"
 #include "launcher/QuickPlay.hpp"
 #include "util/SecretRedactor.hpp"
 void runInstanceStartActionsTests() {
@@ -605,7 +606,11 @@ void runInstanceStartActionsTests() {
                 // 两个临时目录各有可识别的 release 文件，诊断和导出都不需要运行 Java。
                 const auto fakeJava = [&](int major) {
                     const QDir home(root.filePath(QStringLiteral("t19-java-%1").arg(major)));
+#ifdef Q_OS_WIN
                     const QString path = home.filePath(QStringLiteral("bin/java.exe"));
+#else
+                    const QString path = home.filePath(QStringLiteral("bin/java"));
+#endif
                     writeFileAt(path, {});
                     writeFileAt(home.filePath(QStringLiteral("release")),
                                 QStringLiteral("JAVA_VERSION=\"%1.0.1\"\n").arg(major).toUtf8());
@@ -631,7 +636,11 @@ void runInstanceStartActionsTests() {
 
                 const QString scriptPathC = root.filePath(QStringLiteral("out/start-modpack.bat"));
                 AgentLauncherHostImpl host(&w);
-                const auto checkLaunch = [&](const QString &scenario, int xmx, int xms, int javaMajor) {
+                auto *javaController = w.findChild<JavaSettingsController *>();
+                check(javaController != nullptr, "T19.14 可以读取已识别的 Java 版本");
+                if (javaController) javaController->applyDetected({{17, globalJava}});
+                const auto checkLaunch = [&](const QString &scenario, int xmx, int xms, int javaMajor,
+                                             bool detected = false) {
                     const QString label = QStringLiteral("T19.14 %1").arg(scenario);
                     AgentDiagnosticProjection::InstanceFacts facts;
                     StartupDiagnosis::Report report;
@@ -661,10 +670,11 @@ void runInstanceStartActionsTests() {
                     const QString marker = QStringLiteral("t19-java-%1").arg(javaMajor);
                     const bool javaMatches = javaMajor > 0
                         ? script.contains(marker) && diagnosis.contains(marker)
-                        : !script.contains(QStringLiteral("t19-java-")) &&
-                          (script.contains(QStringLiteral("\njava ")) ||
-                           script.contains(QStringLiteral("exec 'java' "))) &&
-                          diagnosis.contains(QStringLiteral("启动时自动选择"));
+                        : diagnosis.contains(QStringLiteral("启动时自动选择")) &&
+                          (detected ? script.contains(QStringLiteral("t19-java-21"))
+                                    : !script.contains(QStringLiteral("t19-java-")) &&
+                                      (script.contains(QStringLiteral("\njava ")) ||
+                                       script.contains(QStringLiteral("exec 'java' "))));
                     check(read && facts.usedJavaMajor == javaMajor && javaMatches,
                           label + QStringLiteral("，脚本、诊断和智能体的 Java 选择一致"),
                           QString::number(facts.usedJavaMajor));
@@ -692,6 +702,8 @@ void runInstanceStartActionsTests() {
                 writeFileAt(metaPathC,
                             R"json({"autoJava":true,"extraJvmArgs":"-Xmx512m"})json");
                 checkLaunch(QStringLiteral("仅手写 Xmx 且独立自动选择 Java"), 512, 512, -1);
+                if (javaController) javaController->applyDetected({{17, globalJava}, {21, instanceJava}});
+                checkLaunch(QStringLiteral("自动档导出已识别的匹配运行时"), 512, 512, -1, true);
 
                 // 兼容旧档中并存的路径与自动标记，追加参数只指定最小值时仍继承全局最大值。
                 const QJsonObject pinned{{QStringLiteral("autoJava"), true},

@@ -1929,13 +1929,12 @@ private:
     /// （`Target{}`）—— 导出启动脚本那一路就是这么调的（一个"直接进这个存档"的
     /// .bat 不是用户要的东西），真启动那一路从 `m_pendingQuickPlay` 取。
     ///
-    /// NOTE: assetIndexId 与 javaMajorVersion 的兜底值（"29" / 21）也在这条路上算，见
-    /// versionRuntimeIds()。它**不**去挑 Java、也不下运行时 —— 那两件事分别是
-    /// ensureJavaForVersion 和 startGame 的事，都不属于"拼命令行"。
+    /// 传入已经按主类修正的 Java 主版本，避免反复读取旧整合包的主类。
     QStringList launchArguments(const QString &versionId, const QJsonObject &versionJson,
                                 const EffectiveJavaSettings &javaSettings, const QString &token,
                                 bool offlineMode,
-                                const QuickPlay::Target &quickPlay = QuickPlay::Target()) const;
+                                const QuickPlay::Target &quickPlay = QuickPlay::Target(),
+                                int javaMajorVersion = 0) const;
     /// 用户在那个「Java 版本对不上」的框里选的哪一条路。
     enum class JavaMismatchAnswer {
         /// 没问（绝大多数启动都走这条：实例没钉 Java、总闸关着、这个实例表过态不再问、

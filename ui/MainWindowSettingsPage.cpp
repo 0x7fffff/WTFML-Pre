@@ -300,7 +300,7 @@ void MainWindowUI::setupSettingsLaunchPanel(QStackedWidget *stack) {
     memoryModeCombo->setCurrentIndex(1);
     WheelGuard::install(memoryModeCombo);
     addRow(memory, QCoreApplication::translate("MainWindowSettingsPage", "分配方式"), memoryModeCombo, Placement::Column,
-           QCoreApplication::translate("MainWindowSettingsPage", "仅用于跟随全局的实例。实例可单独选择自动或手动分配。"));
+           QCoreApplication::translate("MainWindowSettingsPage", "实例和服务端选择「跟随全局」时使用此设置。"));
     QLabel *jvmMemoryHint = nullptr;
     {
         // 「最大内存」= 一根条 + 一个数字框（条是主入口，框用来打精确值）。

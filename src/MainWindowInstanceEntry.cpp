@@ -135,11 +135,12 @@ StartupDiagnosis::Inputs MainWindow::startupDiagnosisInputs(const QString &versi
     QString loaderVersion;
     inputs.loaderName = InstancePagesController::loaderName(parts, m_versionManager, &loaderVersion);
     inputs.loaderVersion = loaderVersion;
-    inputs.requiredJavaMajor = requiredJavaMajor(versionId, m_versionManager->getVersionJson(versionId));
+    inputs.runtimeVersionJson = m_versionManager->runtimeVersionJson(versionId);
+    inputs.requiredJavaMajor = requiredJavaMajor(versionId, inputs.runtimeVersionJson);
     const auto overrides = javaOverrideForLaunch(versionId);
     auto java = resolveJavaSettings(m_javaSettings->effective(), overrides);
     const auto plan = resolveMemoryForLaunch(versionId, java, overrides);
-    inputs.configuredJavaPath = java.javaPath;
+    inputs.configuredJavaPath = java.autoJava ? QString() : java.javaPath;
     inputs.autoSelectJava = java.autoJava;
     inputs.autoMemory = java.autoMemory;
     inputs.systemTotalMb = plan.totalMb;
@@ -150,7 +151,6 @@ StartupDiagnosis::Inputs MainWindow::startupDiagnosisInputs(const QString &versi
     inputs.modsDir = InstancePagesController::fileDirs(versionId).value(QStringLiteral("mod"));
     inputs.versionDir = AppPaths::versionDir(versionId);
     inputs.librariesDir = AppPaths::libraryDir();
-    inputs.runtimeVersionJson = m_versionManager->runtimeVersionJson(versionId);
     inputs.logPath = AppPaths::launcherLogPath();
     // 游戏以 `--gameDir versions/<id>` 启动，崩溃报告在实例目录里；数据根那一份是兜底。
     const QString instanceCrash = AppPaths::versionDir(versionId) + QStringLiteral("/crash-reports");
