@@ -335,9 +335,7 @@ void UpdateCenterController::onUndoRequested() {
     const QString text = MainWindow::tr("将撤销「%1」在 %2 的更新。\n恢复 %3 个文件，移除新增的 %4 个文件。\n\n%5\n\n按从新到旧的顺序撤销。旧版还原点可能覆盖手动修改，请先核对文件。")
         .arg(m_owner.instanceDisplayName(instanceId), when)
         .arg(snapshot.fileCount()).arg(snapshot.addedCount()).arg(paths.join(QLatin1Char('\n')));
-    // 就一颗「继续」：这一问的目的是把"会发生什么"说在前面（不是二选一），所以
-    // `destructiveIndex` 留空 —— 撤销本身是要用户想清楚才按的，但把它标成一档"危险动作"
-    // 的红按钮，和这一段想说的"可以退回去"反而矛盾。
+    // 默认取消，避免连续回车误撤销前一批更新。
     if (InlineMessage::ask(m_owner.m_ui->overlay(), MessageKind::Warning,
                            MainWindow::tr("撤销上一次更新"), text, {MainWindow::tr("撤销"), MainWindow::tr("取消")}, 1, -1)
         != 0) {

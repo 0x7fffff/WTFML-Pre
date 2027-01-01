@@ -981,7 +981,7 @@ int runModActionPanelChecks() {
                                   {mr, QStringLiteral("lib"), oldLib}}, depTarget).conflicts.isEmpty(),
                   "保留项的反向锁版约束参与检查");
             {
-                NamesBySource labels;
+                ModDependencies::NamesBySource labels;
                 auto installedLib = oldLib;
                 installedLib.versionNumber = QStringLiteral("1.2");
                 auto requiredLib = lib;
