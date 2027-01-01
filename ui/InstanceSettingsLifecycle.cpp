@@ -412,6 +412,7 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
             if (line) line->addStretch(1);
         };
         if (key == QStringLiteral("timeline")) {
+            layout->setContentsMargins(0, 0, 0, 14);
             auto *filters = new QWidget(page);
             auto *row = new QHBoxLayout(filters);
             row->setContentsMargins(0, 0, 0, 0);
@@ -423,8 +424,16 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
             problems->setObjectName(QStringLiteral("instanceHistoryProblems"));
             Theme::markSwitch(problems);
             row->addWidget(search, 1);
+            auto *problemLabel = new QLabel(problems->text(), filters);
+            problemLabel->setBuddy(problems);
+            row->addWidget(problemLabel);
             row->addWidget(problems);
             addStaticWidget(filters);
+            auto *empty = new QLabel(tr("暂无匹配记录。这里只显示任务中心仍保留、可确认属于本实例的任务。"), page);
+            empty->setObjectName(QStringLiteral("instanceHistoryEmpty"));
+            empty->setWordWrap(true);
+            empty->setAlignment(Qt::AlignCenter);
+            layout->addWidget(empty, 1);
             auto *list = new QListWidget(page);
             list->setObjectName(QStringLiteral("instanceHistoryList"));
             m_lifecycleLists.insert(key, list);
@@ -435,7 +444,6 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
             auto *detail = new QPlainTextEdit(page);
             detail->setReadOnly(true);
             detail->setObjectName(QStringLiteral("instanceHistoryDetail"));
-            detail->setPlaceholderText(tr("暂无匹配记录。这里只显示任务中心仍保留、可确认属于本实例的任务。"));
             layout->addWidget(detail, 1);
             connect(list, &QListWidget::currentItemChanged, detail, [detail](QListWidgetItem *item) {
                 detail->setPlainText(item ? item->data(Qt::UserRole + 1).toString() : QString());
@@ -454,6 +462,7 @@ void InstanceSettingsDialog::buildLifecyclePage(const QString &key) {
             connect(diagnose, &QPushButton::clicked, this, [this] { showPage(QStringLiteral("diagnosis")); });
             buttonRow({logs, diagnose, undo});
             undo->hide();
+            filterInstanceHistory();
             return;
         }
         if (key == QStringLiteral("operationsmenu")) {
@@ -722,6 +731,10 @@ void InstanceSettingsDialog::filterInstanceHistory() {
         if (entry.key == previous) list->setCurrentItem(item);
     }
     if (!list->currentItem() && list->count()) list->setCurrentRow(0);
+    const bool any = list->count() > 0;
+    list->setVisible(any);
+    findChild<QPlainTextEdit *>(QStringLiteral("instanceHistoryDetail"))->setVisible(any);
+    findChild<QLabel *>(QStringLiteral("instanceHistoryEmpty"))->setVisible(!any);
 }
 
 void InstanceSettingsDialog::refreshLifecycleFiles(const QString &key) {

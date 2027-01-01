@@ -1388,6 +1388,14 @@ int UiSurfaceSweepCheck(QApplication &app) {
         dialog.setInstanceDir(root);
         dialog.setFileDirs(dirs);
         dialog.setLastLaunch(QDateTime::currentDateTime().addSecs(-3600 * 26));
+        QObject::connect(&dialog, &Dlg::instanceHistoryRequested, &dialog, [&dialog] {
+            const auto now = QDateTime::currentDateTime();
+            dialog.setInstanceHistory({
+                {QStringLiteral("a"), QStringLiteral("失败  ·  游戏异常退出"), QStringLiteral("加载器报告缺少前置模组：fabric-api。请在模组页选择相关模组并补全前置。"), true, now},
+                {QStringLiteral("b"), QStringLiteral("已更改设置 · 内存分配"), QStringLiteral("内存分配"), false, now.addSecs(-400)},
+                {QStringLiteral("c"), QStringLiteral("完成  ·  更新模组"), QStringLiteral("Sodium"), false, now.addSecs(-1600)},
+                {QStringLiteral("d"), QStringLiteral("完成  ·  创建实例快照"), QStringLiteral("1.20.1-Forge"), false, now.addSecs(-1800)}}, true);
+        });
         QStringList keys = Dlg::pinnedPageKeys();
         keys += Dlg::filePageKeys();
         keys += Dlg::lifecyclePageKeys();
