@@ -791,10 +791,7 @@ std::function<void()> TaskCenterPanel::rowActivate(const QString &key) {
     }
     return [this, key]() {
         selectTask(m_selectedKey == key ? QString() : key);
-        if (m_embedded && m_compact) {
-            m_compactDetailOpen = !m_selectedKey.isEmpty();
-            applyWorkspaceMode();
-        } else if (!m_selectedKey.isEmpty() && m_compact && m_onRowActivated) {
+        if (!m_embedded && !m_selectedKey.isEmpty() && m_compact && m_onRowActivated) {
             m_onRowActivated(key);
         }
     };
@@ -1208,6 +1205,11 @@ void TaskCenterPanel::selectTask(const QString &key) {
     syncSelection();
     revealBuiltChildren(m_detailContent);
     revealBuiltChildren(m_detailFooter);
+    // 浮层跳转和列表点击都在这里选中任务。单栏要同时切到详情，否则只选中了隐藏的那一栏。
+    if (m_embedded && m_compact) {
+        m_compactDetailOpen = !m_selectedKey.isEmpty();
+        applyWorkspaceMode();
+    }
 }
 
 void TaskCenterPanel::syncSelection() {
