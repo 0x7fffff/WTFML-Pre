@@ -314,6 +314,29 @@ void runUpdateRollbackTests() {
         check(large.isValid() && UpdateRollback::commit(id) && prepare(25).isValid() &&
               UpdateRollback::commit(id) && UpdateRollback::history(id).size() == 1,
               "ZU8 字节预算先于数量生效");
+        writeAt(file, body(25));
+        const auto last = prepare(26);
+        writeAt(file, body(26));
+        const bool moved = UpdateRollback::commit(id);
+        const auto pair = UpdateRollback::history(id);
+        if (pair.size() == 2)
+            writeAt(pair.back().dir + QLatin1Char('/') + UpdateRollback::manifestName(), "invalid");
+        check(moved && pair.size() == 2 && UpdateRollback::history(id).size() == 1 &&
+              UpdateRollback::restore(last, root).ok() && UpdateRollback::consume(last) &&
+              UpdateRollback::history(id).isEmpty() && readAt(file) == body(25),
+              "ZU8 较旧清单损坏时不跳代，不影响最新还原点的撤销和消费");
+        const auto other = QStringLiteral("mods/other.jar");
+        const auto add = QStringLiteral("mods/extra.jar");
+        writeAt(QDir(root).filePath(other), "old");
+        const auto multi = UpdateRollback::create(root, id, {name, add, other}, &problem, true);
+        if (multi.isValid()) {
+            writeAt(file, body(27));
+            writeAt(QDir(root).filePath(add), "needed");
+            writeAt(multi.dir + QStringLiteral("/files/") + other, "bad");
+        }
+        check(multi.isValid() && !UpdateRollback::restore(multi, root).ok() &&
+                  readAt(file) == body(27) && readAt(QDir(root).filePath(add)) == "needed",
+              "ZU8 最后一份副本损坏时首份不覆盖，新增前置也保留");
     }
     AppPaths::setMinecraftDir(originalDir);
     check(AppPaths::minecraftDir() == originalDir, "ZU9 数据根目录换回来了");

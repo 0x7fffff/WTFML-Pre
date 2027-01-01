@@ -68,6 +68,7 @@ struct Snapshot {
     QString dir;
     QList<Entry> entries;
     quint64 taskId = 0; ///< 关联任务历史，早期清单没有这一项。
+    QString previousKey; ///< 上一份归档的随机标识。遇到缺失或损坏的记录即停止追溯。
 
     bool isValid() const { return !dir.isEmpty() && !instanceId.isEmpty() && !entries.isEmpty(); }
     int fileCount() const {

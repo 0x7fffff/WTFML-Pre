@@ -396,18 +396,37 @@ void UpdateCenterController::onUndoRequested() {
     }
     {
         const QDir instanceDir(AppPaths::versionDir(instanceId));
+        if (result.removed > 0) {
+            checked->verdicts.removeIf([&](const ModDependencies::UpdateVerdict &v) {
+                for (const auto &entry : snapshot.entries) {
+                    if (!entry.existed && entry.relativePath == instanceDir.relativeFilePath(v.item.path)
+                        && !QFileInfo::exists(v.item.path)) {
+                        m_owner.m_instanceUpdateTargets[instanceId].remove(v.item.path);
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
         for (ModDependencies::UpdateVerdict &verdict : checked->verdicts) {
             const auto sha1 =
                 result.restoredSha1.constFind(instanceDir.relativeFilePath(verdict.item.path));
             if (sha1 == result.restoredSha1.constEnd()) continue;
+            // 连续撤销时，缓存的上一版不一定是这次恢复的文件。只有摘要一致才复用其依赖。
+            const auto matches = [&](const ResourceCatalog::VersionEntry &version) {
+                for (const auto &file : version.files)
+                    if (file.sha1.compare(*sha1, Qt::CaseInsensitive) == 0) return true;
+                return false;
+            };
+            const auto undone = verdict.currentVersion;
+            const auto restored = matches(verdict.item.currentVersion) ? verdict.item.currentVersion :
+                (matches(undone) ? undone : ResourceCatalog::VersionEntry{});
             verdict.item.sha1 = *sha1;
+            verdict.item.currentVersion = restored;
+            verdict.currentVersion = restored;
             if (verdict.state != ModDependencies::UpdateState::UpToDate) continue;
-            const ResourceCatalog::VersionEntry undone = verdict.currentVersion;
+            if (matches(undone)) continue;
             m_owner.m_instanceUpdateTargets[instanceId].insert(verdict.item.path, undone);
-            // 撤销前又查过一遍的话，暂存的就是新版自己：宁可留空，别说成"X → X"。
-            verdict.currentVersion = verdict.item.currentVersion.id == undone.id
-                                         ? ResourceCatalog::VersionEntry()
-                                         : verdict.item.currentVersion;
             verdict.state = ModDependencies::UpdateState::Outdated;
             verdict.newerCount = 1;
         }
