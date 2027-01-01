@@ -26159,6 +26159,14 @@ Exit details: %4
             <source>查看缓存、临时文件与恢复数据的大小，按类别清理。</source>
             <translation>Check cache, temporary file, and recovery data sizes. Clean up one category at a time.</translation>
         </message>
+        <message>
+            <source>减少动态效果</source>
+            <translation>Reduce motion</translation>
+        </message>
+        <message>
+            <source>开关窗口、切换页面和展开内容时跳过过渡动画。</source>
+            <translation>Skip transitions when opening or closing windows, switching pages, or expanding sections.</translation>
+        </message>
     </context>
     <context>
         <name>MainWindowUI</name>

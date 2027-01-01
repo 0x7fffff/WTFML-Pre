@@ -25665,6 +25665,14 @@ Minecraft 版本：%3
             <source>查看缓存、临时文件与恢复数据的大小，按类别清理。</source>
             <translation type="unfinished"></translation>
         </message>
+        <message>
+            <source>减少动态效果</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>开关窗口、切换页面和展开内容时跳过过渡动画。</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>MainWindowUI</name>

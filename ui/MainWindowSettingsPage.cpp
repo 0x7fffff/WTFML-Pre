@@ -716,6 +716,15 @@ void MainWindowUI::setupSettingsLookPanel(QStackedWidget *stack) {
         addSwitch(look, colors, QCoreApplication::translate("MainWindowSettingsPage", "日志颜色"), QCoreApplication::translate("MainWindowSettingsPage", "对新日志窗口生效。"));
     }
     {
+        const QString label = QCoreApplication::translate("MainWindowSettingsPage", "减少动态效果");
+        auto *reduce = new QCheckBox(label, form);
+        reduce->setObjectName(QStringLiteral("reduceMotionCheck"));
+        reduce->setChecked(Anim::reduceMotionSetting());
+        QObject::connect(reduce, &QCheckBox::toggled, reduce, &Anim::setReduceMotionSetting);
+        addSwitch(look, reduce, label, QCoreApplication::translate(
+            "MainWindowSettingsPage", "开关窗口、切换页面和展开内容时跳过过渡动画。"));
+    }
+    {
         auto *hide = new QCheckBox(QCoreApplication::translate("MainWindowSettingsPage", "隐藏服务器地址"), form);
         hide->setObjectName(QStringLiteral("hideServerAddressCheck"));
         hide->setChecked(QSettings().value(QStringLiteral("Look/HideServerAddress"), false).toBool());
