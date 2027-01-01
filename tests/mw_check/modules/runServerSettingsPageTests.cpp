@@ -150,7 +150,7 @@ void runServerSettingsPageTests() {
     check(jarMoved, "move fixture JAR out of the server launch candidates");
     {
         QFile script(QDir(serverDir).filePath(QStringLiteral("start.bat")));
-        const QByteArray body = QByteArrayLiteral("runtime/bin/java.exe -jar server.jar nogui\r\n");
+        const QByteArray body = QByteArrayLiteral("runtime/bin/java.exe -Xmx3G -jar server.jar nogui\r\n");
         check(script.open(QIODevice::WriteOnly) && script.write(body) == body.size(),
               "T42 写入带独立 Java 路径的服务端脚本");
     }
@@ -352,6 +352,9 @@ void runServerSettingsPageTests() {
         auto *memoryMode = page->findChild<QComboBox *>(QStringLiteral("serverMemoryMode"));
         auto *memory = page->findChild<QSpinBox *>(QStringLiteral("serverSettingsMemory"));
         if (consoleMode && memoryMode && memory && saveLaunch) {
+            check(memoryMode->currentIndex() == 3 && memory->value() == 3072 && !memory->isEnabled() &&
+                      page->launchSettings().scriptMemory && !ServerRegistry::readMeta(serverId).followGlobalMemory,
+                  "T42 旧服务端未指定内存，单独保存 Java 和 JVM 参数仍沿用启动脚本");
             consoleMode->setCurrentIndex(2);
             memoryMode->setCurrentIndex(1);
             saveLaunch->click();
@@ -371,7 +374,13 @@ void runServerSettingsPageTests() {
             saveLaunch->click();
             const auto inherited = ServerRegistry::readMeta(serverId);
             check(inherited.usesNativeConsole(true) && !inherited.usesNativeConsole(false) &&
-                      !inherited.autoMemory && inherited.memoryMb == 0, "T42 恢复控制台和内存默认值");
+                      !inherited.autoMemory && inherited.memoryMb == 0 && inherited.followGlobalMemory &&
+                      !inherited.usesScriptMemory(3LL << 30), "T42 显式跟随全局可覆盖脚本最大内存");
+            memoryMode->setCurrentIndex(3);
+            saveLaunch->click();
+            const auto script = ServerRegistry::readMeta(serverId);
+            check(!script.followGlobalMemory && script.usesScriptMemory(3LL << 30) && memory->value() == 3072 &&
+                      !page->launchSettingsChanged(), "T42 可重新保存为沿用启动脚本");
         } else {
             check(false, "T42 native console preference is available in launch settings");
         }

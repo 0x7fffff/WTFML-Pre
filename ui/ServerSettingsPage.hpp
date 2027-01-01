@@ -108,6 +108,7 @@ public:
         bool autoJava = false;
         bool autoMemory = false;
         bool builtinConsole = false;
+        bool scriptMemory = false;
         bool operator==(const LaunchSettings &) const = default;
     };
 
@@ -429,6 +430,7 @@ private:
     int m_manualMemoryMb = 2048;
     int m_defaultMemoryMb = 2048;
     int m_suggestedMemoryMb = 2048;
+    int m_scriptMemoryMb = 0;
     bool m_defaultMemoryAuto = false;
     QPlainTextEdit *m_launchJvm = nullptr;
     QComboBox *m_consoleMode = nullptr;

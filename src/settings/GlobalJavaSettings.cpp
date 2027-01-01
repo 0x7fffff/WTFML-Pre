@@ -4,6 +4,7 @@
  * @note 持久化键和内存自动分配规则见 .hpp。
  */
 #include "GlobalJavaSettings.hpp"
+#include "JavaPathRules.hpp"
 #include "net/DownloadRequest.hpp"
 #include "util/RegionPolicy.hpp"
 #include <QCoreApplication>
@@ -48,20 +49,11 @@
 #include "../util/ZipUtil.hpp"
 
 namespace {
-#ifdef Q_OS_LINUX
-constexpr auto kJavaExe = "java";
-constexpr auto kJavaBin = "bin/java";
-#else
-constexpr auto kJavaExe = "java.exe";
-constexpr auto kJavaBin = "bin/java.exe";
-#endif
+using JavaPathRules::javaExecutablePath;
+using JavaPathRules::kJavaBin;
+using JavaPathRules::kJavaExe;
 
 static constexpr const char kAddedPaths[] = "Java/AddedPaths";
-
-QString javaExecutablePath(const QString &path) {
-    if (path.isEmpty() || !QFileInfo(path).isDir()) return path;
-    return QDir(path).absoluteFilePath(QLatin1String(kJavaBin));
-}
 static constexpr const char kJavaPath[] = "Java/Path";
 static constexpr const char kXmx[] = "Java/Xmx";
 static constexpr const char kXms[] = "Java/Xms";
@@ -1644,6 +1636,7 @@ QString GlobalJavaSettings::javaPath() const { return m_javaPath; }
 EffectiveJavaSettings GlobalJavaSettings::effective() const {
     EffectiveJavaSettings settings;
     settings.javaPath = m_javaPath;
+    settings.autoJava = m_autoSelectJava;
     settings.xmx = m_xmx;
     settings.xms = m_xms;
     settings.autoMemory = m_memoryAuto;
@@ -2020,13 +2013,13 @@ QStringList GlobalJavaSettings::addedJavaPaths() {
 bool GlobalJavaSettings::setJavaRegistered(const QString &absolutePath, bool registered) {
     const QString path = QDir::cleanPath(QDir::fromNativeSeparators(absolutePath));
     if (!QDir::isAbsolutePath(path) || QFileInfo(path).fileName().compare(
-            QLatin1String(kJavaExe), Qt::CaseInsensitive) != 0) return false;
+            QLatin1String(kJavaExe), JavaPathRules::sensitivity) != 0) return false;
     return SettingsSyncRetry::write([&](QSettings &settings) {
         const QString key = QLatin1String(kAddedPaths);
         QStringList paths = settings.value(key).toStringList();
-        if (paths.contains(path, Qt::CaseInsensitive) == registered) return;
+        if (paths.contains(path, JavaPathRules::sensitivity) == registered) return;
         if (registered) paths.append(path);
-        else paths.removeIf([&](const QString &p) { return !p.compare(path, Qt::CaseInsensitive); });
+        else paths.removeIf([&](const QString &p) { return !p.compare(path, JavaPathRules::sensitivity); });
         if (paths.isEmpty()) settings.remove(key);
         else settings.setValue(key, paths);
     });
@@ -2177,7 +2170,8 @@ bool GlobalJavaSettings::serverJavaFor(int requiredMajor, const QString &configu
     if (javaPathOut) javaPathOut->clear();
     if (reasonOut) reasonOut->clear();
     if (!automatic) {
-        const int major = probeJavaMajorVersion(configuredPath);
+        const QString executable = javaExecutablePath(configuredPath);
+        const int major = probeJavaMajorVersion(executable);
         if (major <= 0) {
             if (reasonOut) *reasonOut = QCoreApplication::translate("GlobalJavaSettings",
                 "指定的 Java 不可用。请在服务端启动设置或 Java 管理中检查路径。");
@@ -2189,7 +2183,7 @@ bool GlobalJavaSettings::serverJavaFor(int requiredMajor, const QString &configu
                 .arg(requiredMajor).arg(major);
             return false;
         }
-        if (javaPathOut) *javaPathOut = configuredPath;
+        if (javaPathOut) *javaPathOut = executable;
         return true;
     }
     if (requiredMajor <= 0) return installerJavaFor(0, configuredPath, javaPathOut, reasonOut);

@@ -1386,8 +1386,9 @@ int UiInstanceOverridesChecks() {
             const Dlg::Override modeOv = modeDialog.override();
             check(mode != nullptr && mode->currentIndex() == Dlg::memoryModeAutoIndex() &&
                       modeOv.autoMemory == ownMode.autoMemory &&
+                      modeOv.xmx == ownMode.xmx && modeOv.xms == ownMode.xms &&
                       modeOv.javaPath == ownMode.javaPath,
-                  "★ U2b 切到启动页之后分配方式停在「自动分配」上、读回来还是盘上那一份");
+                  "★ U2b 旧实例自动档保留盘上的手动值，打开启动页不会删除字段");
         }
 
         // ---- U3 逐项切「自定义」：只有那一项进 Override ----
@@ -1445,6 +1446,22 @@ int UiInstanceOverridesChecks() {
             check(dialog.override().extraJvmArgs.has_value() &&
                       dialog.override().extraJvmArgs->isEmpty(),
                   "U4 但额外参数自定义成空串要留着（那是一种真的意思）");
+            auto *path = lineEditOf(dialog, Dlg::javaPathEditName());
+            auto *java = choiceCombo(dialog, Dlg::javaPathField());
+            const QString manual = QStringLiteral("/opt/test jdk/bin/java");
+            path->setText(manual);
+            path->setCursorPosition(3);
+            dialog.setJavaRuntimeChoices({{21, {QStringLiteral("/usr/bin/java")}}});
+            check(isCustom(dialog, Dlg::javaPathField()) && path->cursorPosition() == 3 &&
+                      dialog.override().javaPath == manual && !dialog.override().autoJava,
+                  "U4 检测完成保留手动指定的未发现 Java 路径与光标");
+            java->setCurrentIndex(java->findText(Dlg::tr("自动选择")));
+            check(dialog.override().autoJava && !dialog.override().javaPath && path->text().isEmpty(),
+                  "U4 切到实例自动选择会移除指定路径");
+            setChoice(dialog, Dlg::javaPathField(), false);
+            check(!dialog.override().autoJava && !dialog.override().javaPath &&
+                      path->placeholderText() == global.javaPath,
+                  "U4 切回跟随仅展示全局 Java，不保存路径覆盖");
         }
 
         // ---- U5 「分配方式」那一行（跟随全局 / 自动分配 / 手动分配）与最大内存那一格 ----
@@ -1547,16 +1564,76 @@ int UiInstanceOverridesChecks() {
                       !pinnedOv.autoMemory.has_value(),
                   "★ U5 全局自动档 + 跟随全局 + 自己钉了最大内存：按手动算，那一格可用、值不被抹掉");
 
-            // 主页正选中这个实例时，那一行下面要说清内存跟设置页走。
-            Dlg::GlobalValues boundGlobal = global;
-            boundGlobal.memoryFollowsGlobal = true;
-            Dlg boundDialog(instanceDisplayName, instanceDirName, Dlg::Override(), boundGlobal,
-                            QStringList(), true);
-            boundDialog.showPage(Dlg::launchCategoryKey());
-            auto *boundHint = boundDialog.findChild<QLabel *>(Dlg::memoryModeHintName());
-            check(boundHint != nullptr && !boundHint->isHidden() &&
-                      boundHint->text() == Dlg::memoryBoundHint(),
-                  "★ U5 主页正选中这个实例时，「分配方式」那一行写明内存按设置页的分配");
+            Dlg pack(instanceDisplayName, instanceDirName, {}, autoGlobal, {}, true);
+            int previewRequests = 0;
+            QObject::connect(&pack, &Dlg::memoryPreviewRequested, &pack, [&] {
+                ++previewRequests;
+                pack.setMemoryPreview(autoGlobal.suggestedMemoryMb, 6144, true, 1024);
+            });
+            pack.showPage(Dlg::overviewCategoryKey());
+            check(previewRequests == 0, "U5 打开概览不会扫描模组计算内存");
+            pack.showPage(Dlg::launchCategoryKey());
+            pack.showPage(Dlg::overviewCategoryKey());
+            pack.showPage(Dlg::launchCategoryKey());
+            check(previewRequests == 1, "U5 同一对话内首次打开启动页才计算内存建议");
+            const auto *packSpin = pack.findChild<QSpinBox *>(Dlg::memoryMaxSpinName());
+            const auto *packHint = pack.findChild<QLabel *>(Dlg::memoryModeHintName());
+            check(packSpin && packSpin->value() == autoGlobal.suggestedMemoryMb &&
+                      hintOf(pack, Dlg::xmxField()).contains(QStringLiteral("6144 MB")) &&
+                      packHint && packHint->isHidden() && !pack.override().xmx,
+                  "U5 自动内存区分整合包建议与本机预估，预估不写入实例");
+        }
+
+        {
+            Dlg::GlobalValues defaults = global;
+            defaults.extraJvmArgs = QStringLiteral("-Xmx3G -Dsecret=private");
+            defaults.launchWrapper = QStringLiteral("wrapper --flag");
+            Dlg dialog(instanceDisplayName, instanceDirName, {}, defaults,
+                       {QStringLiteral("-XX:InitialHeapSize=512M")}, true);
+            dialog.showPage(Dlg::launchCategoryKey());
+            auto *hint = dialog.findChild<QLabel *>(Dlg::memoryModeHintName());
+            auto *extra = lineEditOf(dialog, Dlg::extraJvmArgsEditName());
+            auto *wrapper = lineEditOf(dialog, Dlg::launchWrapperEditName());
+            auto *append = dialog.findChild<QPlainTextEdit *>(Dlg::appendJvmArgsEditName());
+            auto *spin = dialog.findChild<QSpinBox *>(Dlg::memoryMaxSpinName());
+            check(hint && !hint->isHidden() && !dialog.advancedExpanded() && hint->wordWrap() &&
+                      hint->text().contains(QStringLiteral("3072 MB")) && hint->text().contains(QStringLiteral("512 MB")) &&
+                      hint->text().contains(QStringLiteral("全局")) && hint->text().contains(QStringLiteral("追加")) &&
+                      !hint->text().contains(QStringLiteral("private")) && spin && spin->value() == global.xmx &&
+                      extra && extra->isReadOnly() && wrapper && wrapper->isReadOnly(),
+                  "U5 全局最大内存和追加初始内存分别显示来源，折叠高级选项也能看到，其他参数不外露");
+            if (extra && wrapper && append && hint) {
+                setChoice(dialog, Dlg::extraJvmArgsField(), true);
+                check(!extra->isReadOnly() && hint->text().contains(QStringLiteral("实例")),
+                      "U5 参数内容相同时切换自定义仍刷新来源");
+                extra->clear();
+                check(hint->text().contains(QStringLiteral("-Xms")) && !hint->text().contains(QStringLiteral("-Xmx")),
+                      "U5 自定义空串替换全局最大内存，独立的追加初始内存依然生效");
+                extra->setText(QStringLiteral("-XX:MaxHeapSize=5G"));
+                append->setPlainText(QStringLiteral("-Dtest=keep -Xmx9G\n-Xmx2G"));
+                check(hint->text().contains(QStringLiteral("2048 MB")) &&
+                          !hint->text().contains(QStringLiteral("5120 MB")) && !dialog.override().xmx,
+                      "U5 追加的最大内存覆盖实例额外参数中的同类项，滑条值不落盘");
+                append->setPlainText(QStringLiteral("-Dtest=keep -Xmx9G"));
+                check(hint->text().contains(QStringLiteral("5120 MB")) && !hint->text().contains(QStringLiteral("9216 MB")),
+                      "U5 含空格的一行追加参数保持为单项");
+                setChoice(dialog, Dlg::launchWrapperField(), true);
+                wrapper->clear();
+                setChoice(dialog, Dlg::launchWrapperField(), false);
+                setChoice(dialog, Dlg::extraJvmArgsField(), false);
+                check(extra->text() == defaults.extraJvmArgs && wrapper->text() == defaults.launchWrapper &&
+                          !dialog.override().launchWrapper && !dialog.override().extraJvmArgs &&
+                          hint->text().contains(QStringLiteral("3072 MB")),
+                      "U5 恢复跟随显示全局内容，移除两项覆盖");
+                setChoice(dialog, Dlg::extraJvmArgsField(), true);
+                setChoice(dialog, Dlg::launchWrapperField(), true);
+                check(dialog.override().extraJvmArgs == QStringLiteral("-XX:MaxHeapSize=5G") &&
+                          dialog.override().launchWrapper == QString() && !wrapper->isReadOnly(),
+                      "U5 重新选择自定义恢复草稿，包括空包装器");
+                extra->clear();
+                check(hint->isHidden() && hint->text().isEmpty(),
+                      "U5 移除所有内存参数立即收起提示");
+            }
         }
 
         // ---- U5b 藏起来的那一行：存过的值照样透传，只有"比最大内存还大"的不透传 ----
@@ -2046,6 +2123,17 @@ int UiInstanceOverridesChecks() {
                               .arg(ov.windowMode.value_or(QStringLiteral("<无>")))
                               .arg(ov.windowWidth.value_or(0))
                               .arg(ov.windowHeight.value_or(0)));
+                    setChoice(dialog, Dlg::windowModeField(), false);
+                    setChoice(dialog, Dlg::windowWidthField(), false);
+                    check(combo->currentData().toString() == winGlobal.windowMode &&
+                              wSpin->value() == winGlobal.windowWidth && hSpin->value() == winGlobal.windowHeight &&
+                              !dialog.override().windowMode && !dialog.override().windowWidth && !dialog.override().windowHeight,
+                          "U9b 切回跟随后，禁用的模式和分辨率立即显示全局值");
+                    setChoice(dialog, Dlg::windowModeField(), true);
+                    setChoice(dialog, Dlg::windowWidthField(), true);
+                    check(dialog.override().windowMode == ov.windowMode &&
+                              dialog.override().windowWidth == ov.windowWidth && dialog.override().windowHeight == ov.windowHeight,
+                          "U9b 重新切到自定义时，恢复刚才的模式和分辨率");
                 }
             }
 

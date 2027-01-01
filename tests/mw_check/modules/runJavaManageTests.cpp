@@ -382,7 +382,7 @@ void runJavaManageTests() {
 
             // ---------- 「选用」：这一页也是「选哪份 Java」那把钥匙 ----------
             //
-            // 那把钥匙是**全局手动指定 Java 的唯一入口**（见 JavaManageDialog.hpp 那段）
+            // Java 管理页的选用按钮和设置页的指定路径都可以改为手动档。
             // —— 这里验它真写进了盘。
             check(autoUse != nullptr && !autoUse->isEnabled(),
                   "T26.6 前提：现在在「自动」档上 ⇒ 它那颗「选用」是**灰的**（已经在用的那一"
@@ -547,6 +547,19 @@ void runJavaManageTests() {
                           GlobalJavaSettings::addedJavaPaths().isEmpty() && QFileInfo::exists(externalJava) &&
                           rowLabel.at(i25)->text() == JavaManageDialog::rowText(25, sandboxJava(25)),
                       "T26.8 移除当前记录恢复自动，外部 Java 文件和同版本候选均保留");
+                controller->addJava(externalJava, true);
+                controller->useAuto();
+                check(pumpUntil([&] { return !dialog->isBusy(); }, 60000) &&
+                          GlobalJavaSettings().autoSelectJava(),
+                      "T26.8 指定后立即改选自动，异步识别完成时保留新选择");
+                controller->addJava(externalJava, true);
+                check(pumpUntil([&] { return !dialog->isBusy(); }, 60000) &&
+                          !GlobalJavaSettings().autoSelectJava() &&
+                          GlobalJavaSettings().javaPath() == externalJava &&
+                          javaCombo->currentData().toString() == externalJava,
+                      "T26.8 设置页指定 Java 在后台识别后直接选用");
+                controller->removeJava(externalJava);
+                pumpUntil([&] { return !dialog->isBusy(); }, 60000);
             }
 
             // ---------- T26.10 下载来源与额外扫描目录的接线 ----------

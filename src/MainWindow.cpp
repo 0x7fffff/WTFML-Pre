@@ -487,19 +487,14 @@ MainWindow::MainWindow(QWidget *parent)
     // 按「每实例覆盖 + 全局」合一份；可用内存读现在这一刻的，和启动检查同一口径。
     m_playAfterInstall->setMemoryProbe([this](const QString &instanceId) {
         PlayAfterInstall::MemoryFacts facts;
-        const QString gameDir = AppPaths::versionDir(instanceId);
-        facts.recommendedMb = ModpackImport::readRecommendedMemoryMb(gameDir);
-        facts.minimumMb = MemoryBudget::modpackMinimumMb(gameDir);
-        if (facts.recommendedMb <= 0 && facts.minimumMb <= 0) return facts;  // 包里没声明：不动
-        // 装完那一发启动走的是 `launchInstance()`：它先把实例选进主页下拉框再启动，所以这次
-        // 启动的内存跟设置页走 —— 生效值按全局那一份算，不看实例自己那份。
-        const JavaSettingsOverride override = withoutMemoryOverride(
-            javaOverrideFromJson(m_versionManager->versionMeta(instanceId)));
-        const EffectiveJavaSettings java =
-            resolveJavaSettings(m_javaSettings->effective(), override);
+        const auto overrides = javaOverrideForLaunch(instanceId);
+        auto java = resolveJavaSettings(m_javaSettings->effective(), overrides);
+        const auto plan = resolveMemoryForLaunch(instanceId, java, overrides);
+        facts.recommendedMb = plan.declaredRecommendedMb;
+        facts.minimumMb = plan.minimumMb;
         facts.autoMemory = java.autoMemory;
         facts.effectiveMb = java.xmx;
-        facts.availableMb = MemoryBudget::availablePhysicalMb();
+        facts.availableMb = plan.availableMb;
         return facts;
     });
     m_playAfterInstall->setLaunchCallback([this](const QString &instanceName) {
@@ -522,23 +517,8 @@ MainWindow::MainWindow(QWidget *parent)
     m_javaSettingsController = new JavaSettingsController(
         m_ui, m_javaSettings, m_javaRuntimeController, this,
         JavaSettingsController::Host{[this](const QString &text) { appendLog(text); }, {},
-                                     [this] { openJavaManage(); },
-                                     [this] {
-                                         const QString id = homeSelectedInstanceId();
-                                         return id.isEmpty() ? QString() : instanceDisplayName(id);
-                                     }},
+                                     [this] { openJavaManage(); }},
         this);
-    // 设置页那句「主页选中「X」时按这里走」写的是**此刻**选中的那个实例。主页换了选中项时
-    // 设置页不一定重画（从 HUD 换实例再展开回来时外层选项卡没变，`onMainTabChanged()` 不响），
-    // 所以这一条线单独接：停在设置页时跟着重画一次。
-    if (QComboBox *combo = m_ui->getInstalledVersionCombo()) {
-        connect(combo, &QComboBox::currentIndexChanged, this, [this] {
-            if (m_ui->getTabWidget() != nullptr &&
-                m_ui->getTabWidget()->currentIndex() == MainWindowUI::settingsTabIndex()) {
-                refreshMemoryUi();
-            }
-        });
-    }
     // 「实例预设」那一页：页面、增删改、提取、计划、备份、落盘
     // 全在 PresetController 里；这儿只把"实例叫什么 / 在不在跑 / 日志往哪儿写"三样递过去，
     // 以及实例页第三档那个宿主（页面由 controller 自己塞进去）。

@@ -1,4 +1,5 @@
 #include "JavaRuntimeController.hpp"
+#include "JavaPathRules.hpp"
 
 #include "settings/GlobalJavaSettings.hpp"
 #include "util/AppPaths.hpp"
@@ -49,7 +50,7 @@ void JavaRuntimeController::detectInstalled(const QString &pinned, bool refresh)
         result.added = GlobalJavaSettings::addedJavaPaths();
         if (!pinned.isEmpty()) {
             const int major = GlobalJavaSettings::probeJavaMajorVersion(pinned);
-            if (major > 0 && !result.paths[major].contains(pinned, Qt::CaseInsensitive))
+            if (major > 0 && !result.paths[major].contains(pinned, JavaPathRules::sensitivity))
                 result.paths[major].prepend(pinned);
         }
         for (const auto &paths : std::as_const(result.paths))

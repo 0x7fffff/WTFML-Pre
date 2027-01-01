@@ -5,6 +5,7 @@
  */
 
 #include "JavaManageDialog.hpp"
+#include "JavaPathRules.hpp"
 #include <QCoreApplication>
 #include "Theme.hpp"   // 「重新检测」那一颗的身份（一般性）
 
@@ -356,7 +357,7 @@ void JavaManageDialog::setInventory(const QMap<int, QStringList> &paths,
             entry.use->setVisible(entry.installed);
             entry.use->setProperty("javaPath", path);
             entry.remove->setProperty("javaPath", path);
-            entry.remove->setVisible(added.contains(path, Qt::CaseInsensitive));
+            entry.remove->setVisible(added.contains(path, JavaPathRules::sensitivity));
             placeRow(entry, row++);
             primary = false;
         }
@@ -491,7 +492,7 @@ void JavaManageDialog::refreshUsedMarks() {
     m_autoUse->setEnabled(!m_busy && !autoUsed);
 
     const auto update = [this](const Row &entry) {
-        const bool used = !m_autoSelect && entry.path.compare(m_selectedPath, Qt::CaseInsensitive) == 0
+        const bool used = !m_autoSelect && entry.path.compare(m_selectedPath, JavaPathRules::sensitivity) == 0
                           && !entry.path.isEmpty();
         const QString text = entry.major ? rowText(entry.major, entry.path) : entry.path;
         entry.label->setText(text + (used ? usedMarkText() : QString()));

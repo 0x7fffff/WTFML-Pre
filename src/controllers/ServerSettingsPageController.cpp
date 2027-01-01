@@ -389,12 +389,13 @@ void ServerSettingsPageController::open(const QString &serverId) {
     const auto usage = SystemMemory::read();
     const int autoMb = GlobalJavaSettings::suggestXmxMb(usage.totalMb,
         usage.totalMb > 0 ? usage.availableMb : -1, m_owner.countServerMods(entry.dirPath));
-    m_page->setLaunchDefaults(int(plan.maximumHeapBytes >> 20), m_owner.m_javaSettings->xmx(),
+    const int scriptMb = plan.maximumHeapBytes > 0 ? qMax(1, int(plan.maximumHeapBytes >> 20)) : 0;
+    m_page->setLaunchDefaults(scriptMb, m_owner.m_javaSettings->xmx(),
         m_owner.m_javaSettings->autoMemory(),
         m_owner.m_settings->serverConsoleStyle() == ServerConsoleStyle::SystemNative, autoMb);
     m_page->setGlobalJava(m_owner.m_javaSettings->javaPath(), m_owner.m_javaSettings->autoSelectJava());
     m_page->setLaunchSettings({info.javaPath, info.memoryMb, info.jvmArguments, info.nativeConsole, info.autoJava,
-                               info.autoMemory, info.builtinConsole});
+                               info.autoMemory, info.builtinConsole, info.usesScriptMemory(plan.maximumHeapBytes)});
     m_page->setPlayerList(0);
     if (!m_upgradePicker) m_upgradePicker = new ServerVersionPicker(m_page, m_owner.m_versionManager);
     const auto defaultTargets = m_owner.m_versionManager->upgradeGameVersions({upgradeGame}, false);
@@ -1040,7 +1041,9 @@ void ServerSettingsPageController::saveLaunchSettings() {
     QString problem;
     auto info = ServerRegistry::readMeta(m_serverId, &problem);
     const auto settings = m_page->launchSettings();
-    if (problem.isEmpty() && !settings.javaPath.isEmpty() && !QFileInfo(settings.javaPath).isExecutable()) {
+    const QFileInfo java(settings.javaPath);
+    if (problem.isEmpty() && !settings.javaPath.isEmpty() &&
+        (!java.isAbsolute() || !java.isFile() || !java.isExecutable())) {
         problem = MainWindow::tr("请选择有效的 Java 可执行文件。");
     }
     if (problem.isEmpty()) {
@@ -1050,6 +1053,7 @@ void ServerSettingsPageController::saveLaunchSettings() {
         info.builtinConsole = settings.builtinConsole;
         info.autoMemory = settings.autoMemory;
         info.memoryMb = settings.memoryMb;
+        info.followGlobalMemory = !settings.scriptMemory && !settings.autoMemory && settings.memoryMb <= 0;
         info.jvmArguments = settings.jvmArguments;
         if (ServerRegistry::writeMeta(m_serverId, info, &problem)) {
             m_page->setLaunchSettings(settings);
@@ -1162,7 +1166,7 @@ void ServerSettingsPageController::createUpgradeCopy() {
         return;
     }
     QString java;
-    if (!m_owner.pickServerInstallerJava(request, &java)) return;
+    if (!m_owner.pickServerInstallerJava(request, &java, id)) return;
     const QString root = ServerRegistry::rootDir();
     const QString loader = ServerInstall::flavorToken(request.flavor);
     using Flavor = ServerInstall::Flavor;

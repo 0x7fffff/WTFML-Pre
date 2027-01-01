@@ -18538,8 +18538,8 @@ Use a different instance name to keep the existing progress. To resume that impo
             <translation>Manual</translation>
         </message>
         <message>
-            <source>主页正选中此实例：启动时内存按设置页的分配，这里的设置在它不被主页选中时生效。</source>
-            <translation>This instance is selected on Home, so its memory follows Settings when it launches. These settings apply when it is not selected on Home.</translation>
+            <source>整合包建议 %1 MB。</source>
+            <translation>The modpack recommends %1 MB.</translation>
         </message>
         <message>
             <source>实例名</source>
@@ -18810,8 +18810,8 @@ Use a different instance name to keep the existing progress. To resume that impo
             <translation>Advanced options</translation>
         </message>
         <message>
-            <source>每行一条，追加在全局参数之后；相同参数以最后一项为准。</source>
-            <translation>One per line, appended after global arguments; later values take precedence.</translation>
+            <source>每行一条，追加在当前生效的额外 JVM 参数之后。内存参数以最后一项为准。</source>
+            <translation>Enter one argument per line. These follow the active JVM arguments. The last value for each memory option takes precedence.</translation>
         </message>
         <message>
             <source>收藏保存在启动器中，不修改游戏的服务器列表。</source>
@@ -18826,24 +18826,20 @@ Use a different instance name to keep the existing progress. To resume that impo
             <translation>Java path</translation>
         </message>
         <message>
-            <source>留空时使用全局 Java。</source>
-            <translation>Leave blank to use global Java.</translation>
+            <source>输入路径或浏览本机的 Java 可执行文件，清空路径可恢复跟随全局。</source>
+            <translation>Enter a path or browse for the Java executable. Clear the path to use the global setting.</translation>
         </message>
         <message>
-            <source>java.exe 的完整路径</source>
-            <translation>Full path to java.exe</translation>
+            <source>输入或浏览 Java 路径</source>
+            <translation>Enter a Java path or click Browse</translation>
         </message>
         <message>
             <source>浏览…</source>
             <translation>Browse…</translation>
         </message>
         <message>
-            <source>选择 java.exe</source>
-            <translation>Select java.exe</translation>
-        </message>
-        <message>
-            <source>Java 可执行文件 (java.exe);;所有文件 (*)</source>
-            <translation>Java executable (java.exe);;All files (*)</translation>
+            <source>选择 Java 可执行文件</source>
+            <translation>Select Java executable</translation>
         </message>
         <message>
             <source>「跟随全局」用设置页那一份；「自动分配」按系统内存现算；「手动分配」用「最大内存」那一行。</source>
@@ -18923,7 +18919,7 @@ Use a different instance name to keep the existing progress. To resume that impo
         </message>
         <message>
             <source>Shell 脚本 (*.sh)</source>
-            <translation type="unfinished"></translation>
+            <translation>Shell script (*.sh)</translation>
         </message>
         <message>
             <source>批处理文件 (*.bat)</source>
@@ -20697,6 +20693,10 @@ An incompatible Java version may prevent launching. Switching to a compatible ve
             <translation>Java %1</translation>
         </message>
         <message>
+            <source>指定 Java…</source>
+            <translation>Choose Java…</translation>
+        </message>
+        <message>
             <source>Java 管理…</source>
             <translation>Manage Java…</translation>
         </message>
@@ -20735,20 +20735,28 @@ Try again, or install manually and click "Detect Java".</translation>
             <translation>Can't open Manage Java: another overlay page is open.</translation>
         </message>
         <message>
-            <source>选择 java.exe</source>
-            <translation>Select java.exe</translation>
+            <source>Java 管理</source>
+            <translation>Manage Java</translation>
         </message>
         <message>
-            <source>Java 可执行文件 (java.exe);;所有文件 (*)</source>
-            <translation>Java executable (java.exe);;All files (*)</translation>
+            <source>正在处理 Java，请稍后再试。</source>
+            <translation>A Java operation is in progress. Try again shortly.</translation>
+        </message>
+        <message>
+            <source>选择 Java 可执行文件</source>
+            <translation>Select Java executable</translation>
+        </message>
+        <message>
+            <source>Java 可执行文件 (%1);;所有文件 (*)</source>
+            <translation>Java executable (%1);;All files (*)</translation>
         </message>
         <message>
             <source>未找到手动指定的 Java：%1</source>
             <translation>Manually set Java not found: %1</translation>
         </message>
         <message>
-            <source>未选择 java.exe</source>
-            <translation>java.exe not selected</translation>
+            <source>未选择 Java 可执行文件</source>
+            <translation>No Java executable selected</translation>
         </message>
         <message>
             <source>Java 不可用</source>
@@ -20772,9 +20780,9 @@ Try again, or install manually and click "Detect Java".</translation>
         </message>
         <message>
             <source>无法识别 %1 的 Java 主版本。
-请从 Java 安装目录的 bin 文件夹中选择可运行的 java.exe。</source>
-            <translation>Can't identify the Java major version for %1.
-Select a working java.exe from a Java installation's bin folder.</translation>
+请从 Java 安装目录的 bin 文件夹中选择可运行的 %2。</source>
+            <translation>Can't determine the Java major version for %1.
+Select a working %2 in the bin folder of your Java installation.</translation>
         </message>
         <message>
             <source>自动给出的最大内存</source>
@@ -20801,10 +20809,6 @@ Select a working java.exe from a Java installation's bin folder.</translation>
             <translation>Total RAM: %1 (%2 available); launcher set minimum memory to %3 MB.</translation>
         </message>
         <message>
-            <source>主页选中「%1」时按这里走；其他实例按各自「启动设置」里的分配方式与最大内存。</source>
-            <translation>Applies to "%1" while it is selected on Home. Other instances use the allocation and max memory in their own "Launch settings".</translation>
-        </message>
-        <message>
             <source>实例指定的 Java 版本不符时：会提醒。</source>
             <translation>Java mismatch for instance: warn before launch.</translation>
         </message>
@@ -20823,10 +20827,10 @@ Select a working java.exe from a Java installation's bin folder.</translation>
 Retry, or install Java and choose "Detect Java". You can also pick a runtime in the instance settings.</translation>
         </message>
         <message>
-            <source>请选择 Java 安装目录 bin 文件夹中的 java.exe。
-%1</source>
-            <translation>Select the java.exe in the bin folder of a Java installation.
-%1</translation>
+            <source>请选择 Java 安装目录 bin 文件夹中的 %1。
+%2</source>
+            <translation>Select %1 in the bin folder of your Java installation.
+%2</translation>
         </message>
         <message>
             <source>未找到扫描目录：%1</source>
@@ -20863,6 +20867,37 @@ Retry, or install Java and choose "Detect Java". You can also pick a runtime in 
         <message>
             <source>已添加 Java %1：%2</source>
             <translation>Added Java %1: %2</translation>
+        </message>
+    </context>
+    <context>
+        <name>JvmMemoryHint</name>
+        <message>
+            <source>追加 JVM 参数</source>
+            <translation>the appended JVM arguments</translation>
+        </message>
+        <message>
+            <source>实例额外参数</source>
+            <translation>the instance JVM arguments</translation>
+        </message>
+        <message>
+            <source>全局额外参数</source>
+            <translation>the global JVM arguments</translation>
+        </message>
+        <message>
+            <source>最大内存（-Xmx）优先采用%1中的 %2 MB。</source>
+            <translation>The %2 MB limit in %1 overrides the maximum memory setting (-Xmx).</translation>
+        </message>
+        <message>
+            <source>最大内存（-Xmx）由%1指定，请检查参数值。</source>
+            <translation>Check the maximum memory value (-Xmx) in %1.</translation>
+        </message>
+        <message>
+            <source>初始内存（-Xms）优先采用%1中的 %2 MB。</source>
+            <translation>The %2 MB value in %1 overrides the initial memory setting (-Xms).</translation>
+        </message>
+        <message>
+            <source>初始内存（-Xms）由%1指定，请检查参数值。</source>
+            <translation>Check the initial memory value (-Xms) in %1.</translation>
         </message>
     </context>
     <context>
@@ -21119,6 +21154,14 @@ Re-import the modpack with the same instance name to resume downloading.</transl
             <translation>Changed the Java for "%1" to %2</translation>
         </message>
         <message>
+            <source>JVM 参数指定的初始内存 %1 MB 大于最大内存 %2 MB，请调整 -Xms 或最大内存。</source>
+            <translation>The JVM arguments set initial memory to %1 MB, above the %2 MB limit. Adjust -Xms or increase the memory limit.</translation>
+        </message>
+        <message>
+            <source>内存设置冲突</source>
+            <translation>Conflicting memory settings</translation>
+        </message>
+        <message>
             <source>本次启动最多分配 %1 MB 内存，整合包最低需要 %2 MB。</source>
             <translation>This launch is set to use up to %1 MB of memory; the modpack requires at least %2 MB.</translation>
         </message>
@@ -21267,8 +21310,8 @@ Select the version and click "Download" to fetch its version info.</translation>
             <translation>Global Java switched to %1</translation>
         </message>
         <message>
-            <source>选择「使用 %1 MB 启动」后，本次按 %1 MB 启动。主页选中此实例时，内存按设置页的分配。</source>
-            <translation>If you choose "Launch with %1 MB", this launch uses %1 MB. While this instance is selected on Home, its memory follows the allocation in Settings.</translation>
+            <source>选择「使用 %1 MB 启动」后，本次按 %1 MB 启动。已保存的内存设置保持不变。</source>
+            <translation>Choose "Launch with %1 MB" to use %1 MB for this launch only. Your saved settings stay the same.</translation>
         </message>
         <message>
             <source>可关闭其他程序释放内存，或在设置页调整内存分配。</source>
@@ -24791,8 +24834,8 @@ Exporting a launch script requires a sign-in token. Sign in again and retry.</tr
             <translation>Launch script exported: %1</translation>
         </message>
         <message>
-            <source>此实例未指定 Java。脚本将使用 PATH 中的 java 命令。</source>
-            <translation>No Java specified for this instance; the script uses java from PATH.</translation>
+            <source>未找到可直接使用的 Java %1 路径。脚本将使用 PATH 中的 java 命令。</source>
+            <translation>No usable Java %1 executable was found. The script will use the java command from PATH.</translation>
         </message>
         <message>
             <source>导出的是本次启动使用的参数。修改后可重新导出。</source>
@@ -25794,8 +25837,8 @@ Target file: %3
             <translation>Java version</translation>
         </message>
         <message>
-            <source>自动选择符合游戏版本要求的 Java；可在实例设置中单独指定。</source>
-            <translation>Automatically picks a Java version matching the game; can be overridden per instance.</translation>
+            <source>作为默认 Java。实例可单独选择自动匹配或指定路径。</source>
+            <translation>Default Java runtime. Each instance can select Java automatically or use a specific path.</translation>
         </message>
         <message>
             <source>内存</source>
@@ -25812,6 +25855,10 @@ Target file: %3
         <message>
             <source>分配方式</source>
             <translation>Allocation</translation>
+        </message>
+        <message>
+            <source>实例和服务端选择「跟随全局」时使用此设置。</source>
+            <translation>Applies to instances and servers set to Global.</translation>
         </message>
         <message>
             <source>正在读取系统内存…</source>
@@ -25890,8 +25937,8 @@ Target file: %3
             <translation>Global arguments</translation>
         </message>
         <message>
-            <source>实例参数优先于全局。</source>
-            <translation>Instance arguments override global ones.</translation>
+            <source>实例自定义的额外参数会替换这里的全部参数。追加参数最后生效。</source>
+            <translation>Custom JVM arguments for an instance replace all arguments here. Appended arguments apply last.</translation>
         </message>
         <message>
             <source>启动前</source>
@@ -31135,8 +31182,24 @@ How to complete: Open the project page above, find the file matching the game ve
             <translation>Build number</translation>
         </message>
         <message>
-            <source>内存上限</source>
-            <translation>Memory limit</translation>
+            <source>内存分配</source>
+            <translation>Memory allocation</translation>
+        </message>
+        <message>
+            <source>跟随全局</source>
+            <translation>Global</translation>
+        </message>
+        <message>
+            <source>自动分配</source>
+            <translation>Automatic</translation>
+        </message>
+        <message>
+            <source>手动分配</source>
+            <translation>Manual</translation>
+        </message>
+        <message>
+            <source>最大内存</source>
+            <translation>Max memory</translation>
         </message>
         <message>
             <source>创建</source>
@@ -31553,8 +31616,8 @@ How to complete: Open the project page above, find the file matching the game ve
             <translation>This modpack requires %1 GB of memory, but this machine doesn't have enough available right now, so the game may stutter on launch.</translation>
         </message>
         <message>
-            <source>整合包需要 %1 GB 内存，设置页当前最多分配 %2 GB，启动时可能卡顿。</source>
-            <translation>This modpack requires %1 GB of memory, but Settings currently allocates at most %2 GB, so the game may stutter on launch.</translation>
+            <source>整合包需要 %1 GB 内存，此实例当前最多分配 %2 GB，启动时可能卡顿。</source>
+            <translation>This modpack needs %1 GB of memory. The instance is limited to %2 GB, so the game may stutter on launch.</translation>
         </message>
         <message>
             <source>%1 已启动。</source>
@@ -42121,8 +42184,8 @@ Backup source: %2</translation>
             <translation>Manual</translation>
         </message>
         <message>
-            <source>可分行填写，含空格的参数请用双引号包裹。此处的 -Xmx 会覆盖上方的最大内存。</source>
-            <translation>You can enter arguments on separate lines. Put arguments containing spaces in double quotes. An -Xmx value here overrides the memory limit above.</translation>
+            <source>可分行填写，含空格的参数请用双引号包裹。</source>
+            <translation>You can enter arguments on separate lines. Put arguments containing spaces in double quotes.</translation>
         </message>
         <message>
             <source>日志和崩溃报告</source>
@@ -42135,6 +42198,18 @@ Backup source: %2</translation>
         <message>
             <source>预览和导出均已脱敏，最多保留末尾 512 KiB。预览显示最后 2 万行，超长行折叠中段。分享前请检查聊天内容。</source>
             <translation>Preview and export redact sensitive data and keep the last 512 KiB. The preview shows the last 20,000 lines and shortens very long lines. Review chat messages before sharing.</translation>
+        </message>
+        <message>
+            <source>JVM 参数将最大内存设为 %1 MB，覆盖上方设置。</source>
+            <translation>The JVM arguments override the setting above and limit memory to %1 MB.</translation>
+        </message>
+        <message>
+            <source>初始内存 %1 MB 超过最大内存，启动时会降至最大内存。</source>
+            <translation>The initial memory of %1 MB exceeds the limit. It will be reduced to the limit at startup.</translation>
+        </message>
+        <message>
+            <source>JVM 参数将初始内存设为 %1 MB。</source>
+            <translation>The JVM arguments set initial memory to %1 MB.</translation>
         </message>
         <message>
             <source>沿用启动脚本</source>
@@ -42668,16 +42743,16 @@ Backup source: %2</translation>
             <translation>In manual mode, the launcher won't auto-select Java.</translation>
         </message>
         <message>
-            <source>请在「启动设置」中指定 java.exe，或切换回「自动」。</source>
-            <translation>Specify java.exe in Launch settings, or switch back to Automatic.</translation>
+            <source>请在「启动设置」中指定 Java 可执行文件，或切换回「自动」。</source>
+            <translation>Select a Java executable in Launch settings, or switch back to Automatic.</translation>
         </message>
         <message>
             <source>指定的 Java 不可用</source>
             <translation>Configured Java is unavailable</translation>
         </message>
         <message>
-            <source>请将路径改为存在的 java.exe（或 JDK/JRE 目录），或切换回自动。</source>
-            <translation>Set the path to a valid java.exe (or JDK/JRE folder), or switch back to Automatic.</translation>
+            <source>请指定有效的 Java 可执行文件或 JDK/JRE 目录，或切换回自动。</source>
+            <translation>Select a valid Java executable or JDK/JRE directory, or switch back to Automatic.</translation>
         </message>
         <message>
             <source>此版本需要 Java %1；诊断不启动 JVM，具体主版本以启动日志为准。</source>
