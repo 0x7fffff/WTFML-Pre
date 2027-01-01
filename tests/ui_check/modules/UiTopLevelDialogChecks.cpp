@@ -33,6 +33,7 @@ int UiTopLevelDialogChecks(QApplication &app) {
         {QStringLiteral("MultiplayerSettingsPage"), QStringLiteral("OverlayHost::showPage 覆盖页（MultiplayerController）；摆不上就删掉")},
         {QStringLiteral("ResourceDetailPage"), QStringLiteral("OverlayHost::showPage 覆盖页（ResourcePageController）")},
         {QStringLiteral("ServerSettingsPage"), QStringLiteral("OverlayHost::showPage 覆盖页（ServerSettingsPageController）")},
+        {QStringLiteral("StoragePage"), QStringLiteral("仅由 MainWindowSettings 通过 OverlayHost::showPage 嵌入设置页")},
         {QStringLiteral("TaskDetailPage"), QStringLiteral("OverlayHost::showPage 覆盖页（TaskDetailController）")},
         {QStringLiteral("UpdateCenterPage"), QStringLiteral("OverlayHost::showPage 覆盖页（UpdateCenterController）")},
         {QStringLiteral("PresetEditorPage"), QStringLiteral("OverlayHost::showPage 覆盖页（PresetControllerEditor）")},
