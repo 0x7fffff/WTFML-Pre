@@ -1457,7 +1457,13 @@ int UiInstanceOverridesChecks() {
             const QString manual = QStringLiteral("/opt/test jdk/bin/java");
             path->setText(manual);
             path->setCursorPosition(3);
-            dialog.setJavaRuntimeChoices({{21, {QStringLiteral("/usr/bin/java")}}});
+            dialog.setJavaRuntimeChoices({{21, {"/usr/bin/java"}}, {8, {"/jdk8/bin/java"}},
+                                          {27, {"/jdk27/bin/java"}}});
+            check(java && java->count() == 6 && java->itemText(0) == Dlg::followText() &&
+                      java->itemText(1) == Dlg::tr("自动选择") &&
+                      java->itemText(2) == "Java 27" && java->itemText(3) == "Java 21" &&
+                      java->itemText(4) == "Java 8" && java->currentIndex() == 5,
+                  "U4 实例 Java 在跟随和自动之后按数字降序，自定义在末尾");
             check(isCustom(dialog, Dlg::javaPathField()) && path->cursorPosition() == 3 &&
                       dialog.override().javaPath == manual && !dialog.override().autoJava,
                   "U4 检测完成保留手动指定的未发现 Java 路径与光标");

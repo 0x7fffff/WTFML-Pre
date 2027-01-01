@@ -339,9 +339,14 @@ void runServerSettingsPageTests() {
             const QString second = QStringLiteral("D:/other/bin/java.exe");
             javaEdit->selectAll();
             javaEdit->insert(custom);
-            page->setJavaRuntimeChoices({{21, {QStringLiteral("D:/first/bin/java.exe"), second}}});
-            check(page->launchSettings().javaPath == custom && javaCombo->count() == 5,
-                  "T42 Java 列表刷新保留手输路径和同版本的多份候选");
+            const QString first = QStringLiteral("D:/first/bin/java.exe");
+            page->setJavaRuntimeChoices({{21, {first, second}}, {8, {"D:/java8/bin/java.exe"}},
+                                         {27, {"D:/java27/bin/java.exe"}}});
+            check(page->launchSettings().javaPath == custom && javaCombo->count() == 7 &&
+                      javaCombo->currentIndex() == 6 && javaCombo->itemText(2) == "Java 27" &&
+                      javaCombo->itemData(3) == first && javaCombo->itemData(4) == second &&
+                      javaCombo->itemText(5) == "Java 8",
+                  "T42 服务端 Java 按数字降序，保留同版本路径顺序和末尾自定义选择");
             javaCombo->setCurrentIndex(javaCombo->findData(second));
             check(page->launchSettings().javaPath == second, "T42 服务端按完整路径选用 Java");
             javaCombo->setCurrentIndex(1);

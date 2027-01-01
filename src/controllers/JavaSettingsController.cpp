@@ -25,7 +25,6 @@
 #include <QFutureWatcher>
 #include <QtConcurrent/QtConcurrentRun>
 
-#include <algorithm>
 #include <functional>
 #include <utility>
 
@@ -250,20 +249,15 @@ void JavaSettingsController::refreshVersionCombo() {
     combo->clear();
     combo->addItem(tr("自动选择"), QStringLiteral("__auto__"));
 
-    const auto addMajor = [this, combo](int major) {
-        const QString path = m_versions.value(major).trimmed();
-        if (path.isEmpty()) return;
+    // 可下载的版本只决定管理页的按钮。下拉框按检测到的主版本号统一倒序。
+    for (auto it = m_versions.cend(); it != m_versions.cbegin();) {
+        --it;
+        const QString path = it.value().trimmed();
+        if (path.isEmpty()) continue;
         const int index = combo->count();
-        combo->addItem(tr("Java %1").arg(major), path);
+        combo->addItem(tr("Java %1").arg(it.key()), path);
         combo->setItemData(index, path, Qt::ToolTipRole);
-    };
-    QList<int> majors = JavaManageDialog::managedMajors();
-    for (int major : majors) addMajor(major);
-    // 管理页固定列出五个主版本；扫描到别的版本时也让它能在这里被选中，顺序仍从新到旧。
-    QList<int> extra = m_versions.keys();
-    std::sort(extra.begin(), extra.end(), std::greater<int>());
-    for (int major : extra)
-        if (!majors.contains(major)) addMajor(major);
+    }
 
     const QString current = m_settings->javaPath().trimmed();
     int currentIndex = 0;

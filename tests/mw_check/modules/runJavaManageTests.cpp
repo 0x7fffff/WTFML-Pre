@@ -11,7 +11,8 @@ void runJavaManageTests() {
         QMainWindow window;
         MainWindowUI ui(&window);
         GlobalJavaSettings settings;
-        settings.setJavaPath(QString());
+        settings.setAutoSelectJava(false);
+        settings.setJavaPath(QStringLiteral("fixture-java17"));
         JavaRuntimeController runtime;
         JavaSettingsController::Host host;
         host.scanJava = [state](const QString &) {
@@ -19,7 +20,9 @@ void runJavaManageTests() {
             state->started.release();
             state->release.tryAcquire(1, 3000);
             ++state->done;
-            return QMap<int, QString>{{17, QStringLiteral("fixture-java")}};
+            return QMap<int, QString>{{17, QStringLiteral("fixture-java17")}, {8, QStringLiteral("fixture-java8")},
+                                      {25, QStringLiteral("fixture-java25")}, {27, QStringLiteral("fixture-java27")},
+                                      {21, QStringLiteral("fixture-java21")}};
         };
         int finished = 0;
         bool heartbeat = false;
@@ -54,6 +57,16 @@ void runJavaManageTests() {
             QApplication::processEvents(); QThread::msleep(1);
         }
         check(finished == 1 && state->calls == 2, "T26.async 重置后的新扫描可以发布并缓存");
+        const auto *combo = ui.getJavaVersionCombo();
+        QStringList entries;
+        if (combo) {
+            for (int i = 0; i < combo->count(); ++i) entries.append(combo->itemData(i).toString());
+        }
+        const QStringList expected{"__auto__", "fixture-java27", "fixture-java25", "fixture-java21",
+                                   "fixture-java17", "fixture-java8", "__browse__", "__manage__"};
+        check(combo && entries == expected && combo->currentData().toString() == "fixture-java17" &&
+                  settings.javaPath() == "fixture-java17" && !settings.autoSelectJava(),
+              "T26 全局 Java 按数字降序，自动置顶、指定和管理置底，保留原选择", entries.join(" | "));
         state->started.tryAcquire(); // 清掉第二轮通知。
         controller->resetDiscovery();
         controller->refreshList();
