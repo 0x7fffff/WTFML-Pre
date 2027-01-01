@@ -353,17 +353,23 @@ void UpdateCenterController::onUndoRequested() {
         return;
     }
     auto *activity = m_owner.m_activityCenter;
-    const auto task = activity->begin(Tasks::TaskKind::Other,
-        MainWindow::tr("撤销「%1」的更新").arg(m_owner.instanceDisplayName(instanceId)), instanceId);
+    const auto title = MainWindow::tr("撤销「%1」的更新").arg(m_owner.instanceDisplayName(instanceId));
+    const auto task = activity->begin(Tasks::TaskKind::Other, title, instanceId);
     const UpdateRollback::RestoreResult result = UpdateRollback::restore(snapshot, target);
     const bool consumed = result.ok() && UpdateRollback::consume(snapshot);
-    const auto detail = MainWindow::tr("还原点 %1 · 恢复 %2 个，移除 %3 个。")
-        .arg(when).arg(result.restored).arg(result.removed) + QLatin1Char('\n') + paths.join(QLatin1Char('\n'));
+    const auto summary = MainWindow::tr("还原点 %1 · 恢复 %2 个，移除 %3 个。")
+        .arg(when).arg(result.restored).arg(result.removed);
     const auto problemText = result.ok() && !consumed
         ? MainWindow::tr("文件已恢复，但未能整理还原点。请检查磁盘和文件占用。")
         : result.problems.join(QLatin1Char('\n'));
-    activity->tasks()->setDetail(task, detail);
-    activity->finish(task, consumed, problemText, false);
+    // 任务历史只持久化标题和失败摘要，详细文件名仅保留在本次会话中。
+    activity->tasks()->setTitleAndTarget(task, title + QStringLiteral(" · ") + summary, instanceId);
+    if (consumed) {
+        activity->tasks()->succeed(task, paths.join(QLatin1Char('\n')));
+    } else {
+        activity->tasks()->setDetail(task, paths.join(QLatin1Char('\n')));
+        activity->finish(task, false, problemText, false);
+    }
     m_owner.appendLog(MainWindow::tr("撤销「%1」上一次更新：恢复 %2 个、删除 %3 个、失败 %4 个。")
                           .arg(m_owner.instanceDisplayName(instanceId))
                           .arg(result.restored)

@@ -452,8 +452,8 @@ void runUpdateCenterActionTests() {
             }
             page->showPage(QStringLiteral("timeline"));
             auto *history = page->findChild<QListWidget *>(QStringLiteral("instanceHistoryList"));
-            check(history && !history->findItems(QStringLiteral("撤销「"), Qt::MatchContains).isEmpty(),
-                  "撤销更新完成后在本实例历史中有独立事件");
+            check(history && history->findItems(QStringLiteral("撤销「"), Qt::MatchContains).isEmpty(),
+                  "仅检查更新时尚无撤销事件");
             auto *undo = page->findChild<QPushButton *>(InstanceSettingsDialog::updateCenterButtonName());
             check(history && history->findItems(QStringLiteral("fixture-current"), Qt::MatchContains).size() == 1 &&
                       history->findItems(QStringLiteral("fixture-other"), Qt::MatchContains).isEmpty() &&
@@ -476,6 +476,15 @@ void runUpdateCenterActionTests() {
         driver.stop();
         answerer.stop();
 
+        bool undoRecorded = false;
+        if (activity) {
+            for (const auto &task : activity->tasks()->finished()) {
+                if (task.targetId == idV && task.title.startsWith(QStringLiteral("撤销「")) &&
+                    task.state == Tasks::TaskState::Succeeded && task.detail.contains(QFileInfo(modJar).fileName()))
+                    undoRecorded = true;
+            }
+        }
+        check(undoRecorded, "T38.5 撤销成功后记录所属实例、任务状态和文件");
         check(checkedFound, "T38.1 进入模组页自动检查更新");
         check(updatePaused && updateResumed && originalWhilePaused,
               "T38.1 更新中心实际文件批次归原任务所有，暂停保留原件，继续后沿原完成/回滚接线收尾",
@@ -588,6 +597,10 @@ void runUpdateCenterActionTests() {
         auto review = [&] { return host->findChild<QPushButton *>(InstanceSettingsDialog::updateCenterButtonName()); };
         const bool found = pumpUntil([&] { return review() && review()->isVisible(); }, 5000);
         check(found, "T38.6 从历史记录查看可撤销的更新");
+        auto *history = host->findChild<QListWidget *>(QStringLiteral("instanceHistoryList"));
+        check(history && !history->findItems(QStringLiteral("还原点 "), Qt::MatchContains).isEmpty() &&
+                  !history->findItems(QStringLiteral("撤销「"), Qt::MatchContains).isEmpty(),
+              "T38.6 重开窗口后撤销更新仍在本实例历史中有独立事件");
         if (found) {
             review()->click();
             auto undo = [&] { return host->findChild<QPushButton *>(MainWindowUI::updateCenterUndoName()); };
